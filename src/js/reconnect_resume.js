@@ -18,9 +18,10 @@
 //     地方」）：分頁切到背景／關掉（visibilitychange hidden、pagehide）時存，下一次開站接回。
 //     手機瀏覽器回收分頁、使用者關掉再開，都像原生 App 一樣回到上次讀的文章或列表。出發前
 //     有一段倒數提示可以取消；deep link 進來時以 deep link 為準（同一套 superseded）。
-//   兩者都要求「存的那一刻已登入、連線中」才算新位置；算不出時若手上還有待回目標（斷線後
-//   還沒重連登入、開站接回倒數中）就存那份，否則清掉存檔（登出已作廢待回目標 ⇒ 登出後關掉
-//   不會在下次跳走）；開機讀一次就刪，太舊（SNAPSHOT_MAX_AGE_MS）不接。
+//   兩者都要求「存的那一刻已登入、連線中」才算新位置；接回途中（已出發、還沒落地）存出發的
+//   那份計畫；算不出時若手上還有待回目標（斷線後還沒重連登入、開站接回倒數中）就存那份，
+//   否則清掉存檔（登出已作廢待回目標 ⇒ 登出後關掉不會在下次跳走）；開機讀一次就刪，
+//   太舊（SNAPSHOT_MAX_AGE_MS）不接。
 //
 // 收手條件（未知就不動，寧可停在 PTT 給的位置）：
 //   - 自己登出（logout）不算斷線，不回去。
@@ -141,6 +142,9 @@ export function ReconnectResume(core, view, termBuf) {
     termBuf.addEventListener('screenSettled', this._onSettled.bind(this), { owner: 'reconnectResume' });
   // 倒數中的出發（開站接回）：{ timer, plan } | null。
   this._countdown = null;
+  // 已交給 aid_navigation.startResume、可能還在途中的那份計畫 | null。途中（nav.resuming()）
+  // 切到背景時存它：途中的畫面（主功能表、s 選板、看板列表）不是使用者上次的地方。
+  this._dispatched = null;
   if (typeof window !== 'undefined' && window.localStorage) {
     // 開機讀一次就刪：APK 回收重建或開站接回（各自的開關）才用，否則丟掉。
     const snap = readSnapshot();
@@ -173,8 +177,9 @@ ReconnectResume.prototype = {
   // disable 會丟掉看板身分，aidNavigation.reset 會清掉跳文落地的那篇）。
   // loggedOut：這次斷線是使用者自己登出。
   capture: function(loggedOut) {
-    // 倒數中斷線：那份計畫作廢（重連後照斷線這一刻的位置重新算）。
+    // 倒數中斷線：那份計畫作廢（重連後照斷線這一刻的位置重新算）。接回途中斷線同理。
     this._cancelCountdown();
+    this._dispatched = null;
     const wasLoggedIn = this._loggedIn;
     this._loggedIn = false;
     if (loggedOut) {
@@ -206,7 +211,13 @@ ReconnectResume.prototype = {
   saveSnapshot: function() {
     let plan = null;
     const want = openEnabled() || (isAndroidApp() && enabled());
-    if (this._loggedIn && want && this._core && this._core.connectState === 1) {
+    // 接回途中：出發的那份計畫優先於途中畫面算出來的位置（主功能表算不出、途中的看板列表
+    // 會算成「回到列表」）。落地／失敗後（nav 放手）就作廢，之後以書籤算出的新位置為準。
+    const nav0 = this._core && this._core.aidNavigation;
+    if (this._dispatched && !(nav0 && nav0.resuming && nav0.resuming())) this._dispatched = null;
+    if (want && this._dispatched) {
+      plan = this._dispatched;
+    } else if (this._loggedIn && want && this._core && this._core.connectState === 1) {
       const core = this._core;
       const bm = recordFor(core).begin('reconnect-resume', { view: this._view, buf: this._termBuf });
       const nav = core.aidNavigation;
@@ -215,13 +226,12 @@ ReconnectResume.prototype = {
     }
     // 現在算不出要回哪（斷線後還沒重連登入、開站接回倒數中還停在主功能表），但手上還有
     // 待回目標 ⇒ 那就是使用者上次的地方，存它而不是清檔。登出已經在 capture 作廢待回目標，
-    // 所以這裡不會讓「登出後關掉」下次跳走。fromOpen 不存：重開時由 bootResumeMode 決定。
-    if (!plan && want) {
-      const held = this._pending || (this._countdown && this._countdown.plan);
-      if (held) {
-        plan = Object.assign({}, held);
-        delete plan.fromOpen;
-      }
+    // 所以這裡不會讓「登出後關掉」下次跳走。
+    if (!plan && want) plan = this._pending || (this._countdown && this._countdown.plan) || null;
+    // fromOpen 不存：重開時由 bootResumeMode 決定。
+    if (plan && plan.fromOpen) {
+      plan = Object.assign({}, plan);
+      delete plan.fromOpen;
     }
     // 存不下（被擋／滿了）：回收後就回不去，跟以前一樣（writeJson 安靜放棄）。
     if (plan) {
@@ -236,6 +246,7 @@ ReconnectResume.prototype = {
 
   discard: function(reason) {
     this._cancelCountdown();
+    // _dispatched 不在這裡清：接回途中每次離開主功能表都會走到 discard('moved')。
     if (!this._pending) return;
     this._diag('discard', { reason: reason });
     this._pending = null;
@@ -332,7 +343,7 @@ ReconnectResume.prototype = {
     // 進板畫面，打亂序列正在等的那一幀。
     if (core.autoLogin && core.autoLogin.stop) core.autoLogin.stop();
     this._diag('dispatch', { kind: plan.kind, board: plan.board, fromOpen: !!plan.fromOpen });
-    nav.startResume(plan);
+    if (nav.startResume(plan)) this._dispatched = plan;
   },
 
   _atMainMenu: function() {

@@ -47,8 +47,17 @@ function harness() {
     deepLinkController: { hasPending: () => false },
     aidNavigation: {
       active: false,
+      _resuming: false,
       currentPostAid: () => POST,
-      startResume: vi.fn(() => true)
+      // 同 aid_navigation：出發後 active，落地／失敗才放手。
+      startResume: vi.fn(function () {
+        this.active = true;
+        this._resuming = true;
+        return true;
+      }),
+      resuming() {
+        return !!(this.active && this._resuming);
+      }
     },
     easyReading: { _enabled: true, _functionMode: false },
     listSession: { readingPosition: () => LIST }
@@ -151,6 +160,74 @@ describe("存書籤", () => {
     window.localStorage.setItem(SNAPSHOT_KEY, "{}");
     h.rr.saveSnapshot();
     expect(window.localStorage.getItem(SNAPSHOT_KEY)).toBeNull();
+  });
+});
+
+// 接回已出發（交給 aid_navigation 跑 s<板>⏎ → 找文 → 開文）、還沒落地：手上的待回目標已
+// 交出去、畫面是主功能表或途中的列表 ⇒「現在」算不出、或只算得出途中的位置。出發的那份
+// 計畫才是使用者上次的地方 ⇒ 存它（落地後書籤算得出新位置，自然以新的為準）。
+describe("存書籤：接回途中", () => {
+  // 開站接回：登入回主功能表、倒數跑完出發（途中還在主功能表）。
+  function dispatched() {
+    leaveFromOldPage();
+    const h = harness();
+    h.termBuf.pageState = 0;
+    h.core.listSession.readingPosition = () => null;
+    h.core.aidNavigation.currentPostAid = () => null;
+    h.settle(MAIN_MENU);
+    vi.advanceTimersByTime(OPEN_RESUME_DELAY_MS);
+    expect(h.core.aidNavigation.startResume).toHaveBeenCalledTimes(1);
+    expect(h.rr.hasPending()).toBe(false);
+    return h;
+  }
+  const savedPlan = () => {
+    const snap = JSON.parse(window.localStorage.getItem(SNAPSHOT_KEY));
+    return snap && snap.plan;
+  };
+
+  test("已出發、還在主功能表時切到背景 ⇒ 存檔保留那篇", () => {
+    const h = dispatched();
+    h.rr.saveSnapshot();
+    expect(savedPlan()).toMatchObject({ kind: "article", board: "C_Chat", aid: "1gIeu-3A" });
+    expect(savedPlan().fromOpen).toBeUndefined();
+  });
+
+  test("已出發、途中進了看板列表時切到背景 ⇒ 存的是那篇，不是途中的列表", () => {
+    const h = dispatched();
+    h.termBuf.pageState = 2;
+    h.core.listSession.readingPosition = () => LIST;
+    h.settle("【板主:someone】            C_Chat");
+    h.rr.saveSnapshot();
+    expect(savedPlan()).toMatchObject({ kind: "article", board: "C_Chat", aid: "1gIeu-3A" });
+  });
+
+  test("落地後使用者自己回到主功能表再切到背景 ⇒ 不再存那份舊計畫", () => {
+    const h = dispatched();
+    h.core.aidNavigation.active = false;
+    h.core.aidNavigation._resuming = false;
+    h.settle("【板主:someone】            C_Chat");
+    h.settle(MAIN_MENU);
+    window.localStorage.setItem(SNAPSHOT_KEY, "{}");
+    h.rr.saveSnapshot();
+    expect(window.localStorage.getItem(SNAPSHOT_KEY)).toBeNull();
+  });
+
+  test("接回失敗（停在原生畫面）後切到背景 ⇒ 不再存那份舊計畫", () => {
+    const h = dispatched();
+    h.core.aidNavigation.active = false;
+    h.core.aidNavigation._resuming = false;
+    window.localStorage.setItem(SNAPSHOT_KEY, "{}");
+    h.rr.saveSnapshot();
+    expect(window.localStorage.getItem(SNAPSHOT_KEY)).toBeNull();
+  });
+
+  test("接回途中斷線 ⇒ 出發的計畫不留到下一條連線", () => {
+    const h = dispatched();
+    h.rr.capture(false);
+    h.core.connectState = 2;
+    h.core.aidNavigation.active = false;
+    h.core.aidNavigation._resuming = false;
+    expect(h.rr.hasPending()).toBe(false);
   });
 });
 

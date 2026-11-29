@@ -810,6 +810,12 @@ AidNavigation.prototype = {
     return true;
   },
 
+  // startResume 出發了、還沒落地／失敗（reconnect_resume 切背景存檔時問：途中的畫面不是
+  // 使用者上次的地方）。
+  resuming: function() {
+    return !!(this.active && this._resuming);
+  },
+
   // 本篇是哪一篇（斷線前記下來，重連後才回得去）。免費網址列優先；落空時用 AID 跳文
   // 落地記下的那篇（返回堆疊的 landed，使用者離開文章就會被 invalidate，所以仍是本篇）。
   // 都沒有 ⇒ null（**不按 Q**：斷線當下已經沒有連線可問）。
