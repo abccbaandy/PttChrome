@@ -2295,7 +2295,7 @@ ListSession.prototype = {
     const self = this;
     let landed = null;
     this._queue.enqueue({
-      keys: String(num) + '\r',
+      keys: jumpNumberKeys(num),
       kind: 'jump-number',
       expect: function(snap, facts) {
         // Jump-landing park fingerprint. The server CLAMPS an over-large
@@ -4806,6 +4806,15 @@ export function listGrowthDir(numMap, entries) {
     if (n > prevMax) down = true;
   }
   return up === down ? 0 : up ? -1 : 1;
+}
+
+// 數字跳號送出的鍵（stuff.c#search_num：genbuf[10]、getdata_buf 長度 9 ⇒ NUMECHO 只收前
+// 8 位數字，atoi 後超過總數夾到最後一項）。先夾到 8 位上限再轉字串：num ≥ 1e21 時
+// String(num) 是指數記號 '1e+21'，NUMECHO 丟掉 e／+ 只剩 '121' ⇒ 跳到第 121 項。
+// 9 位以上的數字在 server 端取前 8 位也遠超總數 ⇒ 夾成 99999999 結果相同（跳到最後）。
+export const MAX_JUMP_NUM = 99999999;
+export function jumpNumberKeys(num) {
+  return String(num > MAX_JUMP_NUM ? MAX_JUMP_NUM : num) + '\r';
 }
 
 // The article number at a buffer edge: smallest (direction<0, the "older" top)

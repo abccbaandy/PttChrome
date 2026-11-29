@@ -34,7 +34,7 @@ import {
   parseBoardListName,
   boardMarkReadTargetOfText
 } from './board_list_parse';
-import { bufferEdgeNum } from './list_session';
+import { bufferEdgeNum, jumpNumberKeys } from './list_session';
 import { rowToText } from './comment_parse';
 import {
   topPosFromScrollTop,
@@ -1599,7 +1599,7 @@ BoardListSession.prototype = {
     const self = this;
     let landed = null;
     this._queue.enqueue({
-      keys: String(num) + '\r',
+      keys: jumpNumberKeys(num),
       kind: BRD_CMD_PREFIX + 'jump-number',
       expect: function(snap, facts) {
         if (!facts.brd || !facts.brd.parked || facts.brd.cursorNum == null) return false;

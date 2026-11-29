@@ -569,6 +569,23 @@ describe("evictPivot（遠跳期間改用落點樞紐）", () => {
   });
 });
 
+describe("數字跳號（看板列表）", () => {
+  test("輸入超長數字：送出的鍵只含數字（不可送出指數記號 1e+21 ⇒ server 收成 121）", () => {
+    // board.c 的數字鍵走 stuff.c#search_num：NUMECHO 只收數字、最多 8 位，超過總數夾到最後。
+    for (const val of ["1000000000000000000000", "123456789"]) {
+      const { s, termBuf, view, enqueued } = makeSession();
+      let inputCb = null;
+      view.promptListInput = (l, i, cb) => (inputCb = cb);
+      termBuf.feed(brdScreenRows());
+      seedBuffer(termBuf, 1, 20);
+      s.onKeyDown(keyEvent("1"));
+      inputCb(val);
+      const jump = enqueued.find((c) => c.kind === BRD_CMD_PREFIX + "jump-number");
+      expect({ val, keys: jump && jump.keys }).toEqual({ val, keys: "99999999\r" });
+    }
+  });
+});
+
 describe("抓頁（跳號一腿，不用會 wrap 的 PgUp/PgDn）", () => {
   test("往下抓：跳到緩衝底端的下一號，帶 \\f 保證有回應", () => {
     const { s, termBuf, enqueued } = makeSession();

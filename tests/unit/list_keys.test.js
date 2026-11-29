@@ -542,6 +542,20 @@ describe("v5 互動封閉：keyClass 白名單枚舉＋未列鍵一鍵切原生"
     expect(s2.state).toBe("active");
   });
 
+  test("數字跳號輸入超長數字：送出的鍵只含數字（不可送出指數記號 1e+21 ⇒ server 收成 121）", () => {
+    // stuff.c#search_num 的 NUMECHO 只收數字、最多 8 位，超過總數夾到最後一項。
+    for (const val of ["1000000000000000000000", "123456789", "99999999999999999999999"]) {
+      const { s, enqueued } = makeSession();
+      let inputCb = null;
+      s._view.promptListInput = (l, i, cb) => (inputCb = cb);
+      s.state = "active";
+      s._renderMode = "buffer";
+      s.onKeyDown(keyEvent("1"));
+      inputCb(val);
+      expect({ val, keys: enqueued[0].keys }).toEqual({ val, keys: "99999999\r" });
+    }
+  });
+
   test("交易前導只清 pending、保留 in-flight（sync 腿/←/Enter 開文——防 ownerless settle 誤配對）", () => {
     // live race：前導 flush() 砍掉 in-flight prefetch anchor → 其在線回應變
     // 無主 settle，提早滿足新交易的 expect（leave-board 吃掉 anchor 落地）。
