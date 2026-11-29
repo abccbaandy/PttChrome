@@ -59,7 +59,7 @@ function harness() {
     termBuf.row0 = row0;
     for (const fn of listeners) fn();
   };
-  return { rr, core, settle };
+  return { rr, core, termBuf, settle };
 }
 
 // 上一次開站：登入後在文章裡，分頁被關掉（pagehide）。
@@ -110,6 +110,45 @@ describe("存書籤", () => {
     expect(window.localStorage.getItem(SNAPSHOT_KEY)).toBeNull();
     h.core.connectState = 1;
     writeValues({ ...DEFAULT_PREFS, resumeLastPlace: false });
+    h.rr.saveSnapshot();
+    expect(window.localStorage.getItem(SNAPSHOT_KEY)).toBeNull();
+  });
+// 手上還有待回目標（斷線後尚未重連登入、開站接回倒數中）時切到背景：「現在」算不出要回哪，
+  // 但待回目標仍是使用者上次的地方 ⇒ 存它，不清檔（手機瀏覽器隨後回收分頁也回得去）。
+  test("斷線後（有待回目標）、重連登入前切到背景 ⇒ 存檔保留那篇", () => {
+    const h = harness();
+    h.settle(MAIN_MENU);
+    h.rr.capture(false);
+    h.core.connectState = 2;
+    h.rr.saveSnapshot();
+    const snap = JSON.parse(window.localStorage.getItem(SNAPSHOT_KEY));
+    expect(snap && snap.plan).toMatchObject({ kind: "article", board: "C_Chat", aid: "1gIeu-3A" });
+    expect(snap.plan.fromOpen).toBeUndefined();
+  });
+
+  test("開站接回倒數中切到背景 ⇒ 存檔保留那篇；功能關掉 ⇒ 照舊清掉", () => {
+    leaveFromOldPage();
+    const h = harness();
+    h.termBuf.pageState = 0;
+    h.core.listSession.readingPosition = () => null;
+    h.core.aidNavigation.currentPostAid = () => null;
+    h.settle(MAIN_MENU);
+    expect(toast().hidden).toBe(false);
+    h.rr.saveSnapshot();
+    const snap = JSON.parse(window.localStorage.getItem(SNAPSHOT_KEY));
+    expect(snap && snap.plan).toMatchObject({ kind: "article", board: "C_Chat", aid: "1gIeu-3A" });
+    expect(snap.plan.fromOpen).toBeUndefined();
+    writeValues({ ...DEFAULT_PREFS, resumeLastPlace: false });
+    h.rr.saveSnapshot();
+    expect(window.localStorage.getItem(SNAPSHOT_KEY)).toBeNull();
+  });
+
+  test("登出（待回目標已作廢）後切到背景 ⇒ 不存", () => {
+    const h = harness();
+    h.settle(MAIN_MENU);
+    h.rr.capture(true);
+    h.core.connectState = 2;
+    window.localStorage.setItem(SNAPSHOT_KEY, "{}");
     h.rr.saveSnapshot();
     expect(window.localStorage.getItem(SNAPSHOT_KEY)).toBeNull();
   });
