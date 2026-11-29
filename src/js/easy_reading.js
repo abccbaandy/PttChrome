@@ -1346,7 +1346,7 @@ EasyReading.prototype._seekLine = function(line) {
 };
 
 // Last-resort heal: re-read the whole article. Home is pmore's KEY_HOME → mf_goTop
-// (pmore.c:2585). Used once per article, only after the precise seeks are spent or
+// (pmore.c#pmore_cmds → pmore_cmd_home). Used once per article, only after the precise seeks are spent or
 // when there is no accumulated position to seek back to.
 EasyReading.prototype._healFromTop = function() {
   console.log('easy reading: lost page detected, re-reading from the top');
@@ -2078,7 +2078,8 @@ EasyReading.prototype.exitEasyReading = function() {
 // 「這個 keydown 在好讀模式裡代表哪一顆 Ctrl 字母鍵？」回小寫字母或 null。
 //
 // 為什麼好讀模式要認 Alt：Alt＝PTT 的 Ctrl（見 term_keyboard），但 ^F/^B/^H 這三顆
-// **不能**裸送給 server —— pmore.c:2564/2573/2678 的 Ctrl('F')/Ctrl('B')/Ctrl('H')
+// **不能**裸送給 server —— pmore.c#pmore_cmds 的 Ctrl('F')/Ctrl('B')/Ctrl('H')
+// （pmore_cmd_pgdn／pmore_cmd_pgup；^H 到頂時由 more.c#more_cmd_prev_at_top 改讀上一篇）
 // 直接移動 pmore 的頁指標，而好讀模式的狀態機自己在驅動 PageDown 累積長頁。裸送會讓
 // server 的頁指標被移走而長頁不知道 ⇒ 失同步（症狀：之後翻頁跳格／重複段落）。
 // 所以這三顆在好讀底下一律由本地模擬接手，Ctrl 版與 Alt 版走同一條路。
@@ -2099,7 +2100,7 @@ export function ctrlLetterOf(e) {
 // 好讀文章裡的「搜尋」鍵要怎麼處理：'browser' | 'hint' | null（null＝照舊）。
 //
 // 為什麼原生 `/` 在好讀下不能用（pref 預設開＝不送 PTT）：
-//   pmore 的 mf_search（pmore.c:1125）從 **PTT 端目前頁** mf_forward(1) 起找，而好讀
+//   pmore 的 mf_search（pmore.c）從 **PTT 端目前頁** mf_forward(1) 起找，而好讀
 //   早就自動翻到文末了 ⇒ 起點與使用者眼睛所在位置無關；找不到時 disps = maxdisps
 //   （停在最後一頁）。網頁沒有 API 能開瀏覽器的尋找列，所以改成：
 //   - Ctrl+F → 'browser'：不攔截、不送 PTT（^F 會移走 pmore 的頁指標，見 ctrlLetterOf
@@ -2159,7 +2160,9 @@ EasyReading.prototype._onKeyDown = function(e) {
         break;
     }
   } else if (ctrlLetterOf(e) === 'h') {
-    // ^H ＝ 上一篇（pmore.c:2678 的 mf_viewedNone → READ_PREV）。Ctrl 版與 Alt 版
+    // ^H ＝ 到頂讀上一篇：more.c#more_list_nav_cmds 的 Ctrl('H') → more_cmd_prev_at_top
+    // （at_top＝pmore 回報的 mf_viewedNone ⇒ READ_PREV；不在頂端時落回 pmore.c#pmore_cmds
+    // 的 pmore_cmd_pgup）。走到這裡＝_onKeyDownProcessUI 已捲不動（到頂）。Ctrl 版與 Alt 版
     // 同路，理由見 ctrlLetterOf 上方。
     this._send('\x1b[D\x1b[A\x1b[C');
     stop = true;

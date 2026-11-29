@@ -34,12 +34,12 @@
 
 import { parseVmsgText } from './push_screen';
 
-// bpref.rawmode 的三個值（pmore.c:525-528）。
+// bpref.rawmode 的三個值（pmore.c 的 MFDISP_RAW_* enum）。
 export const MFDISP_RAW_NA = 0; // 預設格式化內容
 export const MFDISP_RAW_NOANSI = 1; // 原始ANSI控制碼
 export const MFDISP_RAW_PLAIN = 2; // 純文字
 
-// 快速設定頁上「直選」該模式的按鍵（pmore.c:2990-2999 的 case '1'/'2'/'3'，
+// 快速設定頁上「直選」該模式的按鍵（pmore.c#pmore_QuickRawModePref 的 case '1'/'2'/'3'，
 // 按下去**立即 return**，不需要 Enter）。
 export const RAW_MODE_KEYS = ['1', '2', '3'];
 
@@ -47,7 +47,7 @@ export function rawModeKey(mode) {
   return RAW_MODE_KEYS[mode] || null;
 }
 
-// PMORE_MSG_PREF_TITLE／PMORE_MSG_PREF_TITLE_QRAW（pmore.c:129-132）。說明頁
+// PMORE_MSG_PREF_TITLE／PMORE_MSG_PREF_TITLE_QRAW（pmore.c 的 #define）。說明頁
 // （「瀏覽程式使用說明」）不含「設定」，刻意不命中。
 const PREF_TITLE_RE = /^ piaip's more: \S+ \S+ (?:設定選項|快速設定)/;
 const QUICK_TITLE_RE = /^ piaip's more: \S+ \S+ 快速設定/;

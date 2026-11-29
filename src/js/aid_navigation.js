@@ -1578,7 +1578,7 @@ AidNavigation.prototype = {
       if (facts.kind === 'article') return { dismiss: true };
       // The OTHER shape of the same 進板畫面. mbbsd/bbs.c#Read:4470 shows the
       // board notes with more(buf, NA), and NA == PMORE_AUTO_EXIT
-      // (pmore.c:199-200) — that mode draws NO footer prompt, so the bottom row
+      // (pmore.c 的 promptend 定義) — that mode draws NO footer prompt, so the bottom row
       // is blank and the cursor parks there ⇒ classifyListScreen says 'prompt',
       // not 'article'. Live-verified 2026-08-16 on Steam: with only the three
       // checks above, the whole jump wedged here (probe → miss → 「切換看板失敗」),

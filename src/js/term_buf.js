@@ -1607,7 +1607,7 @@ TermBuf.prototype = {
   // 編輯器 caption）⇒ 一定不是輸入框。vs_footer 右段配色 VCLR_FOOTER = 0;30;47
   // （vtuikit.h:41）＝fg0/bg7，caption 是 34;46（vtuikit.h:40）不反白，光看顏色會把
   // 「游標 park 在底列右下角」誤判成輸入框；pmore 的 FOOTER3 也是 30;47
-  // （pmore.c:186-191）。反過來 vgetstring 的 prompt 從 col 0 覆寫整列，prompt 在畫面上
+  // （pmore.c 的 PMORE_COLOR_FOOTER3）。反過來 vgetstring 的 prompt 從 col 0 覆寫整列，prompt 在畫面上
   // 時這兩種指紋不可能成立。新版動態指令列讓這件事變常態（CONFIRMED 讀碼 @ piaip.newui：
   // psb.c#psb_main 空列表 move(b_lines, t_columns-1)；pmore 右半改由 vs_cmd_bar 產生）。誤判的後果：nav_key_gate 擋掉
   // 返回手勢、mouse_regions 整幀 NONE、點擊改送 Ctrl-C。

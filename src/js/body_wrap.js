@@ -20,7 +20,7 @@
 //   反向守門      左片段自己就以媒體副檔名收尾 ⇒ 那是剛好寫滿的完整網址，不接
 //
 // 為什麼「寫滿 maxcol」這條單獨看很弱、合起來卻夠：pmore 是**逐字元**硬折行
-// （不斷詞，pmore.c:1836-1900），所以「URL 字元一路跑到 maxcol、下一列 col 0 接
+// （不斷詞，pmore.c#mf_display 的 MFDISP_WRAP_WRAP），所以「URL 字元一路跑到 maxcol、下一列 col 0 接
 // 著仍是 URL 字元」在折行情形下**必然**是同一個 token 被切開。剩下的誤判只有
 // 「某個檔案行剛好正好 78 欄且以網址收尾，而下一個檔案行以 URL 合法 ASCII 起頭、
 // 併起來還是合法 TLD」。
@@ -33,7 +33,7 @@
 import { endsWithMediaExt } from './url_fix';
 import { isUrlCell, validateJoined } from './url_join';
 
-// pmore 的內文顯示寬度 → 最後一個可寫的欄號（pmore.c:1447-1456）：
+// pmore 的內文顯示寬度 → 最後一個可寫的欄號（pmore.c#mf_display 開頭）：
 //   headerw = MFDISP_DBCS_HEADERWIDTH(t_columns-1)   // 無條件捨去成偶數，不切半個中文字
 //   dispw   = headerw - (t_columns - headerw < 2)
 //   maxcol  = dispw - 1

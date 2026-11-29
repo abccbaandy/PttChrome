@@ -10,9 +10,10 @@
 //                        ⇒ 同樣在 row 1
 //   mbbsd/vtuikit.c:722  vs_footer()：一律 move(b_lines, 0) ⇒ 固定在**最後一列**；
 //                        `(` / `)` 在該函式裡有獨立配色，是「一個按鍵」的視覺約定
-//   mbbsd/pmore.c:2195   文章 footer part3 = "(h)按鍵說明 " + "←[q]離開 "
+//   mbbsd/pmore.c        mf_display_footer 的 part3（PMORE_MSG_FOOTER_FLOAT_LONG）＝
+//                        "←[q]離開 " + "(h)按鍵說明 "
 //                        （`←` 是裸的、沒有括號 ⇒ 依規則不可點；相鄰的 `[q]` 可點且同義）
-//   mbbsd/pmore.c:2548   KEY_LEFT 與 'q' 同義（flExit = 1）
+//   mbbsd/pmore.c        pmore_cmds：KEY_LEFT 與 'q' 同為 pmore_cmd_quit
 //
 // **複合鍵逐鍵可點**（2026-09）。`(=[]<>)`（同標題前後篇）、`(/?a)`（搜尋）、
 // `(v/V)`（已讀／未讀）、`(R/y)`、`[↑↓]` 這種多鍵組拆成逐個 atom，各自一顆按鈕，
@@ -167,8 +168,8 @@ export function tokenizeKeyGroup(inner) {
   }
 
   // **串接裡出現數字幾乎一定是「一個數值」而不是「一個一個鍵」。**
-  // 現場：pmore 狀態列的百分比 —— 新版 `(%3d%%)`（pmore.c:2144）在 100 時沒有
-  // 前導空白 ⇒ `(100%)`；舊版狀態列 `(%d%%)`（pmore.c:2125）連 53 都沒有 ⇒
+  // 現場：pmore 狀態列的百分比 —— 新版 `(%3d%%)`（pmore.c#mf_display_footer）在 100 時沒有
+  // 前導空白 ⇒ `(100%)`；舊版狀態列 `(%d%%)`（同函式）連 53 都沒有 ⇒
   // `(53%)`。不擋的話這一列會多出 `1` `0` `0` `%` 四顆**送得出去**的按鈕，
   // 而 `%` 在 pmore 是推文、數字是跳頁（more.c / pmore.c 的獨立 case）。
   // pttbbs 全站真正的複合鍵組沒有一組含數字（唯一的 `[0wb]` 長在 getdata 提示上，

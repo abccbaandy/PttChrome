@@ -18,13 +18,13 @@
 //    do_select、**不**進 Read()——arm 了也只會等到文章列表就解除；upstream adc87d0 起改成
 //    關掉舊列表、由 Read() 重新進板，換到有進板畫面的板時一樣會先畫進板畫面（同一個 prompt arm）。
 //    文章列表的 `(b)進板畫面` 是使用者**要看**，不在入口集合內（不是看板列表畫面）。
-// 3. 動畫：PMORE_AUTO_EXIT 下有 ASCII movie 就自動播放（pmore.c:3094-3110），
-//    footer 是 pmore.c:163-169 的「動畫播放中… 可按 q, Ctrl-C 或其它任意鍵停止」／
+// 3. 動畫：PMORE_AUTO_EXIT 下有 ASCII movie 就自動播放（pmore.c#_pmore2），
+//    footer 是 pmore.c PMORE_MSG_MOVIE_* 的「動畫播放中… 可按 q, Ctrl-C 或其它任意鍵停止」／
 //    「互動式動畫播放中」／「暫停播放動畫」。播放中的按鍵由 mf_movieWaitKey
-//    （pmore.c:3670）用 vkey() **讀掉**，mf_movieSyncFrame 回 0 ⇒ STOP_MOVIE 且
-//    `flExit = 1, retval = READ_NEXT`（pmore.c:3196-3202）⇒ Read() **不**再
+//    （pmore.c）用 vkey() **讀掉**，mf_movieSyncFrame 回 0 ⇒ STOP_MOVIE 且
+//    `flExit = 1, retval = READ_NEXT`（pmore.c#_pmore2）⇒ Read() **不**再
 //    pressanykey，直接 i_read。互動式動畫會遮罩按鍵（mf_movieMaskedInput），但
-//    `q`／Ctrl-C 永遠不可遮罩（pmore.c:3871-3887）⇒ 動畫一律送 `q`。
+//    `q`／Ctrl-C 永遠不可遮罩（pmore.c#mf_movieIsSystemBreak）⇒ 動畫一律送 `q`。
 //    播完才按（自然結束 retval 0）就是 pressanykey，同樣吃掉一鍵 ⇒ 兩種競態都無害。
 // 4. 非動畫的公告：一頁以內 pmore 畫完就自動離開 → pressanykey（vtuikit.c:445，
 //    任何真按鍵；Ctrl-L 不算，所以用空白）。多頁的 PMORE_AUTO_EXIT 不畫 footer
@@ -74,7 +74,7 @@ const STEP_PROBE_AFTER_MS = 700;
 const STEP_PROBE_WINDOW_MS = 700;
 const STEP_HARD_MS = 3000;
 
-// pmore.c:163-169 的三種動畫 footer。「暫停播放動畫，請按任意鍵繼續或 q 中斷」也含
+// pmore.c PMORE_MSG_MOVIE_* 的三種動畫 footer。「暫停播放動畫，請按任意鍵繼續或 q 中斷」也含
 // 「請按任意鍵繼續」——但那裡按任意鍵是**繼續播**，所以動畫判定必須排在 pressanykey 前。
 const MOVIE_FOOTER_RE = /動畫播放中|暫停播放動畫/;
 // pressanykey（vtuikit.h:61 VMSG_PAUSE）。vmsg 帶訊息的「[按任意鍵繼續]」沒有「請」
