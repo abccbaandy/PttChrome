@@ -348,7 +348,7 @@ unit 可以手捏來測分支邏輯，但檔案要有 `// real-input: tests/e2e/
 | IME 組字 | `imeSetComposition`＋`imeCommit`（CDP `Input.imeSetComposition`／`insertText`） |
 | 拖放檔案 | `dragFiles`（回 `{drop, cancel}`）／`dropFiles`：CDP `Input.dispatchDragEvent`，檔案寫進 test output 目錄，MIME 由副檔名決定 |
 | window blur | 見下表 |
-| 觸控拖曳捲動 | `touchDrag`（CDP `Input.dispatchTouchEvent`）：放手前停 100ms（不甩），有捲到就等 `scrollend` 才回來 |
+| 觸控拖曳捲動 | `touchDrag`（CDP `Input.dispatchTouchEvent`）：放手前停 100ms（不甩），拖動中有捲到就等 `scrollend`，只在放手後才捲就等捲動停下 |
 
 window 失焦（Playwright 1.62 實測，`isTrusted`／`document.hasFocus()`）：Playwright 預設開 focus emulation，
 一般的切頁／`bringToFront`／popup **都不會**發 blur。可用：
@@ -364,6 +364,9 @@ window 失焦（Playwright 1.62 實測，`isTrusted`／`document.hasFocus()`）�
   `waitScrollStable` 照樣判穩定）。甩動中的 tap 被拿去停甩動，**只有 pointer／touch 事件、不發 click** ⇒ 點標題不捲、
   點卡片不進板；機器慢時甩動恰好自然結束 ⇒ 本機紅、CI 綠。`touchDrag` 放手前停 100ms（Chromium VelocityTracker
   超過 40ms 沒移動就當速度 0）＋等 `scrollend`。守護 `tests/unit/e2e_real_input.test.js`「touchDrag」。
+- 拖動時捲不動（內容剛好一屏）、放手的 touchend 裡 app 同步換版面讓容器變得捲得動 ⇒ 瀏覽器在該容器上補跑一段
+  ~200ms 減速捲動（與放手速度無關），中途停下且**不發 `scrollend`**（macOS Chromium，`mobile_next_article` 往上拉）。
+  ⇒ `touchDrag` 只對「拖動中就有捲」的等 `scrollend`；只在放手後才捲的，等連續幾幀沒有 scroll。
 - CDP 拖放的 drop 是「先 dragover、再 drop」兩段 IPC，drop 派給 dragover 當下的命中元素。命中元素若在兩段之間
   被卸載（例如還在跑關閉動畫的 Mantine Modal），drop 會派給脫離文件的節點 ⇒ window 上的 listener 收不到、沒人
   preventDefault ⇒ 瀏覽器改開新分頁載入檔案，app 的遮罩卡住。⇒ **拖放前先等上一個對話框真的卸載**

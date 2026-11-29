@@ -233,6 +233,16 @@ describe("touchDrag", () => {
     expect(body).toMatch(/addEventListener\('scrollend'/);
     expect(body).toMatch(/waitForFunction/);
   });
+
+  // 拖動沒捲、放手後版面一換才開始捲的那段，Chromium 不發 scrollend（mobile_next_article 實測）
+  // ⇒ 只等 scrollend 會在快機器逾時。「拖動本身有沒有捲」要在 touchEnd 之前記下來。
+  test("放手後才開始的捲動改等捲動停下（拖動中有沒有捲在 touchEnd 前記下）", () => {
+    const end = body.indexOf("type: 'touchEnd'");
+    const snap = body.indexOf("dragScrolled = st.scrolled");
+    expect(snap).toBeGreaterThan(body.lastIndexOf("setTimeout(r, ", end));
+    expect(snap).toBeLessThan(end);
+    expect(body).toMatch(/polling: 'raf'/);
+  });
 });
 
 describe("掃描器自測", () => {

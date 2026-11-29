@@ -266,12 +266,21 @@ async function hoverFloatTools(page) {
 // scrollend 在 tap 之後才發）⇒ 點標題沒捲、點卡片沒進板。快機器（本機）必撞、慢機器（CI）
 // 甩動在下一步之前已自然結束 ⇒「本機紅、CI 綠」。
 // 沒捲到（下拉重整、拖把手被 preventDefault）就不等：那種拖動不會有 scrollend。
+//
+// **拖動本身沒捲、放手之後才開始捲 ⇒ 等捲動停下（連續 QUIET_FRAMES 幀沒有 scroll），不等 scrollend**。
+// 實測（macOS Chromium，`mobile_next_article` 往上拉開下一篇）：拖動時 `.main` 內容剛好一屏、捲不動；
+// 放手的 touchend 裡 app 同步換成原生鏡像，`.main` 變成捲得動 ⇒ 瀏覽器接著在 `.main` 上跑一段 ~200ms
+// 的減速捲動（跟放手速度無關：放手前停 600ms 照樣發生；不是 JS 呼叫的捲動 API），捲到一半就停、
+// **永遠不發 scrollend**。只等 scrollend ⇒ 快機器 8 秒逾時、慢機器（換版面晚於那段捲動）不撞 ⇒
+// 本機紅、CI 綠。拖動期間有捲到的照舊等 scrollend（甩動撞邊界時 scrollTop 停住但甩動還在，只能靠它）。
+const QUIET_FRAMES = 5;
 async function touchDrag(page, from, to, steps = 8, { settleTimeout = 8000 } = {}) {
   await page.evaluate(() => {
-    const st = { scrolled: false, ended: false };
+    const st = { scrolled: false, ended: false, dragScrolled: false, quiet: 0 };
     const onScroll = () => {
       st.scrolled = true;
       st.ended = false;
+      st.quiet = 0;
     };
     const onEnd = () => {
       st.ended = true;
@@ -298,17 +307,25 @@ async function touchDrag(page, from, to, steps = 8, { settleTimeout = 8000 } = {
   // 幾乎同一時刻送達，算出來的放手速度離譜，本機實測甩動 8 秒以上都不結束（沒有 scrollend），
   // 期間任何 tap 都被拿去停甩動、不產生 click。
   await new Promise((r) => setTimeout(r, 100));
+  // 停的這 100ms（好幾幀）裡拖動造成的 scroll 都已派發：這時有沒有捲過＝「拖動本身有沒有捲」。
+  await page.evaluate(() => {
+    const st = window.__touchDragScroll;
+    if (st) st.dragScrolled = st.scrolled;
+  });
   await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   try {
     // scroll 事件跟著 rendering update 派發：先過兩幀，免得還沒收到就判成「沒捲」。
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    // polling 'raf'：每幀叫一次 ⇒ quiet＝距上一個 scroll 過了幾幀。
     await page.waitForFunction(
-      () => {
+      (quietFrames) => {
         const st = window.__touchDragScroll;
-        return !st || !st.scrolled || st.ended;
+        if (!st || !st.scrolled || st.ended) return true;
+        if (st.dragScrolled) return false;
+        return ++st.quiet >= quietFrames;
       },
-      null,
-      { timeout: settleTimeout }
+      QUIET_FRAMES,
+      { timeout: settleTimeout, polling: 'raf' }
     );
   } catch (e) {
     throw new Error(`touchDrag：拖動捲了畫面，但 ${settleTimeout}ms 內沒等到 scrollend（甩動一直沒停）`);
