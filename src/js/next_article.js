@@ -426,12 +426,14 @@ NextArticle.prototype = {
       self._set({ pending: false });
       // 換文途中被故障停用：沒有人會再叫 _maybeReleaseVeil，遮罩（_shutDown 已拿掉）不再蓋回去。
       if (self._disabled()) {
+        self._revealGridTop();
         self._dropVeil(true);
         return;
       }
       // 失敗：馬上拿掉遮罩，人看得到 PTT 給的原生畫面與錯誤提示（認不出 ⇒ 原生）。
       // 成功：等好讀把新文章畫出來才拿（_maybeReleaseVeil）。
       if (!ok) {
+        self._revealGridTop();
         self._dropVeil(true);
         return;
       }
@@ -570,6 +572,15 @@ NextArticle.prototype = {
     later(function() {
       self._dropVeil(false);
     });
+  },
+
+  // 換文失敗、遮罩拿掉前：`.main` 裝的是 24 列格線（functionMode 鏡像原生／列表）就捲回頂端。
+  // 手機往上拉放手後，瀏覽器會補跑減速捲動——鏡像下面還排著 pending 的卡片 ⇒ 捲得動、被捲下去
+  // 幾十 px。平常下一幀 redraw 的格線分支會歸零；PTT 一幀都沒回（watchdog 判失敗）就沒人歸零，
+  // 拿掉遮罩時原生畫面頂端（標題／看板列）看不到。好讀累積長頁（!_gridRender）的捲動位置歸好讀管，不動。
+  _revealGridTop: function() {
+    const view = this._core.view;
+    if (view && view._gridRender === true && view.mainDisplay) view.mainDisplay.scrollTop = 0;
   },
 
   // immediate：馬上拿掉（失敗、取消）；否則淡出。

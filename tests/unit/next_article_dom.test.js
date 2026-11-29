@@ -209,6 +209,49 @@ test("換文失敗 ⇒ 遮罩馬上拿掉（看得到 PTT 給的原生畫面）"
   expect(veil.hidden).toBe(true);
 });
 
+// 手機往上拉開下一篇：放手後瀏覽器補跑減速捲動，把 24 列原生鏡像（下面還排著 pending 的卡片 ⇒
+// 捲得動）捲下去約 30px。PTT 一幀都沒回（watchdog 判失敗）時不會有 redraw 幫忙歸零 ⇒ 拿掉遮罩那一刻
+// 原生畫面頂端（標題／看板列）被捲掉。格線畫面一律從頂端看；好讀累積長頁的捲動位置歸好讀管，不動。
+test("換文失敗拿掉遮罩：畫面是 24 列格線（原生鏡像）⇒ 捲回頂端", () => {
+  const { core, starts, main } = setup();
+  document.getElementById(NEXT_ARTICLE_ID).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  core.view._gridRender = true; // aid_navigation 讓好讀進 functionMode 鏡像原生
+  main.scrollTop = 30; // 瀏覽器放手後補跑的減速捲動
+  expect(main.scrollTop).toBe(30);
+  starts[0].onEnd({ ok: false });
+  expect(document.getElementById(NEXT_ARTICLE_VEIL_ID).hidden).toBe(true);
+  expect(main.scrollTop).toBe(0);
+});
+
+test("換文中被故障停用、之後才收尾 ⇒ 格線畫面同樣捲回頂端", () => {
+  const { core, next, starts, main } = setup();
+  document.getElementById(NEXT_ARTICLE_ID).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  core.view._gridRender = true;
+  next._disabled = () => true;
+  main.scrollTop = 30;
+  starts[0].onEnd({ ok: false });
+  expect(main.scrollTop).toBe(0);
+});
+
+test("換文失敗但畫面還是好讀累積長頁 ⇒ 不動捲動位置", () => {
+  const { core, starts, main } = setup();
+  document.getElementById(NEXT_ARTICLE_ID).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  core.view._gridRender = false;
+  main.scrollTop = 500;
+  starts[0].onEnd({ ok: false });
+  expect(document.getElementById(NEXT_ARTICLE_VEIL_ID).hidden).toBe(true);
+  expect(main.scrollTop).toBe(500);
+});
+
+test("換文成功 ⇒ 不動捲動位置（新文章由好讀負責）", () => {
+  const { core, starts, main } = setup();
+  document.getElementById(NEXT_ARTICLE_ID).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  core.view._gridRender = true;
+  main.scrollTop = 30;
+  starts[0].onEnd({ ok: true });
+  expect(main.scrollTop).toBe(30);
+});
+
 test("start 沒接（線路忙等）⇒ 遮罩不留", () => {
   const { core } = setup();
   core.aidNavigation.startNum = () => false;

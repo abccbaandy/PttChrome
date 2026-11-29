@@ -70,6 +70,8 @@ async function openSecondPost(page) {
 const card = (page) => page.locator('#nextArticleCard');
 
 async function setup(page) {
+  // 假時鐘要在開機前裝才管得到之後建立的計時器（換文 watchdog）；裝了不暫停＝時間照常流動。
+  await page.clock.install();
   await bootOffline(page, ptt, { nextArticle: true });
   await ptt.applyPrefs(page, { enableEasyReadingList: false });
   await openSecondPost(page);
@@ -94,4 +96,22 @@ test.describe('手機：讀到文末往上拉開下一篇', () => {
     await expect(card(page)).toHaveAttribute('data-pending', '');
   });
 
+  // 放手後瀏覽器補跑減速捲動：24 列原生鏡像下面還排著 pending 的卡片 ⇒ 捲得動、被捲下去。
+  // PTT 一幀都沒回（斷線半開、server 卡住）就沒有 redraw 幫忙歸零 ⇒ 換文 watchdog 判失敗、
+  // 拿掉遮罩時原生畫面的頂端（標題／看板列）要看得到。
+  test('拉過門檻放手後 PTT 不回任何一幀 ⇒ 逾時拿掉遮罩時原生畫面從頂端顯示', async ({ page }) => {
+    const at = await setup(page);
+    await startCapture(page);
+    await touchDrag(page, { x: at.x, y: at.y + 230 }, { x: at.x, y: at.y - 30 });
+    await expect.poll(() => peekCapture(page)).toContain('sTest\r');
+    const veil = page.locator('#nextArticleVeil');
+    await expect(veil).toBeVisible();
+    const scrollTop = () => page.evaluate(() => document.querySelector('.main').scrollTop);
+    // 前提：放手後 .main 真的被瀏覽器捲下去了（沒捲就測不到這個 bug）。
+    await expect.poll(scrollTop).toBeGreaterThan(0);
+    // 不餵任何幀，直接快轉過換文 watchdog（next_article.js NAV_WATCHDOG_MS）。
+    await page.clock.fastForward(46000);
+    await expect(veil).toBeHidden();
+    expect(await scrollTop()).toBe(0);
+  });
 });
