@@ -155,3 +155,13 @@ test("整張 b2u 表：每個 DBCS 字都正好 2 格寬（含漢字等不撐寬
   }
   expect({ count: bad.length, sample: bad.slice(0, 40) }).toEqual({ count: 0, sample: [] });
 });
+
+// 倚天擴充 C8A4–C8B0 這段 [4block] 在 b2u 表連號映到 PUA U+F7EE–F7FA，SymMingLiu 一個字形都沒收
+// ⇒ 整段畫成 ??。symbol_table 曾把 f7f8 寫兩次、漏了 f7f9（C8AF），只有它畫成 PUA 豆腐框。
+test("[4block] C8A4–C8B0 整段都畫成 ??（含 C8AF）", () => {
+  let bytes = "";
+  for (let t = 0xa4; t <= 0xb0; t++) bytes += String.fromCharCode(0xc8, t);
+  const { root } = mountTerminalRow(padRow(bytesToCells(bytes)));
+  const text = root.querySelector('[data-type="bbsline"]').textContent.replace(/\s+$/, "");
+  expect(text).toBe("??".repeat(13));
+});
