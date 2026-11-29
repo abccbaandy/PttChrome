@@ -386,6 +386,15 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
   結果：預設字級的手機推文卡片照舊滿寬，小字級／寬螢幕才跟著內縮。
 - 守護：unit `mobile_side_padding_css.test.js`（各寬×字級開關前後每張卡片行數相同）、offline e2e `mobile_side_padding`。
 
+### 內文行距
+- pref `mobileArticleLineHeight`（預設開）→ `App.onPrefChange` 切 `body.mobileArticleLineHeight`，純 CSS（main.css），只在 `.main.mobileReflow`。
+- 列分類在 `js/line_spacing.js`，`render/screen.js` 只對內文列標（推文／檔頭卡片、合併塊不經過）；分類與 pref 無關、只看該列自己 ⇒ 不進 annotationsKey、dirty-row patch 照舊。
+  - `.lineSpaced`（一般與空白列）→ `line-height: round(1.6em, 1px)`（整數像素，理由同「推文區塊行距」第 4 點）。
+  - `.lineTight`（任一格有背景色，或有框線／方塊／◢◣◤◥）→ 維持 1.0：行距加大會在色塊間拉出橫縫、框線斷開。
+  - `.lineBlank` 夾在兩列 `.lineTight` 之間（CSS `:has(+ …)`）→ 也維持 1.0，ANSI 圖中間的黑列不被拉高。跨分塊邊界不比對（少見，退化成加大）。
+- 只改行高、寬度不變 ⇒ 每列折行數不變；長頁分塊估計高度改 `auto 160lh`（100 列 × 1.6）。
+- 守護：unit `mobile_line_height_css.test.js`、offline e2e `mobile_line_height`。
+
 ### 文末補白收起
 - 成因：文章短於一頁／末頁時 pmore 把 EOF 之後的列清成空白，`pageLines` 照收 ⇒ 推文區下方一大塊空白。
 - `computeAnnotations`（PAGE_READING、`commentCards`）把「最後一列非空白之後」的空白列標 `trailingBlank`（只寫 result、每幀新物件）；

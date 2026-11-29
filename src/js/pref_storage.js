@@ -406,6 +406,10 @@ export const DEFAULT_PREFS = {
   // 最長的一行推文也還放得下時才跟著內縮，原本一行的推文不會被擠成兩行。只改畫法、不送鍵 ⇒
   // 不在安全模式清單。
   mobileArticleSidePadding: true,
+  // 手機好讀文章內文行距加大（body.mobileArticleLineHeight → main.css，列分類在 js/line_spacing.js）：
+  // 內文列 1.6，ANSI 圖／框線列維持 1.0；只改行高、寬度不變 ⇒ 不會多折行。只改畫法、不送鍵 ⇒
+  // 不在安全模式清單。
+  mobileArticleLineHeight: true,
   // PTT 自己畫了 '>' 游標的畫面（列表／選單）不再疊一個閃爍游標 —— 兩個游標同框是
   // 重複資訊。輸入框／編輯器不走 pttbbs 的 cursor_show，閃爍游標照舊顯示，位置資訊
   // 不會消失，所以預設開。判定見 comment_parse.js#hasServerCursorMark。

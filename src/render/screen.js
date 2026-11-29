@@ -21,8 +21,17 @@ import { el } from "./dom";
 import { i18n } from "../js/i18n";
 import { buildRow } from "./row";
 import { buildListCard } from "./list_card";
-import { buildMenuCard, buildMenuBlankRow, buildMenuBannerBar, isBlankRow } from "./menu_card";
-import { bannerSummaryText, isMenuBannerRow, isUsongAlertRow } from "../js/menu_banner";
+import {
+  buildMenuCard,
+  buildMenuBlankRow,
+  buildMenuBannerBar,
+  isBlankRow,
+} from "./menu_card";
+import {
+  bannerSummaryText,
+  isMenuBannerRow,
+  isUsongAlertRow,
+} from "../js/menu_banner";
 import { buildMailCard } from "./mail_card";
 import { buildEssenceCard, buildEssenceCrumb } from "./essence_card";
 import { buildClassRootCard } from "./class_root_card";
@@ -86,8 +95,13 @@ import {
 import { resetImageUnlocks } from "../js/image_load_gate";
 import { computeAnchoredScrollTop, offsetTopWithin } from "../js/scroll_anchor";
 import { ChunkLayer } from "./screen_chunk";
-import { buildQuoteFold, buildQuoteSkipHead, installQuoteCopy } from "./quote_fold";
+import {
+  buildQuoteFold,
+  buildQuoteSkipHead,
+  installQuoteCopy,
+} from "./quote_fold";
 import { applyHangIndent, hangIndentOf } from "../js/hang_indent";
+import { applyArticleLineClasses } from "../js/line_spacing";
 import { imageSizeMode, stepImageZoom } from "../js/image_zoom";
 import { setFullResWanted } from "../js/image_fit";
 import { diag, diagActive } from "../js/diag";
@@ -611,7 +625,9 @@ export class ScreenController {
     // P110 預覽卡的連結走 requestPreview 的同一份快取：懸停不畫卡（OnHover 只畫圖片），
     // 不走快取的話滑過一次就打一次 Worker。圖片照舊每次重新解析（暫時失敗滑過可重試）。
     const preview = (
-      isLinkCardUrl(href) ? requestPreview(href) : of(href).then(resolveSrcToImageUrl)
+      isLinkCardUrl(href)
+        ? requestPreview(href)
+        : of(href).then(resolveSrcToImageUrl)
     ).then(resolveWithImageDOM);
     // 同 requestPreview：不可預覽連結立即 reject，消費端（ImagePreviewer effect）
     // 晚一拍才掛 handler —— 先標記 handled，避免 unhandledrejection。
@@ -1120,7 +1136,11 @@ export class ScreenController {
     if (dropHidden && ann && (ann.quoteHidden || ann.quoteSkip)) {
       const onQuote = enhance && enhance.onQuoteExpand;
       let inner;
-      annotations[row] = { ...ann, quoteHidden: undefined, quoteSkip: undefined };
+      annotations[row] = {
+        ...ann,
+        quoteHidden: undefined,
+        quoteSkip: undefined,
+      };
       try {
         inner = this._buildRowNode(row, lines, annotations);
       } finally {
@@ -1133,7 +1153,13 @@ export class ScreenController {
         inner.__slots = null;
         return fold;
       }
-      const head = buildQuoteSkipHead(inner, row, ann.quoteSkip, ann.quoteKey, onQuote);
+      const head = buildQuoteSkipHead(
+        inner,
+        row,
+        ann.quoteSkip,
+        ann.quoteKey,
+        onQuote,
+      );
       if (inner) {
         head.__slots = inner.__slots;
         inner.__slots = null;
@@ -1299,10 +1325,19 @@ export class ScreenController {
     if (enhance && enhance.menuCards) {
       // 動態看板收成一列（P87，js/menu_banner.js）：只看該列自己（列號＋有沒有字）。
       // 展開時標題列改畫「收起」；收起時動態看板區有字的列各畫一條摘要（CSS 只留第一條）。
-      const banner = enhance.menuCards === true ? enhance.menuBanner : undefined;
+      const banner =
+        enhance.menuCards === true ? enhance.menuBanner : undefined;
       if (banner === "expanded" && row === 0)
-        return buildMenuBannerBar({ row, kind: "head", onToggle: enhance.onMenuBannerToggle });
-      if (banner === "collapsed" && isMenuBannerRow(row) && row < lines.length - 1) {
+        return buildMenuBannerBar({
+          row,
+          kind: "head",
+          onToggle: enhance.onMenuBannerToggle,
+        });
+      if (
+        banner === "collapsed" &&
+        isMenuBannerRow(row) &&
+        row < lines.length - 1
+      ) {
         // 整列空白才收掉；有東西但沒有可讀的字（純框線、色塊）也畫一條（artOnly），
         // 整片都是圖的看板才不會連「展開」都沒有（CSS 有可讀的那條時就藏 artOnly）。
         if (isBlankRow(lines[row])) return buildMenuBlankRow(row);
@@ -1455,8 +1490,17 @@ export class ScreenController {
     });
     // 手機好讀文章折行後的懸掛縮排（P86，js/hang_indent.js）：只看該列自己的行首空白，
     // 不動文字（複製不變）。推文、檔頭、合併塊在上面各自的分支，不會走到這裡。
-    if (enhance && enhance.commentCards && enhance.hangIndent && !(ann && ann.hidden))
+    if (
+      enhance &&
+      enhance.commentCards &&
+      enhance.hangIndent &&
+      !(ann && ann.hidden)
+    )
       applyHangIndent(built.node, hangIndentOf(rowToText(lines[row])));
+    // 手機好讀文章內文行距（js/line_spacing.js）：只看該列自己分類（一般／空白／ANSI 圖），
+    // 行距由 CSS 依 pref 的 body class 加 ⇒ 不進 annotationsKey，切開關不必重畫。
+    if (enhance && enhance.commentCards && !(ann && ann.hidden))
+      applyArticleLineClasses(built.node, lines[row]);
     for (let i = 0; i < built.slots.length; ++i) slots.push(built.slots[i]);
     return built.node;
   }

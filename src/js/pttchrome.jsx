@@ -2278,6 +2278,10 @@ App.prototype.onPrefChange = function(name, value) {
     case 'mobileArticleSidePadding':
       document.body.classList.toggle('mobileArticleSidePad', !!value);
       break;
+    // 手機好讀文章內文行距：純 CSS（main.css `.mobileArticleLineHeight`；列分類在 js/line_spacing.js）。
+    case 'mobileArticleLineHeight':
+      document.body.classList.toggle('mobileArticleLineHeight', !!value);
+      break;
     case 'mobileLayout':
       this.mobileLayoutMode = value;
       this.applyMobileLayout();

@@ -2407,6 +2407,12 @@
   "tooltip_mobileArticleSidePadding": {
     "message": "文章內容不再貼齊螢幕左右邊緣，兩側各留一點空白。推文只在放得下時才跟著內縮，原本一行的推文不會因此變成兩行。"
   },
+  "options_mobileArticleLineHeight": {
+    "message": "手機文章行距加大"
+  },
+  "tooltip_mobileArticleLineHeight": {
+    "message": "好讀文章的內文上下行拉開一點，字不再擠在一起。有背景色的 ANSI 圖與框線維持原本的行距，圖不會被拉出縫；推文不受影響。"
+  },
   "options_mobileEditorSave": {
     "message": "手機編輯器底部導覽加「存檔」"
   },

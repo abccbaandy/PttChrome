@@ -326,6 +326,27 @@ body.mobile-layout:not(.mobileSelectMode) #mainContainer {
 .mobileArticleSidePad .main.mobileReflow #mainContainer span[type="bbsrow"].commentCard.commentCardCont {
   --commentLineMax: max(40em, 80ch);
 }
+/* 手機好讀文章內文行距（pref mobileArticleLineHeight → body.mobileArticleLineHeight）。
+   列的分類在 js/line_spacing.js（render/screen.js 只對內文列標，推文／檔頭卡片不經過）：
+   一般與空白列（.lineSpaced）行距 1.6；ANSI 圖／框線列（.lineTight）維持 1.0，夾在兩列圖
+   中間的空白列（.lineBlank）也退回 1.0，圖不會被拉出橫縫。只改行高、左右寬度不變 ⇒ 不會多折行。
+   - 必須 round(…, 1px) 成整數像素（同下方「推文區塊行距」第 4 點：小數列高會讓反向讀取時
+     scroll anchoring 每幀差半像素而震動）。
+   - 長頁分塊的估計高度跟著放大（100 列 × 1.6），沒排版過的塊捲軸比較不會跳；`auto` 照舊記實測。
+   守護：tests/unit/mobile_line_height_css.test.js、offline e2e mobile_line_height。 */
+.mobileArticleLineHeight .main.mobileReflow #mainContainer span[type="bbsrow"].lineSpaced {
+  line-height: round(1.6em, 1px);
+}
+.mobileArticleLineHeight
+  .main.mobileReflow
+  #mainContainer
+  span[type="bbsrow"].lineTight
+  + span[type="bbsrow"].lineBlank:has(+ span[type="bbsrow"].lineTight) {
+  line-height: inherit;
+}
+.mobileArticleLineHeight .main.mobileReflow #mainContainer > .screenChunk {
+  contain-intrinsic-height: auto 160lh;
+}
 /* 圖片上限 39em 是照 80 欄寬訂的，換行版面的欄寬只剩視窗寬。 */
 .main.mobileReflow .easyReadingImg {
   max-width: 100%;

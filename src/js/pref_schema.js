@@ -732,6 +732,13 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_mobileArticleSidePadding",
     },
     {
+      key: "mobileArticleLineHeight",
+      type: "check",
+      shownIf: "mobileLayoutOn",
+      titleKey: "options_mobileArticleLineHeight",
+      tooltipKey: "tooltip_mobileArticleLineHeight",
+    },
+    {
       key: "mobileEditorSave",
       type: "check",
       shownIf: "mobileLayoutOn",

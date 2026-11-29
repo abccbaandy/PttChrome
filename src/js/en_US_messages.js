@@ -2408,6 +2408,12 @@ export const en_US = {
   "tooltip_mobileArticleSidePadding": {
     "message": "Article text no longer touches the left and right screen edges. Comments are inset only when there is room, so a one-line comment never wraps onto a second line because of it."
   },
+  "options_mobileArticleLineHeight": {
+    "message": "Roomier line spacing for mobile easy reading"
+  },
+  "tooltip_mobileArticleLineHeight": {
+    "message": "Article text lines get more space between them so they no longer crowd together. ANSI art with background colors and box-drawing lines keep the original spacing, so pictures do not get gaps; comments are unchanged."
+  },
   "options_mobileEditorSave": {
     "message": "Add \"Save\" to the mobile editor's bottom bar"
   },
