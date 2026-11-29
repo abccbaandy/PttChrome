@@ -41,12 +41,23 @@ export function setupI18n(callback) {
   i18n_val = locale[getLang()] || zh_TW;
 }
 
+// BCP 47 標記 → app 語系；認不出回 null（看下一個偏好）。繁中＝zh-TW／HK／MO 或帶 Hant
+// script；英文＝任何 en-*。簡中（zh-CN／zh-Hans…）刻意不收。守護 tests/unit/i18n_get_lang.test.js。
+function appLangOf(tag) {
+  const parts = String(tag).toLowerCase().split(/[-_]/);
+  if (parts[0] === 'en') return 'en_us';
+  if (parts[0] !== 'zh') return null;
+  if (parts.includes('hant')) return 'zh_tw';
+  if (parts.includes('hans')) return null;
+  return ['tw', 'hk', 'mo'].includes(parts[1]) ? 'zh_tw' : null;
+}
+
 export function getLang() {
   let langs = navigator.languages ||
     [navigator.language || navigator.userLanguage || ''];
-  for (let lang of langs) {
-    lang = lang.toLowerCase().replace('-', '_');
-    if (lang in locale || lang in loaders) {
+  for (const tag of langs) {
+    const lang = appLangOf(tag);
+    if (lang && (lang in locale || lang in loaders)) {
       return lang;
     }
   }
