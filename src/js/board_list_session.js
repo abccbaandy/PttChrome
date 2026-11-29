@@ -11,9 +11,9 @@
 // `bufferEdgeNum`。
 //
 // 與文章列表的四個**結構性差異**（決定了這支為什麼比較短）：
-//   1. 編號＝1-based 絕對位置且**分頁對齊**（board.c:1710-1716）⇒ 跨頁零重疊，
+//   1. 編號＝1-based 絕對位置且**分頁對齊**（psb.c#psb_sync_cache：base = (curr / rows) * rows）⇒ 跨頁零重疊，
 //      抓頁只要一腿跳號（board_list_parse.boardListFetchTarget），連「錨點跳號
-//      ＋PgUp/PgDn」的兩腿都省了，也不必處理 PgUp/PgDn 的 wrap（board.c:1760-1785）。
+//      ＋PgUp/PgDn」的兩腿都省了，也不必處理 PgUp/PgDn 的 wrap（board.c#board_cmd_pgup／board_cmd_pgdn）。
 //   2. 沒有置底文、沒有黑名單過濾 ⇒ 序列就是整份緩衝，`windowVisibleSequence` /
 //      `visibleListIndices` / pinned 那整套全部不需要。
 //   3. 使用者可就地編輯清單（`a`/`t`/`D`/`m`/`S`/`y`/`c`/`/`）⇒ 這些鍵一律走
@@ -389,15 +389,15 @@ BoardListSession.prototype = {
   //
   // 編號＝絕對位置，但**同變體的不同清單共用同一個編號空間形狀**：分類看板的
   // 目錄列（`NBRD_FOLDER`）按 Enter 會遞迴進另一份 choose_board，footer 變體
-  // 一模一樣（board.c:1279-1290 只看 IS_LISTING_FAV/IN_CLASS）⇒ 只比 variant ＋
+  // 一模一樣（board.c#brdlist_caption／brdlist_foot 只看 IS_LISTING_FAV/IN_CLASSROOT）⇒ 只比 variant ＋
   // 「落點編號在緩衝裡」會把兩份清單混進同一個緩衝。
   // 判準＝落點那一列的**板名**要跟緩衝裡同編號那一列相同。那是我們剛剛讀完的
-  // 看板（`num` 是 static，board.c:1646 ⇒ 退板一定停在原處），對不上就代表
+  // 看板（`num` 是 static，board.c#choose_board ⇒ 退板一定停在原處），對不上就代表
   // 畫面換了一份清單。板名不會因為讀過而變（變的是 cols 8-9 的未讀標記）。
   //
   // **整頁指紋**（2026-09-12）：只比游標那一列不夠。開板的落點守門放寬成排除法
   //（見 `_enqueueLandingKey`）之後，群組看板遞迴進另一份 choose_board 也會經過
-  // suspended，而它的落點是第 1 列（board.c:1985 `num = 0`）——第 1 列剛好同名
+  // suspended，而它的落點是第 1 列（board.c#board_enter_group `*cx->num = 0`）——第 1 列剛好同名
   // 就會把兩份清單 merge 進同一個緩衝（靜默錯誤）。所以整頁掃一遍：落地頁每一列
   // 只要在緩衝裡有同編號的列，板名就必須一致；有任一列矛盾就不是同一份清單。
   // 緩衝沒有的編號不算證據（落地頁本來就可能比緩衝多出邊界列）。
@@ -428,7 +428,7 @@ BoardListSession.prototype = {
 
   // pref 開著 ∧ 終端機列數合法 ∧ 文章好讀沒有正在讀文（同 list_session 的守門，
   // 那條是為了不與文章模式的 render 分支搶畫面）。
-  // 列數下界 24 ＝ server 端的 clamp（`mbbsd/term.c:55`）；**不是** `=== 24`，
+  // 列數下界 24 ＝ server 端的 clamp（`mbbsd/term.c#term_set_size` 的 VALID_TERM_ROWS → MIN_TERM_ROWS）；**不是** `=== 24`，
   // 理由與 list_session._engageEligible 完全相同（見該處長註解）。
   _engageEligible: function() {
     return (
@@ -643,7 +643,7 @@ BoardListSession.prototype = {
     const clipboard = isBrowserClipboardEvent(e);
     // Alt remap（Alt＝PTT 的 Ctrl，全 26 字母）是**本 app 自己造的送鍵入口**，不是
     // 瀏覽器快捷鍵 ⇒ 與 Ctrl 組合同級，必須走 passthrough 的 sync 腿（Alt+W ＝
-    // board.c:1731 Ctrl('W')）。非字母的 Alt 組合才是瀏覽器的，維持放行。
+    // board.c#boardlist_cmds 的 Ctrl('W')）。非字母的 Alt 組合才是瀏覽器的，維持放行。
     // 判定一律走 term_keyboard.isAltRemapEvent，理由同 list_session.onKeyDown。
     const altRemap = isAltRemapEvent(e) ? altRemapCharCode(e) : null;
     if (clipboard || (e.altKey && altRemap === null) || e.metaKey) return;
@@ -660,7 +660,7 @@ BoardListSession.prototype = {
       // _classifyKey 走不到：keyEventToBytes 對 altKey 一律回 null ⇒ 判成 'ignore'。
       // 排在 state gate 之後：交易在飛時與其他鍵一樣被吞掉並給提示。
       // **排在 _classifyKey 之前是承重的**：看板列表的 b 是 PgUp 同義鍵
-      //（board.c:1763），j/k/n/p 是上下移動，順序一反 Alt+B 就變成本地翻頁而不是 ^B。
+      //（board.c#boardlist_cmds：`b` → board_cmd_pgup），j/k/n/p 是上下移動，順序一反 Alt+B 就變成本地翻頁而不是 ^B。
       e.preventDefault();
       this._beginPassthroughBytes(String.fromCharCode(altRemap));
       return;
@@ -699,7 +699,7 @@ BoardListSession.prototype = {
     }
   },
 
-  // 白名單即合約。同義鍵集合照 board.c:1751-1840 的 switch（newui：`board.c#boardlist_cmds`，同一組）：
+  // 白名單即合約。同義鍵集合照 `board.c#boardlist_cmds`（舊版是 choose_board 裡的 switch，同一組）：
   //   PgUp: KEY_PGUP / 'P' / 'b'（**多了 'b'**，read.c 沒有）
   //   PgDn: KEY_PGDN / ' ' / 'N'
   //   ↑: KEY_UP / 'p' / 'k'   ↓: KEY_DOWN / 'n' / 'j'
@@ -998,7 +998,7 @@ BoardListSession.prototype = {
   //
   // 形狀照抄 list_session._beginInplaceTransaction：凍住畫面 →（必要時）跳號同步
   // 真游標 → 送真鍵 → 等真回應 → 採用真落點。`t`/`v`/`V` 都是**對游標所在那一列**
-  // 動作的（board.c:1802/1871），本地導覽零網路 ⇒ 真游標落後時必須先同步。
+  // 動作的（board.c#board_cmd_tag／board_cmd_mark_read 取 ctx->curr），本地導覽零網路 ⇒ 真游標落後時必須先同步。
   // opts.onDone：落地回到 buffer 之後呼叫（右鍵「設為已讀」用來說結果）。
   _beginInplaceTransaction: function(bytes, opts) {
     const r = transitionBoardListSession(this.state, {
@@ -1328,7 +1328,7 @@ BoardListSession.prototype = {
   // 背景填充：先往下、下面到邊了再往上。一次一條命令，由 onDone 串起來，絕不平行。
   //
   // **兩個方向都要**（2026-09-03 實測）：`choose_board` 的 `num` 是 static
-  //（board.c:1646），PTT 記得上次離開的位置 ⇒ 進來常常直接落在**最後一頁**。
+  //（board.c#choose_board），PTT 記得上次離開的位置 ⇒ 進來常常直接落在**最後一頁**。
   // 只往下填的話那一腿一次就撞到板尾（`search_num` 夾值），背景填充就此結束，
   // 畫面只剩落點那幾列＋一整片空白列，上面整份清單要等使用者自己按 ↑ 才補得回來。
   //
@@ -1452,7 +1452,7 @@ BoardListSession.prototype = {
   },
 
   // 把 server 的真游標對到本地選取。`choose_board` 的 `num` 是 **static**
-  // （board.c:1646）⇒ 離開／進板的落點都由它決定，游標不同步就會進錯看板。
+  // （board.c#choose_board）⇒ 離開／進板的落點都由它決定，游標不同步就會進錯看板。
   _enqueueCursorSyncJump: function(kind, onSynced, onFail) {
     const num = this._selectedNum;
     const self = this;
@@ -1488,7 +1488,7 @@ BoardListSession.prototype = {
     });
   },
 
-  // Enter／→：進入選取的看板。落點有三種（board.c:1928-2018）：
+  // Enter／→：進入選取的看板。落點有三種（board.c#board_cmd_select → board_enter_fav_folder／board_enter_normal／board_enter_group）：
   //   一般看板  → Read() → 文章列表（交給 ListSession／原生）
   //   目錄・群組看板 → 遞迴 choose_board ⇒ **另一份看板列表**（新的編號空間）
   //   分隔線・禁入板 → server **一個 byte 都不回**（switch 直接 break）
@@ -1519,7 +1519,7 @@ BoardListSession.prototype = {
   },
 
   // ←／q：回上層。同樣要先同步真游標 —— `num` 是 static，離開時的游標位置就是
-  // 下次進來的落點（board.c:1646、2010「num = tmp1」的還原邏輯同源）。
+  // 下次進來的落點（board.c#choose_board；board_enter_group 的「*cx->num = tmp1」還原邏輯同源）。
   _beginLeave: function() {
     this._freezeForTransaction();
     const self = this;
@@ -1549,7 +1549,7 @@ BoardListSession.prototype = {
   // 守門是**排除法**：只有落在「另一個編號空間」（另一份看板列表、上一層選單）
   // 才收攤。**不可以寫成「落點是文章列表才 suspend」**——開板的落地幀通常根本
   // 不是文章列表：`Read()` 在 `i_read()` 之前先跑 `more(<板>/notes)` ＋
-  // `pressanykey()`（bbs.c:4646-4655），也就是進板畫面（ctx 'other'）。它只在
+  // `pressanykey()`（bbs.c#Read：more(notes) 後 pressanykey），也就是進板畫面（ctx 'other'）。它只在
   // `currbid != bnote_lastbid` 時出現（同一連線第二次進同一板就沒有）⇒ 白名單版
   // 的守門會時好時壞。
   // 落點未知（facts 缺）同樣保留緩衝，交給退板落地幀的 `landedSameList` 指紋。
@@ -1890,9 +1890,9 @@ BoardListSession.prototype = {
       this._queue.expedite(250);
   },
 
-  // End = 原生 End 直通（`\x1b[4~`）。board.c:1768 CONFIRMED：`KEY_END`/`$` →
-  // `num = brdnum - 1`（psb.c:62-64 的 psb_default_input_processor 同義）。
-  // 舊做法是 `99999999\r`（search_num 夾到最後一項，stuff.c:189-208）；改直通
+  // End = 原生 End 直通（`\x1b[4~`）。board.c#boardlist_cmds CONFIRMED：`KEY_END`/`$` →
+  // board_cmd_end `curr = total - 1`（psb.c#psb_cmd_end 同義）。
+  // 舊做法是 `99999999\r`（stuff.c#search_num 夾到最後一項）；改直通
   // 原生鍵是使用者 2026-09-05 的決定，`fullRepaint` 保證有回應。
   //
   // 佇列忙碌時**不再靜默丟棄**（回報「Home/End 有時失效」）：舊碼
@@ -1947,8 +1947,8 @@ BoardListSession.prototype = {
     });
   },
 
-  // Home = 原生 Home 直通（`\x1b[1~`）。board.c:1830 CONFIRMED：`KEY_HOME`/`'0'`
-  // → `num = 0` ⇒ 落在第 1 項（編號＝絕對位置，恆存在）。其餘同 _requestEnd。
+  // Home = 原生 Home 直通（`\x1b[1~`）。board.c#boardlist_cmds CONFIRMED：`KEY_HOME`/`'0'`
+  // → board_cmd_home `curr = 0` ⇒ 落在第 1 項（編號＝絕對位置，恆存在）。其餘同 _requestEnd。
   _requestHome: function() {
     if (this._queue.hasKind(BRD_CMD_PREFIX + 'jump-')) return;
     const self = this;

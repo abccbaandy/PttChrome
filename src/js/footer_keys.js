@@ -4,11 +4,14 @@
 // ` 文章選讀  (y)回應(X)推文(^X)轉錄 …` 裡的每一組括號變成可點按鈕。
 //
 // pttbbs 原始碼校準（依 CLAUDE.md「PTT 邏輯不准猜」逐條查證，不是從畫面反推）：
-//   mbbsd/bbs.c:663      readtitle()：showtitle() 佔 row 0，緊接 outs("[←]離開 …\n")
-//                        ⇒ 看板文章列表的提示列固定在 **row 1**
-//   mbbsd/board.c:1330   看板列表：outs("[←][q]回上層 [→][r]閱讀 [↑↓]選擇 …\n")
-//                        ⇒ 同樣在 row 1
-//   mbbsd/vtuikit.c:722  vs_footer()：一律 move(b_lines, 0) ⇒ 固定在**最後一列**；
+//   mbbsd/read.c#read_header  文章列表：readtitle() 佔 row 0，接著
+//                        vs_cmd_bar(VS_SUB_HEADER, …) 畫提示列（舊版是 readtitle 直接
+//                        outs("[←]離開 …\n")）⇒ 兩代都固定在 **row 1**
+//                        （vtuikit.c#vs_row_line：VS_SUB_HEADER ＝ row 1）
+//   mbbsd/board.c#brdlist_foot  看板列表：vs_cmd_bar(VS_SUB_HEADER|VS_FOOTER, …)
+//                        （舊版 outs("[←][q]回上層 [→][r]閱讀 [↑↓]選擇 …\n")）⇒ 同樣在
+//                        row 1；分類看板根目錄（IN_CLASSROOT）只畫 VS_FOOTER
+//   mbbsd/vtuikit.c#vs_footer  一律 move(b_lines, 0) ⇒ 固定在**最後一列**；
 //                        `(` / `)` 在該函式裡有獨立配色，是「一個按鍵」的視覺約定
 //   mbbsd/pmore.c        mf_display_footer 的 part3（PMORE_MSG_FOOTER_FLOAT_LONG）＝
 //                        "←[q]離開 " + "(h)按鍵說明 "
@@ -63,7 +66,7 @@ const NAMED_KEYS = {
 };
 
 // 具名鍵的比對**大小寫不敏感**：pttbbs 同一顆鍵在不同檔案裡寫法不一致
-// （`enter` announce.c:271／`TAB` talk.c:1355／`END`・`DEL` psb.c:205,648）。
+// （舊版各檔硬寫的提示字串有 `enter`／`TAB`；新 psb 由 psb.c#psb_key_name 產生 `End`・`DEL`）。
 // 這張表是「小寫名 → 原名」的反查索引，NAMED_KEYS 本身維持原樣（可讀）。
 const NAMED_KEYS_CI = (() => {
   const m = new Map();
@@ -289,7 +292,7 @@ export function functionKeyRows(pageState, rows, menuScreen) {
   if (!rows || rows < 2) return null;
   switch (pageState) {
     // 1 MENU（看板列表／信件列表／精華區；選單見上）、2 LIST（文章列表）、4 LIST 變體：
-    // 提示列在 row 1（bbs.c:663 / board.c:1330），vs_footer 在最後一列。
+    // 提示列在 row 1（read.c#read_header / board.c#brdlist_foot 的 VS_SUB_HEADER），vs_footer 在最後一列。
     case PAGE_STATE.MENU:
       return menuScreen ? [rows - 1] : [1, rows - 1];
     case PAGE_STATE.LIST:

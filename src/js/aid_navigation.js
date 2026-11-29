@@ -8,20 +8,21 @@
 //   # <aid> ⏎     (AID search — cursor lands on the target row)
 //   ⏎             (open the article)
 //
-// …but ONLY when the pager is in currstat == READING. mbbsd/more.c:102-112 gates
-// both s (RET_SELECTBRD) and # (RET_SELECTAID) on it, so inside a 站內信
+// …but ONLY when the pager is in currstat == READING. only the board post reader
+// binds s (RP_SELECTBRD) and # (RET_READ_AID) — mbbsd/bbs.c#read_post_cmds (older
+// servers: more.c gated both on currstat == READING), so inside a 站內信
 // (currstat == RMAIL) they are DONOTHING and "s<board>\r" gets eaten KEY BY KEY
 // as pager hotkeys instead (Y=回信給所有人, X/%=推文, T=改標題, E=編輯…) — a
 // misfire, not just a no-op (回報實錄 ptt-debug-20260813: 畫面直接跳到另一封信).
 // So the sequence is preceded by an ESCAPE preamble whenever the footer does not
 // prove READING (parsePagerFooterContext, single-directional — see string_util):
 //   ← × n         (back out one level per press until 【主功能表】)
-// 主功能表 is the only safe place to resume from: mbbsd/menu.c:498 routes s in
+// 主功能表 is the only safe place to resume from: mbbsd/menu.c#menu_cmd_select_board routes s in
 // MMENU/TMENU/XMENU to ReadSelect() → do_select() → a real board entry, whereas
-// mbbsd/board.c:1902's s (看板列表/我的最愛/分類看板) is a SEARCH that only moves
-// the cursor. The price is that ReadSelect() calls Read(), which shows the board's
-// 進板畫面 + pressanykey on this session's first entry (mbbsd/bbs.c:4482-4492) —
-// the in-article path never does (more.c:177 calls Select() alone) — so the
+// mbbsd/board.c#board_cmd_search_global's s (看板列表/我的最愛/分類看板) only
+// moves the cursor when the board is in the current list. The price is that ReadSelect() calls Read(), which shows the board's
+// 進板畫面 + pressanykey on this session's first entry (mbbsd/bbs.c#Read) —
+// the in-article path never did on older servers (pmore s called Select() alone) — so the
 // via-menu board jump also dismisses those. See _enqueueBoardJump.
 // Each step is a serialized CommandQueue command completed by CONTENT (an
 // expect over the settle facts), exactly like list_session's transactions.
@@ -89,7 +90,7 @@ import { screenOf } from './screen_model';
 // still classifies as clean-list. Exported because long_push_session runs the
 // same `#<aid>⏎` transaction to pin its cursor — one regex, one place.
 //
-// The two literals are read.c:468-472: 「找不到這個文章代碼(AID)，可能是文章已
+// The two literals are read.c#select_by_aid (not_found): 「找不到這個文章代碼(AID)，可能是文章已
 // 消失，或是你找錯看板了」(n < 0) and 「不合法的文章代碼(AID)，請確定輸入是正確
 // 的」(aidu <= 0). 「不正確」 never actually appeared in either — it is kept only
 // so the guard never gets NARROWER than it used to be.
@@ -118,12 +119,12 @@ export function postInfoAnswer(rowTexts, rows) {
     if (!info) info = parsePostInfoAid(rowTexts[r]);
     if (!fromUrl) fromUrl = parsePostInfoUrl(rowTexts[r]);
   }
-  // 同一個框的第二列（bbs.c:3713）帶著完整網址。currboard 為空時第一列的
-  // 板名會印「不明」（bbs.c:3701），網址裡的看板卻一直是對的 ⇒ 補得回來。
+  // 同一個框的第二列（bbs.c#view_postinfo）帶著完整網址。currboard 為空時第一列的
+  // 板名會印「不明」（舊版 bbs.c view_postinfo；upstream 已無此字串，保留相容），網址裡的看板卻一直是對的 ⇒ 補得回來。
   if (info && !info.board && fromUrl) info = { aid: info.aid, board: fromUrl.board };
   if (info) return { info: info };
   if (fromUrl) return { info: fromUrl };
-  // Box is up but this post has no AID (bbs.c:3707 prints a bare frame
+  // Box is up but this post has no AID (bbs.c#view_postinfo prints a bare frame
   // line). A real answer — stop waiting and move on without an upgrade.
   const lastRow = rowTexts[(rows || rowTexts.length) - 1] || '';
   return PRESS_ANY_KEY_RE.test(lastRow) ? { info: null } : false;
@@ -150,7 +151,7 @@ const VMSG_TAIL_RE = /\[按任意鍵繼續\]\s*$/;
 
 // Escape presses allowed before giving up. 站內信 needs 3 (信件內容 → 信件列表 →
 // 郵件選單 → 主功能表); the slack covers deeper nests. A cap is mandatory: with an
-// over-quota mailbox mbbsd/menu.c:493 turns ← in the MAIL menu into 'R' (forced
+// over-quota mailbox mbbsd/menu.c#menu_cmd_left turns ← in the MAIL menu into 'R' (forced
 // back into reading mail), so the screen keeps changing but never reaches MMENU.
 const MAX_ESCAPE_STEPS = 6;
 
@@ -159,7 +160,7 @@ const MAX_ESCAPE_STEPS = 6;
 // one side (2026-09 的置底文 bug 兩邊同時壞，就是因為判準被抄了一份).
 //
 // Success = select_by_aid parked the cursor on a row in the entry area with the
-// board title still up (mbbsd/read.c:478 `*pnew_ln = n + 1` → cursor_pos).
+// board title still up (mbbsd/read.c#select_by_aid `*pnew_ln = n + 1` → cursor_pos).
 //
 // Deliberately NOT gated on kind === 'clean-list': the AID-jump landing leaves the
 // bottom footer row BLANK (the # prompt cleared it and the jump repaint doesn't
@@ -167,17 +168,17 @@ const MAX_ESCAPE_STEPS = 6;
 // the classifier reads 'transient' on a perfectly good landing.
 //
 // 置底（★）列也算落地：select_by_aid searches `.DIR.bottom` BEFORE `.DIR`
-// (read.c:403-424) ⇒ a pinned post IS found and the cursor parks on its row — but
-// PTT prints ★ where the number would go (bbs.c:843 `outs("  " ANSI "  ★ ")` vs
+// (read.c#select_by_aid) ⇒ a pinned post IS found and the cursor parks on its row — but
+// PTT prints ★ where the number would go (bbs.c#readdoent `outs("  " ANSI "  ★ ")` vs
 // `prints("%7d", num)`) ⇒ facts.cursorRowNum is null there by construction. The old
 // predicate hard-rejected that, read a correct landing as a miss and never sent the
 // opening ⏎ (使用者回報：置底文的 deep link 卡在列表上進不了文章). PTT itself has no
-// trouble with that ⏎: read.c:999-1008 turns a cursor past bottom_line into an index
+// trouble with that ⏎: read.c#read_view_real_recno turns a cursor past bottom_line into an index
 // into `.DIR.bottom`. isPinnedListRow's contract — only ask it about rows whose
 // recovered number is null — is honoured because cursorRowNum is tested first.
 //
 // 「找不到」 is rejected by the entry-area bound, NOT by the missing number:
-// read.c:466-476 does `move(21,0); clrtobot(); move(22,0); prints(…); pressanykey()`,
+// read.c#select_by_aid does `move(21,0); clrtobot(); move(22,0); prints(…); pressanykey()`,
 // so the message sits on row rows-2 and the pressanykey bar on rows-1
 // (vtuikit.c#vshowmsg's `move(b_lines, 0)`), leaving the cursor on rows-1.
 // The last-row text guards are belt-and-braces. AID_NOT_FOUND_RE must NOT be scanned
@@ -303,7 +304,7 @@ export const SLOW_STEP_BUDGET = {
 const PROGRESS_HINT_MS = 8000;
 
 // Dismisses the Q post-info box's pressanykey() (= vmsg(NULL), which consumes
-// exactly ONE key — mbbsd/vtuikit.c:439-455).
+// exactly ONE key — mbbsd/vtuikit.c#vmsg).
 //
 // It CANNOT be \f: Ctrl-L is swallowed by mbbsd/io.c#system_key_hook (:196-203)
 // which answers KEY_INCOMPLETE, and vkey() loops on that (:432-434) — the byte
@@ -1166,10 +1167,10 @@ AidNavigation.prototype = {
   },
 
   // Step 0 (forward jumps only): Q → the post-info box, which is the ONLY way
-  // to learn the AID of the article we are leaving (mbbsd/more.c:70 →
-  // bbs.c#view_postinfo:3691-3705). That AID becomes the back anchor, and it is
+  // to learn the AID of the article we are leaving (mbbsd/bbs.c#read_post_cmds Q →
+  // RP_QUERYINFO → bbs.c#view_postinfo). That AID becomes the back anchor, and it is
   // the only anchor that survives a `/` search: MODE_SELECT renumbers the list
-  // into its own space (read.c:661-665), so a number captured there points at a
+  // into its own space (read.c#select_read), so a number captured there points at a
   // different article once `s<board>` drops us back on the real list.
   // Same trick BePTT uses for ground truth (see docs/enhanced-addon.md §B).
   //
@@ -1211,11 +1212,12 @@ AidNavigation.prototype = {
   // footer of a very long post is byte-identical to theirs) but the header
   // names a board. Same free-path-then-Q as _enqueueOriginAid; what Q does in
   // each candidate context (CONFIRMED by reading the source):
-  //   READING  bbs.c:2381 view_postinfo → the box (pressanykey) over the list.
+  //   READING  bbs.c#read_post RP_QUERYINFO → view_postinfo → the box (pressanykey) over the list.
   //            The box itself PROVES READING ⇒ continue exactly like the
   //            reading path (dismiss + `s` on the list).
-  //   精華區   more() returns RET_DOQUERYINFO, announce.c:1185-1218's loop hits
-  //            `else break` ⇒ back to the 精華區 menu, no box ⇒ probe → miss →
+  //   精華區   announce.c#announce_cmd_select's more_ex binds no Q (older
+  //            servers: RET_DOQUERYINFO fell into the loop's `else break`) ⇒ back
+  //            to the 精華區 menu, no box ⇒ probe → miss →
   //            onFail ⇒ escape preamble from wherever we now are.
   //   站內信   has no 看板 in its header (_articleBoard null) ⇒ never gets here.
   _enqueueOriginAidUnproven: function(run) {
@@ -1248,15 +1250,15 @@ AidNavigation.prototype = {
   // 「本篇是哪一篇」的免費路徑：文章本文末尾那行
   //   ※ 文章網址: https://www.ptt.cc/bbs/<Board>/M.<v1>.A.<v2>.html
   // 已經把檔名寫在畫面上，aid_codec 直接換算成 AID ⇒ **零指令、畫面完全不動**。
-  // 按 Q 相對之下很貴：mbbsd/bbs.c:2375-2377 回 FULLUPDATE，一定被抛回文章列表，
+  // 按 Q 相對之下很貴：mbbsd/bbs.c#read_post 的 RP_QUERYINFO 回 FULLUPDATE，一定被抛回文章列表，
   // 得再花 ␣ + ⏎ 兩個指令回來（使用者看得到畫面在閃）。
   //
   // 回 { board, aid } 或 null（null ⇒ 呼叫端退回按 Q，行為與這個功能不存在時相同）。
   //
   // **看板守門不可省**：轉錄文會原樣複製原文內容、連原文那行網址一起帶進來
-  // （mbbsd/bbs.c:2162-2179）。所幸 pttbbs 擋掉同板轉錄（bbs.c:2097「同板不需轉錄。」），
+  // （mbbsd/bbs.c#cross_post）。所幸 pttbbs 擋掉同板轉錄（bbs.c#cross_post「同板不需轉錄。」），
   // 所以「網址裡的看板 ≠ 目前文章的看板」就足以判定看板間轉錄的原文。
-  // **但信箱轉錄擋不住**（mbbsd/mail.c:2067：先把文章寄到自己信箱、再從信箱轉回同一個
+  // **但信箱轉錄擋不住**（mbbsd/mail.c#mail_cross_post：先把文章寄到自己信箱、再從信箱轉回同一個
   // 看板 ⇒ 網址看板與本篇相同）：轉錄文本身沒有網址列，所以一看到列首的
   // 「※ [本文轉錄自 …]」就整篇放棄免費路徑、退回按 Q（aid_parse.isCrossPostHeaderLine）。
   findLocalPostAid: function() {
@@ -1401,8 +1403,8 @@ AidNavigation.prototype = {
   },
 
   // Put the reader back on the post after a Q that was asked purely to LEARN the
-  // AID (「複製本篇連結」). Reading the info box is not free: mbbsd/bbs.c:2375-2377
-  // answers RET_DOQUERYINFO with `view_postinfo(...); return FULLUPDATE;` — the
+  // AID (「複製本篇連結」). Reading the info box is not free: mbbsd/bbs.c#read_post
+  // answers RP_QUERYINFO with `view_postinfo(...); return FULLUPDATE;` — the
   // FULLUPDATE leaves the pager and repaints the LIST. So after Q the user is on
   // the article list no matter what, with the cursor still parked on the post
   // (i_read never moved it). Two keys put it back:
@@ -1526,7 +1528,7 @@ AidNavigation.prototype = {
   },
 
   // Dismiss the 進板畫面 that ReadSelect() → Read() shows on this session's first
-  // entry to a board (mbbsd/bbs.c:4482-4492: more(notes) then pressanykey()).
+  // entry to a board (mbbsd/bbs.c#Read: more(notes) then pressanykey()).
   // ← leaves the pmore pager AND satisfies pressanykey, so one key handles both.
   _enqueueEnterBoardDismiss: function(run, round) {
     const self = this;
@@ -1788,8 +1790,8 @@ AidNavigation.prototype = {
     });
   },
 
-  // Board-only anchor: pttbbs restored this board's cursor for us (getkeep,
-  // mbbsd/read.c:105/1171), so the article we left is under the cursor — but
+  // Board-only anchor: pttbbs restored this board's cursor for us (read.c#getkeep,
+  // called from read.c#read_loader), so the article we left is under the cursor — but
   // nothing here IDENTIFIES it, so the last keypress is the user's to make.
   _finishAtList: function(run) {
     this.active = false;
@@ -1809,7 +1811,7 @@ AidNavigation.prototype = {
   //     hook) or on the list. Old servers switch boards in place (do_select, no
   //     進板畫面); upstream adc87d0 closes the list and Read() re-enters, so the
   //     board's 進板畫面 may come first — see _boardJumpExpect.
-  //   viaMenu=true:  sent at 主功能表 after the escape preamble (menu.c:498 →
+  //   viaMenu=true:  sent at 主功能表 after the escape preamble (menu.c#menu_cmd_select_board →
   //     ReadSelect() → do_select() + Read()), so the landing may be preceded by
   //     the board's 進板畫面 + pressanykey — dismissed by _onBoardLanding.
   //   dismissFirst: the Q post-info box is still up (its pressanykey is waiting
