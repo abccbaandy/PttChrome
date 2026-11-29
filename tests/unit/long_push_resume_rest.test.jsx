@@ -7,9 +7,9 @@
 import { render, screen, act, fireEvent } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import ContextMenu from "../../src/components/ContextMenu";
+// ContextMenu 的 React.lazy 對話框在檔案層級先載好（冷載入不算進 waitFor／findBy 的 1s）。
+import "./helpers/preload_context_menu_lazy";
 import LongPushErrorModal from "../../src/components/ContextMenu/LongPushErrorModal";
-// ContextMenu 以 React.lazy 載長推文輸入框：先在檔案層級載好（冷載入不算進 case 的時間）。
-import "../../src/components/ContextMenu/LongPushModal";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 import { setupI18n, i18n } from "../../src/js/i18n";
 import { DEFAULT_PREFS } from "../../src/js/pref_storage";
