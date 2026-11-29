@@ -233,7 +233,7 @@ term.ptt.cc 原版把畫面切成六個區域；本 client 除了中間的 `ente
 2. **主功能表不給**（pageState 1 只在看板列表成立）。依據 `mbbsd/menu.c:508,517`：
    主功能表的 `KEY_HOME`／`KEY_PGUP` 是**下一項**、`KEY_END`／`KEY_PGDN` 是**上一項**，
    點「跳第一頁」會做出相反的事。看板列表則是真的跳（`board.c:1830,1768`
-   `num = 0` / `brdnum-1`），文章列表 `read.c:893,898`、文章內 `pmore.c:2585,2590`
+   `num = 0` / `brdnum-1`），文章列表 `read.c:893,898`、文章內 `pmore.c#pmore_cmd_home`／`pmore_cmd_end`
    （`mf_goTop` / `mf_goBottom`）都對得上。判準是標題列的 `【看板列表】`（走 `screen_titles.js#rowHasTitle`，兼容去括號形狀）
    （`term_buf.isBoardListScreen`，與 `board_list_parse.classifyBoardListScreen`
    的第一條判斷同一個指紋）。
@@ -795,7 +795,7 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 | 1. 整組本來就是一個鍵 → 單一 atom | `Ctrl-P` `^X` `PgUp` `y`。**必須最前面**，否則 `Ctrl-P` 會被第 2 條當成「Ctrl 到 P」 |
 | 2. 範圍寫法 → 整組 null | `(0-9)` `(1-9)` `(2 - 9)` `(0~255)` |
 | 3. 含 `/` 且切完每段都非空 → 每段各自必須恰好是一個 atom | `(v/V)` `(X/%)` `(enter/→)`；`(^Z/F1)` 因為 `F1` 查不到 byte 而**整組**不可點 |
-| 4. 串接裡含**數字** → 整組 null | pmore 狀態列的 `(100%)`（`pmore.c:2144` 的 `(%3d%%)`，100 沒有前導空白）與舊版狀態列的 `(53%)`（`pmore.c:2125` 的 `(%d%%)`）—— 不擋就會多出 `1` `0` `0` `%` 四顆**送得出去**的按鈕（`%` 在 pmore 是推文、數字是跳頁）。只管串接：`(1)` 走規則 1、`(0-9)` 走規則 2 |
+| 4. 串接裡含**數字** → 整組 null | pmore 狀態列的 `(100%)`（`pmore.c#mf_display_footer` 的 `(%3d%%)`，100 沒有前導空白）與舊版狀態列的 `(53%)`（`pmore.c#mf_display_footer` 的 `(%d%%)`）—— 不擋就會多出 `1` `0` `0` `%` 四顆**送得出去**的按鈕（`%` 在 pmore 是推文、數字是跳頁）。只管串接：`(1)` 走規則 1、`(0-9)` 走規則 2 |
 | 5. 其餘 → 串接掃描（多字元具名鍵長的優先 → `Ctrl-X`／`^X` → 單一 ASCII 可見字元） | `[↑↓]` `(=[]<>)` `(/?a)`（第一段是空字串 ⇒ 落到這條）`(k↑j↓)` `(X%)` `(←q)` |
 | 任何一步認不出來 → 整組 null | `(空白/PgDn)`（`空白` 不是鍵名，`NAMED_KEYS` 只有 `空白鍵`）、`(A, B, C...)`、`[正常白字黑底]`、`(1~30天)` |
 
@@ -835,8 +835,8 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 - `mbbsd/board.c:1330`：看板列表同樣在 row 1
 - `mbbsd/vtuikit.c:722` `vs_footer()`：一律 `move(b_lines, 0)` ⇒ **最後一列**；
   `(` / `)` 有獨立配色，是「一個按鍵」的視覺約定
-- `mbbsd/pmore.c:2195`：文章 footer part3 ＝ `(h)按鍵說明 ` ＋ `←[q]離開 `
-  （`←` 是裸的沒括號 ⇒ 依規則不可點；相鄰的 `[q]` 可點且同義，`pmore.c:2548` 兩者
+- `mbbsd/pmore.c#mf_display_footer`：文章 footer part3 ＝ `(h)按鍵說明 ` ＋ `←[q]離開 `
+  （`←` 是裸的沒括號 ⇒ 依規則不可點；相鄰的 `[q]` 可點且同義，`pmore.c#pmore_cmds` 表兩者
   都是 `flExit = 1`）
 
 ⇒ `functionKeyRows`：pageState 1/2/4 → `[1, rows-1]`；3 → `[rows-1]`；其餘 → `null`。

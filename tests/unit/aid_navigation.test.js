@@ -1242,7 +1242,7 @@ describe("startExternal（deep link）", () => {
   test("REGRESSION：沒有 footer 的進板畫面（PMORE_AUTO_EXIT）也要能關掉", () => {
     // 實測 2026-08-16（Steam 板）：跳轉卡死在進板畫面。
     // mbbsd/bbs.c#Read:4470 用 more(buf, NA)，NA = PMORE_AUTO_EXIT
-    // （pmore.c:200）—— 這個模式**不畫 footer prompt**，所以末列是空的、游標
+    // （pmore.c 的 promptend 定義）—— 這個模式**不畫 footer prompt**，所以末列是空的、游標
     // park 在末列 ⇒ classifier 說 'prompt'，而 _boardLandingExpect 原本的三個
     // 分支（clean-list / 請按任意鍵 / article）一個都不匹配 → 永遠等下去 →
     // probe → miss →「切換看板失敗」。

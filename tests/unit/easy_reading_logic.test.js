@@ -1528,7 +1528,7 @@ describe("EasyReading._onViewUpdated 快路徑去重", () => {
 // 舊作法是送 Home（\x1b[1~ → pmore#mf_goTop）**整篇重讀**。在 4700 行的超長文上，那正是
 // 使用者看到的「讀到一半自動從第一頁開始重讀」——治療比疾病還糟。
 //
-// 新作法用 pmore 的 goto-line（pmore.c:2735 `case ':'` → pageMode=0 → getdata_buf →
+// 新作法用 pmore 的 goto-line（pmore.c#pmore_cmd_goto_line → pageMode=0 → getdata_buf →
 // `if (i-- > 0) mf_goto(i)`）精準跳回缺的那一行：送 `:` + N + `\r` ⇒ 落地畫面的
 // rowIndexStart 恰為 N。目標取 _accEndRow（不是 +1）：statusStart === accEndRow 正是
 // pmore PageDown 自己的後置條件（P1: S' == E），落地幀與正常翻頁**形狀完全相同**，走

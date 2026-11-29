@@ -37,7 +37,7 @@ function rowEndingAt(url, { linked = true, tail = "" } = {}) {
 }
 
 describe("pmoreMaxCol", () => {
-  test("80 欄 → 77（pmore.c:1447-1456 的算式，不寫死）", () => {
+  test("80 欄 → 77（pmore.c#mf_display 開頭的算式，不寫死）", () => {
     expect(pmoreMaxCol(80)).toBe(MAXCOL);
   });
 

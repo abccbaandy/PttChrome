@@ -263,7 +263,7 @@ LINE 等 App 裡的 PTT 連結常開在它自己的內建瀏覽器（不發 VIEW
 ### 1. 進板畫面有兩種形狀，classifier 只認得一種
 
 `mbbsd/bbs.c#Read:4470` 用 `more(buf, NA)` 顯示進板公告，而 `NA == PMORE_AUTO_EXIT`
-（`pmore.c:199-200`）——**這個模式不畫 footer prompt**，於是末列空白、游標 park 在
+（`pmore.c` 的 promptend 定義）——**這個模式不畫 footer prompt**，於是末列空白、游標 park 在
 末列 ⇒ `classifyListScreen` 說 `'prompt'` 而不是 `'article'`。
 `_boardLandingExpect` 原本只認 clean-list / pressanykey / article，三個都不匹配 →
 永遠等下去 → probe → miss →「切換看板失敗」。已補上 `'prompt'` 分支，並用「row 0

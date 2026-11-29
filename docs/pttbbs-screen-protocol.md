@@ -360,8 +360,8 @@ entry 列欄位（`readdoent`，`mbbsd/bbs.c`）——逐欄依 printf 序列推
 | 同頁游標上下 | **恰 2 列**：舊列＋新列，各只動 col0 起始的游標欄（`cursor_clear` 印 1 格空白／`cursor_show` 印 1 格 `>`；舊版各 2 格） | `mbbsd/read.c:183-185`、`mbbsd/stuff.c:217,235` |
 | 翻頁（跨頁移動/PgUp/PgDn） | `move(3,0)+clrtobot()` → row3..rows-1 全重畫（含 feeter；fall-through PART_REDRAW→READ_REDRAW）；**row0-2 不動** | `mbbsd/read.c:1172-1231` |
 | 標題列變更（進板/回板/`s` 跳板） | TITLE_REDRAW 或 FULLUPDATE：row0-2 一併重畫 | 同上（FULLUPDATE `(*dotitle)()` fall-through） |
-| 開文（進 pmore） | 先 `clear()` → 全屏重繪，底列變 pmore 狀態列 | `mbbsd/pmore.c:2320,2363` |
-| 文章內翻頁 | pmore 自管；底列狀態列 `  瀏覽 第 %d/%d 頁 (%d%%)`（單頁版 :2137）＋`目前顯示: 第 %02d~%02d 行` | `mbbsd/pmore.c:2130,2137,2166` |
+| 開文（進 pmore） | 先 `clear()` → 全屏重繪，底列變 pmore 狀態列 | `mbbsd/pmore.c#_pmore2` 的 `clear()` |
+| 文章內翻頁 | pmore 自管；底列狀態列 `  瀏覽 第 %d/%d 頁 (%d%%)`（單頁版）＋`目前顯示: 第 %02d~%02d 行` | `mbbsd/pmore.c#mf_display_footer` |
 | 文章返回列表 | i_read 收 FULLUPDATE → row0-2＋row3..rows-1 全重建 | `mbbsd/read.c:1172-` |
 | prompt（`/` 搜尋、數字跳號…） | 畫在底列附近，游標 park 在輸入點；結束後 dirty 更新還原 | `mbbsd/read.c`（各 key handler）＋vget 系 |
 | **數字跳號完成後** ✚ | 舊版：prompt 行被清掉、**底列留空**（feeter「文章選讀」要到**下一個**回應才重畫）；游標 park 在目標 entry 列 col≤1。**新版：`read.c#read_cmd_num` 設 `redraw_footer_lines = 1` ⇒ 底列當場重畫成 caption（clean-list）**（看板列表 `board_cmd_num` 同，CONFIRMED 讀碼）；guess：落地頁以 clean-list 被 accumulate 無害，**上線後錄 cassette 驗** | `tests/e2e/cassettes/cchat-list-nav.json` jump step 實錄（舊版，settle 畫面末列全空）。client 端 open-jump 完成判定因此**不能**等 clean-list，改用 park＋目標序號（`list_session.js#_beginOpen`）——兩代通吃 |
@@ -411,7 +411,7 @@ row0 是各自的標題（`【工具程式】`、`(U)ser 個人設定區`…）�
 
 - **igetch 全域熱鍵**：`Ctrl('L')` → `redrawwin()+refresh()` 後 `continue`（`mbbsd/io.c` igetch switch）——`\f` 永不回傳給呼叫者，等同「插入一幀全幅重繪」。`vkey()`＝`igetch()`（io.c `vkey`），故**所有走 vkey 的輸入點都吃這條**。
 - **getdata/vget 中途誤送安全**：`getdata` → `vgets` → `vgetstring`（`mbbsd/stuff.c:372`→`mbbsd/vtuikit.c:1154`）主迴圈 `c = vkey()` → `\f` 在 igetch 層就被攔掉，不進輸入 buffer、不炸，且照樣觸發全幅重繪（游標 park 回輸入點）。即使未被攔，content filter `c < ' '` 也只 `bell(); continue`。
-- **pmore 內安全**：pmore 主迴圈 `ch = vkey()`（`mbbsd/pmore.c:2537`）→ 同樣被 igetch 攔截全幅重繪。開文/退文交易尾附 `\f` 可行。
+- **pmore 內安全**：pmore 主迴圈 `ch = vkey()`（`mbbsd/pmore.c#_pmore2`）→ 同樣被 igetch 攔截全幅重繪。開文/退文交易尾附 `\f` 可行。
 - **read.c 列表層再保險**：`i_read_key` 自己也有 `case Ctrl('L'): redrawwin()+refresh()`（`mbbsd/read.c:735`）。新版 已刪（`read_nav_cmds` 無 Ctrl-L），由 `io.c#igetch` 的全域熱鍵兜住，行為不變。
 - typeahead 交互（BePTT 實證＋§2 推論）：`指令+\f` 同送 → 中間增量重繪被跳繪吞 → client 恰見一幀全幅畫面。單獨 `\f`＝零副作用「我在哪」探針。
 - **`\f` 關不掉任何「按任意鍵」**：`pressanykey()`＝`vmsg(NULL)` 的 `do { i = vkey(); } while (i == 0)`——`\f` 在 `system_key_hook` 就回 `KEY_INCOMPLETE`，**那個 byte 根本不會成為一個「鍵」**。拿它當關框鍵的後果是**整串位移一格**：下一個字元被拿去關框，剩下的字串被 pager／列表當快捷鍵逐鍵吃掉。要關 pressanykey 一律用**空白鍵**。
@@ -631,10 +631,10 @@ commentd／官方 App／bot 不走 `vgetstring`，可填滿整欄）。
 
 | # | 事實 | 依據 |
 |---|---|---|
-| W1 | pmore **自己做 soft wrap，不靠終端機 auto-wrap**，而且刻意不用最後一欄：`headerw = MFDISP_DBCS_HEADERWIDTH(t_columns-1)`（無條件捨去成偶數，保證不切半個中文字）、`dispw = headerw - (t_columns - headerw < 2)`、`maxcol = dispw - 1`。**80 欄 ⇒ maxcol = 77**（內容佔 col 0..77 共 78 欄，不是 80） | `pmore.c:1340-1345,1447-1456,1850` |
+| W1 | pmore **自己做 soft wrap，不靠終端機 auto-wrap**，而且刻意不用最後一欄：`headerw = MFDISP_DBCS_HEADERWIDTH(t_columns-1)`（無條件捨去成偶數，保證不切半個中文字）、`dispw = headerw - (t_columns - headerw < 2)`、`maxcol = dispw - 1`。**80 欄 ⇒ maxcol = 77**（內容佔 col 0..77 共 78 欄，不是 80） | `pmore.c#MFDISP_DBCS_HEADERWIDTH`、`mf_display` 開頭 |
 | W2 | `t_columns` 由 `term.c#term_set_size` 用 `VALID_TERM_COLS` 夾在 `MIN_TERM_COLS`..`MAX_TERM_COLS`：舊版 80–200，upstream `4488584e`（portrait mode）放寬為 **20–200** ⇒ 只要 client 送窄欄 NAWS，寬度就可能小於 80（本專案恆送 80，見 `docs/terminal-size.md`） | `config.h`、`term.c#term_set_size` |
-| W3 | 兩條放寬路徑會讓某列多吐一格：借用 indicator 那一格（`col + off <= maxcol+1`）、`PMORE_TRADITIONAL_FULLCOL`（預設開，`col + off < t_columns` 時印到底並改走 `MFDISP_NEWLINE_MOVE`，**不送 clrtoeol**）。⇒ **「這一列寫到 col 78/79」代表整行塞得下，不是折行** | `pmore.c:111,1862-1877` |
-| W4 | 折行符號預設**開**（`bpref.wrapindicator = 1`，process 全域、不做 per-user 持久化）：WRAP 印 `\`、TRUNCATE 印 `>`、左右捲動列首印 `<`，位置在 col 78（DBCS 跨界被回退時 col 77），配色 fg7/bright/bg0 | `pmore.c:556-558,1979-1987` |
+| W3 | 兩條放寬路徑會讓某列多吐一格：借用 indicator 那一格（`col + off <= maxcol+1`）、`PMORE_TRADITIONAL_FULLCOL`（預設開，`col + off < t_columns` 時印到底並改走 `MFDISP_NEWLINE_MOVE`，**不送 clrtoeol**）。⇒ **「這一列寫到 col 78/79」代表整行塞得下，不是折行** | `pmore.c` 的 `PMORE_TRADITIONAL_FULLCOL`、`mf_display` |
+| W4 | 折行符號預設**開**（`bpref.wrapindicator = 1`，process 全域、不做 per-user 持久化）：WRAP 印 `\`、TRUNCATE 印 `>`、左右捲動列首印 `<`，位置在 col 78（DBCS 跨界被回退時 col 77），配色 fg7/bright/bg0 | `pmore.c` 的 `bpref` 初值、`MFDISP_*_INDICATOR`、`mf_display` |
 | W5 | **`ESC[K` 不可當續行訊號**。pmore 自己送的 `ESC[K` 與換行都被 pfterm 的虛擬螢幕吃掉；線上的 `ESC[K` 唯一來源是 `doupdate` 的 erase 最佳化，是 **per 螢幕列**且**只有該列尾端空白是 dirty 時才送**（`derase`）。同 §9 水球那條的原理 | `pfterm.c:954-1061,1315-1329,1646-1652,2008-2019` |
 | W6 | 錄到的 CR/LF 是 `fterm_rawmove_opt` 的**游標移動**（`adx && x==0` → 送 CR；`y>ft.ry && ady<FTMV_COST && adx==0` → 送 LF），不是 line terminator | `pfterm.c:2088-2153` |
 
@@ -1004,16 +1004,16 @@ goto 自癒與有界升級、補畫走 notify）、
 
 | # | 事實 | 出處 |
 |---|---|---|
-| Q1 | 文章內 `\` → `pmore_QuickRawModePref()`；`o` → `pmore_Preference()`；兩者回來後都 `MFDISP_DIRTY()` | `pmore.c:2763-2770` |
-| Q2 | rawmode 三值：`MFDISP_RAW_NA`(0 預設格式化) / `MFDISP_RAW_NOANSI`(1 原始ANSI控制碼) / `MFDISP_RAW_PLAIN`(2 純文字) | `pmore.c:525-528` |
-| Q3 | 快速設定頁按鍵：`\` 循環、`1`/`2`/`3` **直選並立即 return（不需要 Enter）**、`←`/`→` 增減、其他任意鍵 return | `pmore.c:2986-3005` |
-| Q4 | 三個標題字串：快速設定頁 `" piaip's more: pmore 2007+ 快速設定 - 色彩(ANSI碼)顯示模式 "`／完整設定頁 `" piaip's more: pmore 2007+ 設定選項 "`／說明頁 `" piaip's more: pmore 2007+ 瀏覽程式使用說明"`。**只有前兩者含「設定」** ⇒ 這是把 `h` 說明頁排除掉的判準 | `pmore.c:129-135` |
-| Q5 | 選項列＝`色彩顯示方式:` ＋ `1 預設格式化內容 \|2 原始ANSI控制碼 \|3 純文字`，**選中項的數字後面緊接 `*`**，未選是空白 | `pmore.c:149-152`、`pmore_prefEntry`(2873) |
-| Q6 | 兩個設定頁都以 `vmsg()` 收尾 ⇒ 末列右側是反白的 `[按任意鍵繼續]` ⇒ client 判成 `pageState 5`。標題（`pmore_PromptBar`）與選項列（`pmore_prefEntry`）都從 col 0 起印；**client 指紋＝標題＋選項列＋底列 vmsg 三件齊備**（文章內文引用這些字時底列是狀態列）。`1`/`2`/`3` 直選只在快速設定頁，完整設定頁落 default 直接離開 | `pmore.c:2986`、`pmore.c:3061` |
-| Q7 | 快速設定頁畫在 `ystart = b_lines-2`；24 列終端 `b_lines = t_lines-1 = 23` ⇒ **0-based row 21 標題／22 選項／23 提示**。完整設定頁 `ystart = b_lines-9`＋`PMORE_SHADOW_ABOVE` 的一列 `▔` ⇒ 標題在 row 15。**client 端不得綁死列號**（`t_lines` 一變就位移） | `pmore.c:2970`、`pmore.c:3015`、`mbbsd/term.c:66` |
-| Q8 | 進設定頁前 `grayout(0, ystart-1, GRAYOUT_DARK)` ⇒ 上半畫面整片重畫成 `ESC[1;30m`（fg=0 **＋BOLD** ⇒ client 端 `getFg()` 是 **8**，不是 0） | `pmore.c:2974`、`pmore.c:3018`；§11.4 |
-| Q9 | 完整設定頁另有 `w` 斷行／`m` 斷行符號／`l` 分隔線／`t` 傳統狀態列 —— **五項全都改變整篇文章的呈現與行數** | `pmore.c:3057-3082` |
-| Q10 | `bpref` 是 **process 層全域、沒有任何 load/save** ⇒ 設定**跨文章持續到登出**，不寫回使用者設定檔（`grep -a bpref` 只命中 pmore.c） | `pmore.c:556-558` |
+| Q1 | 文章內 `\` → `pmore_QuickRawModePref()`；`o` → `pmore_Preference()`；兩者回來後都 `MFDISP_DIRTY()` | `pmore.c#pmore_cmd_rawmode`／`pmore_cmd_pref` |
+| Q2 | rawmode 三值：`MFDISP_RAW_NA`(0 預設格式化) / `MFDISP_RAW_NOANSI`(1 原始ANSI控制碼) / `MFDISP_RAW_PLAIN`(2 純文字) | `pmore.c` 的 `MFDISP_RAW_*` enum |
+| Q3 | 快速設定頁按鍵：`\` 循環、`1`/`2`/`3` **直選並立即 return（不需要 Enter）**、`←`/`→` 增減、其他任意鍵 return | `pmore.c#pmore_QuickRawModePref` |
+| Q4 | 三個標題字串：快速設定頁 `" piaip's more: pmore 2007+ 快速設定 - 色彩(ANSI碼)顯示模式 "`／完整設定頁 `" piaip's more: pmore 2007+ 設定選項 "`／說明頁 `" piaip's more: pmore 2007+ 瀏覽程式使用說明"`。**只有前兩者含「設定」** ⇒ 這是把 `h` 說明頁排除掉的判準 | `pmore.c` 的 `PMORE_MSG_PREF_TITLE`／`PMORE_MSG_PREF_TITLE_QRAW`／`PMORE_MSG_HELP_TITLE` |
+| Q5 | 選項列＝`色彩顯示方式:` ＋ `1 預設格式化內容 \|2 原始ANSI控制碼 \|3 純文字`，**選中項的數字後面緊接 `*`**，未選是空白 | `pmore.c` 的 `PMORE_MSG_QPREF_*`、`pmore_prefEntry` |
+| Q6 | 兩個設定頁都以 `vmsg()` 收尾 ⇒ 末列右側是反白的 `[按任意鍵繼續]` ⇒ client 判成 `pageState 5`。標題（`pmore_PromptBar`）與選項列（`pmore_prefEntry`）都從 col 0 起印；**client 指紋＝標題＋選項列＋底列 vmsg 三件齊備**（文章內文引用這些字時底列是狀態列）。`1`/`2`/`3` 直選只在快速設定頁，完整設定頁落 default 直接離開 | `pmore.c#pmore_QuickRawModePref`、`pmore_Preference` |
+| Q7 | 快速設定頁畫在 `ystart = b_lines-2`；24 列終端 `b_lines = t_lines-1 = 23` ⇒ **0-based row 21 標題／22 選項／23 提示**。完整設定頁 `ystart = b_lines-9`＋`PMORE_SHADOW_ABOVE` 的一列 `▔` ⇒ 標題在 row 15。**client 端不得綁死列號**（`t_lines` 一變就位移） | `pmore.c#pmore_QuickRawModePref`、`pmore_Preference` 的 `ystart`、`mbbsd/term.c:66` |
+| Q8 | 進設定頁前 `grayout(0, ystart-1, GRAYOUT_DARK)` ⇒ 上半畫面整片重畫成 `ESC[1;30m`（fg=0 **＋BOLD** ⇒ client 端 `getFg()` 是 **8**，不是 0） | `pmore.c#pmore_QuickRawModePref`、`pmore_Preference` 的 `grayout`；§11.4 |
+| Q9 | 完整設定頁另有 `w` 斷行／`m` 斷行符號／`l` 分隔線／`t` 傳統狀態列 —— **五項全都改變整篇文章的呈現與行數** | `pmore.c#pmore_Preference` |
+| Q10 | `bpref` 是 **process 層全域、沒有任何 load/save** ⇒ 設定**跨文章持續到登出**，不寫回使用者設定檔（`grep -a bpref` 只命中 pmore.c） | `pmore.c` 的 `bpref` 定義 |
 
 wire 行為（錄製檔實錄，兩份檔各三輪 `\`）：進設定頁 ~2.1KB（grayout 整片重畫＋三列）；
 再按 `\` 只 **56~84 bytes**（只 patch 選項列那幾格）；離開任意鍵 1.6~2.2KB（`ESC[H` 起整頁重畫，
@@ -1180,7 +1180,7 @@ edit.c 的 Meta 表，其他畫面則是「裸 ESC 沒有 timeout，會把使用
 
 | byte | 別名 | PTT 端 | source |
 |---|---|---|---|
-| `^H` 0x08 | Backspace | 文章：上一頁／`READ_PREV`；列表：`select_read(RS_NEWPOST)` | `pmore.c:2678`、`read.c:775` |
+| `^H` 0x08 | Backspace | 文章：上一頁／`READ_PREV`；列表：`select_read(RS_NEWPOST)` | `pmore.c#pmore_cmds`（`pmore_cmd_pgup`）、`read.c:775` |
 | `^I` 0x09 | Tab | `board_digest`（精華區） | `bbs.c#read_comms` |
 | `^J` 0x0A | LF | **整個被忽略**（`return KEY_INCOMPLETE`） | `io.c:327`、`vtkbd.h:87` |
 | `^L` 0x0C | FF | `redrawwin()`；也是本 app 的 `fullRepaint` byte（§6） | `read.c:770`、`io.c:242-248` |
@@ -1251,7 +1251,7 @@ Chrome 對它們的 keydown 回報 **keyCode 229**（Firefox 有時是 0）—�
 
 ### 不做 parity 的例外：好讀模式的 `^F`/`^B`/`^H`
 
-這三顆**不裸送給 server**。`pmore.c:2564/2573/2678` 的 `Ctrl('F')/Ctrl('B')/Ctrl('H')`
+這三顆**不裸送給 server**。`pmore.c#pmore_cmds` 表的 `Ctrl('F')/Ctrl('B')/Ctrl('H')`
 直接移動 pmore 的頁指標，而好讀模式的狀態機自己在驅動 PageDown 累積長頁 ⇒ 裸送會讓
 server 的頁指標被移走而長頁不知道（症狀：翻頁跳格／重複段落）。Ctrl 版與 Alt 版一律由
 `easy_reading.ctrlLetterOf` 收到同一條本地模擬。

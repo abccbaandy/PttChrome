@@ -5,7 +5,7 @@
 //   mbbsd/bbs.c:663      "[←]離開 [→]閱讀 [Ctrl-P]發表文章 [d]刪除 [z]precious [i]看板資訊/設定 [h]說明"
 //   mbbsd/board.c:1330   "[←][q]回上層 [→][r]閱讀 [↑↓]選擇 [PgUp][PgDn]翻頁 [c]新文章 [/]搜尋 [h]求助"
 //   mbbsd/vtuikit.c:722  vs_footer() 固定畫在最後一列，`(` / `)` 有獨立配色
-//   mbbsd/pmore.c:2195   文章 footer part3 = "(h)按鍵說明 ←[q]離開 "
+//   mbbsd/pmore.c#mf_display_footer 文章 footer part3 = "(h)按鍵說明 ←[q]離開 "
 //
 // 最重要的一條是 **DBCS 欄位換算**：footer 一列有十幾個全形字，若解析走
 // rowToText 的文字 index，每個全形字就少算一格、偏移累加，按鈕會整片往左漂。
@@ -156,8 +156,8 @@ describe("tokenizeKeyGroup：複合鍵拆成逐個 atom", () => {
   });
 
   test("REGRESSION：pmore 狀態列的百分比不可以被拆成按鈕", () => {
-    // pmore.c:2144 `(%3d%%)`：progress=100 時沒有前導空白 ⇒ `(100%)`。
-    // pmore.c:2125 舊版狀態列 `(%d%%)` 連 53 都沒有空白 ⇒ `(53%)`。
+    // pmore.c#mf_display_footer `(%3d%%)`：progress=100 時沒有前導空白 ⇒ `(100%)`。
+    // pmore.c#mf_display_footer 舊版狀態列 `(%d%%)` 連 53 都沒有空白 ⇒ `(53%)`。
     // 拆開就會多出 `1` `0` `0` `%` 四顆送得出去的按鈕（`%` 在 pmore 是推文、
     // 數字是跳頁），而且只有讀到最後一頁的人才會遇到。
     expect(tokenizeKeyGroup("100%")).toBeNull();
@@ -258,7 +258,7 @@ describe("findFunctionKeyTokens：範圍含括號本身", () => {
     ]);
   });
 
-  test("pmore.c:2195 的裸 ← 不可點，相鄰的 [q] 可點", () => {
+  test("pmore.c#mf_display_footer 的裸 ← 不可點，相鄰的 [q] 可點", () => {
     const t = findFunctionKeyTokens("(h)按鍵說明 ←[q]離開 ");
     expect(t.map((x) => x.label)).toEqual(["(h)", "[q]"]);
   });

@@ -310,14 +310,14 @@
 
 **三個訊號缺一不可 ＋ 一道反向守門**（與 `url_wrap` 對稱，只有「左邊寫滿」的來源不同）：
 1. **左列寫滿**：URL 字元一路到 `maxcol` 為止，且 `maxcol+1` 不是 URL 字元。`maxcol` 由 pmore
-   算式推導（`pmoreMaxCol()`，`pmore.c:1447-1456`，80 欄 ⇒ **77**），**不寫死**。折行符號 `\`
+   算式推導（`pmoreMaxCol()`，`pmore.c#mf_display` 開頭，80 欄 ⇒ **77**），**不寫死**。折行符號 `\`
    落在 `maxcol+1`，因為反斜線不在 `URL_CHAR_RE` 內 ⇒ 這個條件自然成立。
 2. **右列續上**：下一列的 col 0 就是 URL 字元（中間有空白就不是續行）。
 3. **併起來是合法 URL**：共用 `url_join.validateJoined`（TLD 允許清單＋host 後只能空或 `/` 路徑；
    無 scheme 又無 path 直接排除）⇒ `gray` 恆為 false，永遠不進 AI 閘門。
 - **反向守門**：左片段自己就以媒體副檔名收尾 ⇒ 剛好寫滿的完整網址，不接。
 - **列型守門**：兩列都不得是推文列／被黑名單隱藏的列（推文的跨行由 `url_wrap` 負責）。
-- 為什麼「寫滿 maxcol」單看很弱、合起來卻夠：pmore 是**逐字元**硬折行（不斷詞，`pmore.c:1836-1900`）
+- 為什麼「寫滿 maxcol」單看很弱、合起來卻夠：pmore 是**逐字元**硬折行（不斷詞，`pmore.c#mf_display` 的 `MFDISP_WRAP_WRAP`）
   ⇒「URL 字元跑到 maxcol、下一列 col 0 接著仍是 URL 字元」在折行情形下**必然**是同一個 token 被切開。
 - 超長網址跨 3 列以上會繼續延伸（中間列必須整列 col 0..maxcol 都是 URL 字元）。
 

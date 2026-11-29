@@ -1,7 +1,7 @@
 // 文章好讀模式底下，Alt 版的 ^F/^B/^H 必須與 Ctrl 版走同一條路（2026-09）。
 //
 // Alt 全面 remap 成 PTT 的 Ctrl 之後，多數字母是「裸送給 server」——但這三顆不行：
-// pmore.c:2564/2573/2678 的 Ctrl('F')/Ctrl('B')/Ctrl('H') 直接移動 pmore 的頁指標，
+// pmore.c#pmore_cmds 表的 Ctrl('F')/Ctrl('B')/Ctrl('H') 直接移動 pmore 的頁指標，
 // 而好讀模式的狀態機自己在驅動 PageDown 累積長頁。裸送會讓 server 的頁指標被移走
 // 而長頁不知道 ⇒ 失同步（症狀：之後翻頁跳格／重複段落）。
 //
