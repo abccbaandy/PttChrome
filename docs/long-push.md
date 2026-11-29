@@ -332,6 +332,9 @@ term.ptt.cc 送來的實錄（`\e[1m` 已開著所以選單上
 3. **段末是全形字時少收 1 byte**。`vgetstring` 的 DBCS 保護是
    `c > 0x80 && vkey_is_ready() && len - iend < 3 → vkey_purge()`，Big5 的第二個 byte 常常
    也 > 0x80，踩到就會把後面那個 `\r` **一起清掉** ⇒ 推文停在輸入列、整條序列卡死。
+   **每一則都算，含整段（或換行前）的最後一則**：每則都是「內容＋`\r`」同一包送出。
+   upstream caaa9c4e（2026-09）改成只擋落單的前半 byte，PTT 線上未必已上，舊版照防。
+   推文列的「剩 N 字」因此從 `maxBytes - 1` 算全形字（`comment_bar.commentBarCounter`）。
 4. **非 Big5 字元一定要先濾掉**（`stripNonBig5`）。`u2b` 對它們回 `'\xFF\xFD'`，`0xFF` 就是
    telnet IAC。**傳輸層已修**（`telnet.js#_sendEscaped` 對資料路徑加倍 IAC，守護
    `tests/unit/telnet_iac.test.js`）⇒ 現在濾掉的理由只剩顯示：那些字 PTT 畫不出來，

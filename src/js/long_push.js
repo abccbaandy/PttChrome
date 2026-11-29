@@ -192,8 +192,9 @@ export function splitPushSpans(text, maxBytes) {
         bytes += w;
         ++end;
       }
-      // 2. 段末是全形字時保留 1 byte 餘裕（見上面的 vkey_purge 說明）。
-      if (end < line.length && bytes === limit && line.charAt(end - 1) >= '\x80')
+      // 2. 段末是全形字時保留 1 byte 餘裕（見上面的 vkey_purge 說明）。**這一行最後一則也算**：
+      //    每一則都是「內容＋\r」同一包送出，最後一則剛好塞滿時 \r 一樣會被清掉。
+      if (bytes === limit && line.charAt(end - 1) >= '\x80')
         --end;
       // 2.5 切點落在網址內部 → 退到該網址的**起點**，讓整條網址落進下一則。
       //     這只是「盡量」：網址起點在 cursor 之前（＝這一則就是從網址中間開始的，

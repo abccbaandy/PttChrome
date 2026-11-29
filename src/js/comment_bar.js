@@ -97,7 +97,8 @@ export function commentBarCounter(text, maxBytes) {
   const limit = Math.max(2, maxBytes | 0);
   const segments = splitPushSegments(clean, limit).length;
   if (segments > 1) return { segments, remaining: 0 };
-  return { segments: 1, remaining: Math.max(0, Math.floor((limit - big5ByteLength(clean.trim())) / 2)) };
+  // 結尾是全形字的一則最多 limit - 1 byte（splitPushSpans 的 DBCS 餘裕）⇒ 全形字從 limit - 1 算。
+  return { segments: 1, remaining: Math.max(0, Math.floor((limit - 1 - big5ByteLength(clean.trim())) / 2)) };
 }
 
 // 推文列計數用的單則上限預估：同長推文輸入框的預估（帳號長度），再從這篇已完成的推文列

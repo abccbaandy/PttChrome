@@ -115,7 +115,12 @@ describe("commentBarCounter：推文列打字時的「剩 N 字／會分成 N �
     // MAX = 37 byte（IP 板、帳號 8 字）
     expect(MAX).toBe(37);
     expect(commentBarCounter("推推", MAX)).toEqual({ segments: 1, remaining: 16 });
-    expect(commentBarCounter("abc", MAX)).toEqual({ segments: 1, remaining: 17 });
+    // 結尾是全形字的一則最多 MAX - 1 byte（long_push.splitPushSpans 的 DBCS 餘裕）：
+    // abc ＋ 17 個全形 ＝ 37 byte 會被分成兩則，所以只剩 16。
+    expect(commentBarCounter("abc", MAX)).toEqual({ segments: 1, remaining: 16 });
+    const fill = "abc" + "好".repeat(16);
+    expect(commentBarCounter(fill, MAX)).toEqual({ segments: 1, remaining: 0 });
+    expect(commentBarCounter(fill + "好", MAX).segments).toBe(2);
     expect(commentBarCounter("a".repeat(37), MAX)).toEqual({ segments: 1, remaining: 0 });
   });
   test("放不下 ⇒ 會分成幾則，則數與長推文送出時的分段同一支", () => {

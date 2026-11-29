@@ -81,7 +81,8 @@ test.describe('底部常駐推文列', () => {
     await expect(counter).toHaveCount(0);
     await page.keyboard.insertText('推推');
     const max = await page.evaluate(() => window.__app.commentBar.maxBytes());
-    const remaining = Math.floor((max - 4) / 2);
+    // 結尾是全形字的一則最多 max - 1 byte（long_push.splitPushSpans 的 DBCS 餘裕）。
+    const remaining = Math.floor((max - 1 - 4) / 2);
     const fmt = (key, n) => page.evaluate(([k, v]) => window.__i18n(k).replace('{0}', v), [key, String(n)]);
     await expect(counter).toHaveText(await fmt('commentBar_remaining', remaining));
     await page.keyboard.insertText('好'.repeat(remaining + 1));

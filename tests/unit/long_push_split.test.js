@@ -140,6 +140,20 @@ describe("splitPushSegments", () => {
     expect(big5ByteLength(segs[0])).toBe(4);
   });
 
+  // 最後一則（整段、或換行前那一則）也是「內容＋\r」同一包送出：剛好塞滿上限、結尾是全形字時，
+  // 後半 byte 落在 len - iend == 2 ⇒ 舊版 vgetstring 一樣 vkey_purge() 掉 \r（upstream
+  // caaa9c4e 才修，PTT 線上未必已上）⇒ 推文停在輸入列。
+  test("最後一則剛好塞滿且結尾是全形字，也要留 1 byte 餘裕", () => {
+    expect(splitPushSegments("一二三四", 8)).toEqual(["一二三", "四"]);
+    expect(splitPushSegments("一二三四\nab", 8)).toEqual(["一二三", "四", "ab"]);
+    expect(splitPushSegments("a一二三", 7)).toEqual(["a一二", "三"]);
+    // 沒塞滿（7 byte、上限 8）就不動。
+    expect(splitPushSegments("a一二三", 8)).toEqual(["a一二三"]);
+    for (const seg of splitPushSegments("推".repeat(37), 37 - 1)) {
+      expect(big5ByteLength(seg)).toBeLessThan(36);
+    }
+  });
+
   test("段末是 ASCII 時可以用滿上限", () => {
     const segs = splitPushSegments("abcdefghij", 5);
     expect(segs[0]).toBe("abcde");
