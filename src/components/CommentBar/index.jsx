@@ -274,9 +274,10 @@ export const CommentBar = ({ pttchrome }) => {
   const onKeyDown = useCallback(
     (e) => {
       // 輸入框裡的按鍵一律不外洩（window 上還有 F4／F5 之類的攔截）。IME 組字中的
-      // Enter 是選字，不是送出。
+      // Enter 是選字，不是送出。Safari 先發 compositionend，上字那一下 keydown 的
+      // isComposing 已是 false，只剩 keyCode 229（同 LongPushModal／EditorInput）。
       e.stopPropagation();
-      if (e.nativeEvent && e.nativeEvent.isComposing) return;
+      if (e.nativeEvent?.isComposing || e.keyCode === 229) return;
       if (e.key === "Enter") {
         e.preventDefault();
         submit();

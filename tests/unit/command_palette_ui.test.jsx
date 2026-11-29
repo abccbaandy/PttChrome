@@ -123,6 +123,21 @@ test("貼文章網址 + Enter ⇒ deepLinkController.request，面板關掉", as
   await waitFor(() => expect(pttchrome.setModalOpen).toHaveBeenLastCalledWith("contextMenu", false));
 });
 
+// Safari：compositionend 先發、上字那一下 Enter 的 keydown isComposing 已是 false，只剩
+// keyCode 229 認得出是 IME 的鍵 ⇒ 打中文選字時不可以順手執行第一項。
+test("IME 上字的 Enter（isComposing 或 keyCode 229）不執行", async () => {
+  const pttchrome = makePttchrome();
+  mount(pttchrome);
+  openPalette(pttchrome);
+  await waitFor(() => expect(input()).not.toBeNull());
+  type(`https://www.ptt.cc/bbs/Gossiping/${aidToFn(AID)}.html`);
+  fireEvent.keyDown(input(), { key: "Enter", isComposing: true });
+  fireEvent.keyDown(input(), { key: "Enter", keyCode: 229 });
+  expect(pttchrome.deepLinkController.request).not.toHaveBeenCalled();
+  key("Enter");
+  expect(pttchrome.deepLinkController.request).toHaveBeenCalledWith({ board: "Gossiping", aid: AID });
+});
+
 // 最近讀過的項目跟首頁儀表板同一條（recentArticles.open：接著上次讀到的地方、落地不閃
 // 「已跳至」），不是直接 deep link。
 test("最近讀過的文章 + Enter ⇒ recentArticles.open，不直接 deep link", async () => {

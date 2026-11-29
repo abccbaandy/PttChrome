@@ -117,7 +117,8 @@ export const CommandPalette = ({
   }, []);
   const onKeyDown = useCallback(
     (e) => {
-      if (e.nativeEvent && e.nativeEvent.isComposing) return;
+      // IME 上字的鍵不算（Safari 上字那一下 isComposing 已是 false，只剩 keyCode 229）。
+      if (e.nativeEvent?.isComposing || e.keyCode === 229) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         setIndex(

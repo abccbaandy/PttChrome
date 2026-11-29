@@ -146,6 +146,10 @@ describe("CommentBar UI", () => {
     fireEvent.change(input(), { target: { value: "推" } });
     fireEvent.keyDown(input(), { key: "Enter", isComposing: true });
     expect(pttchrome.openQuickPush).not.toHaveBeenCalled();
+    // Safari：compositionend 先發、上字那一下 Enter 的 keydown isComposing 已是 false，
+    // 只剩 keyCode 229 認得出是 IME 的鍵（同 LongPushModal／EditorInput）。
+    fireEvent.keyDown(input(), { key: "Enter", keyCode: 229 });
+    expect(pttchrome.openQuickPush).not.toHaveBeenCalled();
     fireEvent.click(root().querySelector("[data-comment-send]"));
     expect(pttchrome.openQuickPush).toHaveBeenCalledWith({ text: "推", type: "push" });
   });
