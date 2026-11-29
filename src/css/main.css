@@ -296,6 +296,36 @@ a:link,a:visited,a:active,a:hover {
 body.mobile-layout:not(.mobileSelectMode) #mainContainer {
   -webkit-touch-callout: none;
 }
+/* 手機好讀文章左右留白（pref mobileArticleSidePadding → body.mobileArticleSidePad）。
+   內容區兩側各 --articleSidePad；padding 不是文字，選取／複製不受影響。
+   推文卡片例外（承重條件：原本一行的推文不可以因為留白變成兩行）：卡片用負 margin 把
+   留白退回去，只留「最長的一行推文也還放得下」的那部分：
+     內縮量 ＝ clamp(0, (螢幕寬 − 最長一行推文寬) / 2, --articleSidePad)
+   螢幕寬＝100%（卡片容器＝內容區）＋兩側留白。最長一行推文 ＝ --commentLineMax：舊格式推文
+   內容上限 58 格（long_push.js#pushMaxBytes：61 − 帳號長度 − 1，帳號至少 2 字）＝29em，
+   再加合併推文每行右邊浮動的「時:分」（.commentCardLineTime，0.6em 間距＋5 字×0.85 字級）
+   ⇒ 取 33em（半形字取 max(em/2, ch) 的保守值）。螢幕不夠寬（預設字級的手機）⇒ 內縮 0，
+   推文卡片跟原本一樣滿寬。新格式推文的續行可達 80 格，另用 40em。
+   守護：tests/unit/mobile_side_padding_css.test.js、offline e2e mobile_side_padding。 */
+.mobileArticleSidePad .main.mobileReflow #mainContainer {
+  --articleSidePad: 14px;
+  --commentLineMax: max(33em, 66ch);
+  padding-inline: var(--articleSidePad);
+}
+.mobileArticleSidePad .main.mobileReflow #mainContainer span[type="bbsrow"].commentCard {
+  margin-inline: calc(
+    clamp(
+        0px,
+        (100% + 2 * var(--articleSidePad) - var(--commentLineMax)) / 2,
+        var(--articleSidePad)
+      ) -
+      var(--articleSidePad)
+  );
+}
+.mobileArticleSidePad .main.mobileReflow #mainContainer span[type="bbsrow"].commentCard.modernCommentCard,
+.mobileArticleSidePad .main.mobileReflow #mainContainer span[type="bbsrow"].commentCard.commentCardCont {
+  --commentLineMax: max(40em, 80ch);
+}
 /* 圖片上限 39em 是照 80 欄寬訂的，換行版面的欄寬只剩視窗寬。 */
 .main.mobileReflow .easyReadingImg {
   max-width: 100%;

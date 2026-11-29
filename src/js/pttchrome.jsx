@@ -2274,6 +2274,10 @@ App.prototype.onPrefChange = function(name, value) {
     case 'enableOpenCache':
       applyOpenCache(value);
       break;
+    // 手機好讀文章左右留白：純 CSS（main.css `.mobileArticleSidePad`），只在換行版面有作用。
+    case 'mobileArticleSidePadding':
+      document.body.classList.toggle('mobileArticleSidePad', !!value);
+      break;
     case 'mobileLayout':
       this.mobileLayoutMode = value;
       this.applyMobileLayout();

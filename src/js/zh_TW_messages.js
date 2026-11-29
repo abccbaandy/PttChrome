@@ -2398,6 +2398,12 @@
   "tooltip_mobileHangIndent": {
     "message": "好讀文章裡行首有空白的列（名單、條列的第二行、全形空白開頭的段落）太長被折行時，續行從同一個縮排開始，不再跳回最左邊。只改顯示，複製出來的字不變。"
   },
+  "options_mobileArticleSidePadding": {
+    "message": "手機文章左右留白"
+  },
+  "tooltip_mobileArticleSidePadding": {
+    "message": "文章內容不再貼齊螢幕左右邊緣，兩側各留一點空白。推文只在放得下時才跟著內縮，原本一行的推文不會因此變成兩行。"
+  },
   "options_mobileEditorSave": {
     "message": "手機編輯器底部導覽加「存檔」"
   },

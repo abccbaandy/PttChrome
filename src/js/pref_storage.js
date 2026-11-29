@@ -402,6 +402,10 @@ export const DEFAULT_PREFS = {
   // 手機好讀文章折行後，行首有空白的列續行對齊同一個縮排（P86，js/hang_indent.js）。
   // 只改畫法、不送鍵 ⇒ 不在安全模式清單。
   mobileHangIndent: true,
+  // 手機好讀文章左右留白（body.mobileArticleSidePad → main.css）：內文兩側各 14px；推文卡片只在
+  // 最長的一行推文也還放得下時才跟著內縮，原本一行的推文不會被擠成兩行。只改畫法、不送鍵 ⇒
+  // 不在安全模式清單。
+  mobileArticleSidePadding: true,
   // PTT 自己畫了 '>' 游標的畫面（列表／選單）不再疊一個閃爍游標 —— 兩個游標同框是
   // 重複資訊。輸入框／編輯器不走 pttbbs 的 cursor_show，閃爍游標照舊顯示，位置資訊
   // 不會消失，所以預設開。判定見 comment_parse.js#hasServerCursorMark。

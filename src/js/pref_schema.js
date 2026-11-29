@@ -725,6 +725,13 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_mobileHangIndent",
     },
     {
+      key: "mobileArticleSidePadding",
+      type: "check",
+      shownIf: "mobileLayoutOn",
+      titleKey: "options_mobileArticleSidePadding",
+      tooltipKey: "tooltip_mobileArticleSidePadding",
+    },
+    {
       key: "mobileEditorSave",
       type: "check",
       shownIf: "mobileLayoutOn",

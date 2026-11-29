@@ -377,6 +377,15 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
 - 不套：行首沒空白、整列空白、超過 `HANG_MAX_CELLS`（20 格，置中標題／ANSI 圖）。推文、檔頭、合併塊走各自分支不經這裡。
 - 守護：unit `hang_indent.test.js`（真 main.css 量續行左緣）。
 
+### 文章左右留白
+- pref `mobileArticleSidePadding`（預設開）→ `App.onPrefChange` 切 `body.mobileArticleSidePad`，純 CSS（main.css），只在 `.main.mobileReflow`。
+  `#mainContainer` 兩側 `padding-inline: 14px`（padding 不是文字，選取／複製不變；與 hangIndent 的列 padding 不衝突）。
+- **承重條件：原本一行的推文不可以因為留白變成兩行。** 預設字級 16px、412px 寬的手機約 51 格，舊格式推文內容上限 58 格
+  （`long_push.js#pushMaxBytes`）⇒ 48～51 格的推文剛好一行，固定縮 14px 就會折行。所以推文卡片用負 margin 退回留白，只留
+  `clamp(0, (螢幕寬 − 最長一行推文) / 2, 14px)`：最長一行＝33em（58 格＋合併推文行右「時:分」），新格式推文 40em。
+  結果：預設字級的手機推文卡片照舊滿寬，小字級／寬螢幕才跟著內縮。
+- 守護：unit `mobile_side_padding_css.test.js`（各寬×字級開關前後每張卡片行數相同）、offline e2e `mobile_side_padding`。
+
 ### 文末補白收起
 - 成因：文章短於一頁／末頁時 pmore 把 EOF 之後的列清成空白，`pageLines` 照收 ⇒ 推文區下方一大塊空白。
 - `computeAnnotations`（PAGE_READING、`commentCards`）把「最後一列非空白之後」的空白列標 `trailingBlank`（只寫 result、每幀新物件）；

@@ -2399,6 +2399,12 @@ export const en_US = {
   "tooltip_mobileHangIndent": {
     "message": "In easy reading, a line that starts with spaces (lists, the second line of a bullet, paragraphs indented with full-width spaces) keeps the same indent on its wrapped continuation instead of jumping back to the left edge. Display only; copied text is unchanged."
   },
+  "options_mobileArticleSidePadding": {
+    "message": "Side margins for mobile easy reading"
+  },
+  "tooltip_mobileArticleSidePadding": {
+    "message": "Article text no longer touches the left and right screen edges. Comments are inset only when there is room, so a one-line comment never wraps onto a second line because of it."
+  },
   "options_mobileEditorSave": {
     "message": "Add \"Save\" to the mobile editor's bottom bar"
   },
