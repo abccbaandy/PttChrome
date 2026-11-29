@@ -1228,6 +1228,91 @@ describe("更多：常用項目的圖示格（P40）", () => {
   });
 });
 
+// 「更多」下半部的文字列（存成離線文章／圖片上傳紀錄／小幫手／設定／登出，以及項目太少不收圖示格時的
+// 每一列）：前面一個圖示，跟上面的圖示格同一套。圖示在字的左邊、同一行，字不因此折行。
+describe("更多：清單列前面都有圖示", () => {
+  const ALL_TOOLS = {
+    readLater: { board: "movie", aid: "1abc", title: "t", saved: false, current: true },
+    longPush: true,
+    inputHelper: true,
+    liveArticleHelper: true,
+    commandPalette: true,
+  };
+  // 清單裡的一般列（不含同主題／看板那組前後篇按鈕）。
+  const listRows = () =>
+    [...document.querySelectorAll('[data-panel="more"] [data-key]')].filter(
+      (el) =>
+        el.classList.contains("mobileSheetItem") &&
+        !el.closest("[data-more-grid]") &&
+        !el.closest(".mobileToolbarNavGrid") &&
+        /^__/.test(el.dataset.key) &&
+        !/^__(articleTool|qs)-/.test(el.dataset.key),
+    );
+  const expectIconRows = (keys) => {
+    const rows = listRows();
+    expect(rows.map((el) => el.dataset.key)).toEqual(expect.arrayContaining(keys));
+    for (const row of rows) {
+      const icon = row.querySelector("svg");
+      expect(icon, row.dataset.key).not.toBeNull();
+      expect(icon.getAttribute("aria-hidden")).toBe("true");
+      const label = row.querySelector(".mobileSheetItemLabel");
+      expect(label, row.dataset.key).not.toBeNull();
+      const ir = icon.getBoundingClientRect();
+      const lr = label.getBoundingClientRect();
+      // 圖示在字的左邊、同一行（垂直置中對齊）
+      expect(ir.right, row.dataset.key).toBeLessThanOrEqual(lr.left);
+      const mid = (ir.top + ir.bottom) / 2;
+      expect(mid, row.dataset.key).toBeGreaterThan(lr.top);
+      expect(mid, row.dataset.key).toBeLessThan(lr.bottom);
+      // 字只有一行（加了圖示也不折行）
+      const lh = parseFloat(getComputedStyle(label).fontSize) * 1.6;
+      expect(lr.height, row.dataset.key).toBeLessThan(lh);
+    }
+  };
+
+  const navProto = Object.getPrototypeOf(navigator);
+  const useLang = (tag) => {
+    vi.spyOn(navProto, "languages", "get").mockReturnValue([tag]);
+    setupI18n();
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setupI18n();
+    window.localStorage.clear();
+  });
+
+  test("主功能表（不收圖示格）：每一列都有圖示，設定／登出也有", async () => {
+    useLang("zh-TW");
+    renderBar(makeCore());
+    await openMore();
+    expect(document.querySelector("[data-more-grid]")).toBeNull();
+    expectIconRows(["__select", "__paste", "__settings", "__logout"]);
+    expect(byKey("__logout").classList.contains("mobileSheetDanger")).toBe(true);
+  });
+
+  test("文章（圖示格收滿）：存成離線文章／上傳紀錄／小幫手／設定／登出都有圖示；英文長字也不折行", async () => {
+    writeValues({ ...readValuesWithDefault(), enableImageUpload: true });
+    useLang("en-US");
+    expect(i18n("cmenu_uploadHistory")).toBe(en_US.cmenu_uploadHistory.message);
+    {
+      const core = makeCore({ context: { push: true, share: true, contentTools: true, search: [] } });
+      core.savedArticles = { canSave: () => true, saveCurrent: vi.fn() };
+      core.imageUpload = { openFilePicker: vi.fn(), openPanel: vi.fn() };
+      renderBar(core, { queryMoreTools: () => ALL_TOOLS, onMoreTool: vi.fn() });
+      await openMore();
+      expect(document.querySelector("[data-more-grid]")).not.toBeNull();
+      expectIconRows([
+        "__saveLocal",
+        "__uploadHistory",
+        "__inputHelper",
+        "__liveArticleHelper",
+        "__settings",
+        "__logout",
+      ]);
+    }
+  });
+});
+
 // 從長按選單搬過來、跟長按位置無關的幾項（context_menu_entries.js 檔頭）：出現條件由
 // ContextMenu 的 queryMoreTools 在開「更多」那一刻給，按下交給 onMoreTool（帶當時的結果）。
 describe("更多：從長按選單搬過來的項目", () => {

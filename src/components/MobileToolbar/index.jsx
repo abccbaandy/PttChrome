@@ -39,6 +39,11 @@ import {
   IconMessages,
   IconClipboard,
   IconCommand,
+  IconHistory,
+  IconForms,
+  IconBroadcast,
+  IconSettings,
+  IconLogout,
 } from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
 import {
@@ -967,6 +972,7 @@ export const MobileToolbar = ({
     // 好讀文章＋讀得到文末網址列才出現（savedArticles.canSave，開「更多」那一刻算）。
     __saveLocal: !!pttchrome.savedArticles?.canSave?.() && {
       label: i18n("saved_action"),
+      Icon: IconDeviceFloppy,
       onClick: onSaveLocal,
     },
     __threadNav: !!context.threadNav,
@@ -1011,6 +1017,7 @@ export const MobileToolbar = ({
       !context.readOnly &&
       imageUploadEnabled && {
         label: i18n("cmenu_uploadHistory"),
+        Icon: IconHistory,
         onClick: onUploadHistory,
       },
     // 唯讀頁沒有連線：貼上會送進終端機 ⇒ 不列。
@@ -1028,14 +1035,20 @@ export const MobileToolbar = ({
     __inputHelper: !context.readOnly &&
       moreTools.inputHelper && {
         label: i18n("cmenu_showInputHelper"),
+        Icon: IconForms,
         onClick: () => runMoreTool("inputHelper"),
       },
     __liveArticleHelper: !context.readOnly &&
       moreTools.liveArticleHelper && {
         label: i18n("cmenu_showLiveArticleHelper"),
+        Icon: IconBroadcast,
         onClick: () => runMoreTool("liveArticleHelper"),
       },
-    __settings: { label: i18n("mobileToolbar_settings"), onClick: onSettings },
+    __settings: {
+      label: i18n("mobileToolbar_settings"),
+      Icon: IconSettings,
+      onClick: onSettings,
+    },
     __logout: !context.readOnly,
   };
   // 開著時沿用上一次的分組（stableMoreSplit：項目不在圖示格與清單之間搬家）；收起就重來。
@@ -1050,6 +1063,18 @@ export const MobileToolbar = ({
     it.pressed === undefined
       ? {}
       : { "aria-pressed": it.pressed ? "true" : "false" };
+  // 清單列＝圖示＋字（跟上面的圖示格同一套 Tabler 圖示、同粗細），圖示在左、同一行。
+  const listRowContent = (Icon, label) => (
+    <>
+      <Icon
+        className="mobileSheetItemIcon"
+        size={22}
+        stroke={1.75}
+        aria-hidden="true"
+      />
+      <span className="mobileSheetItemLabel">{label}</span>
+    </>
+  );
   const renderMoreListItem = (key) => {
     if (key === "__threadNav" || key === "__mailNav")
       return (
@@ -1096,11 +1121,11 @@ export const MobileToolbar = ({
         <button
           key={key}
           type="button"
-          className="nomouse_command mobileSheetItem mobileSheetDanger pttRipple"
+          className="nomouse_command mobileSheetItem mobileSheetIconItem mobileSheetDanger pttRipple"
           data-key="__logout"
           onClick={onLogout}
         >
-          {i18n("mobileKeypad_logout")}
+          {listRowContent(IconLogout, i18n("mobileKeypad_logout"))}
         </button>
       );
     const it = moreItems[key];
@@ -1109,14 +1134,14 @@ export const MobileToolbar = ({
         key={key}
         type="button"
         className={
-          "nomouse_command mobileSheetItem pttRipple" +
+          "nomouse_command mobileSheetItem mobileSheetIconItem pttRipple" +
           (it.pressed ? " active" : "")
         }
         {...pressedProps(it)}
         data-key={key}
         onClick={it.onClick}
       >
-        {it.label}
+        {listRowContent(it.Icon, it.label)}
       </button>
     );
   };

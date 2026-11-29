@@ -176,6 +176,23 @@
   color: #a8c7fa;
 }
 
+/* 帶圖示的清單列（手機「更多」）：圖示＋字橫排、垂直置中；圖示 22px 不縮，字照舊靠左。
+   顏色跟著列（.active 的藍、.mobileSheetDanger 的紅）走 currentColor。 */
+.mobileSheetItem.mobileSheetIconItem {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 14px;
+}
+
+.mobileSheetItemIcon {
+  flex: none;
+}
+
+.mobileSheetItemLabel {
+  min-width: 0;
+}
+
 .mobileSheetItemPreview {
   max-width: 100%;
   overflow: hidden;
