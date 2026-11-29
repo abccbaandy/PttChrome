@@ -921,9 +921,13 @@ EasyReading.prototype._maybeSendPageDown = function(keys, recovery) {
 // mouse) when the accumulated page cannot scroll any further. Auto-paging is supposed
 // to be invisible, but every failure mode of it looks identical to the user — the long
 // page just stops growing and PgDn does nothing at all. Clearing the transaction and
-// re-issuing is safe here by the same argument as the settle retry: this runs from a
-// user keypress, long after PTT flushed its response, so there is no in-flight repaint
-// for the key to be swallowed by (P4). Does nothing once the status row says 100%
+// re-issuing is safe only once the outstanding key is past PAGE_DOWN_GRACE_MS (same
+// argument as the watchdog retry). "Can't scroll" also happens right after the article
+// opens (accumulated page shorter than the viewport), i.e. while the first auto
+// PageDown is still on the wire — re-sending then puts two PageDowns in pttbbs' input
+// buffer ⇒ P4 drops the middle page. Inside the grace the transaction is left alone
+// and inFlightGate answers 'wait' (same rule as the reverse branch below).
+// Does nothing once the status row says 100%
 // (pmore answers a PageDown at the bottom with silence anyway, P3).
 EasyReading.prototype._kickPageDown = function() {
   // 反向讀取中：PTT 的指標本來就在文章中段（pagePercent < 100 是常態），送 PageDown
@@ -946,11 +950,21 @@ EasyReading.prototype._kickPageDown = function() {
   const status = this._currentPageStatus();
   if (!status || status.pagePercent >= 100)
     return;
+  const since = this._inFlightSentAt == null ? null : Date.now() - this._inFlightSentAt;
+  const fresh = this._inFlightSig != null && since != null && since < PAGE_DOWN_GRACE_MS;
   this._core.debugRecorder?.log('easyReading.pageDownKick', {
     sig: statusSignature(status),
     inFlightSig: this._inFlightSig,
-    retries: this._pageDownRetries
+    retries: this._pageDownRetries,
+    sinceSentMs: since,
+    held: fresh
   });
+  // 在途的鍵還在 grace 內：交易不動（watchdog 照常上膛中），交給 inFlightGate。
+  // 回應若已到（簽章已變），gate 回 null ⇒ 正常送下一頁。
+  if (fresh) {
+    this._maybeSendPageDown('\x1b[6~', /* recovery */ true);
+    return;
+  }
   this._inFlightSig = null;
   this._pageDownRetries = 0;
   this._inFlightSentAt = null;  // user-driven: the grace has nothing to measure against
