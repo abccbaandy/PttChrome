@@ -396,11 +396,13 @@ export function TermBuf(cols, rows) {
 
   // ---- DEC 2026 Synchronized Output（BSU/ESU）------------------------------
   // PTT 從 2026-09 起把每個 doupdate() 包在 `ESC[?2026h` … `ESC[?2026l` 之間
-  // （mbbsd/pfterm.c:817-823, 1074-1075）。我們只拿它**擋畫面**（BSU 期間不重繪，
+  // （pfterm.c#doupdate 的 fterm_rawbegin／fterm_rawend → io.c#obegin_frame／oend_frame，
+  // 送出的序列是 DEC2026_BSU／DEC2026_ESU）。我們只拿它**擋畫面**（BSU 期間不重繪，
   // ESU 一到補一次），**不拿它當 settle**——理由見 tests/unit/term_buf_sync_update.js
   // 開頭與 docs/easy-reading.md：一個 logical page 對應多個 doupdate()，而且
   // `!ft.dirty` 早退路徑會吐零內容的 BSU/ESU 對，ESU 的常態語意是「server 回去等
-  // 按鍵了」而非「這一頁畫完了」。
+  // 按鍵了」而非「這一頁畫完了」。（零內容的 BSU/ESU 對是線上實測；upstream 4784fab4 的
+  // `!ft.dirty` 早退不經 rawbegin，且 io.c 的 BSU 是 OFRAME_PENDING 延到首次輸出才送，未重驗線上版。）
   // 沒收到 2026 的環境（登入畫面、舊 server、其他站台）`inSyncUpdate` 恆 false
   // ⇒ 下面的 early-return 永不命中 ⇒ 行為與加這段之前逐字相同。
   this.syncUpdateEnabled = true; // 程式層 kill switch（無 UI；e2e/console 可關）
@@ -1081,7 +1083,7 @@ TermBuf.prototype = {
     clearTimeout(this.timerUpdate);
     this.timerUpdate = null;
     // 刻意用布林不用巢狀計數：pfterm 的 rawbegin/rawend 嚴格成對且不遞迴
-    // （pfterm.c:817/1075），計數只會讓「掉了一個 ESU」從「這一幀晚 250ms」
+    // （pfterm.c#fterm_rawbegin／fterm_rawend），計數只會讓「掉了一個 ESU」從「這一幀晚 250ms」
     // 惡化成「永久鎖死」。連續兩個 BSU 只是重新起算保險絲。
     clearTimeout(this._syncSafetyTimer);
     this._syncSafetyTimer = setTimeout(() => {
@@ -1583,8 +1585,8 @@ TermBuf.prototype = {
 
   // 這個畫面是不是**正在等使用者輸入**（PTT 的輸入框）。
   //
-  // 依據 mbbsd/vtuikit.c#vgetstring（1211-1240）：輸入欄一律是
-  //   outs(VCLR_INPUT_FIELD)  // include/vtuikit.h:37 → ANSI_COLOR(0;7) = ESC[0;7m
+  // 依據 mbbsd/vtuikit.c#vgetstring_sz（畫輸入欄那段）：輸入欄一律是
+  //   outs(VCLR_INPUT_FIELD)  // include/vtuikit.h#VCLR_INPUT_FIELD → ANSI_COLOR(0;7) = ESC[0;7m
   //   vfill(len, 0, buf)      // 填滿 len 格（實測 term.ptt.cc：看板名輸入欄 13 格
   //                           //  ＝ IDLEN+1，與 namecomplete 的 len 相符）
   //   outs(ANSI_RESET)
@@ -1605,7 +1607,8 @@ TermBuf.prototype = {
   //
   // 例外：游標停在**已知狀態列**上（pmore 的「瀏覽 第 x/y 頁」、vs_footer 的列表／
   // 編輯器 caption）⇒ 一定不是輸入框。vs_footer 右段配色 VCLR_FOOTER = 0;30;47
-  // （vtuikit.h:41）＝fg0/bg7，caption 是 34;46（vtuikit.h:40）不反白，光看顏色會把
+  // （vtuikit.h#VCLR_FOOTER → VCLR_STANDOUT）＝fg0/bg7，caption 是 34;46（VCLR_FOOTER_CAPTION
+  // → VCLR_MODE）不反白，光看顏色會把
   // 「游標 park 在底列右下角」誤判成輸入框；pmore 的 FOOTER3 也是 30;47
   // （pmore.c 的 PMORE_COLOR_FOOTER3）。反過來 vgetstring 的 prompt 從 col 0 覆寫整列，prompt 在畫面上
   // 時這兩種指紋不可能成立。新版動態指令列讓這件事變常態（CONFIRMED 讀碼 @ piaip.newui：
@@ -1693,10 +1696,12 @@ TermBuf.prototype = {
 
   // pageState 1 底下有兩種完全不同的畫面：看板列表（mbbsd/board.c#show_brdlist）
   // 與主功能表（mbbsd/menu.c）。它們的 Home/End 在 PTT 端語意相反 —— 看板列表是
-  // 「第一個／最後一個看板」（board.c:1830,1768），主功能表卻是「下一項／上一項」
-  // （menu.c:508,517，與 PGUP/PGDN 同一組）⇒ 邊緣翻頁區只能給前者。
+  // 「第一個／最後一個看板」（board.c#board_cmd_home／board_cmd_end），主功能表舊版是
+  // 「下一項／上一項」（與 PGUP/PGDN 同一組）⇒ 邊緣翻頁區只能給前者。
+  // 註：upstream 4784fab4 的 menu.c#menu_cmds 已改成 Home/PgUp→menu_cmd_home（第一項）、
+  // End/PgDn→menu_cmd_end（最後一項），與看板列表同義；線上版是否已上線未驗，判準照舊。
   //
-  // 指紋只看標題列，出處 board.c:1279 的 `【看板列表】`（board_list_parse
+  // 指紋只看標題列，出處 board.c#brdlist_header 的 redraw_title("看板列表", …) ⇒ `【看板列表】`（board_list_parse
   // .classifyBoardListScreen 的第一條判斷也是它）。只有 pageState 1 會問，其餘畫面
   // 一格都不掃。getRowText 在這條路上是安全的：notify 先 view.update()（redraw →
   // updateCharAttr 設好 isLeadByte）才 refreshMouseAction。

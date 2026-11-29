@@ -10,19 +10,20 @@
 // A. pressanykey：include/proto.h `#define pressanykey() vmsg(NULL)`
 //    → mbbsd/vtuikit.c#vshowmsg(NULL) 在**最後一列**（move(b_lines,0)）畫
 //    VMSG_PAUSE_PAD("▄") 填滿 ＋ 正中央 VMSG_PAUSE(" 請按任意鍵繼續 ")，
-//    配色 VCLR_PAUSE = ANSI_COLOR(1;37;44)（include/vtuikit.h:39-40）。
+//    配色 VCLR_PAUSE = ANSI_COLOR(1;37;44)（include/vtuikit.h#VCLR_PAUSE）。
 //
 // B. vmsg 橫幅：同一支 vshowmsg 帶訊息時印 VMSG_MSG_PREFIX(" ◆ ") ＋訊息＋
-//    右靠 VMSG_MSG_FLOAT(" [按任意鍵繼續]")（vtuikit.h:41-42）。判讀共用
+//    右靠 VMSG_MSG_FLOAT(" [按任意鍵繼續]")（vtuikit.h#VMSG_MSG_FLOAT）。判讀共用
 //    push_screen.parseVmsgText，**不要在這裡另寫一份 regex**。
 //
-// A/B 的等待迴圈都是 vtuikit.c:445 `do { i = vkey(); } while (i == 0);`
-// ⇒ **任何真的按鍵**都收得掉。但 `\f`(Ctrl-L) 不算：mbbsd/io.c:228-247 的
-// system_key_hook 對 Ctrl('L') 回 KEY_INCOMPLETE，vkey() 直接 continue
+// A/B 的等待都是 vtuikit.c#vmsg → io.c#vkey_any 的
+// `do { ch = vkey(); } while (ch == 0 || ch == I_TIMEOUT || ch == I_OTHERDATA);`
+// ⇒ **任何真的按鍵**都收得掉。但 `\f`(Ctrl-L) 不算：mbbsd/io.c#system_key_hook
+// （經 io.c#vkey_dispatch_hooks）對 Ctrl('L') 回 KEY_INCOMPLETE，不會成為一個按鍵
 // ⇒ 用它關框會整串位移一格（docs/pttbbs-screen-protocol.md §6 有實錯記錄）。
 // 所以一律用**空白鍵**。
 //
-// C. vgetstring 輸入欄：vtuikit.c:1346 `case Ctrl('C'): rt.icurr=rt.iend=0;
+// C. vgetstring 輸入欄：vtuikit.c#vgetstring_sz `case Ctrl('C'): rt.icurr=rt.iend=0;
 //    buf[0]=0; abort=1;` ⇒ getdata 回 0、答案是空字串。指紋沿用
 //    term_buf.isCursorOnInputField()（游標所在格白底黑字、且該列不是從 col 0
 //    就反白），source 校準見該函式的註解。
@@ -32,7 +33,7 @@
 //    才送 ^C（emptyAnswerCommits），其餘不關（認不出 ⇒ 原生，使用者自己按鍵）。
 //
 // ---- 為什麼不可以「點空白就送一個安全鍵」----
-// **沒有安全鍵**。`Ctrl-C` 在文章列表是 ClearTagList()（mbbsd/read.c:950-955，
+// **沒有安全鍵**。`Ctrl-C` 在文章列表是 ClearTagList()（mbbsd/read.c#read_cmds → read_cmd_clear_tag，
 // 清掉標記清單）；空白鍵在文章裡是翻頁。所以一定要先確定框存在，
 // resolveDismiss 回 null 就是「什麼都不做」。
 //
@@ -46,7 +47,7 @@
 
 import { parseVmsgText } from './push_screen';
 
-// vgetstring 的 Ctrl-C：清空 buf 並 abort（vtuikit.c:1345-1351）⇒ getdata 回 0
+// vgetstring 的 Ctrl-C：清空 buf 並 abort（vtuikit.c#vgetstring_sz）⇒ getdata 回 0
 // ⇒ 呼叫端當取消，不寫入任何東西。
 export const KEY_ABORT = '\x03';
 // vmsg 的 `do { i = vkey(); } while (i == 0);` 要一個真的按鍵才消得掉；
@@ -56,7 +57,7 @@ export const KEY_DISMISS = ' ';
 export const DISMISS_ANY_KEY = 'anyKey';
 export const DISMISS_INPUT = 'inputField';
 
-// include/vtuikit.h:39 VMSG_PAUSE。padding 是 VMSG_PAUSE_PAD("▄")，這裡只比對
+// include/vtuikit.h#VMSG_PAUSE。padding 是 VMSG_PAUSE_PAD("▄")，這裡只比對
 // 訊息本體（用 indexOf，不管左右填了幾格、也不管 `▄` 在 b2u 之後長什麼樣）。
 const PAUSE_TEXT = '請按任意鍵繼續';
 // fork 沿用：term_buf.setPageState 從 PttChrome 時代就同時認這一句（Maple 系

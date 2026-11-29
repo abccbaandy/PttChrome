@@ -147,15 +147,16 @@ export function parsePostInfoAid(rowText) {
 //   1. **必須錨在列首**。回文的引言區塊會原樣帶著原文那行，長成 `: ※ 文章網址: …`；
 //      不錨列首就會把「別人那篇」當成本篇。
 //   2. 命中之後呼叫端**還要比對看板**（見 aid_navigation.findLocalPostAid）。轉錄文
-//      會原樣複製原文內容、連原文的這行一起帶進來（pttbbs mbbsd/bbs.c:2162-2179），
-//      而 pttbbs 擋掉同板轉錄（bbs.c:2097 "同板不需轉錄。"）⇒ 看板不符就是轉錄來的原文。
+//      會原樣複製原文內容、連原文的這行一起帶進來（pttbbs mbbsd/bbs.c#cross_post），
+//      而 pttbbs 擋掉同板轉錄（bbs.c#cross_post 的 vmsg("同板不需轉錄。")）⇒ 看板不符就是轉錄來的原文。
 //
-// 這行是 ptt.cc 私有 patch，不在開源 pttbbs 快照裡：一律當 best-effort，取不到就退回按 Q。
+// 這行出自 bbs.c#do_post_article 發文收尾的 `STR_POST_MARK URL_DISPLAYNAME ": %s"`（upstream
+// 4784fab4 已有，#ifdef QUERY_ARTICLE_URL 且 IsBoardForWeb 才寫；舊快照沒有）：一律當 best-effort，取不到就退回按 Q。
 const ARTICLE_URL_LINE_RE = /^\s*※\s*文章網址\s*[:：]\s*(\S+)/;
 
-// Q 資訊框的網址列（mbbsd/bbs.c:3713，QUERY_ARTICLE_URL）：
+// Q 資訊框的網址列（mbbsd/bbs.c#view_postinfo，QUERY_ARTICLE_URL）：
 //   │ 文章網址: https://www.ptt.cc/bbs/<Board>/M.<v1>.A.<v2>.html
-// 價值在於補 board：currboard 為空時上面那列的看板會印「未知」（bbs.c:3701），
+// 價值在於補 board：currboard 為空時上面那列的看板會印「未知」（bbs.c#view_postinfo），
 // 但網址裡的看板一直是對的。看板不提供網頁版時 pttbbs 改印
 // 「本看板目前不提供文章網址」/「本文章不提供文章網址」——那兩行沒有 URL，
 // parseArticleUrl 自然回 null。
@@ -183,9 +184,9 @@ export function parseOwnArticleUrlLine(prevText, rowText) {
 }
 
 // 轉錄文的標頭列（列首）。pttbbs 三種寫法：
-//   mbbsd/bbs.c:2212  ※ [本文轉錄自 <board> 看板 #<aid> ]
-//   mbbsd/bbs.c:2195  ※ [本文轉錄自某隱形看板]
-//   mbbsd/mail.c:2067 ※ [本文轉錄自 <id> 信箱]
+//   mbbsd/bbs.c#cross_post       ※ [本文轉錄自 <board> 看板 #<aid> ]
+//   mbbsd/bbs.c#cross_post       ※ [本文轉錄自某隱形看板]（!IS_OPENBRD）
+//   mbbsd/mail.c#mail_cross_post ※ [本文轉錄自 <id> 信箱]
 // 這列之後是**被轉錄的原文**（b_suckinfile 整份帶進來，含原文自己的「※ 文章網址」），
 // 轉錄文本身的結尾只有 addforwardsignature 的 ※ 發信站／※ 轉錄者，沒有網址。
 // 信箱轉錄的原文可以來自同一個看板 ⇒ findLocalPostAid 的看板守門擋不住，要靠這列。

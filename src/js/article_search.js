@@ -1,8 +1,9 @@
 // 搜尋彈窗（文章列表的 / ? a Z ＋看板的 s）：攔截判準、prompt 指紋、送出序列。
 //
 // 為什麼要攔：pttbbs 的輸入記憶（↑ 叫回上一筆）是**整個登入 session 共用一份**
-// （mbbsd/vtuikit.c:1018-1128 `static InputHistory ih`，508 bytes，≥2 bytes 才存，
-// 只有 NOECHO 不存），跳號 prompt ` 跳至第幾項: `（stuff.c:190，NUMECHO）照樣存進去
+// （mbbsd/vtuikit.c 的 `static InputHistory ih`＋InputHistoryAdd，IH_BUFSIZE 508 bytes，
+// IH_MIN_SIZE ≥2 bytes 才存，只有 VGET_NOECHO／VGET_PASSWORD 不存，見 vgetstring_sz 收尾），
+// 跳號 prompt ` 跳至第幾項: `（stuff.c#search_num，NUMECHO）照樣存進去
 // ⇒ 列表好讀／看板列表在背景送的 `N\r` 會把使用者真正的搜尋關鍵字擠掉，↑ 只叫得
 // 回一串數字。client 關不掉 server 的記憶，所以改成自己記（search_history.js），
 // 並在按下搜尋鍵時改開彈窗。細節見 docs/article-search.md。
@@ -22,8 +23,8 @@ import { serializedOpHint, PROMPT_PENDING_HINT, promptPendingNow } from './seria
 import { acquireWire, releaseWire } from './wire_lease';
 export { PROMPT_PENDING_HINT, promptPendingNow };
 
-// 種類 → PTT 端的按鍵。`?` 與 `/` 是同一個指令（read.c:1430-1431），送出一律用 `/`。
-// `Z` 是推文數（大寫；小寫 z 是精華區，bbs.c:4406）。
+// 種類 → PTT 端的按鍵。`?` 與 `/` 是同一個指令（read.c#read_cmds 都綁 read_cmd_search_keyword），送出一律用 `/`。
+// `Z` 是推文數（大寫；小寫 z 是精華區，bbs.c 的 bbs_cmd_man）。
 export const SEARCH_KINDS = ['title', 'author', 'push', 'board'];
 export const SEARCH_KEY_OF = { title: '/', author: 'a', push: 'Z', board: 's' };
 const KIND_OF_KEY = { '/': 'title', '?': 'title', a: 'author', Z: 'push', s: 'board' };
@@ -38,7 +39,7 @@ export function searchKindOfKey(key) {
 //   read.c#ask_filter_predicate：getdata(b_lines, 0, …)，已在搜尋結果裡
 //   （MODE_SELECT）時改成「增加條件 …」。推文數那句在 CONFIG_OLD_RECOMMEND 下少了
 //   「 (<0則搜噓文數) 」，所以只比前綴。
-//   include/common.h:162 MSG_SELECT_BOARD（bbs.c#do_select、menu 的 s）與
+//   include/common.h#MSG_SELECT_BOARD（bbs.c#do_select、menu 的 s）與
 //   board.c#board_cmd_search_global（看板列表的 s）：兩段式 prompt，輸入在第 1 列。
 const BOTTOM_PROMPTS = {
   title: ['搜尋標題: ', '增加條件 標題: '],
@@ -127,8 +128,9 @@ export const MAIL_SEARCH_KINDS = Object.freeze(['title', 'author']);
 
 // 這一幀可以開哪幾種搜尋（工具列的選單與鍵盤攔截共用同一個判準）。
 //   文章列表 → 全部；看板列表 → 只有看板（看板列表的 / 是「看板中文關鍵字」，
-//   board.c:2063，另一種東西，不接）；主功能表 → 只有看板（menu.c:767，只有
-//   MMENU/TMENU/XMENU 的 s 是選擇看板，其他選單的 s 是跳到 s 開頭的項目）；
+//   board.c#board_cmd_search_keyword，另一種東西，不接）；主功能表 → 只有看板（menu.c 的
+//   menu_board_shortcut_cmds＝s→menu_cmd_select_board，只在 has_board_shortcuts＝
+//   MMENU/TMENU/XMENU 掛上 ⇒ 只有這三個選單的 s 是選擇看板，其他選單的 s 是跳到 s 開頭的項目）；
 //   手機信件列表（P59，facts.mailListTools）→ 標題、作者；
 //   其他（文章、prompt、編輯器…）→ 無。
 export function availableSearchKinds(facts) {

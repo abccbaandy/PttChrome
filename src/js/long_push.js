@@ -14,13 +14,13 @@
 import { isPttDrawable } from './string_util';
 import { SCHEME_RE, URL_CHAR_RE } from './url_join';
 
-// 型別選單的按鍵（bbs.c:2996-3010：vkey() 取一個 byte，'1'..'3' → RECTYPE_GOOD/
+// 型別選單的按鍵（bbs.c#comment 的型別選單：vkey() 取一個 byte，'1'..'3' → RECTYPE_GOOD/
 // BAD/ARROW，非數字一律 RECTYPE_DEFAULT ＝ 推）。
 export const PUSH_TYPE_KEY = { push: '1', boo: '2', arrow: '3' };
 
-// 型別的**原生配色**。出處 bbs.c:2822-2826 的 ctype_attr：
+// 型別的**原生配色**。出處 bbs.c#comment 的 ctype_attr：
 //   推 ANSI_COLOR(1;33) 亮黃 / 噓 ANSI_COLOR(1;31) 亮紅 / → ANSI_COLOR(1;37) 亮白
-// 同一組同時用在型別選單（bbs.c:2993）與推文輸入列的前綴（bbs.c:3085），也就是
+// 同一組同時用在型別選單與推文輸入列的前綴（都在 bbs.c#comment），也就是
 // 使用者按 X 之後**親眼看到**的那一行。term.ptt.cc 送來的 bytes 實錄（含 \e[1m 已
 // 開著所以選單上只補 33/31）見 docs/long-push.md「型別配色」。
 //
@@ -102,15 +102,17 @@ export function big5ByteLength(text) {
 // IP 板 36 格、非 IP 板 51 格
 // （id 10 字），與下面公式逐位吻合。
 //
-// 量不到欄寬時才退回公式（bbs.c:3043-3078）：
+// 量不到欄寬時才退回公式（舊版 bbs.c#recommend；upstream 4784fab4 改由 bbs.c#comment 呼叫
+// bof 的 bof_bbs_comment_width(myid, logIP) 計算，下列數字未對新版重驗）：
 //   maxlength = 78 - 3(lead) - 6(date) - 1(space) - 6(time)      = 62
 //               [- 15 if (BRD_IPLOGRECMD || isGuest)]            → 47
 //               - strlen(myid)
-// BRD_ALIGNEDCMT 板（bbs.c#recommend 的 aligncmt）先把 id 補成 `%-*s` IDLEN 才
+// BRD_ALIGNEDCMT 板（bbs.c#comment 的 aligncmt）先把 id 補成 `%-*s` IDLEN 才
 // strlen ⇒ 扣的永遠是 12，不是 id 實際長度（alignedCmt）。
 // term.ptt.cc 的私有版本在 ':' 後多一格空白，實測比上游少一格
 // （docs/pttbbs-screen-protocol.md §11.1／§12）⇒ 61 / 46。upstream 7e78409 也併進了這格空白。
-// vgetstring 的 size check 是 `iend+1 >= len → bell()`（vtuikit.c:1399）
+// vgetstring 的 size check 是 `iend+1 >= len → bell()`（舊版 vtuikit.c#vgetstring；upstream 4784fab4 的
+// vgetstring_sz 改成 `max_bytes - rt.iend < mblen + 1 → bell()`，同樣留一個 byte 給 NUL）
 // ⇒ 真正打得進去的是 maxlength - 1 bytes。
 export function pushMaxBytes(opts) {
   const o = opts || {};
@@ -169,7 +171,8 @@ const MAX_BACKTRACK_RATIO = 0.35;
 //
 // maxBytes ＝ pushMaxBytes()。段末若是全形字會再自動少收 1 byte：vgetstring 的
 // DBCS 保護是 `c > 0x80 && vkey_is_ready() && len - iend < 3 → vkey_purge()`
-// （vtuikit.c:1404-1411）——Big5 的第二個 byte 常常也 > 0x80，一旦踩到，purge 會把
+// （舊版 vtuikit.c#vgetstring；upstream 4784fab4 的 vgetstring_sz 已改成整字組裝、
+// 不再 vkey_purge，線上私有版是否已換未驗，保守照舊）——Big5 的第二個 byte 常常也 > 0x80，一旦踩到，purge 會把
 // 後面那個 Enter 一起清掉 ⇒ 推文停在輸入列，整條序列卡死。少收一個 byte 換免疫。
 export function splitPushSpans(text, maxBytes) {
   const limit = Math.max(2, maxBytes | 0);

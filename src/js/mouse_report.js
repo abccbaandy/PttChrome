@@ -6,7 +6,7 @@
 // 定位機制），拿來命名 XTerm mouse tracking 會誤導下一個人。
 //
 // ── PTT server 端已驗證事實（vendored 3rd_script/pttbbs）─────────────────────
-//   mbbsd/term.c:79-118   三種模式的實際字串：
+//   mbbsd/term.c#term_enable_mouse（ENABLE_/DISABLE_MOUSE_* 巨集）三種模式的實際字串：
 //                           CLICK = ESC[?1003l ESC[?1000h ESC[?1006h
 //                           DRAG  = ESC[?1003l ESC[?1002h ESC[?1006h
 //                           TRACK = ESC[?1003h ESC[?1006h
@@ -14,8 +14,9 @@
 //   mbbsd/term.c#term_init **無條件**呼叫 term_enable_mouse（2026-10 起是 TRACK）
 //                         ⇒ 沒有 UF_MOUSE 的人（預設就是沒有）收到的是關閉四連
 //                         ⇒ 每個 session 都會收到這些序列。
-//   include/uflags.h:22   UF_MOUSE 預設關（mbbsd/user.c:452-455 的設定項）。
-//   common/sys/vtkbd.c:299-326
+//   include/uflags.h#UF_MOUSE 預設關（mbbsd/user.c 的 CustomItem items[]「MOUSE」項，
+//                         #ifdef USE_MOUSE 才有）。
+//   common/sys/vtkbd.c#vtkbd_process（CSI final byte 的 XTerm SGR Mouse 分支）
 //                         server 解析入站滑鼠**只認 SGR**（csi_prefix == '<'），
 //                         而且**不看 UF_MOUSE** ⇒ 只要我們送，它一定當按鍵收。
 //   mbbsd/psb.c#cmd_dispatch_layers／psb_main（CONFIRMED @ 908bb063）
@@ -47,7 +48,7 @@ export const MOUSE_SGR = 1006;
 //   bit 3  ：Alt / Meta(8)
 //   bit 4  ：Ctrl(16)
 //   64/65  ：滾輪上／下
-// 對得起 vtkbd.c:314 的 `flags = btn_raw & (4|8|16)`。
+// 對得起 vtkbd.c#vtkbd_process 的 `flags = btn_raw & (4|8|16)`。
 export function sgrButtonCode(e) {
   const o = e || {};
   let cb;
@@ -75,14 +76,14 @@ export function toOneBased(p) {
   return { col1: clamp(o.col, cols), row1: clamp(o.row, rows) };
 }
 
-// SGR 回報字串。press 以 'M' 結尾、release 以 'm' 結尾（vtkbd.c:320-325）。
+// SGR 回報字串。press 以 'M' 結尾、release 以 'm' 結尾（vtkbd.c#vtkbd_process：'m' → KEY_MOUSE_RELEASE）。
 export function encodeSgrMouse(p) {
   const o = p || {};
   return '\x1b[<' + o.cb + ';' + o.col1 + ';' + o.row1 + (o.release ? 'm' : 'M');
 }
 
 // 一次點擊要送的兩段（press + release）。
-// **刻意合成一次送**：io.c:262 直接把 release 丟成 KEY_INCOMPLETE，server 不區分
+// **刻意合成一次送**：io.c#system_key_hook 直接把 release（KEY_MOUSE_RELEASE）丟成 KEY_INCOMPLETE，server 不區分
 // 先後；拆到 mousedown/mouseup 兩個 listener 會讓「拖曳選字」也送出 press。
 export function encodeClick(p) {
   const o = p || {};
@@ -130,7 +131,7 @@ MouseReportState.prototype = {
   handleDECRST: function(mode) {
     if (mode === MOUSE_SGR) {
       // 主機關掉 SGR ⇒ **停止回報**，而不是退回 X10。
-      // 理由：vtkbd.c:305 只在 csi_prefix == '<' 才認滑鼠 ⇒ X10 送給 PTT 是廢的；
+      // 理由：vtkbd.c#vtkbd_process 只在 csi_prefix == '<' 才認滑鼠 ⇒ X10 送給 PTT 是廢的；
       // 而繼續送 SGR 主機會回 KEY_UNKNOWN。兩條都沒有正確答案 ⇒ 唯一正確行為是
       // 不送。PTT 的關閉四連本來就含 ESC[?1006l，這條讓它變成雙保險。
       // （參考實作 ptt-term 的 locator.js:92-94 刻意讓這裡 no-op，是錯的。）

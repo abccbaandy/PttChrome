@@ -4,27 +4,28 @@
 // 「辨識」畫面上哪一段是 AID 在 aid_parse.js，「URL 合約」在 deep_link.js；這裡只做換算。
 //
 // 為什麼可以離線算：AIDc 只編碼檔名中段，看板名不在裡面（所以短碼 → 完整網址永遠需要
-// 外部提供看板）。實作逐條對照 pttbbs @ 3rd_script/pttbbs/mbbsd/aids.c：
+// 外部提供看板）。實作逐條對照 pttbbs @ 3rd_script/pttbbs/common/bbs/aids.c（舊版在 mbbsd/aids.c）：
 //
-//   fn2aidu   (aids.c:6-51)   aidu = ((type & 0xf) << 44) | ((v1 & 0xffffffff) << 12) | (v2 & 0xfff)
+//   fn2aidu   (aids.c#fn2aidu)   aidu = ((type & 0xf) << 44) | ((v1 & 0xffffffff) << 12) | (v2 & 0xfff)
 //                             type: 'M' → 0（一般文章）、'G' → 1（精華區）
 //                             v1  : 32-bit unix timestamp（檔名十進位那段）
 //                             v2  : 檔名最後三碼十六進位；舊檔名可能整段不存在 ⇒ 0
-//   aidu2aidc (aids.c:56-74)  以 AIDC_TABLE 逐位取模填滿 buf[0..7] ⇒ **恆 8 字**
-//   aidu2fn   (aids.c:79-89)  snprintf("%c.%d.A.%03X") ⇒ hex 大寫、補滿 3 位
-//   aidc2aidu (aids.c:91-125) aidu = (aidu << 6) | v，遇空白／'@' 停止、遇非法字元回 0
+//   aidu2aidc (aids.c#aidu2aidc) 以 AIDC_TABLE 逐位取模填滿 buf[0..7] ⇒ **恆 8 字**
+//   aidu2fn   (aids.c#aidu2fn)   snprintf("%c.%d.A.%03X") ⇒ hex 大寫、補滿 3 位
+//   aidc2aidu (aids.c#aidc2aidu) aidu = (aidu << 6) | v，遇空白停止、遇非法字元回 0
+//                             （upstream 4784fab4 的 '@' 也算非法字元；舊註解寫「'@' 停止」未能重驗）
 //
-// 檔名的權威 regex 在 pttbbs/docs/aids.txt:49：
+// 檔名的權威 regex 在 pttbbs/docs/tech/aids.txt（檔名格式段）：
 //   /^(M|G)\.(\d+)\.A(?:\.([0-9A-F]{3}))?$/
 // ——`.A` 後面**可以沒有**十六進位那段（舊程式產出的檔名），那時 v2 視為 0。
 //
 // 位元運算刻意不用 `<<`：aidu 最大 2^48，而 JS 的位元運算只有 32-bit（`1 << 44` 會
 // 得到 4096）。改用乘除法，全程落在 2^53 內仍然精確，也不必動用 BigInt。
 //
-// 2038 之後 pttbbs 自己會印出負的 v1（aids.c:87 把 unsigned 丟進 %d）；我方一律輸出
+// 2038 之後 pttbbs 自己會印出負的 v1（aids.c#aidu2fn 把 unsigned 丟進 %d）；我方一律輸出
 // 無號十進位，不模擬那個溢位。
 
-// aids.c:58 的 aidu2aidc_table，64 字。
+// aids.c#aidu2aidc 的 aidu2aidc_table，64 字。
 const AIDC_TABLE =
   "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
 const AIDC_LEN = 8;
@@ -89,7 +90,7 @@ export function aidToFn(aid) {
   const type = Math.floor(aidu / TYPE_SCALE) % 16;
   const v1 = Math.floor(aidu / V1_SCALE) % V1_MOD;
   const v2 = aidu % V2_MOD;
-  // aids.c:87 的 "%03X"：大寫、補滿三位。
+  // aids.c#aidu2fn 的 "%03X"：大寫、補滿三位。
   const hex = v2.toString(16).toUpperCase().padStart(3, "0");
   return (type === 0 ? "M" : "G") + "." + v1 + ".A." + hex;
 }
@@ -106,7 +107,7 @@ export function toPostAid(aid) {
 }
 
 // https://www.ptt.cc/bbs/<Board>/M.<v1>.A.<v2>.html → { board, aid } | null。
-// 也吃 pttbbs USE_AID_URL 那種尾段直接是 AIDc、且沒有 .html 的形式（aids/bbs.c:395-417）。
+// 也吃 pttbbs USE_AID_URL 那種尾段直接是 AIDc、且沒有 .html 的形式（mbbsd/bbs.c#GetWebUrl）。
 export function parseArticleUrl(href) {
   if (typeof href !== "string") return null;
   let url;
