@@ -2528,6 +2528,22 @@ EasyReading.prototype._onLiveKeyDown = function(e) {
     e.preventDefault();
 };
 
+// 前進鍵（Space／→／t／↓／Enter）捲不動時：讀完才離開文章、把鍵放給 PTT；回傳是否吞鍵。
+//
+// 捲不動不等於讀到底：累積頁比視窗矮（剛開文只載了第一頁、手機 reflowViewportCutPx）時
+// _scrollBy 恆回 false。這時 pmore 還沒 mf_viewedAll，pmore.c#pmore_cmd_space／_right／
+// _thread_next／_down 只會在**同一篇**往下翻（PMORE_UINAV_FORWARDPAGE／FORWARDLINE），
+// 不是離開 ⇒ 若照樣 leaveCurrentPost，下一張續頁會 rebuild（文章開頭消失），放出去的鍵
+// 還會疊在在途的自動 PageDown 上（P4）。⇒ 狀態列明確 < 100% 就吞鍵，交給自動翻頁。
+// 狀態列認不出（pagePercent 拿不到）⇒ 維持原生行為（離開＋放鍵）。
+EasyReading.prototype._leaveOrHoldForward = function() {
+  const status = this._currentPageStatus();
+  if (status && status.pagePercent != null && status.pagePercent < 100)
+    return true;
+  this.leaveCurrentPost();
+  return false;
+};
+
 EasyReading.prototype._onKeyDownProcessUI = function(e) {
   var stop = false;
   // 讀者按了別的鍵（捲動、翻頁、進 prompt…）⇒ 不再黏在文末。
@@ -2573,7 +2589,7 @@ EasyReading.prototype._onKeyDownProcessUI = function(e) {
       case 't':
         stop = this._scrollBy(this._turnPageLines);
         if (!stop)
-          this.leaveCurrentPost();
+          stop = this._leaveOrHoldForward();
         break;
       case 'PageUp':
         this._scrollBy(-this._turnPageLines);
@@ -2599,7 +2615,7 @@ EasyReading.prototype._onKeyDownProcessUI = function(e) {
       case 'ArrowDown':
         stop = this._scrollBy(1);
         if (!stop)
-          this.leaveCurrentPost();
+          stop = this._leaveOrHoldForward();
         break;
       case 'k':
         this._scrollBy(-1);
