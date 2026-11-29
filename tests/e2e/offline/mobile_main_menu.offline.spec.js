@@ -51,6 +51,26 @@ test.describe('手機主功能表大按鈕', () => {
     expect(Math.abs(m.artHeight - m.chh)).toBeLessThan(1);
   });
 
+  test('游標所在的按鈕整顆換底色＋左側色條，文字不發光；其餘按鈕不變', async ({ page }) => {
+    const m = await page.evaluate((cursorRow) => {
+      const look = (n) => {
+        const cs = getComputedStyle(n.querySelector('.menuCardBody'));
+        return { bg: cs.backgroundColor, shadow: cs.textShadow, box: cs.boxShadow };
+      };
+      const cards = Array.from(document.querySelectorAll('#mainContainer .menuCard'));
+      const cur = cards.find((c) => Number(c.getAttribute('data-menu-row')) === cursorRow);
+      return { cur: look(cur), others: cards.filter((c) => c !== cur).map(look) };
+    }, CURSOR_ROW);
+    expect(m.cur.bg).toBe('rgb(28, 35, 51)');
+    expect(m.cur.shadow).toBe('none');
+    expect(m.cur.box).toContain('3px 0px 0px 0px inset');
+    expect(m.others.length).toBeGreaterThan(0);
+    for (const o of m.others) {
+      expect(o.bg).toBe('rgba(0, 0, 0, 0)');
+      expect(o.box).not.toContain('3px 0px 0px 0px inset');
+    }
+  });
+
   test('tap (M) 按鈕 ⇒ 送「↓↓＋Enter」；tap ANSI 圖什麼都不送', async ({ page }) => {
     await startCapture(page);
     const a = await scrollIntoViewStable(page, '#mainContainer [type="bbsrow"][srow="6"]');

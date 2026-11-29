@@ -119,6 +119,30 @@ test.describe('手機 Phase 4：列表卡片（離線重放）', () => {
     expect(g.appBarTitle).toBe(g.boardName);
   });
 
+  test('游標所在的卡片整張換底色＋左側色條，文字不發光；`>` 照留、高度不變', async ({ page }) => {
+    test.setTimeout(90000);
+    await engage(page);
+    const m = await page.evaluate(() => {
+      const cards = Array.from(document.querySelectorAll('#mainContainer .listBodyView > .listCard'));
+      const isCur = (c) => (c.querySelector('.listCardCursor') || {}).textContent === '>';
+      const look = (c) => {
+        const cs = getComputedStyle(c.querySelector('.listCardBody'));
+        return { bg: cs.backgroundColor, shadow: cs.textShadow, box: cs.boxShadow, h: c.getBoundingClientRect().height };
+      };
+      const cur = cards.filter(isCur);
+      return { n: cur.length, cur: cur[0] && look(cur[0]), others: cards.filter((c) => !isCur(c)).slice(0, 10).map(look) };
+    });
+    expect(m.n).toBe(1);
+    expect(m.cur.bg).toBe('rgb(28, 35, 51)');
+    expect(m.cur.shadow).toBe('none');
+    expect(m.cur.box).toContain('3px 0px 0px 0px inset');
+    expect(m.others.length).toBeGreaterThan(0);
+    for (const o of m.others) {
+      expect(o.bg).toBe('rgba(0, 0, 0, 0)');
+      expect(Math.abs(o.h - m.cur.h)).toBeLessThan(0.1);
+    }
+  });
+
   test('PgUp／PgDn 一次翻一屏卡片（floor(rows/CARD_ROWS) 筆），小數卡片高下不被量化吃掉一筆', async ({ page }) => {
     test.setTimeout(90000);
     await engage(page);

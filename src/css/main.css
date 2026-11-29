@@ -810,6 +810,31 @@ body.mobile-layout:not(.mobileSelectMode) #mainContainer {
   font-size: 22px;
   color: #6b7280;
 }
+/* 手機卡片的游標（列表卡片 .listCardBody、選單／信件／精華區／分類大按鈕 .menuCardBody）：
+   整張卡片換底色＋左側 3px 色條，**不讓文字發光**——color.css .cursorBrighten 的整列 text-shadow
+   在桌機 80 欄是「已經最亮的字再微亮」，到手機小字上看起來像字糊掉，卡片本身又沒變，一眼看不出
+   游標停在哪張。前景色提亮一階（.cursorBrighten .qN）照舊。
+   底色用 :where() 壓成特異度 0 ⇒ 使用者另開了游標底色（color.css .bN）時用他選的顏色，
+   「開啟中」的藍底（.listCardOpening）也照樣蓋得過。色條在提亮或底色任一開著時都畫
+   （.bN 逐一列出：卡片本體不會有其他 class 以 b 開頭，但不靠前綴比對）。選單大按鈕原本的
+   外框也是 inset box-shadow ⇒ 兩道合併寫，否則外框被蓋掉。只改 background／box-shadow，
+   卡片高度不變（list_scroll.js 純乘除）。守護 tests/unit/mobile_card_cursor.test.js。 */
+:where(.listCard .listCardBody.cursorBrighten, .menuCard .menuCardBody.cursorBrighten) {
+  background-color: #1c2333;
+}
+.listCard .listCardBody.cursorBrighten,
+.menuCard .menuCardBody.cursorBrighten {
+  text-shadow: none;
+}
+.listCard .listCardBody:is(.cursorBrighten, .b1, .b2, .b3, .b4, .b5, .b6, .b7, .b8, .b9, .b10, .b11, .b12, .b13, .b14, .b15) {
+  border-radius: 6px;
+  box-shadow: inset 3px 0 0 #4a9eff;
+}
+.menuCard .menuCardBody:is(.cursorBrighten, .b1, .b2, .b3, .b4, .b5, .b6, .b7, .b8, .b9, .b10, .b11, .b12, .b13, .b14, .b15) {
+  box-shadow:
+    inset 3px 0 0 #4a9eff,
+    inset 0 0 0 1px #444;
+}
 /* 精華區頂端「板名 精華區 › 這一層」（取代標題列）。字級寫死 px，不跟 .main 的塞滿寬字級走。 */
 .main.mobileMenu #mainContainer > span.essenceCrumb {
   display: block;
