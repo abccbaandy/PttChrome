@@ -116,9 +116,7 @@ function SavedSection({ list, saved }) {
               title={e.title || "#" + e.aid}
               onClick={() => saved.open(e.key)}
             >
-              <span className="homeArticleTitle">
-                {e.title || "#" + e.aid}
-              </span>
+              <span className="homeArticleTitle">{e.title || "#" + e.aid}</span>
               <span className="homeArticleBoard">{e.board}</span>
             </Button>
             <Button
@@ -140,7 +138,8 @@ function SavedSection({ list, saved }) {
 // 「這次更新」（P71，js/whats_new.js）：換新版後列出新功能，放在儀表板最上面。按「知道了」才算看過
 // （在那之前每次回首頁都在）；超過 WHATS_NEW_PREVIEW 條收在「看全部」。每條右邊「⚙ 設定」＝打開設定頁
 // 停在那個功能的開關（whats_new_settings.js 的對應表；沒有開關的條目不放按鈕）。
-export function WhatsNewSection({ whatsNew, onOpenSetting }) {
+// mobile＝手機版面：設定頁不畫的格子（desktopOnly）不放「⚙ 設定」，按了會撲空。
+export function WhatsNewSection({ whatsNew, onOpenSetting, mobile = false }) {
   const [state, setState] = useState(() => (whatsNew ? whatsNew.state : null));
   const [expanded, setExpanded] = useState(false);
   useEffect(() => {
@@ -164,7 +163,7 @@ export function WhatsNewSection({ whatsNew, onOpenSetting }) {
       </div>
       <ul className="homeWhatsNewList">
         {shown.map((f) => {
-          const key = onOpenSetting ? settingKeyFor(f.name) : null;
+          const key = onOpenSetting ? settingKeyFor(f.name, { mobile }) : null;
           return (
             <li key={f.name} className="homeWhatsNewItem">
               <div className="homeWhatsNewText">
@@ -327,6 +326,7 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
           <WhatsNewSection
             whatsNew={pttchrome.whatsNew}
             onOpenSetting={onOpenSetting}
+            mobile={mobile}
           />
         )}
         <section className="homeSection">

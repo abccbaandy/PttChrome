@@ -13,6 +13,7 @@
 // tests/unit/whats_new_settings.test.js 掃真的 README 守；改功能名稱也要跟著改這裡。
 import { isAndroidApp } from "./android_bridge";
 import { sshSupported } from "./ssh/ssh_transport";
+import { PREF_SEARCH_ITEMS } from "./pref_schema";
 /** @type {Record<string, string | null>} */
 export const FEATURE_SETTING = {
   // 📖 閱讀文章
@@ -154,17 +155,25 @@ function currentEnv() {
   return { android: !!isAndroidApp(), ssh: !!sshSupported() };
 }
 
+// 手機版面不畫的格子（pref_schema.js 的 desktopOnly：雙欄、側欄、熱鍵…）同理。
+// pref_schema 是不 import 語系檔的葉模組，首頁儀表板載它不會把語系字串拖進首屏。
+const DESKTOP_ONLY = new Set(
+  PREF_SEARCH_ITEMS.filter((it) => it.desktopOnly).map((it) => it.key),
+);
+
 /**
  * 功能名稱 → 設定搜尋索引的 key；沒有對應開關、這個平台的設定頁不畫那一項、或不認得的名稱 ⇒ null。
  * @param {string} name
- * @param {{ android: boolean, ssh: boolean }} [env] 測試注入；省略＝讀目前環境
+ * @param {{ android?: boolean, ssh?: boolean, mobile?: boolean }} [env] android／ssh 省略＝讀目前環境；
+ *   mobile＝手機版面（App.mobile），由呼叫端給
  * @returns {string | null}
  */
-export function settingKeyFor(name, env) {
+export function settingKeyFor(name, env = {}) {
   const key = Object.prototype.hasOwnProperty.call(FEATURE_SETTING, name)
     ? FEATURE_SETTING[name]
     : null;
   if (!key) return null;
+  if (env.mobile && DESKTOP_ONLY.has(key)) return null;
   const hidden = HIDDEN_ON[key];
-  return hidden && hidden(env || currentEnv()) ? null : key;
+  return hidden && hidden({ ...currentEnv(), ...env }) ? null : key;
 }

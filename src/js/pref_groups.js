@@ -6,7 +6,7 @@
 // 那一段，不必再維護一份逐項名單。
 //
 // 兩個消費端共用這一份：
-//   - PrefModal.jsx：在每段第一項前面畫小標（data-pref-group），區塊頂端畫跳轉列；
+//   - PrefModal.jsx：在每段第一個畫出來的項目前面畫小標（data-pref-group），區塊頂端畫跳轉列；
 //   - pref_search.js：搜尋結果的副標寫「一般 · 首頁與收藏」。
 // 守護：tests/unit/pref_groups.test.jsx（畫面上每個小標緊接著它的 first 項；
 // 索引裡 first 的順序與這裡一致）。
@@ -38,10 +38,24 @@ export const GENERAL_GROUPS = [
  * @returns {Map<string, string>}
  */
 export function groupTitleByKey(orderedKeys) {
-  const firsts = new Map(GENERAL_GROUPS.map((g) => [g.first, g.titleKey]));
   /** @type {Map<string, string>} */
   const out = new Map();
-  /** @type {string|null} */
+  for (const [key, g] of groupByKey(orderedKeys)) out.set(key, g.titleKey);
+  return out;
+}
+
+/**
+ * 同 groupTitleByKey，但給整個段落物件（設定頁要 id 畫小標）。
+ * 段的 first 只是「從哪裡開始算」：手機版面把 first 收起來（desktopOnly）時，
+ * 小標改畫在這一段第一個真的畫出來的項目前面（PrefModal.jsx#PrefIndexRows）。
+ * @param {string[]} orderedKeys
+ * @returns {Map<string, PrefGroup>}
+ */
+export function groupByKey(orderedKeys) {
+  const firsts = new Map(GENERAL_GROUPS.map((g) => [g.first, g]));
+  /** @type {Map<string, PrefGroup>} */
+  const out = new Map();
+  /** @type {PrefGroup|null} */
   let current = null;
   for (const key of orderedKeys) {
     const start = firsts.get(key);

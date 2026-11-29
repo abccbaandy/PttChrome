@@ -29,7 +29,7 @@ import {
   useMantineColorScheme,
 } from "@mantine/core";
 import { i18n } from "../../js/i18n";
-import { GENERAL_GROUPS } from "../../js/pref_groups";
+import { GENERAL_GROUPS, groupByKey } from "../../js/pref_groups";
 import {
   DEFAULT_PREFS,
   NATIVE_SAFE_MODE_KEYS,
@@ -625,13 +625,12 @@ const PrefGroupHeading = ({ id }) => {
 //   - sub: true 的連續幾格包進同一個 .PrefModal__SubOptions（縮排子選項）；
 //   - shownIf 條件不成立的整格不畫；條件表標 wrap 的，連續幾格包進一個 <div>（第十六步）；
 //   - desktopOnly 的格子在手機版面（mobile）不畫，第一格的位置改畫一行說明（P100）；
-//   - 段落第一項（pref_groups.js 的 first）前面畫小標；
+//   - 每段第一個畫出來的項目前面畫小標（pref_groups.js；段的 first 在手機被收起時往後順延）；
 //   - disabled：整區勾選列跟著反灰（AI 細部設定看總閘門＋機器能不能用，不是設定值能表達的）。
 // 長得跟上面不一樣的格子（帶警告字、另有 onChange、值要轉換）與沒有 name 的可操作項（ui:…）
 // 由呼叫端放進 custom（key → 那一格的 JSX），位置仍照索引。索引有、這裡畫不出的直接炸：
 // 寫錯比靜默少一格好。
 // 守護：tests/unit/pref_groups.test.jsx「由索引畫出」（畫面順序＝索引順序）。
-const GROUP_ID_BY_FIRST = new Map(GENERAL_GROUPS.map((g) => [g.first, g.id]));
 
 const PrefIndexRows = ({
   sectionKey,
@@ -756,7 +755,10 @@ const PrefIndexRows = ({
   let subRun = null;
   let wrapRun = null; // { id, list }：shownIf 條件標 wrap 的連續幾格
   let desktopNoted = false;
-  for (const it of prefSectionRows(sectionKey)) {
+  const rows = prefSectionRows(sectionKey);
+  const groupOf = groupByKey(rows.map((it) => it.key));
+  let lastGroup = null;
+  for (const it of rows) {
     if (hideDesktopOnly && it.desktopOnly) {
       // 手機版面不看的那幾格：帶 mobileNoteKey 的整組換成一行說明，指向手機自己的那一格；
       // 沒帶的（滑鼠滾輪那類手機根本沒有的操作）靜靜收起。
@@ -786,9 +788,12 @@ const PrefIndexRows = ({
       wrapRun = null;
       subRun = null;
     }
-    const group = GROUP_ID_BY_FIRST.get(it.key);
-    if (group)
-      target.push(<PrefGroupHeading key={`group:${group}`} id={group} />);
+    const g = groupOf.get(it.key);
+    if (g && g !== lastGroup) {
+      lastGroup = g;
+      subRun = null; // 小標後面的縮排子選項另起一組，不併進小標前那一組
+      target.push(<PrefGroupHeading key={`group:${g.id}`} id={g.id} />);
+    }
     const node = <Fragment key={it.key}>{field(it)}</Fragment>;
     if (it.sub && subRun) {
       subRun.push(node);

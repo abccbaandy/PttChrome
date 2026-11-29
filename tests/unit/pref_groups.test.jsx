@@ -286,6 +286,15 @@ describe("設定頁：一般分區的小標與跳轉列", () => {
       (it) => it.key,
     );
     expect(desktopOnly).toEqual([
+      // 一般：手機沒有的雙欄／側欄、只有實體鍵盤按得到的熱鍵與 F5 攔截（靜靜收起）。
+      "enableSplitReading",
+      "enableArticleTools",
+      "easyReadingEndSwitchKey",
+      "aidNavBackKey",
+      "deepLinkCopyKey",
+      "unreadJumpKey",
+      "commandPaletteKey",
+      "refreshKeyIntercept",
       "termSizeMode",
       "termSize.cols",
       "termSize.rows",
@@ -380,6 +389,57 @@ describe("設定頁：一般分區的小標與跳轉列", () => {
     expect(desk).toContain(i18n("options_useMouseBrowsing"));
     expect(desk).not.toContain(i18n("options_mouse_mobile"));
     expect(desk).not.toContain(i18n("options_mouseBackNav_mobile"));
+  });
+
+  // 手機版面收起「一般」裡只在桌機有用的格子（雙欄、側欄、熱鍵、F5）。段的 first 被收起時
+  // （快捷鍵段的 easyReadingEndSwitchKey、其他段的 refreshKeyIntercept），小標與跳轉列不能跟著
+  // 消失、也不能把剩下的項目併進上一段：小標改畫在這段第一個畫出來的項目前面。
+  test("手機版面：一般裡只在桌機有用的格子不畫，每段小標仍在、緊接這段第一個畫出來的項目", async () => {
+    const input = (name) => document.querySelector(`[name="${name}"]`);
+    const gone = [
+      "enableSplitReading",
+      "enableArticleTools",
+      "easyReadingEndSwitchKey",
+      "aidNavBackKey",
+      "deepLinkCopyKey",
+      "unreadJumpKey",
+      "commandPaletteKey",
+      "refreshKeyIntercept",
+    ];
+    const kept = [
+      "enablePicPreview",
+      "easyReadingEndSwitchNative",
+      "unreadJumpProgress",
+      "enableCommandPalette",
+      "refreshMinIntervalSec",
+    ];
+    // 剩下的項目留在原本那一段（不被前一段的小標吃掉）。
+    const firstShown = {
+      hotkeys: "unreadJumpProgress",
+      misc: "refreshMinIntervalSec",
+    };
+    const r = openModal({ mobile: true });
+    await mounted();
+    for (const name of gone) expect(input(name), name).toBeNull();
+    for (const name of kept) expect(input(name), name).not.toBeNull();
+    const hs = [...document.querySelectorAll("[data-pref-group]")];
+    expect(hs.map((h) => h.dataset.prefGroup)).toEqual(
+      GENERAL_GROUPS.map((g) => g.id),
+    );
+    for (const g of GENERAL_GROUPS) {
+      const next = heading(g.id).nextElementSibling;
+      expect(next && next.getAttribute("data-pref-anchor"), g.id).toBe(
+        firstShown[g.id] || g.first,
+      );
+    }
+    expect(document.querySelectorAll("[data-pref-group-jump]")).toHaveLength(
+      GENERAL_GROUPS.length,
+    );
+    r.unmount();
+
+    openModal();
+    await mounted();
+    for (const name of gone) expect(input(name), name).not.toBeNull();
   });
 
   test("手機版面但設定裡手機版面選「關」（還沒存檔）：五格照常畫，不指向不見的手機字級", async () => {

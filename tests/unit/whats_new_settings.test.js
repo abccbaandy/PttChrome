@@ -54,3 +54,23 @@ test("設定頁依平台不畫的項目不放按鈕（按了找不到那一項�
   expect(settingKeyFor("SSH 連線", { android: false, ssh: false })).toBeNull();
   expect(settingKeyFor("好讀模式", app)).toBe("enableEasyReading");
 });
+
+// 手機版面收起的格子（pref_schema desktopOnly：雙欄、側欄、熱鍵、F5、滑鼠滾輪…）：
+// 設定頁上沒有那一格 ⇒ 不放按鈕；桌機照舊。
+test("手機版面：設定頁不畫的 desktopOnly 項目不放按鈕", () => {
+  const web = { android: false, ssh: true };
+  const phone = { android: true, ssh: true, mobile: true };
+  for (const name of [
+    "寬螢幕雙欄閱讀",
+    "文章工具側欄",
+    "跳到第一篇未讀",
+    "重新整理",
+    "文章代碼（AID）一鍵跳文",
+    "列表原生捲動",
+  ]) {
+    expect(settingKeyFor(name, web), name).not.toBeNull();
+    expect(settingKeyFor(name, phone), name).toBeNull();
+  }
+  expect(settingKeyFor("自動開圖／影片預覽", phone)).toBe("enablePicPreview");
+  expect(settingKeyFor("手機文章資訊", phone)).toBe("mobileArticleInfo");
+});

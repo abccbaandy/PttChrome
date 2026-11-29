@@ -241,8 +241,13 @@ export const PREF_SEARCH_ITEMS = [
       titleKey: "options_enableBoardTabs",
       tooltipKey: "tooltip_enableBoardTabs",
     },
+    // 手機版面收起（desktopOnly）：雙欄／側欄看 core.mobile 就不出現（split_reader／article_tools），
+    // 下面幾個熱鍵與 F5／⌘R 攔截都是實體鍵盤才按得到。值照常同步，切回桌機版面就看得到。
+    // 刻意不收：enablePicPreview（觸控點連結會補發 mouseover，原生畫面照樣跳懸停預覽）、
+    // refreshMinIntervalSec（手機工具列的重整也吃這個冷卻）。
     {
       key: "enableSplitReading",
+      desktopOnly: true,
       type: "check",
       titleKey: "options_enableSplitReading",
       tooltipKey: "tooltip_enableSplitReading",
@@ -263,6 +268,7 @@ export const PREF_SEARCH_ITEMS = [
     },
     {
       key: "enableArticleTools",
+      desktopOnly: true,
       type: "check",
       titleKey: "options_enableArticleTools",
       tooltipKey: "tooltip_enableArticleTools",
@@ -292,6 +298,7 @@ export const PREF_SEARCH_ITEMS = [
     },
     {
       key: "easyReadingEndSwitchKey",
+      desktopOnly: true,
       type: "hotkey",
       requires: "easyReadingEndSwitchNative",
       titleKey: "options_easyReadingEndSwitchKey",
@@ -299,18 +306,21 @@ export const PREF_SEARCH_ITEMS = [
     },
     {
       key: "aidNavBackKey",
+      desktopOnly: true,
       type: "hotkey",
       titleKey: "options_aidNavBackKey",
       tooltipKey: "tooltip_aidNavBackKey",
     },
     {
       key: "deepLinkCopyKey",
+      desktopOnly: true,
       type: "hotkey",
       titleKey: "options_deepLinkCopyKey",
       tooltipKey: "tooltip_deepLinkCopyKey",
     },
     {
       key: "unreadJumpKey",
+      desktopOnly: true,
       type: "hotkey",
       titleKey: "options_unreadJumpKey",
       tooltipKey: "tooltip_unreadJumpKey",
@@ -338,6 +348,7 @@ export const PREF_SEARCH_ITEMS = [
     },
     {
       key: "commandPaletteKey",
+      desktopOnly: true,
       type: "hotkey",
       requires: "enableCommandPalette",
       titleKey: "options_commandPaletteKey",
@@ -353,6 +364,7 @@ export const PREF_SEARCH_ITEMS = [
     },
     {
       key: "refreshKeyIntercept",
+      desktopOnly: true,
       hintInBox: true,
       type: "check",
       titleKey: "options_refreshKeyIntercept",
