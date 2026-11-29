@@ -107,7 +107,20 @@ test.describe('手機：讀到文末往上拉開下一篇', () => {
     const veil = page.locator('#nextArticleVeil');
     await expect(veil).toBeVisible();
     const scrollTop = () => page.evaluate(() => document.querySelector('.main').scrollTop);
-    // 前提：放手後 .main 真的被瀏覽器捲下去了（沒捲就測不到這個 bug）。
+    // 病因的結構條件（平台無關）：24 列鏡像下面還排著 pending 的卡片 ⇒ .main 捲得動。
+    await expect(card(page)).toHaveAttribute('data-pending', '');
+    await expect
+      .poll(() => page.evaluate(() => {
+        const m = document.querySelector('.main');
+        return m.scrollHeight - m.clientHeight;
+      }))
+      .toBeGreaterThan(0);
+    // 放手後補跑的那段捲動看平台：macOS Chromium 量到 30~45px，CI 的 Linux Chromium 不補。
+    // 沒補的平台就把 .main 放到補過的位置（同一個狀態，不是在模擬輸入）。
+    await page.evaluate(() => {
+      const m = document.querySelector('.main');
+      if (m.scrollTop === 0) m.scrollTop = 30;
+    });
     await expect.poll(scrollTop).toBeGreaterThan(0);
     // 不餵任何幀，直接快轉過換文 watchdog（next_article.js NAV_WATCHDOG_MS）。
     await page.clock.fastForward(46000);
