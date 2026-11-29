@@ -888,7 +888,7 @@ export const MobileToolbar = ({
           data-key="__keyboard"
           onClick={onKeyboard}
         >
-          ⌨
+          {i18n("mobileKeypad_keyboardLabel")}
         </button>
         {MOBILE_KEYPAD_ROWS[1].map((k) => keyBtn(k))}
         <button

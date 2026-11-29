@@ -11,6 +11,8 @@ import { MantineProvider } from "@mantine/core";
 import { MobileToolbar, HAPTIC_MS } from "../../src/components/MobileToolbar";
 import { MOBILE_TOOLBAR_PX } from "../../src/js/mobile_layout";
 import { setupI18n, i18n } from "../../src/js/i18n";
+import { zh_TW } from "../../src/js/zh_TW_messages";
+import { en_US } from "../../src/js/en_US_messages";
 import { readValuesWithDefault, writeValues } from "../../src/js/pref_storage";
 import { promptChoicesFromBuf, promptPanelFromBuf } from "../../src/js/prompt_choices";
 import toolbarCss from "../../src/components/MobileToolbar/MobileToolbar.css?raw";
@@ -550,6 +552,18 @@ describe("按鍵面板", () => {
     expect(byKey("__keyboard").getAttribute("aria-pressed")).toBe("true");
     act(() => core.emit(true, false));
     expect(byKey("__keyboard").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  test("鍵盤鈕顯示文字（中文「鍵盤」／英文「Kbd」），不是小到認不出的 ⌨ 符號；aria-label 照舊", () => {
+    const core = makeCore();
+    renderBar(core);
+    fireEvent.click(byKey("__keys"));
+    const btn = byKey("__keyboard");
+    expect(btn.textContent).toBe(i18n("mobileKeypad_keyboardLabel"));
+    expect(btn.textContent).not.toContain("⌨");
+    expect(btn.getAttribute("aria-label")).toBe(i18n("mobileKeypad_keyboard"));
+    expect(zh_TW.mobileKeypad_keyboardLabel.message).toBe("鍵盤");
+    expect(en_US.mobileKeypad_keyboardLabel.message).toBe("Kbd");
   });
 
   test("Ctrl：切 App 的黏滯狀態，用掉之後（App 通知）亮燈熄", () => {

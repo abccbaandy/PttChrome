@@ -2179,6 +2179,9 @@
   "mobileKeypad_keyboard": {
     "message": "叫出／收起鍵盤"
   },
+  "mobileKeypad_keyboardLabel": {
+    "message": "鍵盤"
+  },
   "mobileKeypad_ctrl": {
     "message": "Ctrl（作用在下一個按鍵）"
   },

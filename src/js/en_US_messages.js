@@ -2180,6 +2180,9 @@ export const en_US = {
   "mobileKeypad_keyboard": {
     "message": "Show / hide keyboard"
   },
+  "mobileKeypad_keyboardLabel": {
+    "message": "Kbd"
+  },
   "mobileKeypad_ctrl": {
     "message": "Ctrl (applies to the next key)"
   },
