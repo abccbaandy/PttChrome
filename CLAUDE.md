@@ -141,6 +141,7 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
 - commit 前 `git diff` 自查，確認不含上述隱私再提交。
 
 ## 慣例
+- **省 token：長任務拆成短 session／subagent**，「掃描找疑點」（effort medium、只產清單）與「修單一問題」（一個 commit 就收工）分開派；一個 session 累積的 context 越大每步越貴。
 - **系統／瀏覽器的原生行為不准模擬，一律接入使用**：觸控板手勢、返回導航、捲動慣性、
   原生選單／對話框、輸入法組字、剪貼簿、拖放、全螢幕、通知這類由 OS 或瀏覽器 chrome
   負責的行為，**先找官方入口接上去**（讓它照跑，我們只在結果發生時接住），**不准**用
@@ -219,6 +220,7 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
     守護 `tests/unit/ci_status_parse.test.js`。改這支腳本前先讀它檔尾的收尾註解（禁用 `process.exit()`，Windows 會把 exit code 蓋成 127）。
   - **禁止自己拼 `curl … | jq` 或 `gh run …` 輪詢迴圈**（本機沒有 `jq`／`gh`：解析永遠是空字串 → 空轉到逾時，看起來像 CI 卡住）。
   - **禁止把 `yarn ci:status` 接管線**（`| tail`／`| grep`／`| head`）：管線 exit code 取自**最後一個**指令 ⇒ 紅的 CI 會被讀成綠的，`head -N` 還可能 SIGPIPE 砍掉還在等的 `ci:status`。**一律 `yarn ci:status ... > <file> 2>&1; echo "EXIT=$?"` 再讀檔**。同理適用任何「exit code 就是結論」的指令（`yarn test:unit`、`playwright test`）。
+    省 token：測試／CI 輸出一律寫檔，只讀失敗段落（全綠只看 summary），別整段印回 context。
   - **CI 紅了但失敗的 job／step 看起來跟被測 code 無關**、Code scanning alert、**新增 CI job 的步驟順序與 required checks**：見 `docs/ci-troubleshooting.md`。
 - 增強功能整合的活躍陷阱（讀畫面用 `buf.getRowText` 而非 innerText、勿把 build.target 降回舊瀏覽器等）見 `docs/enhanced-addon.md`「踩坑筆記」A 段。
 - 渲染已統一單路徑（兩模式都走 `ScreenController`）見 `docs/easy-reading.md`「render 單軌」。改渲染路徑前先讀它。
