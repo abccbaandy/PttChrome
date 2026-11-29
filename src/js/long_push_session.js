@@ -15,21 +15,21 @@
 //
 // ---- 為什麼每一步都得先讀畫面才能決定送什麼 ----
 // bbs.c#recommend 的型別選單（1a）與「作者本人／時間太近」（1b/1c）是互斥分支，
-// 而 1b/1c 沒有型別選單。**第 2 則起 90 秒內一定走 1c**（bbs.c:2968，寫死 90 秒的
-// lastrecommend 比較），這時若照第 1 則的劇本送一個 "1"，那個 1 會直接變成推文
+// 而 1b/1c 沒有型別選單。**第 2 則起 90 秒內一定走 1c**（bbs.c#comment，寫死 90 秒的
+// lastcomment 比較，舊名 lastrecommend），這時若照第 1 則的劇本送一個 "1"，那個 1 會直接變成推文
 // 內容。所以每一步都是「送鍵 → 等 settle → classifyPushScreen → 才決定下一步」，
 // 完成判定一律看內容不看時間（CommandQueue 的核心契約）。
 //
 // ---- 三個刻意的保守選擇 ----
 // 1. **推文流程裡不用 fullRepaint／probe（兩者都會送 Ctrl-L）**：型別選單那一格是 vkey() 取
-//    單一 byte（bbs.c:2996），非數字一律當 RECTYPE_DEFAULT＝推。萬一 Ctrl-L 沒有被
+//    單一 byte（bbs.c#comment `type = vkey()`），非數字一律當 RECTYPE_DEFAULT＝推。萬一 Ctrl-L 沒有被
 //    io.c#system_key_hook 完全吃掉，就是在使用者沒選的情況下推出去。這個功能會把
 //    內容寫進公開看板，「送錯」比「失敗」嚴重得多 ⇒ 逾時直接失敗，停在原生畫面。
 // 2. **未知畫面一律停手**（classifyPushScreen 回 'other'/'fatal'）：繼續盲送鍵在
 //    PTT 上等於亂按快捷鍵。
 // 2.5 **每次在列表按 X 之前，先確認游標指的還是原篇**。第 2 則起的 X 是在列表按
-//    的（bbs.c:2471-2473：read_post 對 RET_DORECOMMEND 一律
-//    `recommend(...); return FULLUPDATE;` ⇒ 推完必定離開 pager），而列表游標
+//    的（bbs.c#read_post 對 RP_COMMENT（舊名 RET_DORECOMMEND）一律
+//    `comment(...); return FULLUPDATE;` ⇒ 推完必定離開 pager），而列表游標
 //    crs_ln 只是 .DIR 行號、不綁文章身分 ⇒ 板上一有增刪就同編號≠同一篇，第 2 則
 //    會推到別篇（使用者實測，熱門版）。判準與重新定位見 long_push_anchor.js。
 // 3. **每則的內容長度用當下畫面校正**（見 _enqueueContent）：估短了只是多切一則，
@@ -398,9 +398,10 @@ LongPushSession.prototype = {
   // 為什麼問得到：bbs.c#recommend 的每一種擋人判斷（BRD_NORECOMMEND／
   // CheckPostPerm2／guest／已刪除文／看板發文限制／快速連推／check_cooldown）都在
   // getdata 讀內容**之前**做完，一律 vmsg 印 ◆ 橫幅後 return FULLUPDATE。
-  // 為什麼可以白按一次：lastrecommend 只在**成功寫檔後**才更新（bbs.c:3144），
-  // check_cooldown 是唯讀的（bbs.c:4344）⇒ 探路不會害真正送出時被降級或擋下。
-  // 唯一的足跡是 recommend_in_minute++（bbs.c:2909，上限 60/分鐘）。
+  // 為什麼可以白按一次：lastcomment（舊名 lastrecommend）只在**成功寫檔後**才更新
+  // （bbs.c#comment 尾段），冷卻檢查是唯讀的（舊版 check_cooldown；upstream 在同函式內，
+  // 未逐行重驗）⇒ 探路不會害真正送出時被降級或擋下。
+  // 唯一的足跡是 comment_in_minute++（bbs.c#comment，舊名 recommend_in_minute，上限 60/分鐘）。
   // 詳見 docs/long-push.md「探路（preflight）」。
   //
   // 回 true ＝ 我接手了這次按鍵（呼叫端才可以 preventDefault）。
@@ -622,7 +623,7 @@ LongPushSession.prototype = {
   // 上的「※ 文章網址」）拿不到時 resolvePostAid 會按 Q，那個 Q 的 FULLUPDATE
   // 會把人丟到列表、留一個資訊框（meta.boxOpen）。
   //
-  // onDone(info=null) 是**明確答案**「本篇沒有 AID」（bbs.c:3707 印的是空框行），
+  // onDone(info=null) 是**明確答案**「本篇沒有 AID」（bbs.c#view_postinfo 印的是空框行），
   // 不是失敗：照樣繼續，只是之後只能靠作者＋主題比對。真正的 onFail 代表畫面狀態
   // 未知 —— 這時連「我們現在在文章還是列表」都不確定，送 X 等於亂推，停手。
   // 序幕跑完（AID 拿到了）之後要做的事：探路階段是送 X 問一句就走，送出階段是
@@ -806,7 +807,7 @@ LongPushSession.prototype = {
     } else if (c.kind === 'typeMenu') {
       screen.booAllowed = !!c.booAllowed;
     } else {
-      // inputPrompt / angel：型別選單被跳過 ⇒ 這次一定是 →（bbs.c:2957-2974）。
+      // inputPrompt / angel：型別選單被跳過 ⇒ 這次一定是 →（bbs.c#comment 作者本人／時間太近分支）。
       screen.degraded = true;
       if (c.kind === 'angel') screen.angel = true;
       if (c.userId) screen.userId = c.userId;
@@ -910,7 +911,7 @@ LongPushSession.prototype = {
     this._enqueueContent(c, result);
   },
 
-  // 步驟 2：型別鍵。bbs.c:2996 是 vkey() ⇒ **單一 byte，不帶 Enter**
+  // 步驟 2：型別鍵。bbs.c#comment 是 vkey() ⇒ **單一 byte，不帶 Enter**
   // （Enter 會被下一個 getdata 吃掉 → 空內容 → 整則靜默取消）。
   _enqueueType: function() {
     const self = this;
@@ -931,7 +932,7 @@ LongPushSession.prototype = {
     });
   },
 
-  // 步驟 2.5：小天使匿名詢問（bbs.c:3060，vans → 要 Enter）。**空 Enter 等於答
+  // 步驟 2.5：小天使匿名詢問（bbs.c#comment，vans → 要 Enter）。**空 Enter 等於答
   // YES**，所以一定要明確送 n。
   _enqueueAngel: function() {
     const self = this;
@@ -977,7 +978,7 @@ LongPushSession.prototype = {
     });
   },
 
-  // 步驟 4：確定[y/N]。sizeof(ans)==2 ⇒ 只吃一個字元（bbs.c:3090-3106）。
+  // 步驟 4：確定[y/N]。sizeof(ans)==2 ⇒ 只吃一個字元（bbs.c#comment）。
   _enqueueConfirm: function() {
     const self = this;
     this._step({
@@ -1021,7 +1022,7 @@ LongPushSession.prototype = {
 
     const total = this._sent;
     if (result && result.listKind === 'clean-list' && this._startedInArticle) {
-      // recommend() 一律 return FULLUPDATE（bbs.c:2467-2473），上游會把人丟回文章
+      // comment()（舊名 recommend()）一律 return FULLUPDATE（bbs.c#read_post），上游會把人丟回文章
       // 列表。使用者是從文章裡按的，就把他送回去——但**先確認游標還在原篇**：
       // 開錯文章比推錯更糟（使用者會在錯的地方繼續讀、繼續推）。
       // 推完回文章落在**文末**（剛推的那幾則就在那），不還原推之前的閱讀位置。

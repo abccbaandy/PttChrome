@@ -14,25 +14,25 @@
 // 不變，CONFIRMED @ 908bb063）。行號隨 upstream 漂，以函式名為準。畫面序列（底列＝b_lines）：
 //
 //   0  擋人橫幅   vmsg/vmsgf → " ◆ <訊息>" ＋右靠 " [按任意鍵繼續]"
-//                 （include/vtuikit.h:41-42 VMSG_MSG_PREFIX / VMSG_MSG_FLOAT）
-//                 vtuikit.c:439-455 的 vmsg 會等一個按鍵才消失。
+//                 （include/vtuikit.h 的 VMSG_MSG_PREFIX / VMSG_MSG_FLOAT 巨集）
+//                 vtuikit.c#vmsg 經 vkey_any() 等一個按鍵才消失。
 //   1a 型別選單   "您覺得這篇文章 1.值得推薦 2.給它噓聲 3.只加→註解 [1]? "
-//                 （bbs.c:2981-2994；禁噓板 BRD_NOBOO 不印 "2."，"3." 仍是 3）
-//                 bbs.c:2996 是 vkey() ⇒ **送單一 byte，絕不可帶 Enter**
+//                 （bbs.c#comment；禁噓板不印 "2."（舊名 BRD_NOBOO，upstream
+//                 BRD_NO_DOWNVOTE），"3." 仍是 3）。同函式 `type = vkey()` ⇒ **送單一 byte，絕不可帶 Enter**
 //                 （Enter 會被下一個 getdata 吃掉 → 空內容 → 整則靜默取消）。
-//   1b 作者本人   row b_lines-1 "作者本人, 使用 → 加註方式"（bbs.c:2957-2961）
-//   1c 時間太近   row b_lines-1 "時間太近, 使用 → 加註方式"（bbs.c:2968-2974，
-//                 now - lastrecommend < 90，寫死 90 秒）
+//   1b 作者本人   row b_lines-1 "作者本人, 使用 → 加註方式"（bbs.c#comment is_file_owner 分支）
+//   1c 時間太近   row b_lines-1 "時間太近, 使用 → 加註方式"（bbs.c#comment，
+//                 time4_diff(now, lastcomment) < 90，寫死 90 秒；舊名 lastrecommend）
 //                 1a/1b/1c 是 if/else if/else **互斥**：1b/1c 沒有型別選單，
 //                 這時送 "1" 會直接變成推文內容。第 2 段起 90 秒內一定走 1c。
-//   2  警告橫幅   匿名板／特殊列表模式（bbs.c:3016-3038），不需輸入。
-//   2.5 小天使    "要使用小天使匿名推文嗎？ [Y/n]: "（bbs.c:3060，vans → 要 Enter，
+//   2  警告橫幅   匿名板／特殊列表模式（bbs.c#comment），不需輸入。
+//   2.5 小天使    "要使用小天使匿名推文嗎？ [Y/n]: "（bbs.c#comment，vans → 要 Enter，
 //                 **空 Enter ＝ 匿名 YES**，所以要明確送 n）。
-//   3  內容輸入   "推 <id>:" ＋ maxlength 格反白欄（bbs.c:3079-3086）。
+//   3  內容輸入   "推 <id>:" ＋ maxlength 格反白欄（bbs.c#comment getdata）。
 //                 送 Big5 內容 ＋ Enter；空字串 ＝ 取消整則。
-//   4  確認       "… 確定[y/N]:"（bbs.c:3098）。sizeof(ans)==2 ⇒ 只吃一個字元，
+//   4  確認       "… 確定[y/N]:"（bbs.c#comment）。sizeof(ans)==2 ⇒ 只吃一個字元，
 //                 送 y ＋ Enter。（原始碼的 :w / zz 分支打不進去，是死碼。）
-//   5  寫檔後 return FULLUPDATE（bbs.c:2467 的 caller 也是）⇒ 回文章列表。
+//   5  寫檔後 return FULLUPDATE（caller bbs.c#read_post 也是）⇒ 回文章列表。
 //      **但 term.ptt.cc 有私有 commit**（docs/pttbbs-screen-protocol.md §12），
 //      落地也可能仍在文章 —— 兩者都可以直接再按 X 推同一篇（列表按 X 推的是
 //      游標所在文章，recommend 不移動游標），所以狀態機對兩種落地都免疫。
@@ -41,7 +41,7 @@
 
 import { COMMENT_TIME_RE } from './string_util';
 
-// vmsg 橫幅的前綴／後綴（include/vtuikit.h:41-42）。
+// vmsg 橫幅的前綴／後綴（include/vtuikit.h VMSG_MSG_PREFIX／VMSG_MSG_FLOAT）。
 const VMSG_PREFIX = '◆';
 const VMSG_FLOAT = '[按任意鍵繼續]';
 
@@ -67,7 +67,7 @@ const FATAL_WITH_TIME_RE = [/您被設退文/, /系統禁止短時間內大量�
 // 首字 isalpha、其餘 isalnum、長度 2..IDLEN(12)）。
 const PUSH_PROMPT_RE = /^(推|噓|→) ([A-Za-z][0-9A-Za-z]{1,11}) *:/;
 
-// 確認列（bbs.c:3098，注意 "確定" 前面那個空白是格式的一部分）。
+// 確認列（bbs.c#comment，注意 "確定" 前面那個空白是格式的一部分）。
 const CONFIRM_TEXT = ' 確定[y/N]:';
 
 // 禁推板上的板主（upstream db2e6d86，bbs.c#recommend）：按 X 不再是「抱歉, 禁止推薦」橫幅，
@@ -131,7 +131,8 @@ export function parseVmsgText(rowText) {
   return msg.trim();
 }
 
-// "請再等 N 秒"（bbs.c:2894 / 2927）與 "(限制 M 分 S 秒)"（bbs.c:4351 等）
+// "請再等 N 秒"（bbs.c#comment 的 fastcomment_pause／過期文冷卻）與 "(限制 M 分 S 秒)"
+// （舊版 bbs.c check_cooldown；upstream 已查無此字串，保留做相容）
 // 兩種寫法 → 秒數；認不出來回 null。
 export function parseCooldownSeconds(msg) {
   const s = String(msg == null ? '' : msg);

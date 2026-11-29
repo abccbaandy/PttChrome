@@ -9,7 +9,8 @@
 //      而且 `head = (num / p_lines) * p_lines` ⇒ 分頁對齊、跨頁零重疊。
 //      例外：`newflag`（按 `c` 的「新文章」模式）印的是文章總數 `B_TOTAL`，
 //      群組板／無權限板則印 `%7s` 空白 —— 那種畫面**一律不 engage**，靠 row2
-//      的「總數／編號」字樣就分得出來（board.c:1338）。
+//      的「總數／編號」字樣就分得出來（board.c#brdlist_header 依 newflag 選
+//      brdlist_coldefs_unread／brdlist_coldefs 欄名）。
 //   3. 變體（我的最愛／分類子分類／全部看板）的指紋，新舊兩版不同 —— 見 boardListVariant。
 //
 // 本期只 engage 我的最愛（fav）與分類看板子分類（class）；全部看板／熱門看板
@@ -41,7 +42,7 @@ const NUM_COL_END = 7;
 // body 尾端的空白列／newflag 的 `%7s` 空白）。
 //
 // **不要求數字後面接空白**：無權限板印的是 `prints("%7d", head)` 緊接
-// `prints("X%c ...")`（board.c:1427-1435）⇒ `      5X ...`，用 `\d+\s` 會漏掉。
+// `prints("X%c ...")`（board.c#brdlist_hidden）⇒ `      5X ...`，用 `\d+\s` 會漏掉。
 // 改以「數字必須落在 `%7d` 欄位內」當守門（結束位置 ≤ 7），這正是欄位定義本身。
 export function parseBoardListNum(text) {
   if (!text) return null;
@@ -50,7 +51,7 @@ export function parseBoardListNum(text) {
   return parseInt(m[1], 10);
 }
 
-// 分隔線列（`NBRD_LINE`，board.c:1374）：`%7d %c ` 之後整段都是 `-`。
+// 分隔線列（`NBRD_LINE`，board.c#brdlist_separator）：`%7d %c ` 之後整段都是 `-`。
 // **必須認得出來**：對它按 Enter 時 board.c 直接 `break` ⇒ server 一個 byte 都不回，
 // 開文交易只能等到逾時。認出來就在本地擋掉並提示，零 round-trip。
 //
@@ -67,14 +68,14 @@ export function isBoardListSeparatorRow(text) {
   return /^D?\s*-{6,}/.test(rest);
 }
 
-// 禁入／隱板列（board.c:1427-1441）：`HasBoardPerm` 為假的看板。Enter 同樣
+// 禁入／隱板列（board.c#brdlist_hidden）：`HasBoardPerm` 為假的看板。Enter 同樣
 // **零回應**（外層 `if (HasBoardPerm(...))` 直接落空），理由同上。
 export function isBoardListBlockedRow(text) {
   if (!text) return false;
   return text.indexOf('[禁入]') >= 0 || text.indexOf('[隱板]') >= 0;
 }
 
-// 目錄列（`NBRD_FOLDER`，board.c:1390）：Enter 會遞迴進一層新的 choose_board
+// 目錄列（`NBRD_FOLDER`，board.c#brdlist_folder）：Enter 會遞迴進一層新的 choose_board
 // （＝另一份看板列表、另一個編號空間），不是進文章列表。
 export function isBoardListFolderRow(text) {
   return !!text && text.indexOf('目錄') >= 0 && parseBoardListNum(text) != null;
@@ -99,13 +100,13 @@ export function isBoardBulletMark(chars) {
   return cellPair(chars, BOARD_BULLET_COL, '\xa1', '\xb7');
 }
 
-// 這一列的**板名**（`%-13s` 的 `B_BH(ptr)->brdname`，board.c:1477-1486）。
+// 這一列的**板名**（`%-13s` 的 `B_BH(ptr)->brdname`，board.c#brdlist_renderer）。
 // 用途：退出看板回到看板列表時，確認「同一號碼還是同一個看板」——編號是絕對位置，
 // 但**同變體的不同清單共用同一個編號空間形狀**（分類看板的目錄列 Enter 會遞迴進
 // 另一份 choose_board，footer 變體一模一樣）⇒ 只比編號會把兩份清單混在一起。
 //
 // **不用固定欄位**：`prints("%7d%c%s", head, hideChar, unread)` 佔 10 格，但未讀
-// 標記 `unread[1]` 是全形「ˇ」（board.c:1343），`rowToText` 把它收成**一個**字元
+// 標記 `unread[1]` 是全形「ˇ」（board.c#brdlist_renderer），`rowToText` 把它收成**一個**字元
 // ⇒ 板名的字串索引隨已讀/未讀位移一格。改抓「編號之後的第一個 ASCII 識別字」，
 // 與欄寬脫鉤。板名的字元集是 `[A-Za-z0-9_-]`（PTT brdname）。
 // 回 '' ＝這一列沒有板名（分隔線列／空白列）——比對時兩邊都是 '' 仍算相符，
@@ -189,7 +190,8 @@ export function classifyBoardListScreen(facts) {
   const foot = rowTexts[rows - 1] || '';
   if (!isBoardListFooter(foot)) return null;
   const header = rowTexts[2] || '';
-  // row2 是 `vbarf(... newflag ? "總數" : "編號")`（board.c:1338）：畫面自己就分得出
+  // row2 是 舊版 `vbarf(... newflag ? "總數" : "編號")`；upstream 是 board.c#brdlist_header
+  // 依 newflag 選 VCOL 表（brdlist_coldefs_unread「總數」／brdlist_coldefs「編號」）：畫面自己就分得出
   // newflag，不必去攔 `c` 鍵。newflag 下 `%7d` 印的是文章總數，編號 key 立刻失真。
   const newflag = header.indexOf('總數') >= 0;
   if (!newflag && header.indexOf('編號') < 0) return null;
@@ -245,11 +247,12 @@ export function boardListContextKind(facts) {
 
 // 「往這個方向再抓一頁」的跳號目標。看板列表的分頁是對齊的，而且編號＝絕對位置，
 // 所以**不必用 PgUp/PgDn**：跳到緊鄰緩衝邊界的那一號，server 自己會把
-// `head = (num / p_lines) * p_lines` 對齊到含它的那一頁（board.c:1710-1716）。
+// `head = (num / p_lines) * p_lines` 對齊到含它的那一頁（舊版 board.c#choose_board；upstream 改 psb 分頁，
+// 跳號走 board.c#board_cmd_num → search_num，對齊未逐行重驗）。
 //
 // 刻意不照抄 ListSession 的「錨點跳號 ＋ PgUp/PgDn」兩腿：board.c 的翻頁鍵會
 // **wrap**（第一項 PgUp fall-through 到 KEY_END、最後一項 PgDn 回到第 1 項，
-// board.c:1760-1785），拿它抓頁得多一套 wrap-aware 判定，而跳號一腿就搞定且
+// 舊版 board.c#choose_board 的 switch；upstream 改 psb cmd 表，wrap 行為未重驗），拿它抓頁得多一套 wrap-aware 判定，而跳號一腿就搞定且
 // 每次只要一個 round-trip。
 export function boardListFetchTarget({ base, dir }) {
   if (base == null) return null;
@@ -257,7 +260,7 @@ export function boardListFetchTarget({ base, dir }) {
   return t >= 1 ? t : null;
 }
 
-// 抓頁落地判定。`search_num` 會把超過 brdnum 的輸入夾到 brdnum（stuff.c:189-208）
+// 抓頁落地判定。`search_num` 會把超過 brdnum 的輸入夾到 brdnum（stuff.c#search_num）
 // ⇒ **往下跳一號卻停在原地就是板尾**，一腿同時做到「抓頁」與「探邊」。
 // 往上同理（跳到 base-1 卻沒往上 ⇒ 只可能是被夾住了）。
 export function boardListFetchVerdict({ base, landed, dir }) {

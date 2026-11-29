@@ -8,22 +8,23 @@
 // 他按 ← 想離開文章，畫面卻跳到同主題的上一篇。逐條 CONFIRMED：
 //
 //  1. `VKSTATE_NORMAL` 收到 ESC → 轉 `VKSTATE_ESC`，回 `KEY_INCOMPLETE`
-//     ⇒ 裸 ESC **當下不產生任何按鍵**，只是把 server 留在半途（vtkbd.c:129-133）。
+//     ⇒ 裸 ESC **當下不產生任何按鍵**，只是把 server 留在半途（vtkbd.c#vtkbd_process VKSTATE_NORMAL）。
 //  2. 停在 `VKSTATE_ESC` 時，下一個位元組若不是 `[` / `O`，就被當成 `esc_arg`
-//     吃掉、回一個 `KEY_ESC`，狀態回 NORMAL（vtkbd.c:145-160）。
+//     吃掉、回一個 `KEY_ESC`，狀態回 NORMAL（vtkbd.c#vtkbd_process VKSTATE_ESC）。
 //  3. 所以 ← 的 `ESC [ D`：開頭那個 ESC 被吃成 esc_arg，`[` 與 `D` 變成**字面鍵**。
-//  4. `[` 在 pager ＝ RELATE_PREV（more.c:130-136）、在文章列表也是
-//     `thread(locmem, RELATE_PREV)`（read.c:840）＝上一篇同主題文章 ⇒ 「亂跳」。
+//  4. `[` 在 pager ＝ RELATE_PREV（more.c#more_cmd_relate_prev）、在文章列表也是
+//     上一篇同主題（read.c#read_cmd_thread_prev）＝上一篇同主題文章 ⇒ 「亂跳」。
 //
 // 換句話說「ESC + 跳脫序列」在 PTT **本來就必定壞掉**，不可能是使用者的本意，
 // 所以在這個情況下自動化解不會吃掉任何合法輸入。
 //
 // **補的是 ESC 而不是 `[`**：新版 vtkbd 的 `VKSTATE_CSI` 收到 ESC 會 restart
-// （vtkbd.c:230-235），所以補 `[` 理論上可做到零多餘按鍵；但那條分支是後來才加的，
+// （vtkbd.c#vtkbd_process VKSTATE_CSI），所以補 `[` 理論上可做到零多餘按鍵；但那條分支是後來才加的，
 // 而「`VKSTATE_ESC` + 非 `[`/`O` → KEY_ESC」是最古老、跨版本都成立的那段。補 ESC
 // 的代價只是 server 收到一個 `KEY_ESC`(esc_arg=0x1b)，而 `KEY_ESC` 只有 edit.c 會
-// 消費，且兩處 `switch (KEY_ESC_arg)` 都**沒有 default**（edit.c:3678、3764-3836）
-// ⇒ 0x1b 不命中任何 case，pager／列表／選單／編輯器一律 no-op。保守優先。
+// 消費。舊版是兩處 `switch (KEY_ESC_arg)` 且**沒有 default**；upstream 改為
+// edit.c#vedit2 以 `KEY_EDIT_ESC(KEY_ESC_arg)` 查 edit_cmds 表，同樣沒有 Esc-ESC 項
+// ⇒ 0x1b 不命中任何命令，pager／列表／選單／編輯器一律 no-op。保守優先。
 //
 // ---- 界線是「送出入口」，不是「位元組內容」（2026-09-17 反轉，勿改回去）----
 //
@@ -71,10 +72,12 @@
 // 化解不可能製造出原本不會發生的 KEY_ESC，它只是把被吃掉的真鍵還回來。各畫面對
 // 那一個 KEY_ESC 的反應（全部查證過 pttbbs source）：
 //
-//   pager／文章列表／選單   唯一消費者 edit.c 的兩處 switch(KEY_ESC_arg) 無 default ⇒ no-op
-//   型別選單 vkey()         bbs.c:3001-3010 `!isdigit` → RECTYPE_DEFAULT（推）
-//   vgetstring（內容／確認） vtuikit.c:1374 `c < ' '` → bell(); continue ⇒ 不吃字、不結束
-//   vmsg ◆ 橫幅            vtuikit.c:447 `do { i = vkey(); } while (i == 0)` ⇒ **任何鍵都消橫幅**
+//   pager／文章列表／選單   唯一消費者 edit.c#vedit2（edit_cmds 無 Esc-ESC）⇒ no-op
+//   型別選單 vkey()         bbs.c#comment `!isdigit` → RECTYPE_DEFAULT（推）
+//                          （upstream CONFIG_RATING＋UF_LEGACY_RECOMMEND 分支的 vkey 收 KEY_ESC＝取消，
+//                           推論 PTT 線上未啟用，未驗）
+//   vgetstring（內容／確認） vtuikit.c#vgetstring_sz `!vkey_isprint(c)` → bell(); continue ⇒ 不吃字、不結束
+//   vmsg ◆ 橫幅            vtuikit.c#vmsg → io.c#vkey_any `do { ch = vkey(); } while (ch == 0 …)` ⇒ **任何鍵都消橫幅**
 //
 // 最後一列是唯一有副作用的（ESC 消掉橫幅、原本的空白鍵落到底下的 pager＝下一頁），
 // 但它**不可達**：VK_ESC 只可能來自使用者按的裸 Escape，而四個 queue owner 與
@@ -112,17 +115,17 @@ export function nextSendState(state, str) {
     const c = code > 0xff ? 0x80 : code;
     switch (s) {
       case VK_ESC:
-        // vtkbd.c:145-160
+        // vtkbd.c#vtkbd_process VKSTATE_ESC
         if (c === 0x5b /* [ */) s = VK_CSI;
         else if (c === 0x4f /* O */) s = VK_SS3;
         else s = VK_NORMAL;
         break;
       case VK_SS3:
-        // vtkbd.c:162-228：命中就回鍵、沒命中 break 到函式尾 → 兩條都回 NORMAL。
+        // vtkbd.c#vtkbd_process VKSTATE_ESC_APP：命中就回鍵、沒命中 break 到函式尾 → 兩條都回 NORMAL。
         s = VK_NORMAL;
         break;
       case VK_CSI:
-        // vtkbd.c:230-306
+        // vtkbd.c#vtkbd_process VKSTATE_CSI
         if (c === 0x1b) s = VK_ESC;              // 新 ESC 打斷，重開
         else if (c < 0x20 || c === 0x7f) s = VK_NORMAL; // 控制字元 → abort
         else if (c > 0x7e) s = VK_NORMAL;               // 非 ASCII → abort
@@ -130,7 +133,7 @@ export function nextSendState(state, str) {
         // 0x20–0x3F ＝ parameter／intermediate，續留 CSI
         break;
       default:
-        s = c === 0x1b ? VK_ESC : VK_NORMAL;     // vtkbd.c:129-133
+        s = c === 0x1b ? VK_ESC : VK_NORMAL;     // vtkbd.c#vtkbd_process VKSTATE_NORMAL
         break;
     }
   }

@@ -519,8 +519,9 @@ export function transitionListSession(state, event) {
           case 'menu':
             // A serialized transaction is mid-flight and its route goes THROUGH
             // menus: AidNavigation's escape preamble presses ← up to 主功能表
-            // before it may send `s <board>` (mbbsd/more.c:102 gates s on
-            // currstat == READING, so 站內信 needs the detour). cleanup() calls
+            // before it may send `s <board>` (old more.c gated s on currstat == READING;
+            // upstream binds it in bbs.c#read_post_cmds → select_board_to_read,
+            // so 站內信 needs the detour). cleanup() calls
             // queue.flush() → the in-flight command's onFlushed → the whole AID
             // sequence dies on its own first step. Same shape as the clean-list
             // guard above: wait for the transaction to conclude.
@@ -637,12 +638,12 @@ export function flattenListBuffer(numMap, pinnedMap) {
 }
 
 // ---- last-read row styling (normalize-on-store / decorate-on-render) -------
-// pttbbs 真實邏輯（mbbsd/bbs.c readdoent:830）：last-read 高亮是「標題比對」——
-// 讀完文章時 currtitle = subject(title)（bbs.c:2424，去 Re:/Fw: 前綴），列表上
+// pttbbs 真實邏輯（mbbsd/bbs.c#readdoent 的 currtitle 比對）：last-read 高亮是「標題比對」——
+// 讀完文章時 currtitle = subject(title)（bbs.c#read_post `STRLCPY(currtitle, subject(fhdr->title))`，去 Re:/Fw: 前綴），列表上
 // 每一列凡 subject_ex(ent->title) == currtitle 就把 mark 起到行尾塗
 // ANSI_COLOR(1;3c)，c 依該列自身 title_type：□=1紅 R:=3黃 轉=6青 鎖=5紫 ˇ=2綠
-// （bbs.c:735-752）。所以【同主題多列同時亮是正常行為】，且高亮不含作者欄——
-// 作者亮白(1;37)是 isonline（作者在線上，bbs.c:815-823），與 last-read 無關。
+// （bbs.c#readdoent）。所以【同主題多列同時亮是正常行為】，且高亮不含作者欄——
+// 作者亮白(1;37)是 isonline（作者在線上，bbs.c#readdoent query_online），與 last-read 無關。
 // 實錄驗證：debug 20260717-224420 t=1937（296/298 同紅、289 isonline 亮白）。
 // client 模型：map 永遠存 CLEAN（去色）列；session 記 _lastReadTitle（subject
 // 正規化字串），render 時對每列比對 subject，命中就以該列自身 mark 的顏色重繪。
@@ -651,8 +652,8 @@ export function flattenListBuffer(numMap, pinnedMap) {
 //   [8,12)  mark+推文數 ─ 豁免（綠/黃/爆是該欄自己的合法顏色）
 //   [12,17) 日期 ─────── 清
 //   [17,29) 作者 ─────── 豁免：此區的亮色【只可能】是 isonline（readdoent 在作者
-//           前後各包一次 ANSI_COLOR(1)/ANSI_RESET，bbs.c:815-823），last-read 從
-//           mark 才起塗（bbs.c:830）→ 這裡沒有 last-read 的色要 strip。曾一併清掉
+//           前後各包一次 ANSI_COLOR(1)/ANSI_RESET，bbs.c#readdoent），last-read 從
+//           mark 才起塗（同函式 currtitle 比對段）→ 這裡沒有 last-read 的色要 strip。曾一併清掉
 //           而 paintLastReadListRow 又只重畫 [29,) → 進文章再退回，該列作者永久
 //           變灰＝看起來下線（實測 + 錄製 20260725-153131 t=2869：server 明明仍送
 //           `ESC[1;37m<author>`）。
@@ -852,7 +853,7 @@ function nativeResumeHint() {
     ? '（操作完成後自動恢復好讀）'
     : '（開啟文章或離開看板後恢復好讀）';
 }
-// 看板列表按 `v` ＝ b_mark_read_unread（mbbsd/bbs.c:4309）：畫面下方跳出 getdata
+// 看板列表按 `v` ＝ b_mark_read_unread（mbbsd/bbs.c#b_mark_read_unread，cmd 表 bbs_cmd_mark_read）：畫面下方跳出 getdata
 // prompt「設定所有文章 (U)未讀 (V)已讀 (W)前已讀後未讀 (Q)取消？[Q] 」。
 // b_lines = t_lines-1 ⇒ 24 列終端時 prompt 畫在 **row 22**（不是最後一列），所以
 // 判定要掃整個畫面、不能只看底列（指紋與「設為全部已讀」共用 mark_read_prompt.js）。
@@ -1128,7 +1129,8 @@ ListSession.prototype = {
   // list_render/clientToPos 同理），沒有任何對 24 的實質依賴 ⇒ 那一行只是讓
   // 設定頁的「固定字體大小」模式靜默廢掉本功能（該模式的 rows 由視窗高度反推，
   // 可視高 > 480px 就必定 > 24）。下界 24 照抄 server 端的 clamp
-  // （`mbbsd/term.c:55` MAX(24, MIN(100, h))）——比它小的列數 PTT 根本不會接受，
+  // （舊版 term.c `MAX(24, MIN(100, h))`；upstream term.c#term_set_size 改用
+  // VALID_TERM_ROWS，config.h MIN_TERM_ROWS=24／MAX_TERM_ROWS=150，下界不變）——比它小的列數 PTT 根本不會接受，
   // 出現就代表 buf 處於不該有的狀態，寧可不接管。
   _engageEligible: function() {
     return (
@@ -1415,8 +1417,8 @@ ListSession.prototype = {
     // Ctrl 版（mac 是 ⌘）。拿掉它會讓 Alt 版被這道早退吃掉，靜默壞掉。
     const clipboard = isBrowserClipboardEvent(e);
     // Alt remap（Alt＝PTT 的 Ctrl，全 26 字母）是**本 app 自己造的送鍵入口**，不是
-    // 瀏覽器快捷鍵 ⇒ 與 Ctrl 組合同級，必須走 passthrough 的 sync 腿。read.c:957 的
-    // Ctrl('T') TagThread 就是對真游標那一列動作的。非字母的 Alt 組合（Alt+←、
+    // 瀏覽器快捷鍵 ⇒ 與 Ctrl 組合同級，必須走 passthrough 的 sync 腿。read.c#read_common_cmds 的
+    // Ctrl('T')（read_cmd_tag_thread） 就是對真游標那一列動作的。非字母的 Alt 組合（Alt+←、
     // Alt+數字）才是瀏覽器的，維持放行。
     // 判定一律走 term_keyboard.isAltRemapEvent —— 這組條件以前在這裡、
     // board_list_session、TermKeyboard._onKeyDown 三處手抄，註解還要求「必須對齊」，
@@ -1555,8 +1557,8 @@ ListSession.prototype = {
   //
   // **Ctrl 組合一樣代送**（2026-09-13 修「查詢作者跑去別篇」）：舊碼寫死
   // `e.ctrlKey ? null : ...`，把所有 Ctrl 組合推進下面的 bytes == null 分支，而那條
-  // 分支不經過 _beginPassthroughBytes ⇒ **跳過 sync 腿**。read.c:904 的 Ctrl('Q') 是
-  // `my_query(headers[crs_ln - top_ln].owner)`，對**真游標那一列**動作；好讀列表的
+  // 分支不經過 _beginPassthroughBytes ⇒ **跳過 sync 腿**。read.c#read_common_cmds 的 Ctrl('Q')（read_cmd_query）
+  // 查作者名片，對**真游標那一列**動作；好讀列表的
   // T1 導覽零網路，真游標通常停在背景 prefetch 的落點 ⇒ 查到別人，退出後選取也被
   // re-seed 帶走（實測裸送 ^Q 後回的是別人的
   // my_query）。同類 cursor-relative 鍵：read.c Ctrl-S/T/D。keyEventToBytes 的
@@ -2387,7 +2389,7 @@ ListSession.prototype = {
     // reading has the same guard as `e.key.length === 1` (easy_reading.js).
     if (keyEventToBytes(e) == null) return { class: 'ignore' };
     if (e.ctrlKey) return { class: 'passthrough' }; // Ctrl-P 發文 etc.
-    // Navigation synonyms follow pttbbs read.c:858-902 (' ' / 'N' / KEY_PGDN /
+    // Navigation synonyms follow pttbbs read.c#read_nav_cmds (' ' / 'N' / KEY_PGDN /
     // Ctrl-F = next page, 'P' / KEY_PGUP / Ctrl-B = prev page, 'p'/'k'/KEY_UP,
     // 'n'/'j'/KEY_DOWN, '$'/KEY_END). Ctrl-F/Ctrl-B deliberately stay out:
     // ctrl combos keep their existing browser-shortcut boundary.
@@ -2418,7 +2420,7 @@ ListSession.prototype = {
       case 'ArrowLeft':
       case 'q':
       case 'e':
-        // Leave-board family (read.c:712 q/e/KEY_LEFT) — high-frequency, so a
+        // Leave-board family (read.c#read_nav_cmds q/e/KEY_LEFT → read_cmd_quit) — high-frequency, so a
         // first-class serialized transaction rather than an airlock.
         return { class: 'leave' };
       default:
@@ -3321,7 +3323,7 @@ ListSession.prototype = {
     if (num == null) return;
     this._cancelScroll(); // 同 _freezeForTransaction
     // Active last-read teaching: opening this article sets the server's
-    // currtitle to its subject (bbs.c:2424) — capture it now so the return
+    // currtitle to its subject (bbs.c#read_post) — capture it now so the return
     // frame needn't be relied on (partial frames may show no styled row).
     const lrIdx = (this._termBuf.listLineNums || []).indexOf(num);
     const lrSubject =
@@ -4308,7 +4310,7 @@ ListSession.prototype = {
   //   ↑↓（游標相對操作）＝ 以游標為基準，且「本來就看得到」時只做最小的位移
   //   PgUp/PgDn/Home/End（視口操作）＝ 以**視口頂**為基準；游標被捲出視野時
   //     PgUp 若先瞬移回游標再翻一頁會很怪，而游標可見時與 read.c 語意一致。
-  // serverOp 的判準一字未改（read.c:842-880 的邊界條件）。
+  // serverOp 的判準一字未改（read.c#read_nav_cmds／read_move_cursor 的邊界條件）。
   _moveSelection: function(op, opts) {
     const seq = this._sequence();
     if (!seq.length) return;
@@ -4338,7 +4340,7 @@ ListSession.prototype = {
       // Home/End 一律走 server（原生鍵直通，2026-09-05 使用者決定）。以前只在
       // 「該方向的板邊還沒確認」時才發交易，其餘本地瞬移 —— 那讓落點取決於
       // _edgeUp/_edgeDown 這兩個推導旗標，一旦被誤設成 true，End 只會跳到 buffer
-      // 末列而不是板尾。原生鍵沒有這個狀態相依（read.c:893-902 KEY_END → last_line，
+      // 末列而不是板尾。原生鍵沒有這個狀態相依（read.c#read_cmd_end → last_line，
       // 含置底文）。代價是每次一趟 round-trip（實測 ~100ms）。
       case 'home':
         return this._requestHome();
@@ -4391,8 +4393,8 @@ ListSession.prototype = {
     });
   },
 
-  // End = 原生 End 直通（`\x1b[4~`）。read.c:893-902 CONFIRMED：
-  // `KEY_END`/`$` → `new_ln = last_line`，**含置底文**。舊做法的
+  // End = 原生 End 直通（`\x1b[4~`）。read.c#read_cmd_end CONFIRMED：
+  // `read_move_cursor(cx, ctx, last_line, …)`，**含置底文**。舊做法的
   // `99999999\r` 其實落點相同（search_num 夾到 last_line，而 last_line 本來就含
   // 置底：舊 read.c NEWDIRECT 分支／newui read.c#read_loader），原生鍵只是少一段 prompt。
   //
@@ -4488,8 +4490,8 @@ ListSession.prototype = {
     });
   },
 
-  // Home = 原生 Home 直通（`\x1b[1~`）。read.c:893-896 CONFIRMED：
-  // `KEY_HOME` → `new_ln = 0; new_top = 0` ⇒ 落在第 1 篇（編號在刪文後會重新
+  // Home = 原生 Home 直通（`\x1b[1~`）。read.c#read_cmd_home CONFIRMED：
+  // `read_move_cursor(cx, ctx, 1, 0)` ⇒ 落在第 1 篇（編號在刪文後會重新
   // 壓實，所以第 1 篇恆存在）。與 _requestEnd 同樣的三件事：fullRepaint 保證有
   // 回應、佇列忙碌時排隊而不是靜默丟棄、pivot 在 onSend 才設。
   _requestHome: function() {
