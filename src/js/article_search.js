@@ -81,7 +81,10 @@ function big5Length(s) {
 export function normalizeSearchText(kind, text) {
   const t = String(text == null ? '' : text).trim();
   if (!t) return '';
-  if (SEARCH_MAX_BYTES[kind] && big5Length(t) > SEARCH_MAX_BYTES[kind]) return '';
+  // 結尾是全形字時少 1 byte：關鍵字＋\r 同一包送出，剛好塞滿時後半 byte 落在 len - iend == 2，
+  // 舊版 vgetstring 的 DBCS 保護會 vkey_purge() 把 \r 一起清掉（同 long_push.splitPushSpans）。
+  const max = SEARCH_MAX_BYTES[kind];
+  if (max && big5Length(t) > max - (t.charAt(t.length - 1) >= '\x80' ? 1 : 0)) return '';
   if (kind === 'push') {
     if (!/^-?\d+$/.test(t)) return '';
     return parseInt(t, 10) === 0 ? '' : String(parseInt(t, 10));

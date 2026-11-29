@@ -242,6 +242,13 @@ describe("normalizeSearchText", () => {
     expect(normalizeSearchText("title", "測".repeat(31) + "a")).toBe("測".repeat(31) + "a");
     expect(normalizeSearchText("title", "測".repeat(32))).toBe("");
   });
+  // 關鍵字＋\r 同一包送出：剛好 63 bytes 又以全形字結尾時，後半 byte 落在 len - iend == 2，
+  // 舊版 vgetstring（upstream caaa9c4e 以前）的 DBCS 保護會 vkey_purge() 把 \r 一起清掉 ⇒
+  // prompt 卡著、搜尋沒送出（同 long_push.splitPushSpans 的 1 byte 餘裕）。
+  test("剛好塞滿欄寬且以全形字結尾的不送（Enter 會被舊版 PTT 吃掉）", () => {
+    expect(normalizeSearchText("title", "a" + "測".repeat(31))).toBe("");
+    expect(normalizeSearchText("title", "測".repeat(31))).toBe("測".repeat(31));
+  });
 });
 
 describe("buildSearchSteps", () => {
