@@ -7,7 +7,8 @@
 // 保留縮小在上方）。按鈕高 MENU_CARD_PX（CSS `.menuCard` 同值，unit 守），字級固定
 // MOBILE_ROW_FONT_PX —— 不跟著 .main 的 font-size（＝塞滿寬的 chh，約 10px）走。
 //
-// 版面（P68）：左邊大字中文名稱、右邊小字灰色英文名稱（含快捷鍵字母），拿掉【】；
+// 版面（P68）：左邊大字中文名稱、右邊小字灰色英文名稱，拿掉【】；英文名稱前的快捷鍵
+// 照原生畫成青色粗體「(A)nnounce」（原生畫面看得到的資訊不藏）。
 // 拆不出中文的項目照原樣畫「(X)desc」。送的鍵不變（點擊取列，見下）。
 //
 // 文字刻意**不走 LinkSegmentBuilder**：它的全形字盒（`.wpadding`）寬度被
@@ -45,6 +46,14 @@ export function isBlankRow(chars) {
   return !rowToText(chars).trim();
 }
 
+// 英文名稱照原生畫面補回快捷鍵：`Favorite` → `(F)avorite`，`(F)` 青色粗體（.menuCardKey）。
+// menuLabelParts 的 en 是從 key 起算的（key + desc 開頭的 ASCII 字詞），一定以 key 開頭；
+// 防禦起見不是的話整段當其餘字、key 單獨放前面（`(2)FA` 這類數字快捷鍵也走同一條）。
+function enWithKey(key, en) {
+  const rest = en.indexOf(key) === 0 ? en.slice(key.length) : en;
+  return [el("span", { class: "menuCardKey" }, "(" + key + ")"), rest];
+}
+
 export function buildMenuCard({ chars, row, highlightClass }) {
   const parts = menuCardParts(chars, row);
   if (!parts) return null;
@@ -67,7 +76,11 @@ export function buildMenuCard({ chars, row, highlightClass }) {
         parts.label
           ? [
               el("span", { class: "menuCardName" }, parts.label.name),
-              el("span", { class: "menuCardEn" }, parts.label.en),
+              el(
+                "span",
+                { class: "menuCardEn" },
+                enWithKey(parts.key, parts.label.en),
+              ),
             ]
           : [
               el("span", { class: "menuCardKey" }, "(" + parts.key + ")"),

@@ -79,13 +79,14 @@ describe("render：menuCards", () => {
     for (let r = 0; r <= 12; ++r) expect(rowNode(s, r).classList.contains("menuCard")).toBe(false);
   });
 
-  // P68：中文名稱為主、英文名稱（含快捷鍵字母）小字放右邊，拿掉【】與對齊空白。
-  test("按鈕內容：中文名稱＋英文名稱；游標記號不進按鈕", () => {
+  // P68：中文名稱為主、英文名稱小字放右邊，拿掉【】與對齊空白。英文名稱前的快捷鍵照原生
+  // 畫成青色粗體「(F)」（原生畫面看得到的資訊不藏）。
+  test("按鈕內容：中文名稱＋英文名稱（快捷鍵照原生 (F)）；游標記號不進按鈕", () => {
     const s = render(true);
     const card = rowNode(s, MAIN_MENU_CURSOR_ROW);
     expect(card.querySelector(".menuCardName").textContent).toBe("我的最愛");
-    expect(card.querySelector(".menuCardEn").textContent).toBe("Favorite");
-    expect(card.querySelector(".menuCardKey")).toBe(null);
+    expect(card.querySelector(".menuCardEn").textContent).toBe("(F)avorite");
+    expect(card.querySelector(".menuCardEn .menuCardKey").textContent).toBe("(F)");
     expect(card.textContent).not.toContain(">");
     expect(card.textContent).not.toContain("【");
   });
@@ -107,6 +108,28 @@ describe("render：menuCards", () => {
       "編特別名單",
       "離開，再見…",
     ]);
+  });
+
+  test("主選單每一顆的英文名稱都帶原生快捷鍵 (X)", () => {
+    const s = render(true);
+    const ens = Array.from(s.container.querySelectorAll(".menuCardEn")).map(
+      (n) => n.textContent,
+    );
+    expect(ens).toEqual([
+      "(A)nnounce",
+      "(F)avorite",
+      "(C)lass",
+      "(M)ail",
+      "(T)alk",
+      "(U)ser",
+      "(X)yz",
+      "(P)lay",
+      "(N)amelist",
+      "(G)oodbye",
+    ]);
+    for (const n of s.container.querySelectorAll(".menuCardEn")) {
+      expect(n.firstChild.classList.contains("menuCardKey")).toBe(true);
+    }
   });
 
   test("拆不出中文的項目照原樣畫 (X)desc", () => {
@@ -162,7 +185,8 @@ describe("render：menuCards", () => {
     expect(cards.map((n) => Number(n.getAttribute("data-menu-row")))).toEqual(
       SUBMENU_ITEM_ROWS,
     );
-    expect(cards[6].querySelector(".menuCardEn").textContent).toBe("2FA");
+    expect(cards[6].querySelector(".menuCardEn").textContent).toBe("(2)FA");
+    expect(cards[6].querySelector(".menuCardKey").textContent).toBe("(2)");
     expect(cards[6].querySelector(".menuCardName").textContent).toBe("設定兩階段認證");
     expect(cards[3].querySelector(".menuCardName").textContent).toBe(
       "個人檔案 (名片,簽名檔...)",

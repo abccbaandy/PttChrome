@@ -694,7 +694,8 @@ body.mobile-layout:not(.mobileSelectMode) #mainContainer {
   color: #00ffff;
   font-weight: bold;
 }
-/* P68：中文名稱為主（大字），英文名稱小字灰色靠右。 */
+/* P68：中文名稱為主（大字），英文名稱小字灰色靠右；英文名稱裡的快捷鍵「(A)」沿用上面
+   .menuCardKey 的青色粗體（字級跟著 .menuCardEn）。 */
 .menuCard .menuCardName {
   flex: 1 1 auto;
   min-width: 0;

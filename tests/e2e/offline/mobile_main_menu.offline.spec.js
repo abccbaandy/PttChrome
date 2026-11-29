@@ -87,6 +87,55 @@ test.describe('手機主功能表大按鈕', () => {
     );
   });
 
+  // 英文名稱前照原生補回快捷鍵「(A)nnounce」：(A) 青色粗體；多了括號也不能把中文名稱擠成刪節號、
+  // 不能折行或溢出按鈕（真 CSS／真字型下量，unit 量不到）。
+  test('英文名稱帶原生快捷鍵 (X)；主選單與子選單都不溢出、不截斷、不折行', async ({ page }) => {
+    const measure = () =>
+      page.evaluate(() =>
+        Array.from(document.querySelectorAll('#mainContainer .menuCard')).map((c) => {
+          const body = c.querySelector('.menuCardBody');
+          const name = c.querySelector('.menuCardName');
+          const en = c.querySelector('.menuCardEn');
+          const key = en.querySelector('.menuCardKey');
+          const ks = getComputedStyle(key);
+          const er = en.getBoundingClientRect();
+          const br = body.getBoundingClientRect();
+          return {
+            en: en.textContent,
+            keyColor: ks.color,
+            keyBold: Number(ks.fontWeight) >= 700,
+            bodyOverflow: body.scrollWidth - body.clientWidth,
+            nameTruncated: name.scrollWidth - name.clientWidth,
+            enInside: er.right <= br.right + 0.5 && er.left >= br.left - 0.5,
+            enOneLine: er.height < parseFloat(getComputedStyle(en).fontSize) * 2,
+          };
+        })
+      );
+    const check = (cards, ens) => {
+      expect(cards.map((c) => c.en)).toEqual(ens);
+      for (const c of cards) {
+        expect(c.keyColor, c.en).toBe('rgb(0, 255, 255)');
+        expect(c.keyBold, c.en).toBe(true);
+        expect(c.bodyOverflow, c.en).toBeLessThanOrEqual(0);
+        expect(c.nameTruncated, c.en).toBeLessThanOrEqual(0);
+        expect(c.enInside, c.en).toBe(true);
+        expect(c.enOneLine, c.en).toBe(true);
+      }
+    };
+    check(await measure(), [
+      '(A)nnounce', '(F)avorite', '(C)lass', '(M)ail', '(T)alk',
+      '(U)ser', '(X)yz', '(P)lay', '(N)amelist', '(G)oodbye',
+    ]);
+    await drawUserMenu(page);
+    await page.waitForFunction(
+      (n) => document.querySelectorAll('#mainContainer .menuCard').length === n,
+      USER_MENU.items.length
+    );
+    check(await measure(), [
+      '(U)Customize', '(I)nfo', '(V)Login View', '(M)y Files', '(L)My Logs', '(R)egister', '(2)FA',
+    ]);
+  });
+
   test('離開主功能表（換成一般畫面）⇒ 退回格線', async ({ page }) => {
     await page.evaluate(() => window.__app.onData('\x1b[H\x1b[2J\x1b[1;1Hplain screen'));
     await page.waitForFunction(() => window.__app.view.menuCards === false);
