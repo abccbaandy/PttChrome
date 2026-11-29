@@ -68,14 +68,33 @@ const SAVE_FILE_PROMPT_RE = /確定要儲存檔案嗎/;
 // 提示裡最後一個 [..]：getdata 慣例把預設答案寫在這裡（`[y/N]`、`[Q]`、`[S]`、`[0]`）。
 const DEFAULT_BRACKET_RE = /\[([^\[\]]{1,16})\][^\[\]]*$/;
 
+// 圓括號的 y/n 選擇題：`(Y/n)`、`(y/N)`、`(Y/N/Q)`。只收 y/n[/q]，`(N:目錄)`、`(0-9)` 這類說明不算。
+// 方括號 `[..]` 沒命中時才看它（`(Y/N)？[N]` 以 `[N]` 為準）。
+const YES_NO_PAREN_RE = /\(\s*([yY])\s*\/\s*([nN])(?:\s*\/\s*[qQ])?\s*\)/g;
+
+// y/n 選擇題的預設答案：大寫那個；兩個同大小寫 ⇒ ''（提示看不出預設）。
+// prompt_choices 的 yesNo 面板也用它決定哪個鈕是預設，兩邊同一個判準。
+export function yesNoDefault(y, n) {
+  const yUp = y === 'Y';
+  const nUp = n === 'N';
+  if (yUp === nUp) return '';
+  return yUp ? 'y' : 'n';
+}
+
 // 輸入欄的提示看得出「空答案（^C）會照預設值做事」嗎？做事＝不可以拿 ^C 關。
 //   [a/B] 形式 ⇒ 預設是大寫那個；[X] 形式 ⇒ 預設就是 X；預設是 N／Q（不做）才算安全。
-//   沒有 [..] 的自由輸入（搜尋字串、看板名）⇒ 空答案＝放棄，安全。
+//   (Y/n) 形式（沒有 [..]）⇒ 大寫 N 才安全；看不出預設 ⇒ 認不出，當作會做事（不送 ^C）。
+//     例：bbs.c#good_post `vans("收入看板文摘?(Y/n)")` 只在 == 'n' 才取消，^C＝空答案＝照做。
+//   都沒有的自由輸入（搜尋字串、看板名）⇒ 空答案＝放棄，安全。
 export function emptyAnswerCommits(promptText) {
   const p = String(promptText == null ? '' : promptText);
   if (SAVE_FILE_PROMPT_RE.test(p)) return true;
   const m = DEFAULT_BRACKET_RE.exec(p);
-  if (!m) return false;
+  if (!m) {
+    let yn = null;
+    for (const g of p.matchAll(YES_NO_PAREN_RE)) yn = g;
+    return yn ? yesNoDefault(yn[1], yn[2]) !== 'n' : false;
+  }
   const inner = m[1].trim();
   let def;
   if (inner.indexOf('/') >= 0) {

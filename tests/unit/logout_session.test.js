@@ -111,6 +111,10 @@ describe("純函式", () => {
     expect(logoutEscapeKey({ row0: "x", lastRowText: STAY.rows[ROWS - 1] })).toEqual({ bytes: " " });
     expect(logoutEscapeKey({ row0: "x", lastRowText: "隨便" })).toEqual({ bytes: "\x1b[D" });
   });
+  test("輸入欄的空答案會照預設做事（(Y/n)）⇒ 不送 ^C", () => {
+    const k = logoutEscapeKey({ row0: "x", lastRowText: "隨便", cursorOnInputField: true, inputPromptText: "收入看板文摘?(Y/n)" });
+    expect(k.bytes).not.toBe("\x03");
+  });
   test("離站確認列在最後兩列之一", () => {
     expect(isGoodbyeConfirm(CONFIRM.rows)).toBe(true);
     expect(isGoodbyeConfirm(MAIN_MENU.rows)).toBe(false);

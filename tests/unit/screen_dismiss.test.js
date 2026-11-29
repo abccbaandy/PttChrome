@@ -71,12 +71,26 @@ describe("resolveDismiss：這一幀有沒有滑鼠關得掉的框", () => {
     ["確定要推嗎？[y/N]: ", true],
     ["搜尋標題: ", true],
     ["[y/n] ", true],
+    // 圓括號 y/n：小寫 y／大寫 N ⇒ 預設不做
+    ["貼上標記的看板?(y/N)", true],
+    ["確定要移除嗎？ (y/N) ", true],
+    // 方括號優先：(Y/N)？[N] 以 [N] 為準
+    ["區分大小寫(Y/N/Q)? [N] ", true],
     // 空答案會做事 ⇒ 不關
     ["確定要儲存檔案嗎？ ", false],
     ["要使用小天使匿名推文嗎？ [Y/n]: ", false],
     ["請選擇暫存檔 (0-9)[0]: ", false],
     ["暫存檔已有資料 (A)附加 (W)覆寫 (Q)取消？[A] ", false],
     ["您有一篇文章尚未完成，(S)寫入暫存檔 (Q)算了？[S] ", false],
+    // 圓括號 (Y/n)＝預設 Y：bbs.c#good_post 的 vans 只在 == 'n' 才取消 ⇒ ^C（空答案）＝照做
+    ["收入看板文摘?(Y/n)", false],
+    ["取消看板文摘?(Y/n)", false],
+    ["您是否要開始設定 2FA 雙重驗證？(Y/n): ", false],
+    // 後面還有說明括號也認得出 y/n 組；前面的 (N:目錄) 不是選擇題
+    ["是看板? (N:目錄) (Y/n)：", false],
+    // 看不出預設（兩個同大小寫、沒有 [..]）⇒ 認不出，偏不送 ^C
+    ["設定讀寫權限(Y/N)？", false],
+    ["免費寄信不計額度(y/n)：", false],
   ])("輸入欄提示「%s」→ 可以送 ^C：%s", (prompt, dismissable) => {
     const d = resolveDismiss({ lastRowText: "", cursorOnInputField: true, inputPromptText: prompt });
     if (dismissable) expect(d).toEqual({ kind: DISMISS_INPUT, bytes: KEY_ABORT });

@@ -28,7 +28,7 @@
 // 而且欄位還是空的——使用者自己打了一半，就不替他加字。
 // vgets 一律要 ⏎ 才收（vtuikit.c#vgetstring），所以送「字＋⏎」。
 
-import { resolveDismiss, emptyAnswerCommits, DISMISS_ANY_KEY, KEY_DISMISS, KEY_ABORT } from './screen_dismiss';
+import { resolveDismiss, emptyAnswerCommits, yesNoDefault, DISMISS_ANY_KEY, KEY_DISMISS, KEY_ABORT } from './screen_dismiss';
 import { parsePostInfoAid, parsePostInfoUrl } from './aid_parse';
 
 const REPLY_PROMPTS = Object.freeze([
@@ -151,12 +151,7 @@ function recognize(facts) {
 
   const yn = YES_NO_RE.exec(prompt);
   if (yn) {
-    let def = yn[4] ? yn[4].toLowerCase() : '';
-    if (!def) {
-      const yUp = yn[2] === 'Y';
-      const nUp = yn[3] === 'N';
-      if (yUp !== nUp) def = yUp ? 'y' : 'n';
-    }
+    const def = yn[4] ? yn[4].toLowerCase() : yesNoDefault(yn[2], yn[3]);
     const title = yn[1].trim();
     if (!title) return null;
     return {
