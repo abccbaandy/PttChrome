@@ -18,6 +18,10 @@ import {
   FAVOURITE,
   MAIN_MENU,
   MENU_TITLES,
+  boardNameFromKey,
+  isArticleListTitleRow,
+  parseBoardKey,
+  parseBoardName,
   rowHasAnyTitle,
   rowHasTitle,
 } from "../../src/js/screen_titles";
@@ -109,5 +113,34 @@ describe("rowHasAnyTitle / MENU_TITLES", () => {
     expect(rowHasAnyTitle(null, MENU_TITLES)).toBe(false);
     expect(rowHasAnyTitle("【主功能表】", null)).toBe(false);
     expect(rowHasAnyTitle("【主功能表】", [])).toBe(false);
+  });
+});
+
+// 看板描述（中段）可以含《》：板名一律取列尾的右段 `看板《X》`／`系列《X》`。
+// pttbbs menu.c#redraw_title → vs_draw_header(currBM, desc, "看板《currboard》")：右段靠右畫在
+// 列尾，放不下就整段丟掉（vtuikit.c#vs_draw_header `szmid + szright > w`）⇒ 中段的《》一定在右段之前。
+describe("parseBoardName／parseBoardKey：描述裡的《》不可當成板名", () => {
+  const DESC_BRACKETS =
+    "【板主:psychohero】   [省錢] 省錢板 熊貓《必勝客送你吃》    看板《Lifeismoney》 ";
+
+  test("描述含《》⇒ 取列尾的看板《X》", () => {
+    expect(parseBoardName(DESC_BRACKETS)).toBe("Lifeismoney");
+    expect(boardNameFromKey(parseBoardKey(DESC_BRACKETS))).toBe("Lifeismoney");
+    expect(isArticleListTitleRow(DESC_BRACKETS)).toBe(true);
+  });
+
+  test("系列模式（MODE_SELECT）的右段是 系列《X》", () => {
+    expect(parseBoardName("【板主:abc】 [哈拉] 描述《引號》     系列《Gossiping》")).toBe("Gossiping");
+  });
+
+  test("右段被省略、描述含《》⇒ 不認板名（退回整條標題列當身分鍵，不是真板名）", () => {
+    const dropped = "【板主:abc】 [哈拉] 一段很長的描述《引號》                ";
+    expect(parseBoardName(dropped)).toBeNull();
+    expect(boardNameFromKey(parseBoardKey(dropped))).toBeNull();
+    expect(isArticleListTitleRow(dropped)).toBe(true);
+  });
+
+  test("主功能表右段照舊", () => {
+    expect(parseBoardName("【主功能表】        批踢踢實業坊        看板《SYSOP》")).toBe("SYSOP");
   });
 });

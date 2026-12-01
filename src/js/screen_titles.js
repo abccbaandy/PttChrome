@@ -59,10 +59,16 @@ export function parseHeaderTitle(rowText) {
 // 白名單。三份原本各自抄一遍字面值，這裡收成一處。
 export const MENU_TITLES = [MAIN_MENU, CLASS_LIST, ARCHIVE_LIST];
 
-// Board name from the row-0 title bar: 「…看板《C_Chat》…」. The reversed title
+// Board name from the row-0 title bar: 「…看板《C_Chat》」. The reversed title
 // is repainted on every board switch (protocol §4 TITLE_REDRAW), so this is the
 // aliasing guard for accumulated article numbers across boards.
-const BOARD_NAME_RE = /《([^《》]+)》/;
+//
+// 只認**列尾**的右段：menu.c#redraw_title → vs_draw_header(title, mid, "看板《currboard》")，
+// MODE_SELECT 時是「系列《X》」（title_tail_msgs）。右段靠右畫到列尾、後面沒有別的字；
+// 中段是看板描述（bh.desc），可以含任意《》（例：省錢板「熊貓《必勝客送你吃》」）⇒ 取第一組
+// 《》會把描述當板名，所有「這是文章列表嗎」的判定（設為全部已讀、重新整理…）都跟著失效。
+// 右段放不下時整段被丟掉（下方 ARTICLE_LIST_TITLE_RE 的說明）⇒ 這時寧可回 null，也不拿描述的《》。
+const BOARD_NAME_RE = /(?:看板|系列)《([^《》]+)》\s*$/;
 export function parseBoardName(row0Text) {
   if (!row0Text) return null;
   const m = row0Text.match(BOARD_NAME_RE);

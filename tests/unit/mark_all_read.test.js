@@ -157,6 +157,15 @@ describe("不適用／忙碌時不送鍵但不靜默", () => {
     expect(new MarkAllRead(core).available()).toBe(true);
   });
 
+  test("看板描述含《》的文章列表 → 仍可用（板名取列尾的 看板《X》）", () => {
+    const { core } = makeCore(
+      listFrame({
+        0: "【板主:psychohero】   [省錢] 省錢板 熊貓《必勝客送你吃》    看板《Lifeismoney》 ",
+      }),
+    );
+    expect(new MarkAllRead(core).available()).toBe(true);
+  });
+
   test("別的序列化操作在途 → 提示、不送", () => {
     const { core, enqueued, hints } = makeCore();
     acquireWire(core, UNREAD_JUMP_FLAG, UNREAD_JUMP_HINT, 0);

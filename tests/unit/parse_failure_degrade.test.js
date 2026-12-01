@@ -162,6 +162,20 @@ describe("看板身分鍵：「看板《X》」被 server 省略也認得出文�
     expect(parseBoardKey(other)).not.toBe(parseBoardKey(lolRow0));
   });
 
+  test("突變：右段被省略、描述含《X》⇒ 不可把描述的《》當板名（退回身分鍵，不送 `s`）", () => {
+    const mutated = lolRow0.trimEnd() + "《NotABoard》";
+    expect(parseBoardName(mutated)).toBeNull();
+    expect(boardNameFromKey(parseBoardKey(mutated))).toBeNull();
+    expect(isArticleListTitleRow(mutated)).toBe(true);
+  });
+
+  test("突變：C_Chat 標題列的描述插入《》⇒ 板名仍取列尾的 看板《C_Chat》", () => {
+    const row0 = cchat.pageScreens[0][0];
+    const mutated = row0.replace(/】(\s*)/, "】$1《描述》");
+    expect(mutated).not.toBe(row0);
+    expect(boardNameFromKey(parseBoardKey(mutated))).toBe("C_Chat");
+  });
+
   test("currBM 的兩種形狀（板主:xxx、徵求中）與截斷的 `..` 都認", () => {
     expect(isArticleListTitleRow("【徵求中】[測試] 很長的描述")).toBe(true);
     expect(isArticleListTitleRow("【板主:aaa/bbb/c..】很長的描述")).toBe(true);
