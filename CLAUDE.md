@@ -203,45 +203,24 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
 - **push 後必查 CI**：每次 push 完都要確認 GitHub Actions（`Deploy to GitHub Pages` workflow，含 unit／integration／offline-e2e）有 pass，不能 push 完就收工。
   - **合進 dev 後（任何環境：直推、merge PR、幫使用者 merge）必等 dev 的 run 跑完**：
     `yarn ci:status --branch dev --sha <合進去的 commit>`。PR 的 CI 綠不算數（merge 後是不同 commit，且並行 merge 會互相疊加）。
-    紅了先判歸屬，**首紅負責、後續不重工**：
-    1. 查前一個 dev run（`git log --first-parent -2 --format=%h origin/dev` 的第二個，`yarn ci:status --sha <它> --no-wait`）。
-    2. 前一個綠 ⇒ **你是首紅，負責修到 dev 綠**：先用 GitHub API 開 issue「`[dev CI 紅] <job> / <失敗測試名>`」（附 run 連結）當認領紀錄，
-       再修（已知 flaky 才 `--rerun-failed`；否則照「每修一個 bug 先寫重現測試」修）→ 合進 dev → 再等 dev 綠 → 關 issue。
-       同一個失敗修 3 輪仍紅 ⇒ 停手，在 issue 寫清楚現況並回報使用者（issue 保持 open）。
-    3. 前一個也紅 ⇒ 比對**錯誤是否同一個**：失敗 job＋step＋**失敗測試名稱／錯誤訊息**都相同（只比 job／step 不夠：同一 shard 可紅在不同測試）。
-       相同 ⇒ 不是你造成的：到該 open issue 留言補上你的 run 連結即可結束 session；**查無 open issue**（首紅 session 沒認領就走了）⇒ 由你接手照 2. 處理。
-       不同 ⇒ 你帶進新的錯誤，你是這個錯誤的首紅，照 2. 處理。
-    理由：雲端 session 常在 PR 綠後就 merge 結束，dev 紅掉沒人知道。
+    紅了先判歸屬，**首紅負責、後續不重工**（查前一個 dev run → 首紅開「`[dev CI 紅] …`」issue 認領並修到綠、同一失敗修 3 輪仍紅就停手回報；
+    前一個也紅且錯誤相同 ⇒ 到 open issue 留言即可）：完整步驟見 `docs/ci-troubleshooting.md`「合進 dev 後紅了」。
   - **一律用 `yarn ci:status`**（`scripts/ci-status.mjs`，需 env `GH_TOKEN`）：等該 commit 的所有 run 跑完 → 印每個 run 結果 → 失敗時自動挖出失敗 job/step 並印 log 尾巴。
+    **本機 env 沒有 `GH_TOKEN` 就從 git credential helper 取**，別回報「CI 未驗」：
+    `export GH_TOKEN=$(printf 'protocol=https\nhost=github.com\n\n' | git credential fill | sed -n 's/^password=//p')`。
     參數：`--branch <b>`／`--sha <sha>`（吃短 sha／`HEAD`／tag）／`--no-wait`（只看當下）／`--rerun-failed`（僅在它判定為已知 flaky 時才會送出重跑）。
-    exit code：`0` 全綠、`1` 有失敗、`2` 工具或設定問題（**刻意分三種**，「查不到」不可被當成「沒問題」）。
-    **「只查到 `event: dynamic` 的 run」不等於全綠**：那是 GitHub 動態 workflow（Dependabot 等）的 run，
-    本專案的 `Deploy to GitHub Pages` 可能只是還沒被建立（可延遲十分鐘以上）；腳本必須看到本專案的 workflow run 才判定，等不到就 exit 2。
-    守護 `tests/unit/ci_status_parse.test.js`。改這支腳本前先讀它檔尾的收尾註解（禁用 `process.exit()`，Windows 會把 exit code 蓋成 127）。
+    exit code：`0` 全綠、`1` 有失敗、`2` 工具或設定問題（**刻意分三種**，「查不到」不可被當成「沒問題」；只查到 `event: dynamic` 的 run 也不算綠）。
+    改這支腳本前讀 `docs/ci-troubleshooting.md`「`yarn ci:status` 細節」。
   - **禁止自己拼 `curl … | jq` 或 `gh run …` 輪詢迴圈**（本機沒有 `jq`／`gh`：解析永遠是空字串 → 空轉到逾時，看起來像 CI 卡住）。
   - **禁止把 `yarn ci:status` 接管線**（`| tail`／`| grep`／`| head`）：管線 exit code 取自**最後一個**指令 ⇒ 紅的 CI 會被讀成綠的，`head -N` 還可能 SIGPIPE 砍掉還在等的 `ci:status`。**一律 `yarn ci:status ... > <file> 2>&1; echo "EXIT=$?"` 再讀檔**。同理適用任何「exit code 就是結論」的指令（`yarn test:unit`、`playwright test`）。
     省 token：測試／CI 輸出一律寫檔，只讀失敗段落（全綠只看 summary），別整段印回 context。
   - **CI 紅了但失敗的 job／step 看起來跟被測 code 無關**、Code scanning alert、**新增 CI job 的步驟順序與 required checks**：見 `docs/ci-troubleshooting.md`。
 - 增強功能整合的活躍陷阱（讀畫面用 `buf.getRowText` 而非 innerText、勿把 build.target 降回舊瀏覽器等）見 `docs/enhanced-addon.md`「踩坑筆記」A 段。
 - 渲染已統一單路徑（兩模式都走 `ScreenController`）見 `docs/easy-reading.md`「render 單軌」。改渲染路徑前先讀它。
-- **核心渲染鏈的 DOM 是外部契約，由整份 golden 快照守**：`tests/unit/fixtures/screen_golden/*.html`
-  ＋`tests/unit/render_dom_equivalence.test.js`。`data-type="bbsline"`／`data-row`（選取複製反查）、
-  `.wpadding`（`fixedResize` 直接掃 DOM 改寬度）、`data-pusher-col/-end/-date-end`（推文可點區）、`data-list-author/-title`
-  （右鍵加黑名單）這些消費端都在 unit 測不到的地方，漏一個就靜默壞掉。**刻意**要改渲染輸出時才
-  `UPDATE_GOLDEN=1 yarn test:unit render_dom_equivalence`，並逐行看 diff。
-  好讀累積長頁的列**不是** `#mainContainer` 的直系子層，而是住在 `div.screenChunk`（content-visibility 分塊）裡；
-  讀選取文字一律 `screen_chunk.readSelectionText()`、程式捲到某列前先 `renderChunksAround(el)`，
-  規則與理由見 `docs/easy-reading.md`「長頁分塊」。
-- **dirty-row 逐列 patch 的守門在 `src/js/screen_annotations.js#annotationsAreRowIndependent`，不在 `term_view`**：
-  `term_view` 只回報事實（`enhance.changedRows`＝server 這一幀寫了哪幾列、`enhance.rowIdentityStable`＝這批列是快照），
-  「這組 enhance 能不能只重畫 dirty 列」由標註端決定（跨列耦合全長在 `computeAnnotations` 裡）。**在
-  `computeAnnotations` 新增任何跨列邏輯時必須同步該函式，以及同檔的 `annotationFrontier`**（累積長頁的前沿
-  快路徑），否則會靜默畫出上一幀（症狀：樓號位移、推文合併塊錯位）。只往前推的累加狀態（FloorCounter、
-  新格式推文的 ModernCommentThread）要跟著增量快取走，並在 `screen_annotations_frontier.test.js` 的隨機文章裡出現。
-  細節與停用開關見 `docs/easy-reading.md`「render 單軌」第 3 層。
-  連帶：`TermChar.needUpdate` 已去 sticky（`term_buf.updateCharAttr` 消費完就清），`lineChangeds` 的唯一
-  清除點仍是 `term_view.redraw` —— 別在 `updateCharAttr` 裡順手清它，那會廢掉
-  `easy_reading._forceRepaint` / `list_session._forceRedraw`。
+- **核心渲染鏈的 DOM 是外部契約**（整份 golden 快照 `render_dom_equivalence` 守；刻意改輸出才 `UPDATE_GOLDEN=1` 並逐行看 diff；
+  好讀長頁的列住在 `div.screenChunk`）；**dirty-row 逐列 patch 的守門在 `screen_annotations.js#annotationsAreRowIndependent`**
+  （`computeAnnotations` 加跨列邏輯必同步它與 `annotationFrontier`；`lineChangeds` 唯一清除點是 `term_view.redraw`）。
+  改渲染輸出／標註前先讀 `docs/easy-reading.md`「渲染鏈的外部契約與 dirty-row 守門」。
 - **純 JS 渲染鏈要自己收生命週期**：列被換掉／整份重建時，該列建立的延遲載入佔位盒
   （IntersectionObserver + ResizeObserver + `ImagePreviewer` 的 React root）必須 `destroy()`。
   入口只有 `render/screen.js#disposeNode` 一處，守護 `tests/unit/render_dispose.test.js`。

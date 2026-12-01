@@ -196,6 +196,8 @@ generate.sh 並記在這節。
   `git -C 3rd_script/pttbbs fetch --depth 50 origin` 再 checkout `origin/main`（upstream main 會 force-push）。
   不然會像「upstream 改了畫面」（例：`modern_comments` 失敗）。每次 fetch 完先跑一次 `generate.sh`：exit 2 就是
   當晚 nightly 會紅。
+- **本機重產 fixture 不必等 nightly**：`generate.sh` 要 Linux 的 clang／objcopy／iconv（`-Wl,--wrap` 是 GNU ld 的旗標，
+  macOS 的 ld 沒有）⇒ macOS 上開一個 ubuntu Docker 容器掛進 repo 跑它即可（nightly 也是直接跑在 ubuntu runner 上）。
 - **看 fixture 的畫面最快**：臨時 browser test 用 `expect(rows).toBe('')` 讓逐幀畫面＋pageState 印在 diff 裡
   （browser mode 看不到 console.log）；或轉成假錄製檔丟 `yarn debug:screens`。
 - **種子**：`T` 列接在上一個 `A`（或 `L` 信件）的檔尾（「※ 」列、新格式推文）；`L` 信件有內文（`mail_read` 場景可讀信）；

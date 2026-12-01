@@ -234,6 +234,27 @@
 - **底部 padding**：`accumulatePageLines` 開頭統一設 `mainContainer.paddingBottom='1em'`（讓位給 footer overlay）；回列表/選單由 `hideEasyReadingOverlays` 清回 ''＋`scrollTop=0`（守護 `tests/unit/easy_reading_overlay_reset.test.js`；單頁文末行不被 overlay 遮的回歸見 offline `easy-reading.offline.spec.js`「末行不被底部狀態列 overlay 遮住」）。
 - **footer 鏡像（CONFIRMED 讀碼）**：footer overlay (`#easyReadingLastRow`) **不** hardcode 文字，而是每次 `accumulatePageLines` 末由 `_mirrorStatusRowToFooter` 把**真實狀態列** `buf.lines[rows-1]`（含頁數／百分比／指令列、真實顏色）以 `renderOverlayRow` 畫進去（`parseStatusRow` 守門，transient 空列不洗掉）。WHY：指令列新舊兩代格式不同（協定 §11.10），hardcode 必然與原生不一致。
 
+### 渲染鏈的外部契約與 dirty-row 守門（由 CLAUDE.md 搬來，那邊留指標）
+
+- **核心渲染鏈的 DOM 是外部契約，由整份 golden 快照守**：`tests/unit/fixtures/screen_golden/*.html`
+  ＋`tests/unit/render_dom_equivalence.test.js`。`data-type="bbsline"`／`data-row`（選取複製反查）、
+  `.wpadding`（`fixedResize` 直接掃 DOM 改寬度）、`data-pusher-col/-end/-date-end`（推文可點區）、`data-list-author/-title`
+  （右鍵加黑名單）這些消費端都在 unit 測不到的地方，漏一個就靜默壞掉。**刻意**要改渲染輸出時才
+  `UPDATE_GOLDEN=1 yarn test:unit render_dom_equivalence`，並逐行看 diff。
+  好讀累積長頁的列**不是** `#mainContainer` 的直系子層，而是住在 `div.screenChunk`（content-visibility 分塊）裡；
+  讀選取文字一律 `screen_chunk.readSelectionText()`、程式捲到某列前先 `renderChunksAround(el)`，
+  規則與理由見本檔「長頁分塊」。
+- **dirty-row 逐列 patch 的守門在 `src/js/screen_annotations.js#annotationsAreRowIndependent`，不在 `term_view`**：
+  `term_view` 只回報事實（`enhance.changedRows`＝server 這一幀寫了哪幾列、`enhance.rowIdentityStable`＝這批列是快照），
+  「這組 enhance 能不能只重畫 dirty 列」由標註端決定（跨列耦合全長在 `computeAnnotations` 裡）。**在
+  `computeAnnotations` 新增任何跨列邏輯時必須同步該函式，以及同檔的 `annotationFrontier`**（累積長頁的前沿
+  快路徑），否則會靜默畫出上一幀（症狀：樓號位移、推文合併塊錯位）。只往前推的累加狀態（FloorCounter、
+  新格式推文的 ModernCommentThread）要跟著增量快取走，並在 `screen_annotations_frontier.test.js` 的隨機文章裡出現。
+  細節與停用開關見本檔上方「render 單軌」第 3 層。
+  連帶：`TermChar.needUpdate` 已去 sticky（`term_buf.updateCharAttr` 消費完就清），`lineChangeds` 的唯一
+  清除點仍是 `term_view.redraw` —— 別在 `updateCharAttr` 裡順手清它，那會廢掉
+  `easy_reading._forceRepaint` / `list_session._forceRedraw`。
+
 ### 游標／`#t` 的錨點契約（不可退回算術模型）
 
 `#cursor`（閃爍游標）與 `#t`（注音輸入匡，本專案自己畫的那個 `border:double` 小框；OS

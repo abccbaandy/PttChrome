@@ -3,6 +3,27 @@
 `yarn ci:status` 紅了、但失敗的 job／step 看起來與被測 code 無關時查這裡；新增 CI job 前讀最後兩條。
 （由 CLAUDE.md「push 後必查 CI」節搬出；那邊只留一行指標。）
 
+## 合進 dev 後紅了：首紅負責、後續不重工
+
+合進 dev（直推、merge PR、幫使用者 merge）後 `yarn ci:status --branch dev --sha <合進去的 commit>` 紅了，先判歸屬：
+1. 查前一個 dev run（`git log --first-parent -2 --format=%h origin/dev` 的第二個，`yarn ci:status --sha <它> --no-wait`）。
+2. 前一個綠 ⇒ **你是首紅，負責修到 dev 綠**：先用 GitHub API 開 issue「`[dev CI 紅] <job> / <失敗測試名>`」（附 run 連結）當認領紀錄，
+   再修（已知 flaky 才 `--rerun-failed`；否則照「每修一個 bug 先寫重現測試」修）→ 合進 dev → 再等 dev 綠 → 關 issue。
+   同一個失敗修 3 輪仍紅 ⇒ 停手，在 issue 寫清楚現況並回報使用者（issue 保持 open）。
+3. 前一個也紅 ⇒ 比對**錯誤是否同一個**：失敗 job＋step＋**失敗測試名稱／錯誤訊息**都相同（只比 job／step 不夠：同一 shard 可紅在不同測試）。
+   相同 ⇒ 不是你造成的：到該 open issue 留言補上你的 run 連結即可結束 session；**查無 open issue**（首紅 session 沒認領就走了）⇒ 由你接手照 2. 處理。
+   不同 ⇒ 你帶進新的錯誤，你是這個錯誤的首紅，照 2. 處理。
+
+理由：雲端 session 常在 PR 綠後就 merge 結束，dev 紅掉沒人知道。
+
+## `yarn ci:status` 細節
+
+- **「只查到 `event: dynamic` 的 run」不等於全綠**：那是 GitHub 動態 workflow（Dependabot 等）的 run，
+  本專案的 `Deploy to GitHub Pages` 可能只是還沒被建立（可延遲十分鐘以上）；腳本必須看到本專案的 workflow run 才判定，等不到就 exit 2。
+- 守護 `tests/unit/ci_status_parse.test.js`。改這支腳本前先讀它檔尾的收尾註解（禁用 `process.exit()`，Windows 會把 exit code 蓋成 127）。
+
+## 故障對照表
+
 - **nightly `Flaky Hunt`（`.github/workflows/flaky-hunt.yml`）**：每天在 dev 上把 unit／integration 各連跑 N 輪、offline e2e 與逆境圖片 e2e（adverse 三桶）`--repeat-each=N`（預設 10）；Android 模擬器 e2e 每週一次（窗起點週六 UTC＝台灣週日 05:00 那輪，`--repeat-each` 預設 5，`scripts/flaky-hunt-gate.mjs#decideAndroid`；手動 dispatch 要明確選 `suite=android`，`all` 不含）。它的紅＝**真的 flaky**（框架層不 retry），處置是照該 issue 找根因修，不是重跑。`yarn ci:status` 不把它算進 push 的 CI（同 sha 也排除）。完整流程：
   - **排程保證**：GitHub schedule 會延遲（實測天天晚 ~3h、最多 +5h）也可能被丟，所以掛三個非整點 cron（UTC 21:17／03:17／09:17＝台灣 05:17／11:17／17:17）。最前面的 `gate` job 查本 workflow 在 dev 上自最近一次 UTC 21:00 起、**比自己早**建立的 run：有 success／failure 或還在跑／排隊的 ⇒ 其餘 job 全跳過（gate-only 的短 run）；cancelled 不算。`workflow_dispatch` 永不跳過，但在 dev 上手動跑過也算「今天跑過」（`scripts/flaky-hunt-gate.mjs`）。concurrency 按 ref 分組、`cancel-in-progress: false`：後到的排隊等前一輪結束再由 gate 跳過；PR branch 的驗證 dispatch 與 dev 的 nightly 互不取消。
   - **紅了開 issue**：report job 開／續寫 issue「Nightly flaky hunt 失敗」（掛 label `flaky-hunt`，查詢走 label 不走搜尋索引；body 含 run／ref／commit）。只有 dev 上的 run 會寫；在工作分支 dispatch 用來驗修正或收證據，紅了看 run 本身。
