@@ -71,11 +71,7 @@ describe("appBarFromFacts", () => {
     expect(appBarFromFacts(frame({ 0: LIST_ROW0, 23: prompt }), { pageState: 2, prev })).toMatchObject({
       kind: "list", title: "Test",
     });
-    // 看板描述太長、《板名》被 server 省略：沿用上一個列表標題。
     const longRow0 = "【板主:someone】      [LoL] 世界大賽主題曲 Know My Name 很長很長很長";
-    expect(appBarFromFacts(frame({ 0: longRow0, 23: prompt }), { pageState: 2, prev })).toMatchObject({
-      kind: "list", title: "Test",
-    });
     // 《板名》被省略、上一個也不是列表（主功能表直接進板就按推文）：標題留空，不寫「板主:x」。
     const menuPrev = { kind: "menu", title: "主功能表", subtitle: "", newMail: false, detail: "" };
     expect(appBarFromFacts(frame({ 0: longRow0, 23: prompt }), { pageState: 2, prev: menuPrev })).toMatchObject({
@@ -83,6 +79,27 @@ describe("appBarFromFacts", () => {
     });
     expect(appBarFromFacts(frame({ 0: "【徵求中】   沒有板主的板   看板《Test2》", 23: prompt }), { pageState: 2 })).toMatchObject({
       kind: "list", title: "Test2",
+    });
+  });
+
+  // 列表 → 列表換板（`s`、AID／deep link）：新板描述太長，vtuikit.c#vs_draw_header 在 szmid+szright>w 時把
+  // 右段「看板《X》」整段丟掉（右段只取決於這一板的描述／新信件中段，與前一板無關）。上一幀是別的板，
+  // 沿用它的板名就是在新板上掛錯板名 ⇒ 認不出板名時標題留空（降級），不拿 prev。
+  test("換到《板名》被省略的板：不沿用前一板的板名", () => {
+    const prev = { kind: "list", title: "C_Chat", subtitle: "", newMail: false, detail: "" };
+    const longRow0 = "【板主:abc】     [LoL] 世界大賽主題曲 Know My Name 超長描述超長描述超長描述";
+    const facts = { rowTexts: [longRow0, "", "", "", "文章選讀  (y)回應(X)推文(^X)轉錄 (=[]<>)相關主題(/?a)找標題/作者 (b)進板畫面"], rows: 5, listOwner: null };
+    expect(boardListContextKind(facts)).toBe("article-list");
+    expect(appBarFromFacts(facts, { pageState: 2, prev })).toMatchObject({ kind: "list", title: "" });
+    // 底列換成 prompt（footer 認不出，靠【板主:x】認列表）也一樣。
+    const prompt = "您覺得這篇文章 1.值得推薦 2.給它噓聲 3.只加→註解 [1]? ";
+    expect(appBarFromFacts(frame({ 0: longRow0, 23: prompt }), { pageState: 2, prev })).toMatchObject({ kind: "list", title: "" });
+  });
+
+  test("列表好讀 session 持有、row 0 認不出（過渡幀）：沿用上一個列表標題，不閃", () => {
+    const prev = { kind: "list", title: "Test", subtitle: "", newMail: false, detail: "" };
+    expect(appBarFromFacts(frame({}, { listOwner: OWNER_ARTICLE_LIST }), { pageState: 2, prev })).toMatchObject({
+      kind: "list", title: "Test",
     });
   });
 

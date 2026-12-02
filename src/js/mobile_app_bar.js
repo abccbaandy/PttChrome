@@ -9,6 +9,8 @@
 //            畫面後拿它當副標（標題看得到時只寫看板），見 components/MobileAppBar。
 //   list     文章列表（《看板》＋文章列表 footer，或列表好讀 session 持有，或 row 0 左段是
 //            readtitle 的【板主:x】／【徵求中】——底列換成 prompt 時 footer 不在）：標題＝看板名。
+//            row 0 是標題列但「看板《X》」被 server 省略（描述太長，vtuikit.c#vs_draw_header）⇒ 標題留空，
+//            不沿用 prev：省不省略只看這一板的描述，prev 可能是換板（`s`／AID／deep link）前的別板。
 //            row 0 也是 `【板主:xxx】` 形狀 ⇒ 必須先於 menu 判。
 //   boards   看板列表（我的最愛／分類／全部看板）：標題＝row 0 的【X】。
 //   menu     其他 row 0 是【X】的畫面（主功能表、所有 domenu 子選單、精華區…）。
@@ -20,7 +22,7 @@
 
 import { boardListContextKind } from './board_list_parse';
 import { OWNER_ARTICLE_LIST } from './list_render_owner';
-import { hasArticleListBmPrefix, parseBoardName, parseHeaderTitle } from './screen_titles';
+import { boardNameFromKey, hasArticleListBmPrefix, parseBoardKey, parseHeaderTitle } from './screen_titles';
 import { PAGE_STATE } from './screen_model';
 
 export const NEW_MAIL_MARK = '你有新信件';
@@ -60,7 +62,10 @@ export function appBarFromFacts(facts, opts) {
   // 底列換成 prompt（推文、搜尋…）時 footer 認不出，但 row 0 仍是 readtitle 的【板主:x】⇒ 還是列表，
   // 不能落到下面的 menu 把標題換成「板主:x」。
   if (facts.listOwner === OWNER_ARTICLE_LIST || ctx === 'article-list' || hasArticleListBmPrefix(row0)) {
-    const board = parseBoardName(row0) || (prev.kind === 'list' ? prev.title : '');
+    // 身分鍵：有《板名》＝板名；被省略＝整條標題列（boardNameFromKey 回 null ⇒ 留空，不掛錯板名）。
+    // row 0 根本不是標題列（只有列表好讀 session 持有時會走到：過渡幀）才沿用上一個列表標題。
+    const key = parseBoardKey(row0);
+    const board = key != null ? boardNameFromKey(key) : (prev.kind === 'list' ? prev.title : '');
     return bar('list', board, '', newMail);
   }
   const head = parseHeaderTitle(row0);
