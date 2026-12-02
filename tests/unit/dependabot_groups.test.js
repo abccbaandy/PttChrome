@@ -36,6 +36,30 @@ test.each([
   for (const dep of family) expect(patterns).toContain(dep);
 });
 
+// yarn.lock 裡某套件解析到的版本（同名多筆時全收）。
+function lockedVersions(name) {
+  const lock = fs.readFileSync(path.join(ROOT, "yarn.lock"), "utf8");
+  const re = new RegExp(`^"${name.replace(/[/.]/g, "\\$&")}@[^\\n]*:\\n  version: (\\S+)`, "gm");
+  return [...new Set([...lock.matchAll(re)].map((m) => m[1]))];
+}
+
+// 手動新增同家族套件（`^5.1.1` 會解到最新 patch）也會跟 vitest 錯開：@vitest/* 的 peer 是精確 vitest 版本，
+// Yarn 報 YN0060，Dependabot 也可能被拖進「peer dependencies are incorrectly met」。
+test("yarn.lock 裡 vitest 家族解析到同一個版本", () => {
+  const family = DEPS.filter((d) => d === "vitest" || d.startsWith("@vitest/"));
+  const versions = family.map((d) => [d, lockedVersions(d)]);
+  for (const [, v] of versions) expect(v).toHaveLength(1);
+  expect(new Set(versions.map(([, v]) => v[0])).size, JSON.stringify(versions)).toBe(1);
+});
+
+// Yarn 內建的 typescript compat patch 在 4.19.0 之前套不上 TS 7（安裝時 ENOENT typescript/lib/_tsc.js）；
+// Dependabot 照 packageManager 的 Yarn 跑，那個失敗會被它標成「peer dependencies are incorrectly met」。
+test("typescript ≥7 時 packageManager 的 Yarn ≥4.19", () => {
+  const ts = Number(String(PKG.devDependencies.typescript).replace(/^\D*/, "").split(".")[0]);
+  const [maj, min] = PKG.packageManager.replace(/^yarn@/, "").split(".").map(Number);
+  if (ts >= 7) expect(maj > 4 || (maj === 4 && min >= 19), PKG.packageManager).toBe(true);
+});
+
 test("github-actions 也分組（每週一支 PR）", () => {
   const actions = YAML.slice(YAML.indexOf('package-ecosystem: "github-actions"'));
   expect(actions).toMatch(/groups:\s*\n\s+\S+:\s*\n\s+patterns:\s*\["\*"\]/);

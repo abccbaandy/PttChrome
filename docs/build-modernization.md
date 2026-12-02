@@ -40,7 +40,7 @@
 | `@vitest/browser-playwright`、`playwright` | 新增（unit-browser project） | Vitest 官方的 Browser Mode provider；peer 是**精確**的 vitest 版本，`playwright` 必須與 `@playwright/test` 同版（Dependabot 以 group 綁一起升） |
 
 | oxlint（精確 pin） | 新增（2026-11，`yarn lint`，CI 在 test-unit job 裡跑） | 下節「lint」 |
-| typescript（精確 pin 6.x，只當檢查器） | 新增（2026-11，`yarn typecheck`） | 下節「型別檢查」；7.x 被 Yarn 的 compat patch 擋 |
+| typescript（精確 pin 7.x 原生版，只當檢查器） | 新增（2026-11，`yarn typecheck`）；2026-12 升 7（Yarn 同步升 4.19） | 下節「型別檢查」 |
 
 掃描結論：**無其他「過時陣營」殘留**。新增依賴時比照上表——先查是否已有內建／主流替代，無維護的小套件優先內聯。
 
@@ -141,8 +141,11 @@ WebCrypto 的 X25519／Ed25519 是較新的 API：沒有時自動退回 DH14＋E
 - 被 import 的舊檔只拿來推型別、不報錯；要跨界的物件（TermBuf、連線）在模組裡寫一份「只列用到的」typedef
   （`ScreenBuf`、`WireConn`），不去替舊檔補型別。
 - `strict` 開。版本精確 pin。
-- **TypeScript 7（原生版）目前不能用**：Yarn 4 內建的 `typescript` compat patch 套不上 7.x（安裝時
-  `ENOENT … typescript/lib/_tsc.js`），所以停在 6.x。Yarn 修好或拿掉那個 patch 再升。
+- **TypeScript 7（原生版 tsgo）需要 Yarn ≥4.19**：更早的 Yarn 內建 `typescript` compat patch 套不上 7.x（安裝時
+  `ENOENT … typescript/lib/_tsc.js`；Dependabot 會把這個失敗標成「peer dependencies are incorrectly met」）。
+  守護 `tests/unit/dependabot_groups.test.js`。
+- **tsgo 不認舊式建構子**：JS 的 `function X(){}`＋`X.prototype = {…}`（連 JSDoc `@constructor`／`@class`）不再推成
+  建構子，@ts-check 檔裡 `new X()` 報 TS7009。`features.js` 經 `construct()`（型別 any）建立實例；新模組寫 `class`。
 - 「重大技術升級」（關於頁）不列：只是加一個檢查器。
 
 ### 專案自己的 lint 規則（2026-11，oxlint JS plugin，架構 review A5 步驟 c）

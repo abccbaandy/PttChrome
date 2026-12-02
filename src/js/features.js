@@ -46,6 +46,16 @@ import { BoardTabs } from './board_tabs';
  * @typedef {{ name: string, pref: string, create: (app: any) => any, after?: ReadonlyArray<string>, settle?: false, onClose?: (feature: any) => void }} FeatureDecl
  */
 
+/**
+ * 週邊功能多是 fork 來的舊式建構子（`function X(core) {}`＋`X.prototype = {…}`）。TypeScript 7（tsgo）不再把
+ * JS 的這種寫法（連 JSDoc `@constructor`／`@class` 也不認）推成建構子 ⇒ 在 @ts-check 檔裡直接 `new X()` 會報
+ * TS7009。表裡一律經這裡建立實例；哪天那些模組改成 `class` 就可以拿掉。
+ * @param {any} Ctor
+ * @param {...any} args
+ * @returns {any}
+ */
+const construct = (Ctor, ...args) => new Ctor(...args);
+
 /** 建構子裡 inputArea 之後那一段（首頁）。 @type {ReadonlyArray<FeatureDecl>} */
 export const HOME_FEATURES = Object.freeze([
   // 首頁儀表板（主功能表上的我的最愛／最近看板面板）。要在 inputArea 之後（聽 #t 的按鍵收起面板）；
@@ -53,18 +63,18 @@ export const HOME_FEATURES = Object.freeze([
   {
     name: 'homeDashboard',
     pref: 'enableHomeDashboard',
-    create: (app) => new HomeDashboard(app),
+    create: (app) => construct(HomeDashboard, app),
     after: ['deepLinkController', 'reconnectResume'],
   },
   // 更新後的新功能介紹（首頁儀表板最上面／右下角小卡）。
-  { name: 'whatsNew', pref: 'showWhatsNew', create: (app) => new WhatsNew(app) },
+  { name: 'whatsNew', pref: 'showWhatsNew', create: (app) => construct(WhatsNew, app) },
   // 最近讀過的文章＋稍後再讀（儀表板／指令面板／右鍵選單共用的清單）。稍後閱讀跨裝置同步
   // （read_later_sync.js）：pref_sync 的 snapshot 交雲端清單過來、變動由它寫回。
   {
     name: 'recentArticles',
     pref: 'enableRecentArticles',
     create: (app) =>
-      new RecentArticles(app, undefined, {
+      construct(RecentArticles, app, undefined, {
         signedIn: () => !!prefSync.getUser(),
         upload: (/** @type {any} */ plan) => prefSync.saveReadLaterEntries(plan),
         subscribe: (/** @type {any} */ cb) => prefSync.registerOnCloudReadLater(cb),
@@ -75,31 +85,31 @@ export const HOME_FEATURES = Object.freeze([
 /** 建構子裡最近讀過（recentArticles）之後那一段＝首頁表的後半，接著就是 PERIPHERAL_FEATURES。 @type {ReadonlyArray<FeatureDecl>} */
 export const READING_FEATURES = Object.freeze([
   // 存到本機（P64）：存好讀累積頁到 IndexedDB、在唯讀頁打開。只掛 keydown／給選單呼叫，沒有 settle。
-  { name: 'savedArticles', pref: 'enableSavedArticles', create: (app) => new SavedArticles(app), settle: false },
+  { name: 'savedArticles', pref: 'enableSavedArticles', create: (app) => construct(SavedArticles, app), settle: false },
   // 寬螢幕雙欄閱讀（讀文章時左邊空白列出剛才的文章列表）。
-  { name: 'splitReader', pref: 'enableSplitReading', create: (app) => new SplitReader(app) },
+  { name: 'splitReader', pref: 'enableSplitReading', create: (app) => construct(SplitReader, app) },
   // 文章工具側欄（好讀文章時右邊空白放 AID／推文統計／推文者／圖片牆）。
-  { name: 'articleTools', pref: 'enableArticleTools', create: (app) => new ArticleTools(app) },
+  { name: 'articleTools', pref: 'enableArticleTools', create: (app) => construct(ArticleTools, app) },
   // 手機「選取文字」頁（P81）：好讀文章的文字開成可原生選取的全螢幕頁。由「更多」呼叫，沒有 settle。
-  { name: 'selectTextPage', pref: 'mobileSelectTextPage', create: (app) => new SelectTextPage(app), settle: false },
+  { name: 'selectTextPage', pref: 'mobileSelectTextPage', create: (app) => construct(SelectTextPage, app), settle: false },
   // 手機文章內找字（P75）：好讀文章「更多」→ 找字，標亮並逐一跳到每一處。
-  { name: 'articleFind', pref: 'mobileFindInArticle', create: (app) => new ArticleFind(app) },
+  { name: 'articleFind', pref: 'mobileFindInArticle', create: (app) => construct(ArticleFind, app) },
 ]);
 
 /** 建構子裡手機找字（articleFind）之後那一段。 @type {ReadonlyArray<FeatureDecl>} */
 export const PERIPHERAL_FEATURES = Object.freeze([
   // 好讀文章底部常駐推文列（送出走長推文管線，App.openQuickPush）。
-  { name: 'commentBar', pref: 'enableCommentBar', create: (app) => new CommentBar(app) },
+  { name: 'commentBar', pref: 'enableCommentBar', create: (app) => construct(CommentBar, app) },
   // 搜尋狀態列（搜尋結果列表上方的條件與筆數）。
-  { name: 'searchStatus', pref: 'enableSearchStatus', create: (app) => new SearchStatus(app) },
+  { name: 'searchStatus', pref: 'enableSearchStatus', create: (app) => construct(SearchStatus, app) },
   // 只看關注（文章列表右上角的切換鈕）。
-  { name: 'followOnly', pref: 'enableFollowOnly', create: (app) => new FollowOnly(app) },
+  { name: 'followOnly', pref: 'enableFollowOnly', create: (app) => construct(FollowOnly, app) },
   // 列表快速捲動把手（P30）：捲動列表好讀時右緣出現，拖動不送鍵、放開跳號。
-  { name: 'listFastScroll', pref: 'enableListFastScroll', create: (app) => new ListFastScroll(app) },
+  { name: 'listFastScroll', pref: 'enableListFastScroll', create: (app) => construct(ListFastScroll, app) },
   // 編輯器輸入框（P27）：PTT 編輯器畫面用一般文字框打字，按插入走貼上漏斗。
-  { name: 'editorInput', pref: 'enableEditorInput', create: (app) => new EditorInput(app) },
+  { name: 'editorInput', pref: 'enableEditorInput', create: (app) => construct(EditorInput, app) },
   // 讀完接著讀下一篇（好讀文末的下一篇標題卡）。
-  { name: 'nextArticle', pref: 'enableNextArticleCard', create: (app) => new NextArticle(app) },
+  { name: 'nextArticle', pref: 'enableNextArticleCard', create: (app) => construct(NextArticle, app) },
 ]);
 
 /** 建構子裡下一篇手勢（installPull／WheelNextArticle）之後那一段。 @type {ReadonlyArray<FeatureDecl>} */
@@ -108,16 +118,16 @@ export const LATE_PERIPHERAL_FEATURES = Object.freeze([
   {
     name: 'messageInbox',
     pref: 'enableMessageInbox',
-    create: (app) => new MessageInbox(app),
+    create: (app) => construct(MessageInbox, app),
     onClose: (inbox) => inbox.reset(),
   },
   // 新推文標記（重開讀過的文章，上次讀完之後的推文前面一條灰線）；term_view 畫好讀累積頁時
   // 經 app.newComments.rowFor 問那一列。
-  { name: 'newComments', pref: 'markNewComments', create: (app) => new NewComments(app) },
+  { name: 'newComments', pref: 'markNewComments', create: (app) => construct(NewComments, app) },
   // 導覽軸：下緣要扣掉推文列 ⇒ 同一個 screenSettled 推文列要先更新。
-  { name: 'articleNav', pref: 'enableArticleNav', create: (app) => new ArticleNav(app), after: ['commentBar'] },
+  { name: 'articleNav', pref: 'enableArticleNav', create: (app) => construct(ArticleNav, app), after: ['commentBar'] },
   // 看板分頁。
-  { name: 'boardTabs', pref: 'enableBoardTabs', create: (app) => new BoardTabs(app) },
+  { name: 'boardTabs', pref: 'enableBoardTabs', create: (app) => construct(BoardTabs, app) },
 ]);
 
 /** 所有宣告表（給守護測試逐一對）。 */
