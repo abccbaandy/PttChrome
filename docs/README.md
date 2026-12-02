@@ -48,7 +48,7 @@
 - [`message-inbox.md`](message-inbox.md)：水球收件匣：每包解析／跨包接續／重畫去重／斷線清空；動 message_inbox.js 或 App.onData 水球解析前先讀
 - [`help-menu.md`](help-menu.md)：新版 h 說明選單的好讀彈窗：psb.c 版型／補頁與執行鍵序列／認不出⇒原生；動 help_menu.js 或 components/HelpMenu 前先讀
 - [`android-e2e.md`](android-e2e.md)：真 Android Chrome 模擬器 e2e：`yarn test:e2e:android`／exit 0/1/2／本機 WHPX＋SDK 設定／模擬器踩坑表；寫 android spec 或動 tests/e2e/android 前先讀
-- [`ci-troubleshooting.md`](ci-troubleshooting.md)：CI 紅了但與被測 code 無關、新增 CI job 的步驟順序與 required checks
+- [`ci-troubleshooting.md`](ci-troubleshooting.md)：CI 紅了但與被測 code 無關、unit coverage（CI Summary／artifact）、新增 CI job 的步驟順序與 required checks
 - [`ptt-src-screens.md`](ptt-src-screens.md)：upstream pttbbs 原始碼直接產畫面餵解析器：driver 入口／場景表／build 踩坑／nightly issue 與 routine；動 tools/ptt-src-screens 或加畫面場景前先讀
 - [`recent-articles.md`](recent-articles.md)：最近讀過＋稍後閱讀：只讀文末網址列記、開回去走 deep link、儀表板／指令面板／右鍵三個入口、稍後閱讀跨裝置同步；動 recent_articles.js、read_later_sync.js 前先讀
 - [`comment-filter.md`](comment-filter.md)：推文篩選：只看這個人／只看原 PO、「略過 N 則」的跨列標註與前沿；動 comment_filter.js 或篩選相關標註前先讀

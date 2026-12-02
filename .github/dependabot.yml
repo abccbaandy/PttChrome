@@ -9,7 +9,7 @@ updates:
     cooldown:
       default-days: 7
     # 先比對到的 group 優先。下面兩組不分升級類型（含 major）一律一起升：
-    #   - @vitest/browser-playwright 的 peer 是**精確**的 vitest 版本；
+    #   - @vitest/browser-playwright、@vitest/coverage-v8 的 peer 是**精確**的 vitest 版本；
     #   - unit-browser 用 playwright 的瀏覽器，CI image tag 卻取自 @playwright/test
     #     （守護 tests/unit/ci_playwright_container.test.js）。
     # 一律明列套件名，不准寫 `@scope/*`：實測吃不到 scoped 套件（`@playwright/*` 漏 @playwright/test、
@@ -17,7 +17,7 @@ updates:
     # 守護 tests/unit/dependabot_groups.test.js。
     groups:
       vitest:
-        patterns: ["vitest", "@vitest/browser-playwright"]
+        patterns: ["vitest", "@vitest/browser-playwright", "@vitest/coverage-v8"]
       playwright:
         patterns: ["playwright", "playwright-core", "@playwright/test"]
       minor-and-patch:

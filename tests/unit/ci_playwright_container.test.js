@@ -151,7 +151,7 @@ describe("test.yml：e2e job 跑在 Playwright 官方 image", () => {
 
   // unit-browser project 要真 Chromium；不在 image 裡就只能 playwright install（＝apt）。
   test("跑 yarn test:unit 的 job 也在 Playwright image 裡", () => {
-    const unitJobs = jobs().filter((j) => /^\s*yarn test:unit\s*$/m.test(j.body));
+    const unitJobs = jobs().filter((j) => /^\s*yarn test:unit(:coverage)?\s*$/m.test(j.body));
     expect(unitJobs.map((j) => j.name)).toEqual(["test-unit"]);
     const [job] = unitJobs;
     expect(job.body).toMatch(/^\s*needs: playwright-version\s*$/m);

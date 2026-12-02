@@ -43,6 +43,19 @@ export default defineConfig({
   test: {
     globals: true,
     ...(maxWorkers ? { maxWorkers } : {}),
+    // 只在 `yarn test:unit:coverage`（--coverage）時啟用，平常 `yarn test:unit` 不付插樁成本。
+    // v8 provider 同時涵蓋 node（unit）與 Chromium（unit-browser，走 CDP 收集）兩個 project，
+    // 結果合併成一份。CI 由 scripts/coverage-summary.mjs 讀 json-summary 寫進 Job Summary。
+    // 說明見 docs/ci-troubleshooting.md「unit coverage」。
+    coverage: {
+      provider: 'v8',
+      // 只算原始碼：src/ 裡還有 Big5 轉碼表、圖片等二進位檔，交給 v8 remap 會 PARSE_ERROR。
+      include: ['src/**/*.{js,jsx}'],
+      // 測試紅時照樣出報告：CI 摘要仍看得到數字（job 本來就會因測試紅而紅）。
+      reportOnFailure: true,
+      reporter: ['text-summary', 'json-summary', 'lcov'],
+      reportsDirectory: 'coverage',
+    },
     projects: [
       {
         extends: true,

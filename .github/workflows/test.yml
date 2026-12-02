@@ -50,9 +50,27 @@ jobs:
       - name: Typecheck
         run: yarn typecheck
 
+      # 跑 coverage 版（v8，unit＋unit-browser 合併）。只供觀察、不設門檻：摘要與上傳都
+      # if: always() 且不會失敗，coverage 不准讓 CI 變紅（docs/ci-troubleshooting.md「unit coverage」）。
+      # 守護 tests/unit/coverage_summary.test.js。
       - name: Unit tests
         run: |
-          yarn test:unit
+          yarn test:unit:coverage
+
+      - name: Coverage summary
+        if: always()
+        continue-on-error: true
+        run: node scripts/coverage-summary.mjs coverage/coverage-summary.json
+
+      - name: Upload coverage report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-coverage-attempt-${{ github.run_attempt }}
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 14
 
   test-integration:
     runs-on: ubuntu-latest

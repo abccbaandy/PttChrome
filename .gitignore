@@ -48,3 +48,6 @@ docs/local/
 
 # Vitest Browser Mode（unit-browser）的附件／截圖目錄
 .vitest/
+
+# unit coverage 報告（yarn test:unit:coverage）
+coverage/

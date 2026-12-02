@@ -22,6 +22,17 @@
   本專案的 `Deploy to GitHub Pages` 可能只是還沒被建立（可延遲十分鐘以上）；腳本必須看到本專案的 workflow run 才判定，等不到就 exit 2。
 - 守護 `tests/unit/ci_status_parse.test.js`。改這支腳本前先讀它檔尾的收尾註解（禁用 `process.exit()`，Windows 會把 exit code 蓋成 127）。
 
+## unit coverage
+
+- `test-unit` job 跑 `yarn test:unit:coverage`（`@vitest/coverage-v8`；v8 在 unit-browser 走 Chromium 的 CDP 收集，與 node 的 unit project 合併成一份），
+  範圍 `src/**/*.{js,jsx}`（`src/` 裡的 Big5 表／圖片等二進位檔交給 v8 remap 會 PARSE_ERROR，所以限副檔名）。
+- 數字看 Actions run 頁的 **Summary**（`scripts/coverage-summary.mjs` 把 `coverage/coverage-summary.json` 寫成表附加到 `$GITHUB_STEP_SUMMARY`）；
+  完整報告在 artifact `unit-coverage-attempt-*`（`lcov.info`＋`lcov-report/index.html`）。本機：`yarn test:unit:coverage` 後開 `coverage/lcov-report/index.html`。
+- **只供觀察，不設門檻**：摘要／上傳步驟 `if: always()`＋`continue-on-error`，腳本讀不到報告也 exit 0。不接 Codecov 這類要外部帳號／token 的服務。
+- 成本：本機（Apple Silicon）整輪 35s → 54s（+~19s，約 +55%）；所以平常的 `yarn test:unit` 不開 coverage。
+- `@vitest/coverage-v8` 的 peer 是**精確**的 vitest 版本，已列進 dependabot 的 `vitest` group 一起升。
+- 守護 `tests/unit/coverage_summary.test.js`。
+
 ## 故障對照表
 
 - **nightly `Flaky Hunt`（`.github/workflows/flaky-hunt.yml`）**：每天在 dev 上把 unit／integration 各連跑 N 輪、offline e2e 與逆境圖片 e2e（adverse 三桶）`--repeat-each=N`（預設 10）；Android 模擬器 e2e 每週一次（窗起點週六 UTC＝台灣週日 05:00 那輪，`--repeat-each` 預設 5，`scripts/flaky-hunt-gate.mjs#decideAndroid`；手動 dispatch 要明確選 `suite=android`，`all` 不含）。它的紅＝**真的 flaky**（框架層不 retry），處置是照該 issue 找根因修，不是重跑。`yarn ci:status` 不把它算進 push 的 CI（同 sha 也排除）。完整流程：
