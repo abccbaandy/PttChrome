@@ -14,7 +14,7 @@
   "dependencies": {
     "@mantine/core": "^9",
     "@mantine/hooks": "^9",
-    "@tabler/icons-react": "^3.52.0",
+    "@tabler/icons-react": "^3.53.0",
     "classnames": "^2.5.1",
     "firebase": "^13.4.0",
     "react": "^19.3.1",
@@ -30,7 +30,7 @@
     "@vitest/coverage-v8": "^5.1.1",
     "husky": "^9.0.0",
     "lint-staged": "^17.6.2",
-    "oxlint": "1.94.0",
+    "oxlint": "1.95.0",
     "playwright": "^1.65.1",
     "postcss": "^8.5.33",
     "postcss-preset-mantine": "^1.18.0",
