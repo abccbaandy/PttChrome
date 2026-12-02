@@ -39,14 +39,8 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
   `unit`（node env＋`threads` pool，純邏輯／解析／靜態掃描）與 `unit-browser`（**Vitest Browser Mode，真 headless
   Chromium**，DOM／渲染／React 週邊 UI）。需要 DOM 的檔案**第一行**寫 `// @unit-env browser`（純邏輯檔別寫）；
   **本機需先 `yarn playwright install chromium`**（e2e 本來就要）。守護 `tests/unit/unit_environment.test.js`。
-  - browser 檔**不能用 node API**（`fs`／`path`／`Buffer`／`require`／`__dirname`／`global`）：fixture 用 JSON
-    或 `?raw` import，寫檔用 `vitest/browser` 的 `commands`（`render_dom_equivalence.test.js` 範例），`global`→`globalThis`。
-  - 真瀏覽器的唯讀全域（`navigator.credentials`、`window`）不能賦值：用 `Object.defineProperty`／`vi.spyOn`
-    （`tests/unit/helpers/credential_api.js`）。版面是真的：要 `scrollTop` 就給元素真的高度＋overflow，不准偽造
-    `scrollHeight`／`offsetTop`。`IntersectionObserver` 是真的且非同步，要同步控制就 stub 或注入假的。
-  - `vi.resetModules()` 在 browser 無效（原生 ESM 不重跑模組）：有 page-lifetime 快取的模組改 export 測試用
-    reset 函式（`auto_login.js#_resetSessionCredentialForTest`）。**jsdom／happy-dom 已移除且禁止帶回**（DOM 模擬跟真
-    瀏覽器不一致時測試全綠、實際卻壞）。評估與實測見 `docs/build-modernization.md`。
+  - browser 檔**不能用 node API**、唯讀全域不能賦值、版面不准偽造（`scrollHeight`／`offsetTop`）、`vi.resetModules()` 無效；
+    **jsdom／happy-dom 已移除且禁止帶回**。替代寫法見 `docs/build-modernization.md`「unit-browser 測試檔的寫法規則」。
   `tests/unit/` ＝純邏輯（解析／狀態機／轉碼）＋核心畫面渲染（`tests/unit/helpers/mount_screen.js` 掛
   `ScreenController`／`buildRow` + 假 TermChar；週邊 React UI 仍用 @testing-library/react）。
   **含 JSX 的測試檔用 `.test.jsx`**。mock/timer 用 `vi.*`（globals 開啟，`describe/test/expect` 免 import）。
@@ -57,46 +51,22 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
   + Auth/Firestore emulator + 真 `firestore.rules`，無 mock）。emulator 跑在 **Docker**（pinned `andreysenov/firebase-tools`；vitest 在 host 連容器埠），所以**本機跑需 Docker**。orchestration 見 `scripts/run-integration.mjs`。
   **`vitest.config.mjs` 刻意不 extends `vite.config.mjs`**：app 的 `define` 會把 emulator env 釘成 undefined，integration 混用會全滅。
   e2e 不連 Firebase，同步流程只能在這驗。細節見 `docs/pref-sync-firestore.md`。
-- **E2E（連真 PTT）**：`yarn test:e2e`（Playwright）。帳密走 env `PTT_USER`/`PTT_PASS`，無則 guest（名額滿、或 PTT 已關閉 guest「請改用網頁版」都會 fast-fail）。
-  失敗自動截圖/錄影 + console dump。helper：`tests/e2e/helpers/ptt.js`。細節見 `tests/e2e/README.md`。
-  - **live 只有核心**：`tests/e2e/core.spec.js` ＝登入／主選單・文章列表・文章不跑版不亂碼
-    （`helpers/screen_sanity.js`：DOM＝buf、格線、Big5 可解、無水平溢出，**不比對畫面內容**）／開圖。
-    其餘功能一律 offline；需要新的 PTT 往返就錄 scenario 卷（`yarn record:scenarios`，一次登入，
-    見 `docs/offline-replay-testing.md`「scenario 卷」）。守護 `e2e_login_budget`（live 只准 `core.spec.js`）。
-    每輪 live 自動存 DebugRecorder 錄製檔到 `tests/e2e/__recordings__/`（gitignored）：live 紅在新版面／
-    新協定時，拿它到 offline 重現修綠，live 只再跑一輪確認。`yarn triage:recordings`（零登入）把錄製檔
-    逐幀過 `screen_sanity`，紅幀自動切成 `cassettes/pending/`（gitignored）＋清單，全綠不產出。
-  - **live／record 跑的期間不准改 `src/`**：Vite HMR 整頁重載 ⇒ 產品自動登入**再登一次**（吃登入額度）。
-  - **`live`／`record` project 前置 `preflight`**（`tests/e2e/preflight.setup.js`）：只驗「連得到 PTT」，
-    紅了整包 live 不跑，只留一則明確結論（區分「app 沒 boot＝本專案問題」／`connectState=2`＝**PTT 端不可達或維護中**／
-    連上但不吐畫面＝維護模式）。**PTT 維護中 live e2e 必紅屬預期**，先開 https://term.ptt.cc 確認站台，別往本專案 code 追。
-    逃生門 `E2E_SKIP_PREFLIGHT=1`。訊息純函式守護在 `tests/unit/e2e_preflight_message.test.js`。
-  - **連線失敗類情境測在 offline 不在 live**：用 `installReplay(page, { neverOpen: true })`
-    （見 `tests/e2e/offline/connect_failure.offline.spec.js`）。**`page.routeWebSocket()` 不能用**——它會把 mock 的 WS 在頁面裡開起來，`onConnect` 照跑。
-  - **強制規範：整輪 live e2e 只登入一次，沒有例外。** 新 spec 一律用共用 session
-    （`tests/e2e/helpers/fixtures.js` 的 `shared` fixture），**不准自己 `page.goto('/')`、
-    `login()` 或 `browser.newContext()`**。守護 `tests/unit/e2e_login_budget.test.js`（純靜態掃描）。
-    那一次開機**就是產品自己的自動登入**（`helpers/ptt.js#autoLoginBoot`），核心 spec 的登入測項
-    斷言的就是它（`shared.boot`）。重複登入提示、deep link 的登入前暫存排程只由 unit 守，
-    **不要為了它們再加登入**。record（`record:cassette`／`record:scenarios`）每跑一次也是一次登入。
-    理由：PTT 有登入頻率限制（開源碼下界「同一分鐘 >3 次 delay／>10 次 reject、同一小時 >20 次 delay」，
-    `docs/pttbbs-screen-protocol.md` §11.2），多輪連跑就會把帳號打進封鎖。同理，「乾淨樹 ↔ 有改動」的對照實驗只跑一輪。
-  - **被 PTT 鎖住時絕對不可以重跑**：畫面出現「[PTT DDoS/BOT 偵測系統] …已被暫時禁止登入／暫停連線」
-    ＝PTT 站方私有的防濫用層（**不在 pttbbs 開源碼**）。封鎖畫面自己寫明：**無法申請手動解除**、
-    「**無任何登入行為**之後最多 **12 小時**後會恢復」、「在暫停期間若持續嘗試登入…**將無限期延長**」
-    ⇒ 唯一一種「再試一次」嚴格劣於「什麼都不做」的失敗；解除計時從**最後一次登入行為**重新起算，
-    連平常瀏覽用的自動登入都要一起關掉。程式會自己認出來並立閂鎖讓整輪停手（`tests/e2e/helpers/bot_block.js`）；
-    人這邊只能停手，期間改跑 unit／offline e2e。細節見 `tests/e2e/README.md` 與 `docs/pttbbs-screen-protocol.md` §11.2。
-  - **live／record 不准「按鍵 → 固定睡 → 判一次」**：回應晚到就誤判、多按一個鍵。按鍵用
-    `helpers/ptt.js#pressAndSettle`（等 buf 真的變了再 settle），判 pass 畫面用產品的 `buf.isPassScreenNow()`；
-    `End` 含置底文，選文開文前就從列表挑。詳見 `tests/e2e/README.md`「live／record 的判準與等待」。
-  - **`page.goto: net::ERR_CONNECTION_REFUSED` 大面積紅 ＝ dev server 被砍，不是被測 code 壞**：
-    判準是「前面若干條全綠、之後**整批**同一個錯、每條耗時一致」。先確認 8080 還活著。
-  - **offline e2e 多 worker 並行、live 恆 1 worker**（`tests/e2e/workers_policy.js`：只有這輪全是
-    `offline*` project 才放開；live 多一個 worker＝多一次登入）。offline spec 之間**不准有相依性**（`fullyParallel: true`，
-    同檔的 test 也會被拆到不同 worker）：不准 `describe.serial`／`beforeAll` 共用 page、不准寫共用檔或佔固定 port。
-  - **e2e 整批秒掛、零 AssertionError ＝本機環境問題，不是被測 code 壞**（沒裝瀏覽器、Windows 上
-    `STATUS_DLL_INIT_FAILED`／Firefox `spawn UNKNOWN` 等）。症狀→處置對照表見 `docs/local-env-troubleshooting.md`，先查它再動 code。
+- **E2E（連真 PTT）**：`yarn test:e2e`（Playwright）。帳密走 env `PTT_USER`/`PTT_PASS`，無則 guest（會 fast-fail）。
+  helper `tests/e2e/helpers/ptt.js`。**每條的完整理由與判準見 `tests/e2e/README.md`「規則總表」**：
+  - **live 只有核心**（`core.spec.js`，守護 `e2e_login_budget`），其餘一律 offline；需要新的 PTT 往返就錄 scenario 卷（`yarn record:scenarios`）。
+    live 紅在新版面／新協定先 `yarn triage:recordings`（零登入）切出 offline 素材。
+  - **強制規範：整輪 live e2e 只登入一次，沒有例外。** 新 spec 一律用 `helpers/fixtures.js` 的 `shared` fixture，
+    **不准自己 `page.goto('/')`、`login()` 或 `browser.newContext()`**。record 每跑一次也是一次登入；「乾淨樹 ↔ 有改動」對照只跑一輪。
+    理由：PTT 登入頻率限制（`docs/pttbbs-screen-protocol.md` §11.2），多輪連跑會把帳號打進封鎖。
+  - **被 PTT 鎖住（「[PTT DDoS/BOT 偵測系統] …已被暫時禁止登入／暫停連線」）時絕對不可以重跑**：再試會無限期延長封鎖，
+    連平常瀏覽用的自動登入都要關掉，期間只跑 unit／offline e2e（`tests/e2e/helpers/bot_block.js` 會自己立閂鎖）。
+  - **live／record 跑的期間不准改 `src/`**：Vite HMR 整頁重載 ⇒ 產品自動登入**再登一次**。
+  - **`preflight` 紅＝PTT 不可達或維護中，live 必紅屬預期**：先開 https://term.ptt.cc 確認，別往本專案 code 追（逃生門 `E2E_SKIP_PREFLIGHT=1`）。
+  - **連線失敗類情境測在 offline**（`installReplay(page, { neverOpen: true })`）；**`page.routeWebSocket()` 不能用**。
+  - **live／record 不准「按鍵 → 固定睡 → 判一次」**：按鍵用 `helpers/ptt.js#pressAndSettle`，判 pass 畫面用 `buf.isPassScreenNow()`。
+  - **整批 `ERR_CONNECTION_REFUSED`＝dev server 被砍；整批秒掛、零 AssertionError＝本機環境問題**（`docs/local-env-troubleshooting.md`），都不是被測 code 壞。
+  - **offline 多 worker 並行、live 恆 1 worker**（`tests/e2e/workers_policy.js`）；offline spec 之間**不准有相依性**
+    （不准 `describe.serial`／`beforeAll` 共用 page、共用檔、固定 port）。
 - **由瀏覽器／OS 決定形狀或順序的輸入**（右鍵、觸控長按、滾輪、捲動、拖放、剪貼簿、IME 組字、
   焦點、全螢幕、圖片 load/error），e2e 不准手捏事件（`new XxxEvent`＋`dispatchEvent`、直呼 `onKeyDown`），
   一律走 `tests/e2e/helpers/real_input.js`（`page.mouse`／`keyboard` 或 CDP `Input.*`）。unit 可以手捏測分支，
@@ -115,18 +85,11 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
 - **新增會疊在畫面上的功能（新的 `bootOffline` opt）要加進 `bottom_overlay`／`mobile_bottom_overlay` 兩支 spec 的 `COMBOS`**：
   各功能 spec 預設關掉別的功能，疊在一起才壞的只有這個矩陣抓得到（浮層自動偵測，見 `tests/e2e/README.md`「浮層不蓋文末」）。
 - **離線重放（不連真實 PTT 也能驗依賴特定文章的 case）**：`yarn test:e2e:offline`（stub WebSocket 重放 byte cassette，
-  真瀏覽器/真渲染）；Layer2 `tests/unit/replay_fixture.test.jsx` 用真實 `findPageOverlap` 純 node 重建跨頁去重。
-  - **offline e2e 不接受 flaky：不是時序問題，是斷言不夠嚴謹。** 量元素座標一律走
-    `tests/e2e/helpers/layout.js`（`waitPreviewsSettled` / `waitRectStable` / `assertElementUnder` /
-    `stableCommentRow` / `plainLeftEdge`），**禁止**用 `waitForTimeout` 當版面等待。理由：行內預覽是
-    延遲載入的佔位盒，`scrollIntoView` 本身會觸發載入 ⇒ 捲完立刻量的 rect 之後還會位移，點下去落在
-    別的元素上，斷言退化成沉默的 0。靜態守護 `tests/unit/e2e_layout_settle.test.js`。
-  - **本機預設情境是「圖片秒回」，測不出上面那類 bug。** 改渲染／版面 code 時除 `yarn test:e2e:offline`
-    外加跑 **`yarn test:e2e:offline:adverse`**（圖片改成 慢 5.2s／404／301／混合四桶，決定性；CI 有對應 job）。
-    情境表與 CONFIRMED 事實見 `docs/offline-replay-testing.md`。該 script **exit code 分三種：0 綠／1 真失敗／2 環境問題**。
-  素材一次性錄製：`yarn record:cassette`（**guest-only**，capture 為 article-scoped 不含帳號）。細節見 `docs/offline-replay-testing.md`。
-  - **`yarn test:e2e:offline` 含 `offline-firefox` project**（只跑 `selection.offline.spec.js`）：**本機需先
-    `yarn playwright install firefox`**。選取／複製類症狀 Chromium 測不出來（見 `docs/enhanced-addon.md` 踩坑 A「終端機的任何祖先都不可有 `user-select: none`」）。
+  真瀏覽器/真渲染）。**每條的完整理由見 `docs/offline-replay-testing.md`「規則總表」**：
+  - **offline e2e 不接受 flaky：不是時序問題，是斷言不夠嚴謹。** 量元素座標一律走 `tests/e2e/helpers/layout.js`，
+    **禁止**用 `waitForTimeout` 當版面等待（守護 `tests/unit/e2e_layout_settle.test.js`）。
+  - **改渲染／版面 code 時外加跑 `yarn test:e2e:offline:adverse`**（本機預設「圖片秒回」測不出延遲載入類 bug）；exit code 0 綠／1 真失敗／2 環境問題。
+  - 素材錄製 `yarn record:cassette`（**guest-only**）。`offline-firefox` project **本機需先 `yarn playwright install firefox`**。
 - **改 code 要連帶補測試，不准「只改不測」。**
   - **每修一個 bug 必先寫一個會重現該 bug 的 test（紅）→ 修到綠**，當回歸守護。沒有對應 test 的修復視為未完成，不可交付／commit。
   - 新功能／行為改動同理補對應 test。能用純邏輯重現的（逐列判斷、解析、轉碼等）一律下放 unit（首選，最穩），抽進

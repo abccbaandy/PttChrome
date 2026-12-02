@@ -3,6 +3,21 @@
 把會過期的「特定文章」e2e 素材永久化：錄一次真實 PTT 的 byte 流 → 之後不連網確定性重放並斷言。
 解決 `tests/e2e/*.spec.js` 依賴特定文章（過期就 `test.skip`、回歸失守）的問題。
 
+## 規則總表（CLAUDE.md「離線重放」段的完整版）
+- **離線重放（不連真實 PTT 也能驗依賴特定文章的 case）**：`yarn test:e2e:offline`（stub WebSocket 重放 byte cassette，
+  真瀏覽器/真渲染）；Layer2 `tests/unit/replay_fixture.test.jsx` 用真實 `findPageOverlap` 純 node 重建跨頁去重。
+- **offline e2e 不接受 flaky：不是時序問題，是斷言不夠嚴謹。** 量元素座標一律走
+  `tests/e2e/helpers/layout.js`（`waitPreviewsSettled` / `waitRectStable` / `assertElementUnder` /
+  `stableCommentRow` / `plainLeftEdge`），**禁止**用 `waitForTimeout` 當版面等待。理由：行內預覽是
+  延遲載入的佔位盒，`scrollIntoView` 本身會觸發載入 ⇒ 捲完立刻量的 rect 之後還會位移，點下去落在
+  別的元素上，斷言退化成沉默的 0。靜態守護 `tests/unit/e2e_layout_settle.test.js`。
+- **本機預設情境是「圖片秒回」，測不出上面那類 bug。** 改渲染／版面 code 時除 `yarn test:e2e:offline`
+  外加跑 **`yarn test:e2e:offline:adverse`**（圖片改成 慢 5.2s／404／301／混合四桶，決定性；CI 有對應 job）。
+  情境表與 CONFIRMED 事實見下方。該 script **exit code 分三種：0 綠／1 真失敗／2 環境問題**。
+- 素材一次性錄製：`yarn record:cassette`（**guest-only**，capture 為 article-scoped 不含帳號）。細節見下方「錄製」。
+- **`yarn test:e2e:offline` 含 `offline-firefox` project**（只跑 `selection.offline.spec.js`）：**本機需先
+  `yarn playwright install firefox`**。選取／複製類症狀 Chromium 測不出來（見 `docs/enhanced-addon.md` 踩坑 A「終端機的任何祖先都不可有 `user-select: none`」）。
+
 ## 為什麼不是單一靜態快照
 好讀模式是**互動式翻頁**：靠 `EasyReading._send('\x1b[6~')`（`src/js/easy_reading.js`）主動向 server 要下一頁，
 逐頁累進 `termBuf.pageLines`（`src/js/term_view.js accumulatePageLines` + `comment_parse.resolvePageOverlap` 去重：狀態列行號為主、`findPageOverlap` 內文為輔）。

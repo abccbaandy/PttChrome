@@ -6,6 +6,51 @@
 | offline | `yarn test:e2e:offline`（＋`:adverse`） | 否（cassette 重放） | 其餘所有功能 |
 | record | `yarn record:cassette`／`yarn record:scenarios` | 是（每次 1 次登入） | 產素材，不是測試 |
 
+## 規則總表（CLAUDE.md「E2E」段的完整版）
+
+CLAUDE.md 只留每條一行；完整的理由與判準在這裡（下方各節是更細的背景）。
+
+- **E2E（連真 PTT）**：`yarn test:e2e`（Playwright）。帳密走 env `PTT_USER`/`PTT_PASS`，無則 guest（名額滿、或 PTT 已關閉 guest「請改用網頁版」都會 fast-fail）。
+  失敗自動截圖/錄影 + console dump。helper：`tests/e2e/helpers/ptt.js`。
+- **live 只有核心**：`tests/e2e/core.spec.js` ＝登入／主選單・文章列表・文章不跑版不亂碼
+  （`helpers/screen_sanity.js`：DOM＝buf、格線、Big5 可解、無水平溢出，**不比對畫面內容**）／開圖。
+  其餘功能一律 offline；需要新的 PTT 往返就錄 scenario 卷（`yarn record:scenarios`，一次登入，
+  見 `docs/offline-replay-testing.md`「scenario 卷」）。守護 `e2e_login_budget`（live 只准 `core.spec.js`）。
+  每輪 live 自動存 DebugRecorder 錄製檔到 `tests/e2e/__recordings__/`（gitignored）：live 紅在新版面／
+  新協定時，拿它到 offline 重現修綠，live 只再跑一輪確認。`yarn triage:recordings`（零登入）把錄製檔
+  逐幀過 `screen_sanity`，紅幀自動切成 `cassettes/pending/`（gitignored）＋清單，全綠不產出。
+- **live／record 跑的期間不准改 `src/`**：Vite HMR 整頁重載 ⇒ 產品自動登入**再登一次**（吃登入額度）。
+- **`live`／`record` project 前置 `preflight`**（`tests/e2e/preflight.setup.js`）：只驗「連得到 PTT」，
+  紅了整包 live 不跑，只留一則明確結論（區分「app 沒 boot＝本專案問題」／`connectState=2`＝**PTT 端不可達或維護中**／
+  連上但不吐畫面＝維護模式）。**PTT 維護中 live e2e 必紅屬預期**，先開 https://term.ptt.cc 確認站台，別往本專案 code 追。
+  逃生門 `E2E_SKIP_PREFLIGHT=1`。訊息純函式守護在 `tests/unit/e2e_preflight_message.test.js`。
+- **連線失敗類情境測在 offline 不在 live**：用 `installReplay(page, { neverOpen: true })`
+  （見 `tests/e2e/offline/connect_failure.offline.spec.js`）。**`page.routeWebSocket()` 不能用**——它會把 mock 的 WS 在頁面裡開起來，`onConnect` 照跑。
+- **強制規範：整輪 live e2e 只登入一次，沒有例外。** 新 spec 一律用共用 session
+  （`tests/e2e/helpers/fixtures.js` 的 `shared` fixture），**不准自己 `page.goto('/')`、
+  `login()` 或 `browser.newContext()`**。守護 `tests/unit/e2e_login_budget.test.js`（純靜態掃描）。
+  那一次開機**就是產品自己的自動登入**（`helpers/ptt.js#autoLoginBoot`），核心 spec 的登入測項
+  斷言的就是它（`shared.boot`）。重複登入提示、deep link 的登入前暫存排程只由 unit 守，
+  **不要為了它們再加登入**。record（`record:cassette`／`record:scenarios`）每跑一次也是一次登入。
+  理由：PTT 有登入頻率限制（開源碼下界「同一分鐘 >3 次 delay／>10 次 reject、同一小時 >20 次 delay」，
+  `docs/pttbbs-screen-protocol.md` §11.2），多輪連跑就會把帳號打進封鎖。同理，「乾淨樹 ↔ 有改動」的對照實驗只跑一輪。
+- **被 PTT 鎖住時絕對不可以重跑**：畫面出現「[PTT DDoS/BOT 偵測系統] …已被暫時禁止登入／暫停連線」
+  ＝PTT 站方私有的防濫用層（**不在 pttbbs 開源碼**）。封鎖畫面自己寫明：**無法申請手動解除**、
+  「**無任何登入行為**之後最多 **12 小時**後會恢復」、「在暫停期間若持續嘗試登入…**將無限期延長**」
+  ⇒ 唯一一種「再試一次」嚴格劣於「什麼都不做」的失敗；解除計時從**最後一次登入行為**重新起算，
+  連平常瀏覽用的自動登入都要一起關掉。程式會自己認出來並立閂鎖讓整輪停手（`tests/e2e/helpers/bot_block.js`）；
+  人這邊只能停手，期間改跑 unit／offline e2e。細節見下方「已被暫時禁止登入」與 `docs/pttbbs-screen-protocol.md` §11.2。
+- **live／record 不准「按鍵 → 固定睡 → 判一次」**：回應晚到就誤判、多按一個鍵。按鍵用
+  `helpers/ptt.js#pressAndSettle`（等 buf 真的變了再 settle），判 pass 畫面用產品的 `buf.isPassScreenNow()`；
+  `End` 含置底文，選文開文前就從列表挑。詳見下方「live／record 的判準與等待」。
+- **`page.goto: net::ERR_CONNECTION_REFUSED` 大面積紅 ＝ dev server 被砍，不是被測 code 壞**：
+  判準是「前面若干條全綠、之後**整批**同一個錯、每條耗時一致」。先確認 8080 還活著。
+- **offline e2e 多 worker 並行、live 恆 1 worker**（`tests/e2e/workers_policy.js`：只有這輪全是
+  `offline*` project 才放開；live 多一個 worker＝多一次登入）。offline spec 之間**不准有相依性**（`fullyParallel: true`，
+  同檔的 test 也會被拆到不同 worker）：不准 `describe.serial`／`beforeAll` 共用 page、不准寫共用檔或佔固定 port。
+- **e2e 整批秒掛、零 AssertionError ＝本機環境問題，不是被測 code 壞**（沒裝瀏覽器、Windows 上
+  `STATUS_DLL_INIT_FAILED`／Firefox `spawn UNKNOWN` 等）。症狀→處置對照表見 `docs/local-env-troubleshooting.md`，先查它再動 code。
+
 ## live 範圍（2026-10 定案）
 
 PTT 有登入額度（見「登入預算」）⇒ live 不能像 offline 一樣反覆跑到綠。live **只保證核心**，

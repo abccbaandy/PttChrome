@@ -20,6 +20,8 @@
 
 - **「只查到 `event: dynamic` 的 run」不等於全綠**：那是 GitHub 動態 workflow（Dependabot 等）的 run，
   本專案的 `Deploy to GitHub Pages` 可能只是還沒被建立（可延遲十分鐘以上）；腳本必須看到本專案的 workflow run 才判定，等不到就 exit 2。
+- **反過來，EXIT=1 但紅的只有 `event: dynamic` 的 Dependabot 更新 run**（改 `.github/dependabot.yml` 的 push 會順帶觸發一次）：
+  先看它的錯誤是不是這個 commit 造成的（例：Dependabot 自己裝不起來的套件衝突），再看本專案 workflow 是否全綠；別直接當成本次改動紅，也別當成沒事——那是另一個要修的問題。
 - 守護 `tests/unit/ci_status_parse.test.js`。改這支腳本前先讀它檔尾的收尾註解（禁用 `process.exit()`，Windows 會把 exit code 蓋成 127）。
 
 ## unit coverage

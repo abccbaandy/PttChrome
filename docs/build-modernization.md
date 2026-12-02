@@ -66,6 +66,16 @@
 
 ### jsdom → Vitest Browser Mode（2026-10 採用，`@vitest/browser-playwright`＋`playwright`，Chromium headless）
 
+**unit-browser 測試檔的寫法規則**（CLAUDE.md「Unit」段只留一行摘要，完整版在此）：
+- browser 檔**不能用 node API**（`fs`／`path`／`Buffer`／`require`／`__dirname`／`global`）：fixture 用 JSON
+  或 `?raw` import，寫檔用 `vitest/browser` 的 `commands`（`render_dom_equivalence.test.js` 範例），`global`→`globalThis`。
+- 真瀏覽器的唯讀全域（`navigator.credentials`、`window`）不能賦值：用 `Object.defineProperty`／`vi.spyOn`
+  （`tests/unit/helpers/credential_api.js`）。版面是真的：要 `scrollTop` 就給元素真的高度＋overflow，不准偽造
+  `scrollHeight`／`offsetTop`。`IntersectionObserver` 是真的且非同步，要同步控制就 stub 或注入假的。
+- `vi.resetModules()` 在 browser 無效（原生 ESM 不重跑模組）：有 page-lifetime 快取的模組改 export 測試用
+  reset 函式（`auto_login.js#_resetSessionCredentialForTest`）。**jsdom／happy-dom 已移除且禁止帶回**（DOM 模擬跟真
+  瀏覽器不一致時測試全綠、實際卻壞）。
+
 現行設定：`vitest.config.mjs` 拆兩個 project。`unit`（node）跑純邏輯；檔案第一行是 `// @unit-env browser`（`scripts/unit-browser-marker.mjs`）的檔案跑 `unit-browser`（真 Chromium）。用檔頭標記分流而不是改檔名，是為了不讓 docs 裡大量 `<file>#…` pointer 失效。CI 的 `test-unit` 跑在 Playwright image 裡。守護 `tests/unit/unit_environment.test.js`、`ci_playwright_container.test.js`。
 
 | 範圍（本機 16 核、預設 workers，牆鐘時間） | jsdom | 採用後 |
