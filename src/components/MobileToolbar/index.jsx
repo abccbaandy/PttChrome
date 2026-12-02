@@ -17,6 +17,7 @@ import {
   IconDots,
   IconRefresh,
   IconArrowBarToDown,
+  IconArrowBarToUp,
   IconCircleDot,
   IconStar,
   IconChecks,
@@ -62,6 +63,8 @@ import LinkRows from "../MobileSheet/LinkRows";
 import ArticleInfoSheet from "../ArticleInfoSheet";
 import { copyTextFor } from "../../js/context_menu_items";
 import LogoutConfirm from "../LogoutConfirm";
+import { scrollContentToTop } from "../../js/app_bar_scroll_top";
+import { endSlotMode, scrollPosFor } from "../../js/toolbar_end_to_top";
 import { androidCanQuit } from "../../js/android_bridge";
 import {
   MOBILE_KEYPAD_ROWS,
@@ -123,7 +126,8 @@ const BOARD_TOOL_ICONS = {
 // Material 風格：icon＋小字，動作依畫面換（App.onScreenContextChange ← mobile_toolbar.js）：
 //   固定 6 格（mobile_toolbar.toolbarSlots；位置不隨畫面變，不能用的反灰）：
 //     1 主要（文章＝推 X、列表／主功能表＝搜尋）  2 次要（回文 y／回信、文章列表＝發文 Ctrl+P）
-//     3 重整（冷卻中反灰＋倒數）  4 到底 End  5 按鍵  6 更多（分享、同主題前下首篇、列表前下篇…）
+//     3 重整（冷卻中反灰＋倒數）  4 到底 End（已在底部時換成「到頂」：只捲畫面不送鍵，
+//     toolbar_end_to_top.js）  5 按鍵  6 更多（分享、同主題前下首篇、列表前下篇…）
 //   重整  screen_refresh（列表 s<板>⏎／看板列表 /⏎／文章重開並還原位置），與 F5 同一個入口
 //   其他      搜尋（有可用種類時）／按鍵／更多
 //   搜尋  直接開搜尋彈窗（不開子選單；種類在彈窗上方切，article_search.js）
@@ -604,6 +608,53 @@ export const MobileToolbar = ({
     if (pttchrome.imageUpload) pttchrome.imageUpload.openPanel();
   }, [pttchrome]);
 
+  // 第 4 格「到底」⇄「到頂」（toolbar_end_to_top.js）：內容已經到尾（context.endReached）時才量
+  // 那個捲動容器；捲動（scroll 不冒泡 ⇒ document capture）、視窗大小、換畫面時重算，一幀最多一次。
+  const endReached = context.end ? context.endReached || null : null;
+  const [endMode, setEndMode] = useState("end");
+  useEffect(() => {
+    if (!visible || !endReached) {
+      setEndMode("end");
+      return undefined;
+    }
+    let raf = 0;
+    const measure = () => {
+      raf = 0;
+      setEndMode(
+        endSlotMode(
+          !!readEffectivePrefs().mobileToolbarEndToTop,
+          endReached,
+          scrollPosFor(pttchrome.view, endReached),
+        ),
+      );
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(measure);
+    };
+    schedule();
+    const opts = { capture: true, passive: true };
+    document.addEventListener("scroll", schedule, opts);
+    window.addEventListener("resize", schedule, { passive: true });
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      document.removeEventListener("scroll", schedule, opts);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [pttchrome, visible, endReached, context]);
+
+  // 「到頂」：跟點 App Bar 標題同一條路（app_bar_scroll_top.js），一個 byte 都不送。
+  const onScrollTop = useCallback(() => {
+    setPanel(null);
+    const reduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scrollContentToTop({
+      doc: document,
+      view: pttchrome.view,
+      reducedMotion: reduced,
+    });
+  }, [pttchrome]);
+
   // 重新整理：與桌機 F5 同一個入口（冷卻、忙碌提示都在 ScreenRefresh 裡）。
   const onRefresh = useCallback(() => {
     setPanel(null);
@@ -756,12 +807,21 @@ export const MobileToolbar = ({
           },
         );
       case "end":
+        // 格位不變（data-key 都是 __end），只換圖示、文字與動作（data-mode）。
+        if (endMode === "top")
+          return navBtn(
+            "__end",
+            IconArrowBarToUp,
+            i18n("mobileToolbar_top"),
+            onScrollTop,
+            { mode: "top" },
+          );
         return navBtn(
           "__end",
           IconArrowBarToDown,
           i18n("mobileToolbar_end"),
           () => sendAction("end"),
-          { disabled: !context.end },
+          { disabled: !context.end, mode: "end" },
         );
       case "keys":
         return navBtn(
@@ -821,6 +881,7 @@ export const MobileToolbar = ({
         aria-pressed={o.pressed}
         aria-expanded={o.expanded}
         data-key={key}
+        data-mode={o.mode}
         onClick={() => {
           haptic();
           onClick();

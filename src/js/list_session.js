@@ -1381,6 +1381,12 @@ ListSession.prototype = {
     };
   },
 
+  // 緩衝已補到板尾（手機工具列「到底」⇄「到頂」的輸入，toolbar_end_to_top.js）：列表好讀
+  // 緩衝模式、_edgeDown 已確認。缺一 ⇒ false（「到底」照舊送 End）。
+  tailLoaded: function() {
+    return this.state === 'active' && this._renderMode === 'buffer' && !!this._edgeDown;
+  },
+
   // The post we opened is no longer the one on screen (article→article keys,
   // which never pass a list screen — relayed by aid_navigation.noteLeftPost).
   noteLeftPost: function() {

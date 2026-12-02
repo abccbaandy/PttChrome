@@ -338,6 +338,8 @@ export const DEFAULT_PREFS = {
   mobileFontSize: 16,
   // 手機 App Bar：點標題捲回頂端（app_bar_scroll_top.js）。只捲畫面、不送鍵 ⇒ 不在安全模式清單。
   mobileAppBarScrollTop: true,
+  // 手機工具列「到底」已在底部時換成「到頂」（toolbar_end_to_top.js）。只捲畫面、不送鍵 ⇒ 不在安全模式清單。
+  mobileToolbarEndToTop: true,
   // 手機文章 App Bar（P58，components/MobileAppBar）：檔頭標題看得到時只寫看板，捲出畫面後換成
   // 標題＋「作者 · 看板 · 時間」。只改 App Bar 文字、不送鍵 ⇒ 不在安全模式清單。
   mobileAppBarArticleDetail: true,

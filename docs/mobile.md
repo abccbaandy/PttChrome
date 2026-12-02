@@ -63,6 +63,14 @@
     冷卻中反灰，label 換成倒數秒數（`ScreenRefresh.onCooldown` 通知冷卻開始、`cooldownLeftMs` 每 250ms 重讀；
     F5／下拉觸發的冷卻一樣顯示）。另有下拉重整（`pull_refresh.js`）。兩者見 `docs/screen-refresh.md`。分享 2026-10 移進「更多」（工具列留給高頻動作）。
 
+    到底 ⇄ 到頂（pref `mobileToolbarEndToTop`，預設開；`toolbar_end_to_top.js`）：已經在底部時「到底」是死鍵，
+    同一格（`data-key="__end"`，`data-mode` end／top）換成「到頂」＝ `app_bar_scroll_top.scrollContentToTop`，
+    **不送任何鍵**（列表捲到頂後照平常往上捲的規則補頁）。兩層判準缺一不可：①內容已經到尾
+    （context 的 `endReached`，不讀 DOM：好讀文章讀到文末＝與「下一篇」卡片共用的 `easyArticleReadToEnd`、
+    列表好讀補到板尾＝`ListSession.tailLoaded`、唯讀頁）——「到底」在文章是 pager End、在列表是跳板尾，
+    沒讀完／沒補到時捲到底不代表 End 沒事做；②那個捲動容器真的捲到底且離開過頂端（工具列自己量，
+    document capture 的 scroll＋resize＋換 context，一幀一次）。認不出一律維持「到底」。
+
     推文：好讀文章且推文列收進底部導覽（pref `mobileCommentBarFold`，預設開）時＝展開推文列並叫出鍵盤，**不送 X**
     （`commentBar.expand()`；收回規則見 `docs/long-push.md`「底部常駐推文列」）；其他情況照送 X。
     展開後打字中列改上下兩層（輸入框吃滿寬、隨內容往上長高），見同節「長推文看得到全文」。

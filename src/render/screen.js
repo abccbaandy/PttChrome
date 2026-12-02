@@ -1692,6 +1692,17 @@ export class ScreenController {
     return v.scrollTop - this._listReservePx;
   }
 
+  // 手機工具列「到底」⇄「到頂」（toolbar_end_to_top.js）：top＝離已載入第一列多遠（內容座標，
+  // 同 getListScrollTop），bottomGap＝離捲動底部多遠。視口不在 DOM 上 ⇒ null（沒有資訊）。
+  getListScrollPos() {
+    const v = this._bodyView;
+    if (!v || !v.isConnected) return null;
+    return {
+      top: v.scrollTop - this._listReservePx,
+      bottomGap: v.scrollHeight - v.clientHeight - v.scrollTop,
+    };
+  }
+
   getListViewportPx() {
     return this._bodyView ? this._bodyView.clientHeight : 0;
   }

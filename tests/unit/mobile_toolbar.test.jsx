@@ -375,6 +375,75 @@ describe("依畫面的動作（文章／信件／文章列表）", () => {
     expect(core.view.sendKeyAsUser).toHaveBeenLastCalledWith("End");
   });
 
+  // 「到底」已在底部時換成「到頂」（toolbar_end_to_top.js）。真的捲動容器（真版面、真 scroll 事件）。
+  describe("到底 ⇄ 到頂", () => {
+    let scroller;
+    beforeEach(() => {
+      scroller = document.createElement("div");
+      scroller.style.cssText = "height:100px;overflow-y:auto";
+      const inner = document.createElement("div");
+      inner.style.height = "1000px";
+      scroller.appendChild(inner);
+      document.body.appendChild(scroller);
+    });
+    afterEach(() => {
+      scroller.remove();
+      window.localStorage.clear();
+    });
+    const mode = () => byKey("__end").getAttribute("data-mode");
+    // 寫 scrollTop 由瀏覽器自己發 scroll 事件（不手捏）。
+    const toBottom = () => {
+      scroller.scrollTop = scroller.scrollHeight;
+    };
+
+    test("文章讀到文末＋捲到底 ⇒ 到頂；點了捲回頂端、不送鍵；往上捲離開底部 ⇒ 變回到底", async () => {
+      const core = makeCore({ context: { ...ARTICLE, end: true, endReached: "main" } });
+      core.view.mainDisplay = scroller;
+      renderBar(core);
+      expect(mode()).toBe("end");
+      toBottom();
+      await vi.waitFor(() => expect(mode()).toBe("top"));
+      expect(byKey("__end").textContent).toBe(i18n("mobileToolbar_top"));
+      expect(byKey("__end").disabled).toBe(false);
+      fireEvent.click(byKey("__end"));
+      await vi.waitFor(() => expect(scroller.scrollTop).toBe(0));
+      expect(core.view.sendKeyAsUser).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(mode()).toBe("end"));
+      expect(byKey("__end").textContent).toBe(i18n("mobileToolbar_end"));
+    });
+
+    test("內容沒到尾（endReached null）：捲到底也維持到底、送 End", async () => {
+      const core = makeCore({ context: { ...ARTICLE, end: true, endReached: null } });
+      core.view.mainDisplay = scroller;
+      renderBar(core);
+      toBottom();
+      // 給量測的 rAF 跑完。
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      expect(mode()).toBe("end");
+      fireEvent.click(byKey("__end"));
+      expect(core.view.sendKeyAsUser).toHaveBeenLastCalledWith("End");
+    });
+
+    test("context 換成到尾（已經停在底部、沒有再捲）⇒ 也會換成到頂", async () => {
+      const core = makeCore({ context: { ...ARTICLE, end: true, endReached: null } });
+      core.view.mainDisplay = scroller;
+      renderBar(core);
+      toBottom();
+      act(() => core.setContext({ ...ARTICLE, end: true, endReached: "main" }));
+      await vi.waitFor(() => expect(mode()).toBe("top"));
+    });
+
+    test("pref mobileToolbarEndToTop 關掉 ⇒ 維持到底", async () => {
+      writeValues({ ...readValuesWithDefault(), mobileToolbarEndToTop: false });
+      const core = makeCore({ context: { ...ARTICLE, end: true, endReached: "main" } });
+      core.view.mainDisplay = scroller;
+      renderBar(core);
+      toBottom();
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      expect(mode()).toBe("end");
+    });
+  });
+
   test("格位固定：重整／到底／按鍵／更多在文章、列表、主功能表都在同一格", () => {
     const core = makeCore({ context: ARTICLE });
     renderBar(core);

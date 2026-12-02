@@ -1919,6 +1919,9 @@ export const en_US = {
   "mobileToolbar_end": {
     "message": "End"
   },
+  "mobileToolbar_top": {
+    "message": "Top"
+  },
   "options_endTurnsOnLiveUpdate": {
     "message": "While the live article helper is open, press END in an article to go live."
   },
@@ -2086,6 +2089,12 @@ export const en_US = {
   },
   "tooltip_mobileAppBarScrollTop": {
     "message": "In the mobile layout, tapping the title at the top scrolls the article, list or home page back to the top. It only scrolls; no keys are sent."
+  },
+  "options_mobileToolbarEndToTop": {
+    "message": "Turn \"End\" into \"Top\" once at the bottom"
+  },
+  "tooltip_mobileToolbarEndToTop": {
+    "message": "Mobile bottom toolbar: when the article has been read to the end, or the list has reached its last post, and the view is scrolled all the way down, \"End\" becomes \"Top\" and scrolls back to the top. It only scrolls; no keys are sent."
   },
   "options_mobileAppBarArticleDetail": {
     "message": "Mobile article title bar: show the author after scrolling"

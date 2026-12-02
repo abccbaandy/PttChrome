@@ -11,6 +11,8 @@
 //            放在「更多」裡（工具列本身留給高頻動作）。
 //   refresh：這一幀重整得了（screen_refresh.refreshTargetFromFacts，與 F5 攔截同一個判準）。
 //   end    ：pager／文章列表／看板列表，送 End（文末／最後一筆；pmore 與列表的 KEY_END）。
+//   endReached：null｜'main'｜'list'：內容已經到尾（好讀文章讀到文末／列表補到板尾／唯讀頁），
+//            工具列再量那個捲動容器捲到底沒，到底就把「到底」換成「到頂」（toolbar_end_to_top.js）。
 //   threadNav：pager && !mail，「更多」裡的同主題前／下／首篇（[ ] =）與列表前／下篇（b f），
 //            同表 'pager_common_cmds'。
 //   mailNav：P104（pref mobileMailNav）。mail（讀信的 pager）時「更多」最上面的上一封／下一封，送 b／f
@@ -61,11 +63,13 @@ import { readEffectivePrefs } from './pref_storage';
 import { promptPanelFromBuf, promptChoicesSig } from './prompt_choices';
 import { searchListMode } from './search_status';
 import { PAGE_STATE } from './screen_model';
+import { endReachedFromCore } from './toolbar_end_to_top';
 
 export const EMPTY_TOOLBAR_CONTEXT = Object.freeze({
   push: false, reply: false, mail: false, share: false, threadNav: false, mailNav: false, post: false,
   unreadJump: false, markAllRead: false, boardTools: false, help: false, contentTools: false, refresh: false, end: false,
-  editor: false, editorSave: false, mailList: false, readOnly: false, search: [], appBar: EMPTY_APP_BAR, choices: null
+  editor: false, editorSave: false, mailList: false, readOnly: false, endReached: null, search: [], appBar: EMPTY_APP_BAR,
+  choices: null
 });
 
 // 送鍵表：key 是 term_view.sendKeyAsUser 的 keyName（單字元或 KeyMap 裡的具名鍵），
@@ -209,6 +213,7 @@ export function staticReaderContext(view) {
   return {
     ...EMPTY_TOOLBAR_CONTEXT,
     end: true,
+    endReached: 'main',
     contentTools: true,
     readOnly: true,
     appBar: appBarFromFacts({ rowTexts: [] }, {
@@ -227,7 +232,7 @@ export function mobileToolbarContext(core) {
   const prev = core && core._screenContext && core._screenContext.appBar;
   const ls = core && core.listSession;
   const editorSave = !!readEffectivePrefs().mobileEditorSave;
-  return toolbarContextFromFacts(facts, core && core.buf ? core.buf.pageState : null, {
+  const ctx = toolbarContextFromFacts(facts, core && core.buf ? core.buf.pageState : null, {
     editorTitle: editorSave,
     articleTitle: view._articleTitle,
     articleBoard: view._articleBoard,
@@ -245,6 +250,9 @@ export function mobileToolbarContext(core) {
         ? promptPanelFromBuf(core.buf, readEffectivePrefs())
         : null
   });
+  // facts 拿不到時是凍結的 EMPTY_TOOLBAR_CONTEXT（end false ⇒ endReached 恆 null）。
+  const endReached = endReachedFromCore(core, ctx);
+  return endReached ? { ...ctx, endReached: endReached } : ctx;
 }
 
 const FLAGS = [
@@ -255,7 +263,8 @@ const FLAGS = [
 export function sameToolbarContext(a, b) {
   if (!a || !b) return a === b;
   for (const f of FLAGS) if (!!a[f] !== !!b[f]) return false;
-  return (a.search || []).join(',') === (b.search || []).join(',') &&
+  return (a.endReached || null) === (b.endReached || null) &&
+    (a.search || []).join(',') === (b.search || []).join(',') &&
     promptChoicesSig(a.choices) === promptChoicesSig(b.choices) &&
     sameAppBar(a.appBar || EMPTY_APP_BAR, b.appBar || EMPTY_APP_BAR);
 }

@@ -1918,6 +1918,9 @@
   "mobileToolbar_end": {
     "message": "到底"
   },
+  "mobileToolbar_top": {
+    "message": "到頂"
+  },
   "options_endTurnsOnLiveUpdate": {
     "message": "Live 文小幫手開著時，在文章裡按 END 開始推文實況"
   },
@@ -2085,6 +2088,12 @@
   },
   "tooltip_mobileAppBarScrollTop": {
     "message": "手機版面點最上面的標題，文章、列表或首頁就捲回最上面。只捲畫面，不會送任何按鍵。"
+  },
+  "options_mobileToolbarEndToTop": {
+    "message": "已在底部時「到底」換成「到頂」"
+  },
+  "tooltip_mobileToolbarEndToTop": {
+    "message": "手機底部工具列：文章已讀到文末、或列表已到最後一篇，而且畫面捲到最底時，「到底」換成「到頂」，點了捲回最上面。只捲畫面，不會送任何按鍵。"
   },
   "options_mobileAppBarArticleDetail": {
     "message": "手機文章標題列：捲下去後顯示作者"

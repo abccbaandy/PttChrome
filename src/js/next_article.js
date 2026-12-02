@@ -40,7 +40,8 @@ import { i18n } from './i18n';
 import { commentBarHeight } from './comment_bar';
 import { measureContentEdge, stackFloorOf } from './bottom_stack';
 import { CHUNK_CLASS } from '../render/screen_chunk';
-import { screenOf, SCREEN_KIND } from './screen_model';
+import { screenOf } from './screen_model';
+import { easyArticleReadToEnd } from './toolbar_end_to_top';
 
 export const NEXT_ARTICLE_ID = 'nextArticleCard';
 export const NEXT_ARTICLE_VEIL_ID = 'nextArticleVeil';
@@ -299,22 +300,11 @@ NextArticle.prototype = {
     rec.log('nextArticle.pick', info);
   },
 
+  // 文章、而且不是官方推文實況（SCREEN_KIND.LIVE）：實況的文末一直在長，讀者就停在文末看新推文
+  // ——不是讀完了。PTT 這時只認 q，換篇的鍵送不進去（docs/easy-reading.md「實況模式」）。
+  // 判準與手機工具列的「到頂」共用（toolbar_end_to_top.js）。
   _inEasyArticleEnd: function() {
-    const core = this._core;
-    const er = core.easyReading;
-    const buf = core.buf;
-    return !!(
-      buf &&
-      // 文章、而且不是官方推文實況（SCREEN_KIND.LIVE）：實況的文末一直在長，讀者就停在文末看新推文
-      // ——不是讀完了。PTT 這時只認 q，換篇的鍵送不進去（docs/easy-reading.md「實況模式」）。
-      screenOf(buf).kind === SCREEN_KIND.ARTICLE &&
-      er &&
-      er._enabled &&
-      !er._functionMode &&
-      !er._reverse &&
-      er.easyReadingReachedPageEnd &&
-      (buf.pageLines || []).length
-    );
+    return easyArticleReadToEnd(this._core);
   },
 
   _onSettled: function() {

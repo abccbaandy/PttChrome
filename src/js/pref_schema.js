@@ -577,6 +577,13 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_mobileAppBarScrollTop",
     },
     {
+      key: "mobileToolbarEndToTop",
+      type: "check",
+      shownIf: "mobileLayoutOn",
+      titleKey: "options_mobileToolbarEndToTop",
+      tooltipKey: "tooltip_mobileToolbarEndToTop",
+    },
+    {
       key: "mobileAppBarArticleDetail",
       type: "check",
       shownIf: "mobileLayoutOn",
