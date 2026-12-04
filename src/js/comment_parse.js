@@ -8,7 +8,7 @@
 // Mirrors the DBCS handling in src/js/term_buf.js#getRowText and
 // src/render/color_segment.js.
 
-import { b2u, charCells, COMMENT_TIME_RE } from './string_util';
+import { b2u, charCells, COMMENT_TIME_RE, textCellWidth } from './string_util';
 import { cellText } from './unicode_cells';
 import { PAGE_STATE } from './screen_model';
 
@@ -200,6 +200,11 @@ export function isBlacklistableUserId(id) {
 // 標頭「→ id:內容」（tight_colon：冒號後沒有空白）＋右靠 meta 前多 info_mark「推 」；續行 mark_more 是
 // 兩格空白 ⇒ 非原PO「   id:內容」、原PO 空白補到內容欄（3＋id 寬＋1）。認法要整組指紋齊（「→ 」＋緊貼冒號
 // ＋「推 」＋時間＋[N]），只有其中一兩件的都不認。
+// upstream 6b8e3151（12/03）經典醒目加 op_bare（CONFIRMED，同樣新舊都吃）：原PO 的標頭列不印「推 」與 id，
+// 從第 0 欄就是內容，右邊照舊「MM/DD HH:MM [N]」貼齊 max_width（t_columns-1＝79 格）；原PO 的續行也從
+// 第 0 欄、沒有任何字首（跟內文一模一樣）。畫面上沒有 id ⇒ 只在呼叫端知道原PO 是誰（opAuthor）時才試，
+// 而且排在其他格式之後；整組指紋（第 0 欄不是空白＋空白＋「MM/DD HH:MM」＋「 [~N]」＋整列剛好 79 格）
+// 缺一就不認。續行沒有指紋 ⇒ 一律不接（bodyCol 0 ＋沒有字首，modernCommentBodyText 回 null）。
 const PIPE_COMMENT_HEADER_RE =
   /^(推 )?( *)([A-Za-z][0-9A-Za-z]{1,11})( *): (.*?) +(?:(\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]*:[0-9A-Fa-f:]+) )?(?:(\d{2}\/\d{2}(?:\/\d{4})?) )?(\d{2}:\d{2}) \[~?(\d+)\]\s*$/;
 const PIPE_TOMBSTONE_RE = /^(留言已刪除|留言已隱藏(?: \(.*\))?|留言已移除(?: \(.*\))?)$/;
@@ -208,6 +213,31 @@ const CLASSIC2_COMMENT_HEADER_RE =
   /^→ ([A-Za-z][0-9A-Za-z]{1,11}):(.*?) +推 (?:(\d{2}\/\d{2}(?:\/\d{4})?) )?(\d{2}:\d{2}) \[~?(\d+)\]\s*$/;
 const MARK_MORE = '→ ';
 const CLASSIC2_MARK_MORE = '   ';
+const OP_BARE_COMMENT_HEADER_RE = /^(\S.*?) +(\d{2}\/\d{2} \d{2}:\d{2}) \[~?(\d+)\]$/;
+// comments.h#comment_ctx_t.max_width（pmore.c 設 t_columns - 1；欄數恆 80，docs/terminal-size.md）。
+const COMMENT_MAX_WIDTH = 79;
+function parseOpBareCommentHeader(text, opAuthor) {
+  if (!opAuthor) return null;
+  const t = text.trimEnd();
+  const m = OP_BARE_COMMENT_HEADER_RE.exec(t);
+  if (!m || textCellWidth(t) !== COMMENT_MAX_WIDTH) return null;
+  const content = m[1].trimEnd();
+  const h = {
+    seq: parseInt(m[3], 10),
+    userid: opAuthor.toLowerCase(),
+    user: opAuthor,
+    idCol: null,
+    bodyCol: 0,
+    bodyIdx: 0,
+    contPrefix: null,
+    content,
+    ip: null,
+    time: m[2],
+    opBare: true,
+  };
+  if (PIPE_TOMBSTONE_RE.test(content)) h.deleted = content;
+  return h;
+}
 function parseClassic2CommentHeader(text) {
   const m = CLASSIC2_COMMENT_HEADER_RE.exec(text);
   if (!m) return null;
@@ -265,10 +295,17 @@ function parsePipeCommentHeader(text) {
 const MODERN_COMMENT_HEADER_RE =
   /^((?:[╭├] )?)\[(\d+)\] ([A-Za-z][0-9A-Za-z]{1,11}) (?:.*\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}|(留言已刪除|留言不顯示 \(.*\)))\s*$/;
 export const MODERN_COMMENT_BODY_MARK = '│';
-export function parseModernCommentHeader(text) {
+// opAuthor：原PO 的 id（呼叫端從檔頭知道的；不知道給 null）⇒ 6b8e3151 經典醒目的原PO 裸文字標頭才認得出。
+export function parseModernCommentHeader(text, opAuthor) {
   if (!text) return null;
   const c0 = text.charCodeAt(0);
-  if (c0 !== 0x5b && c0 !== 0x256d && c0 !== 0x251c) return parsePipeCommentHeader(text); // [ ╭ ├
+  const h =
+    c0 !== 0x5b && c0 !== 0x256d && c0 !== 0x251c // [ ╭ ├
+      ? parsePipeCommentHeader(text)
+      : parseBracketCommentHeader(text);
+  return h || parseOpBareCommentHeader(text, opAuthor);
+}
+function parseBracketCommentHeader(text) {
   const m = MODERN_COMMENT_HEADER_RE.exec(text);
   if (!m) return null;
   const h = {
@@ -294,8 +331,10 @@ export function modernCommentBodyCol(text, h) {
 // ea9fe3d6 之後（h.contPrefix 有值）：以這一則的「id: 」／「→ id: 」開頭（字首與標頭列同寬 ⇒ 內容欄＝bodyCol）。
 // 87c3a1f3 之後（h.bodyCol 有值）：前面剛好 bodyCol 格空白、接著不是空白。
 // 之前：「│」開頭（現行 body_indent「│ 」⇒ 只吃掉緊接的一格空白，原文自己的縮排留著）。
+// 內容欄是 0 又沒有字首（6b8e3151 經典醒目原PO 的裸文字）：續行跟內文沒有任何差別 ⇒ 一律不認。
 export function modernCommentBodyText(text, h) {
   if (!text || !h) return null;
+  if (!h.contPrefix && h.bodyCol === 0) return null;
   if (h.contPrefix && text.startsWith(h.contPrefix)) {
     // 單純易讀的字首「id: 」也是同一人下一則標頭列的開頭 ⇒ 是標頭（列尾有 [N]）就不是續行。
     if (parsePipeCommentHeader(text)) return null;
@@ -434,8 +473,12 @@ function markAuthorId(result, userid, idCol, ctx) {
   const author = ctx.highlightAuthor && ctx.articleAuthor && userid === ctx.articleAuthor;
   const follow = !self && !author && !!ctx.followAuthors && ctx.followAuthors.has(userid);
   if (!self && !author && !follow) return;
-  result.authorIdStart = idCol;
-  result.authorIdEnd = idCol + userid.length;
+  // 畫面上沒有 id（6b8e3151 經典醒目原PO 的裸文字）：沒有格子可標，只記下「這一則要標」給手機卡片的 id。
+  if (idCol == null) result.authorIdBare = true;
+  else {
+    result.authorIdStart = idCol;
+    result.authorIdEnd = idCol + userid.length;
+  }
   if (self) result.authorIdKind = 'self';
   else if (follow) result.authorIdKind = 'follow';
 }
@@ -448,7 +491,7 @@ function markAuthorId(result, userid, idCol, ctx) {
 // 沒有 ctx.modernThread（反向讀取的 tail）時內容列一律不標 ⇒ 最多少藏幾列，不會藏錯。
 function annotateModernComment(text, ctx) {
   const thread = ctx.modernThread;
-  const h = parseModernCommentHeader(text);
+  const h = parseModernCommentHeader(text, ctx.articleAuthor);
   if (!h) {
     if (thread && thread.userid) {
       const body = modernCommentBodyText(text, thread);
@@ -480,6 +523,7 @@ function annotateModernComment(text, ctx) {
     thread.contPrefix = h.contPrefix || null;
   }
   const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid };
+  if (h.opBare) result.opBare = true;
   if (filtered) result.filtered = true;
   if (!hidden) {
     markAuthorId(result, h.userid, h.idCol, ctx);

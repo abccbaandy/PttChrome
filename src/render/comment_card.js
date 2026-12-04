@@ -264,12 +264,14 @@ const MODERN_TIME_TAIL_RE =
   /(?:\d{1,3}(?:\.\d{1,3}){3} )?\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}\s*$/;
 
 // 標頭列的區段（cell 空間，半開）；認不出回 null（caller 退回 buildRow）。
-export function modernCommentCardRegions(chars) {
+// opAuthor：annotation 認成原PO 裸文字（6b8e3151，畫面上沒有 id）時給原PO id ⇒ idStart null、
+// 卡片的 id 改用 idText 畫。
+export function modernCommentCardRegions(chars, opAuthor) {
   const text = rowToText(chars);
-  const h = parseModernCommentHeader(text);
+  const h = parseModernCommentHeader(text, opAuthor);
   if (!h) return null;
   const idStart = h.idCol;
-  const idEnd = idStart + h.user.length;
+  const idEnd = idStart == null ? null : idStart + h.user.length;
   let contentStart = null;
   let contentEnd = null;
   let metaStart = null;
@@ -316,6 +318,7 @@ export function modernCommentCardRegions(chars) {
     deleted: !!h.deleted,
     idStart,
     idEnd,
+    idText: idStart == null ? h.user : null,
     contentStart,
     contentEnd,
     metaStart,
@@ -389,11 +392,25 @@ export function buildModernCommentCard(o) {
       "data-row": row,
     },
     [
-      seg(
-        r.idStart,
-        r.idEnd,
-        cx("commentCardId", authorIdClasses(o.authorIdStart, o.authorIdKind)),
-      ),
+      r.idText != null
+        ? el(
+            "span",
+            {
+              class: cx(
+                "commentCardId",
+                authorIdClasses(o.authorIdBare ? 0 : undefined, o.authorIdKind),
+              ),
+            },
+            r.idText,
+          )
+        : seg(
+            r.idStart,
+            r.idEnd,
+            cx(
+              "commentCardId",
+              authorIdClasses(o.authorIdStart, o.authorIdKind),
+            ),
+          ),
       modernSeqBadge(r.seq),
       r.edited
         ? el("span", { class: "commentCardEdited" }, i18n("commentCard_edited"))

@@ -38,6 +38,7 @@ import modernCommentsFx from "./fixtures/ptt_src_screens/modern_comments.json";
 import modernCommentsLegacyFx from "./fixtures/ptt_src_screens_legacy/modern_comments_768b172a.json";
 import modernCommentsPipeFx from "./fixtures/ptt_src_screens_legacy/modern_comments_ea9fe3d6.json";
 import modernCommentsThemeFx from "./fixtures/ptt_src_screens_legacy/modern_comments_0c3e3973.json";
+import modernCommentsClassic2Fx from "./fixtures/ptt_src_screens_legacy/modern_comments_0a247821.json";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 import articleListFx from "./fixtures/ptt_src_screens/article_list.json";
 import articleListTallFx from "./fixtures/ptt_src_screens/article_list_tall.json";
@@ -1916,8 +1917,10 @@ describe("upstream pttbbs 產的離站流程（xyz.c#Goodbye）", () => {
   });
 });
 
-// 四代格式都守（PTT 實跑私有 commit，哪一代先上線未知）：
-// - 0c3e3973 之後（seed.tsv 現行）：檔案同下一代；畫面 meta 只剩「MM/DD HH:MM」（不印年份與 IP，raw mode 才有）、
+// 五代格式都守（PTT 實跑私有 commit，哪一代先上線未知）：
+// - 6b8e3151 之後（seed.tsv 現行）：經典醒目的原PO 推文是裸文字（comments.c 的 op_bare）：沒有「推 」、沒有 id，
+//   內容從第 0 欄起、右邊照樣「MM/DD HH:MM [N]」；續行也沒有字首。id 只能取文章作者。
+// - 0a247821～6b8e3151 之前（legacy fixture）：檔案同下一代；畫面 meta 只剩「MM/DD HH:MM」（不印年份與 IP，raw mode 才有）、
 //   對齊顯示改成 id 靠左＋後面補空白到 12 格、單純易讀／經典醒目原PO 的續行是「→ 」＋空白；
 //   0a247821 起第四種主題「經典批兔」：「→ id:內容 … 推 MM/DD HH:MM [N]」（冒號後沒有空白）、續行「   id:」。
 // - ea9fe3d6～0c3e3973 之前（legacy fixture）：檔案 "RS[*][-|!]id|[~]N|creation|[ip]|內容"＋續行 "RS[*]+id|內容"，
@@ -1929,8 +1932,20 @@ describe("upstream pttbbs 產的離站流程（xyz.c#Goodbye）", () => {
 //   第三個主題「典雅邊框」加「╭ 」「├ 」。
 const MODERN_COMMENT_GENERATIONS = [
   {
-    label: "0c3e3973 之後（meta 不印 IP、對齊顯示 id 靠左、經典批兔）",
+    label: "6b8e3151 之後（經典醒目原PO 裸文字）",
     fx: modernCommentsFx,
+    headerOf: (id) => new RegExp(`^(?:推 |→ )?${id} *: ?.*\\[~?\\d+\\]\\s*$`),
+    // op_bare 的主題：原PO 那一則沒有 id，用內容認列；id 欄沒有可高亮的格子。
+    opBareThemes: ["classic"],
+    opBareRow: /^原PO回覆 +10\/28 12:05 \[3\]\s*$/,
+    themes: ["classic", "simple", "bordered", "classic2"],
+    bobBodyRows: 1,
+    hiddenReason: "留言已移除 (廣告)",
+    aliceMeta: { ip: null, time: "10/28 12:00" },
+  },
+  {
+    label: "0a247821 之後（meta 不印 IP、對齊顯示 id 靠左、經典批兔）",
+    fx: modernCommentsClassic2Fx,
     headerOf: (id) => new RegExp(`^(?:推 |→ )?${id} *: ?.*\\[~?\\d+\\]\\s*$`),
     themes: ["classic", "simple", "bordered", "classic2"],
     bobBodyRows: 1,
@@ -1980,6 +1995,8 @@ describe.each(MODERN_COMMENT_GENERATIONS)("upstream pttbbs 產的新格式推文
   for (const theme of gen.themes || ["classic", "simple", "bordered"]) {
     describe(theme, () => {
       const { buf, rowTexts } = screenAt(modernCommentsFx, theme);
+      const opBare = !!gen.opBareThemes && gen.opBareThemes.includes(theme);
+      const ninaRow = () => rowOf(rowTexts, opBare ? gen.opBareRow : gen.headerOf("nina"));
 
       test("六則的標頭列都認得（含刪除的兩種），樓號照 server 給的", () => {
         const a = annotate(rowTexts, []);
@@ -2000,9 +2017,21 @@ describe.each(MODERN_COMMENT_GENERATIONS)("upstream pttbbs 產的新格式推文
 
       test("原PO 高亮的 id 欄落在畫面上 id 的那幾格（典雅邊框的「╭ 」「├ 」佔 3 格、對齊顯示靠右補到 12 格）", () => {
         const a = annotate(rowTexts, []);
-        const row = rowOf(rowTexts, gen.headerOf("nina"));
+        const row = ninaRow();
+        expect(row).toBeGreaterThan(0);
+        if (opBare) {
+          // 畫面上沒有 id ⇒ 不標任何格子（不會把內容當 id 染色），但認得是原PO 那一則。
+          expect(a[row]).toMatchObject({ modern: true, userid: "nina", authorIdBare: true });
+          expect(a[row].authorIdStart).toBeUndefined();
+          return;
+        }
         const { authorIdStart, authorIdEnd } = a[row];
         expect(buf.getRowText(row, authorIdStart, authorIdEnd)).toBe("nina");
+      });
+
+      test("原PO 被加黑名單：那一則整列藏（裸文字也一樣）", () => {
+        const a = annotate(rowTexts, ["nina"]);
+        expect(a[ninaRow()]).toMatchObject({ userid: "nina", hidden: true });
       });
 
       // P60：手機好讀（換行版面）的新格式推文卡片。標頭列一張卡片（id・#樓號 …… meta），內容另起

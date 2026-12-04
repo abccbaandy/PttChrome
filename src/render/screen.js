@@ -1551,6 +1551,7 @@ export class ScreenController {
       pusher: ann.pusher,
       pusherHighlight: isPusherHighlighted(ann, this._selectedPusher),
       authorIdStart: ann.authorIdStart,
+      authorIdBare: ann.authorIdBare,
       authorIdKind: ann.authorIdKind,
       mentionsSelf: ann.mentionsSelf,
       newCommentsStart: ann.newCommentsStart,
@@ -1565,7 +1566,11 @@ export class ScreenController {
       sizeMode: this._sizeMode(),
     };
     if (ann.modern) {
-      const regions = modernCommentCardRegions(chars);
+      // 原PO 裸文字（ann.opBare，畫面上沒有 id）：用 annotation 認出的 id 重認同一列。
+      const regions = modernCommentCardRegions(
+        chars,
+        ann.opBare ? ann.userid : null,
+      );
       return regions ? buildModernCommentCard({ ...o, regions }) : null;
     }
     return buildModernCommentCont({ ...o, bodyCol: ann.modernBodyCol });

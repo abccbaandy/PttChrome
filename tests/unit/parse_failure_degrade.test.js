@@ -61,6 +61,8 @@ import { AnsiParser } from "../../src/js/ansi_parser";
 import pushFx from "./fixtures/ptt_src_screens/push.json";
 import pushAgainFx from "./fixtures/ptt_src_screens/push_again.json";
 import postInfoFx from "./fixtures/ptt_src_screens/post_info.json";
+import modernCommentsFx from "./fixtures/ptt_src_screens/modern_comments.json";
+import { annotateComment, ModernCommentThread, parseModernCommentHeader } from "../../src/js/comment_parse";
 import { promptPanelFromBuf } from "../../src/js/prompt_choices";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 
@@ -940,5 +942,63 @@ describe("文章資訊框（P92）：認不出 ⇒ 只有「繼續」", () => {
 
   test("開關關掉 ⇒ 只有「繼續」", () => {
     expect(promptPanelFromBuf(stub(realRows), { ...PREFS, mobilePostInfoActions: false }).kind).toBe("anyKey");
+  });
+});
+
+// upstream 6b8e3151：經典醒目的原PO 推文是裸文字（沒有「推 」、沒有 id），只靠右邊的「MM/DD HH:MM [N]」
+// 貼齊第 79 格認，id 取文章作者。認錯的代價是把一列內文當成原PO 推文（黑名單藏掉、手機畫成卡片），
+// 所以要素缺一就不認 ⇒ 那一列照原生當內文。真實畫面＝upstream 產的 modern_comments.json classic 幀。
+describe("經典醒目原PO 裸文字推文：要素缺一就不認（照原生當內文）", () => {
+  const real = (() => {
+    loadBig5Tables();
+    const fx = modernCommentsFx;
+    const buf = new TermBuf(fx.cols, fx.rows);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    const p = new AnsiParser(buf);
+    for (let i = 0; i <= fx.frames.findIndex((f) => f.name === "classic"); ++i) p.feed(fx.frames[i].bytes);
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    for (let y = 0; y < buf.rows; ++y) {
+      const t = buf.getRowText(y, 0, buf.cols);
+      if (t.startsWith("原PO回覆")) return t;
+    }
+    return null;
+  })();
+  const width = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+  // 照 comments.c#comment_render_modern_header 的版面組列：內容＋空白補到 right 貼齊第 79 格。
+  const row = (content, right, w = 79) => content + " ".repeat(Math.max(0, w - width(content) - width(right))) + right;
+  const annotate = (text, author = "nina") =>
+    annotateComment(text, {
+      blacklist: new Set(["nina"]),
+      highlightAuthor: true,
+      articleAuthor: author,
+      modernThread: new ModernCommentThread(),
+    });
+
+  test("對照組：upstream 產的那一列認得出（且跟手組的版面一字不差）", () => {
+    expect(real).not.toBeNull();
+    expect(real.trimEnd()).toBe(row("原PO回覆", "10/28 12:05 [3]"));
+    expect(parseModernCommentHeader(real, "nina")).toMatchObject({ userid: "nina", seq: 3, content: "原PO回覆" });
+    expect(annotate(real)).toMatchObject({ userid: "nina", hidden: true });
+  });
+
+  test.each([
+    ["不知道原PO 是誰", () => [real, null]],
+    ["第 0 欄是空白（縮排的內文）", () => [row(" 原PO回覆", "10/28 12:05 [3]"), "nina"]],
+    ["右緣少一格", () => [row("原PO回覆", "10/28 12:05 [3]", 78), "nina"]],
+    ["右緣多一格", () => [row("原PO回覆", "10/28 12:05 [3]", 80), "nina"]],
+    ["沒有時間（只剩樓號）", () => [row("原PO回覆", "[3]"), "nina"]],
+    ["時間帶年份（不是 op_bare 這一代印的）", () => [row("原PO回覆", "10/28/2026 12:05 [3]"), "nina"]],
+    ["沒有日期（只剩時間）", () => [row("原PO回覆", "12:05 [3]"), "nina"]],
+    ["樓號不是數字", () => [row("原PO回覆", "10/28 12:05 [x]"), "nina"]],
+    ["樓號沒有中括號", () => [row("原PO回覆", "10/28 12:05 3"), "nina"]],
+    ["時間跟樓號之間沒有空白", () => [row("原PO回覆", "10/28 12:05[3]"), "nina"]],
+    ["內容跟時間之間沒有空白", () => ["原PO回覆" + "x".repeat(79 - width("原PO回覆") - 15) + "10/28 12:05 [3]", "nina"]],
+  ])("%s → 不認", (_n, make) => {
+    const [text, author] = make();
+    expect(parseModernCommentHeader(text, author)).toBeNull();
+    expect(annotate(text, author)).toBeNull();
   });
 });

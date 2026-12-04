@@ -101,7 +101,7 @@ export function analyzeArticle(lines, config, selfId) {
     }
     modern = null;
     modernHead = null;
-    let c = parseModernCommentLine(text);
+    let c = parseModernCommentLine(text, author);
     if (c) {
       stats.modern++;
       if (!c.deleted) modernHead = { bodyCol: c.bodyCol, contPrefix: c.contPrefix };

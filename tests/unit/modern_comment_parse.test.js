@@ -682,3 +682,94 @@ describe('0a247821 之後：經典批兔主題（「→ id:內容 … 推 MM/DD 
     ]);
   });
 });
+
+// ── upstream 6b8e3151 之後（CONFIRMED @ pttbbs 6b8e3151 include/comments.h、mbbsd/comments.c）──────
+//   經典醒目多了 op_bare：comment_render_modern_header 遇到原PO（h.is_op）不印 mark_first 與
+//   print_commenter ⇒ 標頭列從第 0 欄就是內容（原PO 色 0;37），右邊照舊（max_width＝t_columns-1＝79，
+//   「MM/DD HH:MM [N]」靠右貼齊、樓號 `]` 落在第 78 欄）；print_more_prefix 遇到原PO 回 0 ⇒ 續行也從第 0 欄、
+//   沒有任何字首（跟內文一模一樣）。畫面上沒有 id ⇒ 只能取文章作者（ctx.articleAuthor／檔頭）。
+//   其他主題不變；非原PO 照舊「推 id: 」。
+// 認法：前面幾種格式都認不出、又知道原PO 是誰時才試；整組要齊：第 0 欄不是空白、內容後有空白、
+// 「MM/DD HH:MM」＋「 [N]」（可帶 ~）、整列寬剛好 79 格。續行沒有任何指紋 ⇒ 不接（最多少藏幾列）。
+function opBareHeader(content, time, floor) {
+  const right = time + ' [' + floor + ']';
+  const w = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+  return content + ' '.repeat(Math.max(1, 79 - w(content) - w(right))) + right;
+}
+const OP_BARE = opBareHeader('原PO回覆', '12/03 12:05', '3');
+
+describe('6b8e3151 之後：經典醒目的原PO 推文是裸文字（沒有「推 」、沒有 id）', () => {
+  const ctxOf = (o = {}) => ({
+    blacklist: new Set(['badguy']),
+    showFloorNumbers: true,
+    floorCounter: new FloorCounter(),
+    highlightAuthor: true,
+    articleAuthor: 'nina',
+    modernThread: new ModernCommentThread(),
+    ...o,
+  });
+
+  test('知道原PO 才認：id 取文章作者、內容從第 0 欄、樓號與時間照畫面', () => {
+    expect(parseModernCommentHeader(OP_BARE)).toBeNull();
+    expect(parseModernCommentHeader(OP_BARE, 'Nina')).toEqual({
+      seq: 3,
+      userid: 'nina',
+      user: 'Nina',
+      idCol: null,
+      bodyCol: 0,
+      bodyIdx: 0,
+      contPrefix: null,
+      content: '原PO回覆',
+      ip: null,
+      time: '12/03 12:05',
+      opBare: true,
+    });
+    expect(parseModernCommentHeader(opBareHeader('改過的回覆', '12/03 12:06', '~4'), 'nina')).toMatchObject({ seq: 4 });
+    expect(parseModernCommentHeader(opBareHeader('留言已刪除', '12/03 12:07', '5'), 'nina')).toMatchObject({
+      deleted: '留言已刪除',
+    });
+  });
+
+  test('別人的標頭照舊（不會被當成原PO 的裸文字）', () => {
+    const other = pipeHeader('alice', '嗨', '12/03 12:00', '1', { mark: '推' });
+    expect(parseModernCommentHeader(other, 'nina')).toMatchObject({ userid: 'alice', idCol: 3 });
+  });
+
+  test('annotateComment：認得是原PO 那一則（不標 id 格子）、黑名單照藏；下一列不接成續行', () => {
+    const ctx = ctxOf();
+    const anns = [OP_BARE, '下一列是內文'].map((t) => annotateComment(t, ctx));
+    expect(anns[0]).toMatchObject({ type: 'modern', modern: true, userid: 'nina', hidden: false, authorIdBare: true });
+    expect(anns[0].authorIdStart).toBeUndefined();
+    expect(anns[1]).toBeNull();
+    const hid = annotateComment(OP_BARE, ctxOf({ blacklist: new Set(['nina']) }));
+    expect(hid).toMatchObject({ userid: 'nina', hidden: true });
+    expect(hid.authorIdBare).toBeUndefined();
+    // 原PO 高亮關掉 ⇒ 照樣認得是那一則，只是不標原PO。
+    expect(annotateComment(OP_BARE, ctxOf({ highlightAuthor: false }))).toMatchObject({ userid: 'nina' });
+    expect(annotateComment(OP_BARE, ctxOf({ highlightAuthor: false })).authorIdBare).toBeUndefined();
+    // 不知道原PO（沒有檔頭的頁）⇒ 不認
+    expect(annotateComment(OP_BARE, ctxOf({ articleAuthor: null }))).toBeNull();
+  });
+
+  test('提到我：標在原PO 的裸文字標頭', () => {
+    const a = annotateComment(opBareHeader('MeUser 你看', '12/03 12:05', '3'), ctxOf({ selfId: 'meuser' }));
+    expect(a).toMatchObject({ userid: 'nina', mentionsSelf: true });
+  });
+
+  test('agent_parse：原PO 那一則的 user 取檔頭作者；下一列不併進內容', () => {
+    const r = parseArticleLines([
+      '作者  nina (妮娜) 看板  Test',
+      '標題  [測試] 新格式',
+      '內文',
+      '※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4',
+      pipeHeader('alice', '第一則', '12/03 12:00', '1', { mark: '推' }),
+      OP_BARE,
+      '原PO第二行',
+    ]);
+    expect(r.comments).toEqual([
+      { type: 'modern', seq: 1, user: 'alice', content: '第一則', ip: null, time: '12/03 12:00' },
+      { type: 'modern', seq: 3, user: 'nina', content: '原PO回覆', ip: null, time: '12/03 12:05' },
+    ]);
+    expect(r.content).toContain('原PO第二行');
+  });
+});

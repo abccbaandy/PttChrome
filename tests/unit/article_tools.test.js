@@ -167,6 +167,21 @@ describe("analyzeArticle", () => {
       ["bob", "第二則"],
     ]);
   });
+  // upstream 6b8e3151：經典醒目的原PO 推文是裸文字（沒有「推 」、沒有 id），id 取檔頭作者。
+  test("經典醒目原PO 裸文字：算原PO 的一則；下一列不接成續行", () => {
+    const opBare = (content, meta, n) => {
+      const right = `${meta} [${n}]`;
+      const w = [...content].reduce((s, ch) => s + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+      return content + " ".repeat(79 - w - right.length) + right;
+    };
+    const lines = [...HEADER, "內文", opBare("原PO回覆", "09/01 12:00", 1), "這列看起來像內文"];
+    const a = analyzeArticle(lines, {});
+    expect(a.stats).toEqual({ push: 0, boo: 0, arrow: 0, modern: 1 });
+    expect(a.comments.map((c) => [c.user, c.content])).toEqual([["alice", "原PO回覆"]]);
+    expect(a.users).toEqual([{ user: "alice", count: 1, op: true }]);
+    // 沒有檔頭（不知道原PO 是誰）⇒ 不認
+    expect(analyzeArticle(["內文", opBare("原PO回覆", "09/01 12:00", 1)], {}).stats.modern).toBe(0);
+  });
   test("沒有檔頭 ⇒ 作者 null、沒人被標原PO", () => {
     const a = analyzeArticle(["內文", push("推", "bob", "x")], {});
     expect(a.author).toBe(null);

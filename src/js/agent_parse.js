@@ -98,8 +98,9 @@ export function parseCommentLine(text) {
 // 時間是 creation 原樣（`MM/DD/YYYY HH:MM`），與舊格式的 `MM/DD HH:MM` 不同形；87c3a1f3 之後
 // 塞不下時 pmore 會退成 `MM/DD HH:MM` 或只有 `HH:MM`，照畫面給。內容在標頭列上（之前是空的）。
 const MODERN_TAIL_RE = /(?:\s(\d{1,3}(?:\.\d{1,3}){3}))?\s+(\d{2}\/\d{2}\/\d{4} \d{2}:\d{2})\s*$/;
-export function parseModernCommentLine(text) {
-  const h = parseModernCommentHeader(text);
+// opAuthor：原PO（檔頭作者；不知道給 null）⇒ 認得出經典醒目原PO 的裸文字標頭（6b8e3151，沒有 id）。
+export function parseModernCommentLine(text, opAuthor) {
+  const h = parseModernCommentHeader(text, opAuthor);
   if (!h) return null;
   // 87c3a1f3 之後：內容、IP、時間都在標頭列上；刪除的內容是「留言已刪除」／「留言已隱藏 (原因)」。
   if (h.bodyCol != null) {
@@ -168,7 +169,7 @@ export function parseArticleLines(lines) {
       continue;
     }
     modernHead = null;
-    modern = parseModernCommentLine(text);
+    modern = parseModernCommentLine(text, author);
     if (modern) {
       if (!modern.deleted) modernHead = { bodyCol: modern.bodyCol, contPrefix: modern.contPrefix };
       delete modern.bodyCol;

@@ -1416,8 +1416,15 @@ pmore 只在 `comments_start`（檔案最後一個 `※ ` 開頭行之後）且 
   `CONFIG_OLD_RECOMMEND`，「作者本人首推」「→ id:」輸入列這些字串 upstream 已刪，client 照舊相容）：標頭 `→ id:內容`
   （`tight_colon`：冒號後沒有空白）＋右靠 `推 MM/DD HH:MM [N]`（`info_mark`）；續行 `mark_more` 是兩格空白 ⇒ 非原PO
   `   id:內容`、原PO 空白補到內容欄（3＋id 寬＋1）。client：`→ `＋緊貼冒號＋`推 `＋時間＋`[N]` 整組齊才認。
-  以上都由 `fixtures/ptt_src_screens/modern_comments.json`（c1319abf 產，含 `classic2` 幀）守；0c3e3973 之前的畫面留在
+  以上由 legacy `modern_comments_0a247821.json`（c1319abf～6b8e3151 之前產，含 `classic2` 幀）守；0c3e3973 之前的畫面留在
   legacy `modern_comments_0c3e3973.json`。
+- **6b8e3151（12/03）經典醒目的原PO 裸文字**（`comment_theme_t.op_bare`，只有經典醒目開）：`comment_render_modern_header`
+  遇到原PO 不印 `推 ` 與 id ⇒ 標頭列從第 0 欄就是內容（白色），右邊照舊 `MM/DD HH:MM [N]` 貼齊 `max_width`
+  （`t_columns-1`＝79 格）；`print_more_prefix` 遇到原PO 回 0 ⇒ 續行也從第 0 欄、沒有字首。同 commit 對齊顯示的非原PO
+  id 改成亮黃（只換色）。client：畫面上沒有 id ⇒ 只在知道原PO（檔頭作者）時、其他格式都認不出之後才試，整組指紋
+  （第 0 欄非空白＋空白＋`MM/DD HH:MM`＋` [~N]`＋整列剛好 79 格）缺一就不認（突變矩陣 `parse_failure_degrade`）；
+  原PO 的續行跟內文無從分辨 ⇒ 不接（黑名單原PO 時續行照樣顯示、agent 只拿到第一行）。
+  由 `fixtures/ptt_src_screens/modern_comments.json`（d2109b8a 產）守。
 - **終端推文仍是舊格式**：`bbs.c#comment` → `post.c#CommentAddRecord` 寫的是 `FormatCommentString` 那一列。
   ⇒ 一篇文章可以「上半舊格式、下半新格式」並存；兩種都要認。
 - client：`comment_parse.parseModernCommentHeader`（要求列尾 creation，80 欄下一定塞得下；id 照 `is_validuserid`）、
