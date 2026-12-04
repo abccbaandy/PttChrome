@@ -2,11 +2,13 @@
 // 手機列表卡片把標題列右段「文摘《板》」與底列「文摘列表」都收掉了 ⇒ 切進文摘後跟完整列表長得一樣。
 // unit（search_status.test.js）釘死認法與開關；這裡守 unit 碰不到的那半段：真按鍵進文摘 →
 // 列表卡片上真的浮出標示；點「完整列表」送出去的真的是 Tab，PTT 切回完整列表就收起。
-// 畫面是 upstream pttbbs 產的（tests/unit/fixtures/ptt_src_screens/digest.json）。
+// 畫面是 upstream pttbbs 產的舊版文摘（MODE_DIGEST 的「文摘《板》」子列表，c0ce95bf 之前）：
+// tests/unit/fixtures/ptt_src_screens_legacy/digest_0a247821.json。upstream 已把文摘改成精華區的
+// DIGEST 目錄（新畫面是精華區選單，不是列表），PTT 實跑私有 commit ⇒ 舊畫面照樣守。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const rp = require('../helpers/replay');
-const fx = require('../../unit/fixtures/ptt_src_screens/digest.json');
+const fx = require('../../unit/fixtures/ptt_src_screens_legacy/digest_0a247821.json');
 
 const b64 = (s) => Buffer.from(s, 'latin1').toString('base64');
 const frame = (n) => fx.frames.find((f) => f.name === n).bytes;
