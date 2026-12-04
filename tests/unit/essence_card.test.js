@@ -25,7 +25,8 @@ import { loadBig5Tables } from "./helpers/load_big5_tables";
 import mainCss from "../../src/css/main.css?raw";
 import essenceFx from "./fixtures/ptt_src_screens/essence.json";
 import essenceLegacyFx from "./fixtures/ptt_src_screens_legacy/essence_01b5517.json";
-import { ESSENCE_ROWS, ESSENCE_ROWS_OLD, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
+import essenceAnnounceFx from "./fixtures/ptt_src_screens_legacy/essence_0a247821.json";
+import { ESSENCE_ROWS, ESSENCE_ROWS_GEM, ESSENCE_ROWS_OLD, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
 
 beforeAll(() => loadBig5Tables());
 afterEach(() => unmountAll());
@@ -52,15 +53,30 @@ function bufAt(fx, name) {
 }
 
 describe("upstream 產的畫面", () => {
+  // 新版＝gem.svc（mbbsd/gem.c，74023bbe 起）；0a247821／01b5517＝announce.c 的兩版。
   test.each([
-    ["新版", essenceFx],
-    ["舊版 01b5517", essenceLegacyFx],
-  ])("%s：精華區認得出、文字跟 ESSENCE_ROWS 一致", (_n, fx) => {
+    ["新版 gem.svc", essenceFx, ESSENCE_ROWS_GEM],
+    ["舊版 0a247821", essenceAnnounceFx, ESSENCE_ROWS],
+    ["舊版 01b5517", essenceLegacyFx, ESSENCE_ROWS],
+  ])("%s：精華區認得出、文字跟 ESSENCE_ROWS 一致", (_n, fx, expected) => {
     const buf = bufAt(fx, "menu");
     expect(buf.isEssenceListScreen()).toBe(true);
     expect(buf.isPromptPending()).toBe(false);
     const rows = Array.from({ length: buf.rows }, (_, y) => buf.getRowText(y, 0, buf.cols));
-    expect(rows).toEqual(ESSENCE_ROWS);
+    expect(rows).toEqual(expected);
+  });
+
+  test("gem.svc 版精華區頂層的文摘目錄（c0ce95bf）：解成目錄項目", () => {
+    expect(parseEssenceRow(ESSENCE_ROWS_GEM[4])).toEqual({
+      num: 2,
+      kind: "dir",
+      title: "[文摘]",
+      editor: "SYSOP",
+      date: "09/27/26",
+      cursor: false,
+      hidden: false,
+      bmOnly: false,
+    });
   });
 
   test.each([

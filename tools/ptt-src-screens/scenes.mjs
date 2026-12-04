@@ -403,26 +403,27 @@ export const SCENES = [
     ],
   },
   {
-    // 文摘（Tab，bbs.c#board_digest）：MODE_DIGEST 讀看板的 fn_mandex，標題列「文摘《板》」、
-    // 底列「文摘列表」，編號是文摘自己的（跟搜尋結果一樣是另一個編號空間）。Q 看 AID，開一篇
-    // 再 ← 回文摘，文摘上再 ← 是 read_cmd_quit 的 board_digest ⇒ 回完整列表（不是離板）。
+    // 文摘（Tab）：upstream c0ce95bf 起是看板精華區的 DIGEST 目錄（bbs.c#enter_digest → board_gem），
+    // 畫面就是精華區選單（標題列【精華文章】◆ [文摘]）；開一篇是精華區文章，← 回文摘選單、再 ← 回
+    // 完整列表。精華區選單裡 Q 是離開（不是看 AID），所以不按 Q。
+    // 舊版（MODE_DIGEST 讀 fn_mandex 的「文摘《板》」子列表、Q 看 G 檔名 AID）的畫面留在
+    // ptt_src_screens_legacy/digest_*.json。
     file: 'digest',
     entry: 'read:Gossip',
     rows: 24,
     steps: [
       { name: 'list' },
       { keys: '\t', name: 'digest' },
-      { keys: 'Q', name: 'info' },
-      { keys: ' ' },
       { keys: '\r', name: 'article' },
       { keys: '\x1b[D', name: 'back' },
       { keys: '\x1b[D', name: 'plain' },
     ],
   },
   {
-    // 完整列表上 # 文摘的 AID（G 檔名，type 1）：select_by_aid 在 fn_mandex 找到後只設
-    // default_ch=Tab，但 read.c#read_cmd_aid 沒用它 ⇒ 不切文摘、游標不動、也沒有錯誤訊息。
-    // 換回原文的 AID（M，toPostAid）才落在原文上。游標先停到 1，看得出有沒有動。
+    // 完整列表上 # 文摘的 AID（舊文摘的 G 檔名，type 1）：upstream c0ce95bf 起 read.c#read_cmd_aid
+    // 在看板找不到時把檔名首字換成 M、到文摘（精華區 DIGEST）找 ⇒ enter_digest_at 進文摘並直接開那篇
+    // （精華區文章）。← 回文摘選單、再 ← 回列表。換回原文的 AID（M，toPostAid）則落在看板原文上。
+    // 游標先停到 1，看得出有沒有動。舊版（游標不動、沒有錯誤訊息）的畫面留在 legacy/digest_aid_*.json。
     file: 'digest_aid',
     entry: 'read:Gossip',
     rows: 24,
@@ -432,6 +433,8 @@ export const SCENES = [
       { keys: '\r', name: 'at-1' },
       { keys: '#' },
       { keys: '5giJk-0-\r', name: 'g-aid' },
+      { keys: '\x1b[D', name: 'g-back' },
+      { keys: '\x1b[D', name: 'g-plain' },
       { keys: '#' },
       { keys: '1giJk-0-\r', name: 'm-aid' },
     ],

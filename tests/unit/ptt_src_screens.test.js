@@ -111,7 +111,10 @@ import digestAidFx from "./fixtures/ptt_src_screens/digest_aid.json";
 import essenceFx from "./fixtures/ptt_src_screens/essence.json";
 import essenceLegacyFx from "./fixtures/ptt_src_screens_legacy/essence_01b5517.json";
 import digestLegacyFx from "./fixtures/ptt_src_screens_legacy/digest_2b27c997.json";
+import digestModeFx from "./fixtures/ptt_src_screens_legacy/digest_0a247821.json";
+import digestAidModeFx from "./fixtures/ptt_src_screens_legacy/digest_aid_0a247821.json";
 import { aidToFn, toPostAid } from "../../src/js/aid_codec";
+import { parseEssenceRow } from "../../src/js/essence_list";
 import { parsePagerFooterContext } from "../../src/js/string_util";
 import { isSubListFooter } from "../../src/js/screen_captions";
 import { listModeOf } from "../../src/js/list_session";
@@ -1158,9 +1161,11 @@ describe("upstream pttbbs 產的搜尋結果列表（系列文章）", () => {
   });
 });
 
-describe("upstream pttbbs 產的文摘（Tab，bbs.c#board_digest）", () => {
+// c0ce95bf 之前：MODE_DIGEST 讀看板的 fn_mandex（「文摘《板》」子列表）。upstream 已改成精華區的 DIGEST 目錄
+// （下一個 describe），PTT 實跑私有 commit ⇒ 舊畫面留在 legacy 照樣守。
+describe("upstream pttbbs 產的文摘：舊版 MODE_DIGEST 子列表（Tab，bbs.c#board_digest）", () => {
   test("標題列「文摘《板》」、底列「文摘列表」⇒ 子列表，重新整理不接手（s 會離開文摘）", () => {
-    const { buf, rowTexts, facts } = screenAt(digestFx, "digest");
+    const { buf, rowTexts, facts } = screenAt(digestModeFx, "digest");
     expect(rowTexts[0]).toMatch(/文摘《Gossip》/);
     expect(isSubListTitle(rowTexts[0])).toBe(true);
     expect(isSubListFooter(rowTexts[facts.rows - 1])).toBe(true);
@@ -1170,7 +1175,7 @@ describe("upstream pttbbs 產的文摘（Tab，bbs.c#board_digest）", () => {
   });
 
   test("文摘的編號是自己的：只有收進文摘的兩篇，從 1 重新編", () => {
-    const { rowTexts } = screenAt(digestFx, "digest");
+    const { rowTexts } = screenAt(digestModeFx, "digest");
     const rows = rowTexts.filter((t) => parseListArticleNum(t) != null);
     expect(rows.map((t) => [parseListArticleNum(t), subjectOfListText(t)])).toEqual([
       [1, "[爆卦] 收進文摘的文章"],
@@ -1179,7 +1184,7 @@ describe("upstream pttbbs 產的文摘（Tab，bbs.c#board_digest）", () => {
   });
 
   test("文摘裡的 Q：AID 是 G 檔名（type 1），換得回 G.<時間>.A.<hex>", () => {
-    const { rowTexts } = screenAt(digestFx, "info");
+    const { rowTexts } = screenAt(digestModeFx, "info");
     const found = rowTexts.map(parsePostInfoAid).filter(Boolean);
     expect(found).toHaveLength(1);
     expect(found[0].board).toBe("Gossip");
@@ -1190,11 +1195,11 @@ describe("upstream pttbbs 產的文摘（Tab，bbs.c#board_digest）", () => {
   // read_cmd_aid 卻沒用它 ⇒ 不切文摘、游標不動、也沒有「找不到」⇒ 落地檢查照樣過，
   // 接著 ⏎ 開的是游標原本那篇。所以送 # 之前一律換回原文的 M（toPostAid）。
   test("完整列表上 # 文摘的 G AID：游標不動、沒有錯誤 ⇒ 落地檢查會誤判；換成 M 才落在原文", () => {
-    const g = screenAt(digestFx, "info").rowTexts.map(parsePostInfoAid).filter(Boolean)[0].aid;
+    const g = screenAt(digestModeFx, "info").rowTexts.map(parsePostInfoAid).filter(Boolean)[0].aid;
     expect(g).toBe("5giJk-0-");
 
-    const at1 = screenAt(digestAidFx, "at-1");
-    const miss = screenAt(digestAidFx, "g-aid");
+    const at1 = screenAt(digestAidModeFx, "at-1");
+    const miss = screenAt(digestAidModeFx, "g-aid");
     expect(miss.facts.curY).toBe(at1.facts.curY); // 游標沒動
     // 同 list_session 組給 command queue 的 facts（kind／boardName／cursorRowNum）
     const nums = pageArticleNums(miss.rowTexts, miss.facts.curY);
@@ -1207,7 +1212,7 @@ describe("upstream pttbbs 產的文摘（Tab，bbs.c#board_digest）", () => {
     expect(subjectOfListText(miss.rowTexts[miss.facts.curY])).toBe("[爆卦] 收進文摘的文章");
 
     expect(toPostAid(g)).toBe("1giJk-0-");
-    const hit = screenAt(digestAidFx, "m-aid");
+    const hit = screenAt(digestAidModeFx, "m-aid");
     expect(subjectOfListText(hit.rowTexts[hit.facts.curY])).toBe("[新聞] 第二篇文摘");
   });
 
@@ -1215,7 +1220,7 @@ describe("upstream pttbbs 產的文摘（Tab，bbs.c#board_digest）", () => {
   // 新版（d3361184）：文摘是副本、不能回應／推文，bbs.c#read_post 換 read_digest_post_cmds（只有 s／#／Q），
   // footer 只剩「(])同主題下篇 (←)離開」⇒ 沒有「回應」＝unknown（單向推論的安全路徑，不是 mail）。
   test.each([
-    ["新版", digestFx, "unknown"],
+    ["0a247821", digestModeFx, "unknown"],
     ["舊版 2b27c997", digestLegacyFx, "reading"],
   ])("文摘裡開的文章（%s）：pager；← 回文摘（子列表），文摘上再 ← 回完整列表（不是離板）", (_, fx, footer) => {
     const article = screenAt(fx, "article");
@@ -1230,6 +1235,54 @@ describe("upstream pttbbs 產的文摘（Tab，bbs.c#board_digest）", () => {
     const plainFacts = { ...plain.facts, ...classifyListScreen(plain.facts) };
     expect(listModeOf(plain.facts)).toBe("plain");
     expect(landedOnBoardList(plainFacts, "gossip")).toEqual({ sub: false });
+  });
+});
+
+// c0ce95bf 起：文摘是看板精華區頂層的 DIGEST 目錄（bbs.c#enter_digest → board_gem），Tab 進的是精華區選單，
+// 文章是精華區文章；# 一個不在看板上的 AID（舊文摘的 G 檔名）會換成 M 到文摘找、直接開那篇（enter_digest_at）。
+describe("upstream pttbbs 產的文摘：新版精華區 DIGEST 目錄（Tab，bbs.c#enter_digest）", () => {
+  test("Tab ⇒ 精華區選單（標題列「◆ [文摘]」），項目＝收進文摘的兩篇；不是文章列表、重新整理不接手", () => {
+    const { buf, rowTexts, facts } = screenAt(digestFx, "digest", { perFrame: true });
+    expect(rowTexts[0]).toMatch(/^【精華文章】\s+◆ \[文摘\]\s+看板《Gossip》/);
+    expect(buf.isEssenceListScreen()).toBe(true);
+    expect(classifyListScreen(facts).kind).not.toBe("clean-list");
+    expect(refreshTargetFromFacts(searchGateFacts({ buf }), buf.pageState, {})).toBeNull();
+    const items = rowTexts.map(parseEssenceRow).filter(Boolean);
+    expect(items.map((r) => [r.num, r.kind, r.title])).toEqual([
+      [1, "file", "[爆卦] 收進文摘的文章"],
+      [2, "file", "[新聞] 第二篇文摘"],
+    ]);
+  });
+
+  test("文摘裡開的文章＝精華區文章（不給推文／回應）；← 回文摘選單、再 ← 回完整列表", () => {
+    const { buf } = screenAt(digestFx, "article", { perFrame: true });
+    expect(buf.pageState).toBe(3);
+    expect(buf.pagerContext()).toBe("essence");
+    const push = pushGateFacts({ buf });
+    expect(shouldInterceptPushKey({ key: "X", prefs: { enableLongPush: true, pushKeyOpensLongPush: true }, ...push })).toBe(false);
+
+    expect(screenAt(digestFx, "back", { perFrame: true }).buf.isEssenceListScreen()).toBe(true);
+
+    const plain = screenAt(digestFx, "plain");
+    const plainFacts = { ...plain.facts, ...classifyListScreen(plain.facts) };
+    expect(listModeOf(plain.facts)).toBe("plain");
+    expect(landedOnBoardList(plainFacts, "gossip")).toEqual({ sub: false });
+  });
+
+  test("完整列表上 # 舊文摘的 G AID ⇒ 直接開文摘裡那篇（精華區文章）；換成 M（toPostAid）則落在看板原文", () => {
+    const g = screenAt(digestAidFx, "g-aid", { perFrame: true });
+    expect(g.buf.pageState).toBe(3);
+    expect(g.rowTexts[1]).toMatch(/\[新聞\] 第二篇文摘/);
+    // 沒先看到精華區選單（同一幀直接開文）⇒ 認不出是精華區，footer 沒有「回應」＝unknown（不當看板文章）。
+    // app 自己送 # 一律先 toPostAid 換成 M，不會走到這裡；使用者手打舊 G AID 才會。
+    expect(g.buf.pagerContext()).toBe("unknown");
+    expect(screenAt(digestAidFx, "g-back", { perFrame: true }).buf.isEssenceListScreen()).toBe(true);
+    const back = screenAt(digestAidFx, "g-plain");
+    expect(landedOnBoardList({ ...back.facts, ...classifyListScreen(back.facts) }, "gossip")).toEqual({ sub: false });
+
+    expect(toPostAid("5giJk-0-")).toBe("1giJk-0-");
+    const hit = screenAt(digestAidFx, "m-aid");
+    expect(subjectOfListText(hit.rowTexts[hit.facts.curY])).toBe("[新聞] 第二篇文摘");
   });
 });
 

@@ -113,6 +113,49 @@ test("upstream 改名的欄位新舊都編得過：呼叫器只經 UT_WMSG 寫�
   expect(gen).toMatch(/grep -qs '\^live_run\(' more\.c livepost\.c/);
 });
 
+test("bof header 搬到 bof/include（upstream 3bbb5c06）：driver.c／vers.c 都經 $INCS 編，有該目錄就加 -I", () => {
+  const dir = path.join(__dirname, "../../tools/ptt-src-screens");
+  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
+  expect(gen).toMatch(/\[ -d \.\.\/bof\/include \] && INCS="\$INCS -I\.\.\/bof\/include"/);
+  const compiles = gen.split("\n").filter((l) => /^clang .* -c /.test(l));
+  expect(compiles.length).toBe(2); // vers.c、driver.c
+  for (const l of compiles) {
+    expect(l).toContain("$INCS");
+    expect(l).not.toContain("-I../include"); // 只寫在 INCS，不各自寫死
+  }
+  expect(gen).toMatch(/grep -qs 'bof_files_format_comment' \.\.\/include\/bof_files\.h \.\.\/bof\/include\/bof_files\.h/);
+});
+
+test("精華區只在 gem.svc（upstream 74023bbe）：generate.sh 編 upstream 的 gem.svc，driver 種完 man/ 才起它並匯入", () => {
+  const dir = path.join(__dirname, "../../tools/ptt-src-screens");
+  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
+  expect(gen).toMatch(/grep -qs 'gem_root_import' "\$P\/include\/gem\.h"/);
+  expect(gen).toMatch(/make -C "\$P\/service\/gem" "\$X" gem\.svc/);
+  expect(gen).toMatch(/export PTT_SRC_GEM_SVC/);
+  expect(gen).toMatch(/-DHAS_GEM_SVC="\$HAS_GEM_SVC"/);
+  expect(gen).toMatch(/-DHAS_GEM_DIGEST="\$HAS_GEM_DIGEST"/);
+
+  const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");
+  const code = c.replace(/\/\/.*$/gm, ""); // 註解不算
+  // 種完（seed）才起 gem.svc：匯入讀的是 seed 寫好的 man/
+  expect(code).toMatch(/seed\(argv\[2\]\);\n#if HAS_GEM_SVC\n\s+start_gem_svc\(\);/);
+  const start = code.match(/static void start_gem_svc\(void\)\n\{([\s\S]*?)\n\}/);
+  expect(start).not.toBeNull();
+  // driver 被 capture.mjs 收掉時跟著走；-D＝前景（不 fork 到背景，否則 PDEATHSIG 沒用、場景間殘留）
+  expect(start[1]).toMatch(/prctl\(PR_SET_PDEATHSIG, SIGKILL\)/);
+  expect(start[1]).toMatch(/execl\(svc, svc, "-D", "-bbshome", home, "-socket", sock/);
+  expect(start[1]).toMatch(/gem_set_socket\(sock\)/);
+  expect(start[1]).toMatch(/gem_root_import\(root\)/);
+  // 文摘不經 gem_digest_add：項目時間是 gem.svc 的現在時間 ⇒ fixture 日期欄每天不同；寫成 man/ 檔案釘 FIXED_NOW 後匯入
+  expect(code).not.toMatch(/gem_digest_add\(/);
+  const digest = code.match(/static void seed_gem_digests\(void\)\n\{([\s\S]*?)\n\}/);
+  expect(digest).not.toBeNull();
+  expect(digest[1]).toMatch(/struct utimbuf ut = \{ FIXED_NOW, FIXED_NOW \}/);
+  expect(digest[1]).toMatch(/utime\(ddir, &ut\)/);
+  expect(digest[1]).toMatch(/GEM_DIGEST_DIR/);
+  expect(digest[1]).toMatch(/GEM_DIGEST_TITLE/);
+});
+
 test("送鍵之後沒有任何輸出 ⇒ CaptureError（鍵在 upstream 失效，不存空幀）", async () => {
   await expect(runScene(FAKE, "seed", scene("mute", [{ name: "a" }, { keys: "h", name: "b" }]), TIMING)).rejects.toThrow(
     /第 1 步/,

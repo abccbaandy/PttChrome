@@ -55,10 +55,17 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # upstream 74023bbe 起精華區只在 gem.svc（Go＋cgo），generate.sh 編它給 driver 用（見 driver.c#start_gem_svc）。
+      # 版本照 upstream 的 go.mod；舊 upstream 沒有 service/ 就不需要（generate.sh 自己判斷）。
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: 3rd_script/pttbbs/service/go.mod
+          cache: false
       - name: Toolchain
         run: |
           clang --version | head -1
           objcopy --version | head -1
+          go version
       - name: Generate screens from upstream source
         run: sh tools/ptt-src-screens/generate.sh 3rd_script/pttbbs
       # 綠也印：畫面跟 repo 裡的 fixture 不同＝upstream 改了這個畫面。changed／hash 給 changed job

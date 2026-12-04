@@ -376,6 +376,133 @@ static void inject_waterballs(void)
     }
 }
 
+#if HAS_GEM_SVC
+// upstream 74023bbe 起精華區只在 gem.svc（service/gem，Go）：mbbsd/gem.c 的列表與文章都經
+// common/bbs/gem.c 問它，man/ 下的檔案只剩 gem.ctl import 的來源。seed 照舊寫 man/（E 列），
+// 種完由 start_gem_svc 起一個 upstream 自己的 gem.svc（generate.sh 編好、經 PTT_SRC_GEM_SVC 傳進來），
+// 用 gem_root_import 匯入有精華區的看板（＝gem.ctl import），再補上文摘（gem_digest_add）。
+#include <signal.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include "gem.h"
+#define MAX_GEM 16
+static char gem_boards[MAX_GEM][IDLEN + 1];
+static int gem_board_count = 0;
+static struct {
+    char board[IDLEN + 1];
+    fileheader_t fh;
+    char fpath[PATHLEN];
+} gem_digests[MAX_GEM];
+static int gem_digest_count = 0;
+
+static void gem_note_board(const char *bname)
+{
+    for (int i = 0; i < gem_board_count; i++)
+        if (strcmp(gem_boards[i], bname) == 0) return;
+    if (gem_board_count >= MAX_GEM) die("too many gem boards");
+    STRLCPY(gem_boards[gem_board_count++], bname);
+}
+
+#if HAS_GEM_DIGEST
+// 文摘（upstream c0ce95bf）：bbs.c#good_post 的 gem_digest_add 在精華區頂層加一個 GEM_DIGEST_DIR 目錄
+// （common/bbs/gem_digest.c#digest_dir_item）、裡面放文章副本（#digest_item）。這裡寫成同樣兩筆的
+// man/ 檔案、跟 E 列一起經 gem_root_import 匯入，不直接呼叫 gem_digest_add：它的項目時間是 gem.svc
+// 的現在時間（Go，driver 釘死的 time() 管不到），列表日期欄每天不同 ⇒ fixture 不穩；匯入則保留
+// 檔案 mtime（跟 E 列一樣釘成 FIXED_NOW）。種完才寫（seed 讀完）＝目錄排在 E 列之後，同 good_post
+// 在精華區已有內容後才收第一篇。
+static void seed_gem_digests(void)
+{
+    char apath[PATHLEN], ddir[PATHLEN], path[PATHLEN], cmd[PATHLEN * 2];
+    struct utimbuf ut = { FIXED_NOW, FIXED_NOW };
+    for (int i = 0; i < gem_digest_count; i++) {
+        const char *bname = gem_digests[i].board;
+        const fileheader_t *post = &gem_digests[i].fh;
+        setapath(apath, bname);
+        snprintf(ddir, sizeof(ddir), "%s/" GEM_DIGEST_DIR, apath);
+        if (access(ddir, F_OK) < 0) {
+            snprintf(cmd, sizeof(cmd), "mkdir -p %s", ddir);
+            if (system(cmd)) die("mkdir digest");
+            fileheader_t h;  // digest_dir_item
+            memset(&h, 0, sizeof(h));
+            STRLCPY(h.filename, GEM_DIGEST_DIR);
+            STRLCPY(h.owner, "SYSOP");
+            STRLCPY(h.title, GEM_DIGEST_TITLE);
+            fhdr_set_date(&h, (time4_t)time(NULL));
+            snprintf(path, sizeof(path), "%s/" FN_DIR, apath);
+            if (append_record(path, &h, sizeof(h)) < 0) die("append_record digest dir");
+        }
+        fileheader_t h;  // digest_item
+        memset(&h, 0, sizeof(h));
+        STRLCPY(h.filename, post->filename);
+        if (h.filename[0] == 'G' || h.filename[0] == 'L')
+            h.filename[0] = 'M';
+        STRLCPY(h.owner, post->owner);
+        memcpy(h.date, post->date, sizeof(h.date));
+        snprintf(h.title, sizeof(h.title), "\xa1\xba %s", post->title);  // Big5「◇ 」
+        snprintf(path, sizeof(path), "%s/%s", ddir, h.filename);
+        if (Copy(gem_digests[i].fpath, path) < 0) die("digest copy");
+        if (utime(path, &ut) < 0) die("utime digest");
+        snprintf(path, sizeof(path), "%s/" FN_DIR, ddir);
+        if (append_record(path, &h, sizeof(h)) < 0) die("append_record digest");
+        if (utime(ddir, &ut) < 0) die("utime digest dir");
+        gem_note_board(bname);
+    }
+}
+#endif
+
+static void start_gem_svc(void)
+{
+#if HAS_GEM_DIGEST
+    seed_gem_digests();
+#endif
+    if (!gem_board_count) return;
+    const char *svc = getenv("PTT_SRC_GEM_SVC");
+    if (!svc || !*svc) die("PTT_SRC_GEM_SVC (gem.svc path)");
+    static char sock[PATHLEN];
+    char home[PATHLEN];
+    if (!getcwd(home, sizeof(home))) die("getcwd");
+    snprintf(sock, sizeof(sock), "%s/run/gem.svc.sock", home);
+    // etc/gem.svc.conf 空檔＝全用預設（config.Load），沒有的話 gem.svc 開檔失敗就結束。
+    if (system("mkdir -p run log db etc && : > etc/gem.svc.conf")) die("mkdir gem.svc dirs");
+    pid_t pid = fork();
+    if (pid < 0) die("fork gem.svc");
+    if (pid == 0) {
+        // driver 被 capture.mjs 收掉時跟著走（-D：前景、不 fork 到背景）。
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        int null = open("/dev/null", O_RDWR);
+        int logfd = open("log/gem.svc.out", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (null < 0 || logfd < 0) _exit(127);
+        // stdin／stdout 是 capture.mjs 的按鍵與畫面管線、fd 3 是實況推文：一個都不能碰。
+        dup2(null, 0); dup2(logfd, 1); dup2(logfd, 2);
+        for (int fd = 3; fd < 256; fd++) close(fd);
+        execl(svc, svc, "-D", "-bbshome", home, "-socket", sock, (char *)NULL);
+        _exit(127);
+    }
+    gem_set_socket(sock);
+    int up = 0;
+    for (int i = 0; i < 300 && !up; i++) {
+        int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+        struct sockaddr_un sa = { .sun_family = AF_UNIX };
+        STRLCPY(sa.sun_path, sock);
+        up = fd >= 0 && connect(fd, (struct sockaddr *)&sa, sizeof(sa)) == 0;
+        if (fd >= 0) close(fd);
+        if (!up) usleep(50 * 1000);
+    }
+    if (!up) die("gem.svc did not start (see log/gem.svc.out)");
+    for (int i = 0; i < gem_board_count; i++) {
+        char root[GEM_ROOT_SIZE];
+        snprintf(root, sizeof(root), "board:%s", gem_boards[i]);
+        if (gem_root_import(root) < 0) {
+            fprintf(stderr, "gem_root_import %s: %s\n", root, gem_last_error());
+            die("gem_root_import");
+        }
+    }
+}
+#elif HAS_GEM_DIGEST
+#error "gem_digest_add without gem.svc"
+#endif
+
 static void seed(const char *path)
 {
     FILE *fp = fopen(path, "r");
@@ -476,6 +603,18 @@ static void seed(const char *path)
             STRLCPY(last_article, fpath);
             // 收入文摘：同 bbs.c#good_post——檔名首字換成 G 複製一份、filemode 清零後
             // append 到看板的 fn_mandex（文摘模式的 .DIR，stuff.c#setbdir），原文掛 FILE_DIGEST。
+            // upstream c0ce95bf 起文摘改成精華區的 DIGEST 目錄（fn_mandex、MODE_DIGEST 都拿掉）：
+            // g 走 common/bbs/gem_digest.c#gem_digest_add（bbs.c#good_post 同一條），不再掛 FILE_DIGEST；
+            // 它要 gem.svc ⇒ 先記下來，種完由 start_gem_svc 補。
+#if HAS_GEM_DIGEST
+            if (strchr(f[4], 'g')) {
+                if (gem_digest_count >= MAX_GEM) die("too many digests");
+                STRLCPY(gem_digests[gem_digest_count].board, bname);
+                gem_digests[gem_digest_count].fh = fh;
+                STRLCPY(gem_digests[gem_digest_count].fpath, fpath);
+                gem_digest_count++;
+            }
+#else
             if (strchr(f[4], 'g')) {
                 fileheader_t digest = fh;
                 digest.filename[0] = 'G';
@@ -487,6 +626,7 @@ static void seed(const char *path)
                 if (append_record(dir, &digest, sizeof(digest)) < 0) die("append_record digest");
                 fh.filemode |= FILE_DIGEST;
             }
+#endif
             setbdir(dir, bname);
             if (append_record(dir, &fh, sizeof(fh)) < 0) die("append_record");
         } else if (f[0][0] == 'E' && n >= 3) {
@@ -517,6 +657,9 @@ static void seed(const char *path)
             if (utime(fpath, &ut) < 0) die("utime man");
             snprintf(dir, sizeof(dir), "%s/" FN_DIR, apath);
             if (append_record(dir, &fh, sizeof(fh)) < 0) die("append_record man");
+#if HAS_GEM_SVC
+            gem_note_board(bname);
+#endif
         } else if (f[0][0] == 'N' && n >= 2) {
             if (!bid) die("N before B");
             char fpath[PATHLEN];
@@ -619,6 +762,9 @@ int main(int argc, char *argv[])
     if (system(cmd)) die("mkdir home");
 
     seed(argv[2]);
+#if HAS_GEM_SVC
+    start_gem_svc();
+#endif
 
     // init_io 沒叫的話 pfterm 的輸出緩衝不存在，什麼都不會寫出來。
     init_io();

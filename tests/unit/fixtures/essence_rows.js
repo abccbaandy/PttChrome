@@ -9,6 +9,17 @@ export const ESSENCE_ROWS = [
   ...Array(19).fill(" ".repeat(80)),
   " 精華列表  (F)寄回信箱 (c)複製項目 (→)讀取資料 (/)搜尋       (←)離開 (h)說明  ",
 ];
+// gem.svc 版（upstream 74023bbe 起精華區只在 gem.svc，畫面由 mbbsd/gem.c 畫）：說明列多「[i]目錄索引」；
+// c0ce95bf 起文摘是精華區頂層的「◆ [文摘]」目錄（同板有收文摘就出現在這裡）。
+// 上面那份（announce.c 版）的 fixture 留在 ptt_src_screens_legacy/essence_0a247821.json。
+export const ESSENCE_ROWS_GEM = [
+  ESSENCE_ROWS[0],
+  "[→]讀取資料 [/]搜尋 [i]目錄索引                                                ",
+  ESSENCE_ROWS[2],
+  ESSENCE_ROWS[3],
+  "      2.  ◆ [文摘]                                     SYSOP        [09/27/26] ",
+  ...ESSENCE_ROWS.slice(5),
+];
 export const ESSENCE_HEADER_ROW_INDEX = 2;
 export const ESSENCE_ITEM_ROWS = [3];
 

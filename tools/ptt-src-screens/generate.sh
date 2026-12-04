@@ -52,9 +52,22 @@ if [ -d "$P/bof" ]; then
   make -j8 -C "$P/bof" "$X" libbof.a >>"$OUT/build.log" 2>&1 || { tail -60 "$OUT/build.log"; exit 2; }
 else BOF_LIBS=; fi
 make -j8 -C "$P/mbbsd" "$X" >>"$OUT/build.log" 2>&1 || { tail -60 "$OUT/build.log"; exit 2; }
+# 精華區服務（upstream 74023bbe 起精華區只在 gem.svc，announce.c 拿掉）：編 upstream 自己的 gem.svc（Go＋cgo
+# 連 libcmbbs），driver 種完 man/ 後起它、匯入（見 driver.c#start_gem_svc）。舊 upstream 沒有 service/gem 就不接。
+if [ -f "$P/service/gem/main.go" ] && grep -qs 'gem_root_import' "$P/include/gem.h"; then
+  HAS_GEM_SVC=1
+  command -v go >/dev/null || { echo 'go not found (upstream gem.svc 要 Go)'; exit 2; }
+  make -C "$P/service/gem" "$X" gem.svc >>"$OUT/build.log" 2>&1 || { tail -60 "$OUT/build.log"; exit 2; }
+  PTT_SRC_GEM_SVC="$P/service/gem/gem.svc"; export PTT_SRC_GEM_SVC
+else HAS_GEM_SVC=0; fi
 
 cd "$P/mbbsd" || exit 2
-clang -w -I../include -c vers.c -o "$OUT/vers.o" || exit 2
+# bof 的 header（bof.h／bof_files.h…）：upstream 3bbb5c06 前在 include/，之後搬到 bof/include/
+# （bbs.h 照樣 #include "bof.h"，pttbbs.mk 加 -I$(SRCROOT)/bof/include）⇒ 有這個目錄就跟著加。
+INCS=-I../include
+[ -d ../bof/include ] && INCS="$INCS -I../bof/include"
+# shellcheck disable=SC2086
+clang -w $INCS -c vers.c -o "$OUT/vers.o" || exit 2
 objcopy --redefine-sym main=ptt_main mbbsd.o "$OUT/mbbsd_nomain.o" || exit 2
 # 連 mbbsd 的其餘物件檔。排除：mbbsd.o（上面改名過的那份才用）、vers.o（上面重編）、
 # screen.o（非 pfterm 的畫面層，USE_PFTERM 下沒有內容）、以及**任何自帶 main 的物件**
@@ -91,11 +104,13 @@ if grep -q 'pmore_feed_comment' ../include/proto.h || grep -qs '^live_run(' more
 if grep -q 'vkey_sync_ipc' ../include/proto.h; then HAS_IPC_SYNC=1; LIVE_WRAP=$LIVE_WRAP,--wrap=ipc_get_fd; else HAS_IPC_SYNC=0; fi
 if grep -q 'mbbsd_ipc_handler' ../include/proto.h; then IPC_HANDLER=mbbsd_ipc_handler; else IPC_HANDLER=wmsg_ipc_handler; fi
 # upstream f72c44a5：FormatCommentString 改名 bof_files_format_comment（driver 的實況推文用它排版）。
-if grep -qs 'bof_files_format_comment' ../include/bof_files.h; then HAS_BOF_FORMAT_COMMENT=1; else HAS_BOF_FORMAT_COMMENT=0; fi
+if grep -qs 'bof_files_format_comment' ../include/bof_files.h ../bof/include/bof_files.h; then HAS_BOF_FORMAT_COMMENT=1; else HAS_BOF_FORMAT_COMMENT=0; fi
 # upstream 01dc2b11：留言主題存進 userec（pmore 設定頁 o c ⇒ pwcuSetCommentTheme ⇒ PWCU 要 usernum＋.PASSWDS，
 # driver 都沒有 ⇒ assert SIGABRT）⇒ --wrap 掉、只寫 cuser（見 driver.c）。舊 upstream 沒這個函式就不接。
 if grep -q 'pwcuSetCommentTheme' ../include/proto.h; then HAS_COMMENT_THEME=1; CONTENT_WRAP=$CONTENT_WRAP,--wrap=pwcuSetCommentTheme; else HAS_COMMENT_THEME=0; fi
-clang -g -O0 -w -I../include -DBBSHOME='"/root"' -DFH_RATING="$FH_RATING" -DBH_MODERATORS="$BH_MODERATORS" -DHAS_IPC_FD="$HAS_IPC_FD" -DHAS_LIVE="$HAS_LIVE" -DHAS_CONTENT="$HAS_CONTENT" -DHAS_ACTIVITY_MSG="$HAS_ACTIVITY_MSG" -DHAS_ACTIVITY_SLOW="$HAS_ACTIVITY_SLOW" -DHAS_IPC_SYNC="$HAS_IPC_SYNC" -DIPC_HANDLER="$IPC_HANDLER" -DHAS_BOF_FORMAT_COMMENT="$HAS_BOF_FORMAT_COMMENT" -DHAS_COMMENT_THEME="$HAS_COMMENT_THEME" -c "$HERE/driver.c" -o "$OUT/driver.o" || exit 2
+# upstream c0ce95bf：文摘搬進精華區 DIGEST 目錄（fn_mandex 拿掉）⇒ seed 的 g 改呼叫 gem_digest_add（見 driver.c）。
+if grep -qs 'gem_digest_add' ../include/gem.h; then HAS_GEM_DIGEST=1; else HAS_GEM_DIGEST=0; fi
+clang -g -O0 -w $INCS -DHAS_GEM_SVC="$HAS_GEM_SVC" -DHAS_GEM_DIGEST="$HAS_GEM_DIGEST" -DBBSHOME='"/root"' -DFH_RATING="$FH_RATING" -DBH_MODERATORS="$BH_MODERATORS" -DHAS_IPC_FD="$HAS_IPC_FD" -DHAS_LIVE="$HAS_LIVE" -DHAS_CONTENT="$HAS_CONTENT" -DHAS_ACTIVITY_MSG="$HAS_ACTIVITY_MSG" -DHAS_ACTIVITY_SLOW="$HAS_ACTIVITY_SLOW" -DHAS_IPC_SYNC="$HAS_IPC_SYNC" -DIPC_HANDLER="$IPC_HANDLER" -DHAS_BOF_FORMAT_COMMENT="$HAS_BOF_FORMAT_COMMENT" -DHAS_COMMENT_THEME="$HAS_COMMENT_THEME" -c "$HERE/driver.c" -o "$OUT/driver.o" || exit 2
 # --wrap：driver.c 接住 upstream 等 stdin 的阻塞點，在 stdout 標出幀尾（WAIT_MARK，見 driver.c）；
 # passwd_query 一律「查不到」（板主 id 從 SHM->userid 來，見 driver.c#set_moderators）。
 # shellcheck disable=SC2086

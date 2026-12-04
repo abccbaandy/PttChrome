@@ -92,9 +92,9 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | `editor` | `read:Mine`／24 | `E` | 編輯器底列「編輯文章」＋狀態框 ⇒ `pageState` 6；`image_upload.decideInsertMode`：編輯器／推文內容列送字，型別選單／確定／列表／文章走剪貼簿；^X 檔案處理 `prompt_choices` editorSave（be3ce30 起 row 1 是「[S/V]儲存」，舊版「[S]」） |
 | `editor_prompt` | `read:Mine`／24 | `E` `^S` `ab` `⏎` | 編輯器裡倒數第二列的 prompt（`[搜尋]關鍵字:`、`區分大小寫(Y/N/Q)?`）：底列「編輯文章」還在、pageState 6，但游標在輸入欄 ⇒ `isEditorTypingNow` false：編輯器輸入框不出現、上傳網址走剪貼簿 |
 | `board_complete` | `menu`／24 | `s` `M` 空白 `x` `o` 空白 | 選看板自動完成：`parseBoardPromptFrame` 讀輸入欄／候選（依板名排序）、被拒的字輸入欄不變（`boardQueryResult` rejected）、中間幀的舊清單、唯一補完 `resolvedBoardName` |
-| `digest_aid` | `read:Gossip`／24 | `1⏎` `#5giJk-0-⏎` `#1giJk-0-⏎` | 完整列表上 # 文摘的 G AID：新版 `read_cmd_aid` 丟掉 `select_by_aid` 設的 default_ch=Tab ⇒ 不切文摘、游標不動、沒有錯誤，`aidSearchLanded` 照樣過；換成原文的 M（`aid_codec.toPostAid`）才落在原文 |
-| `essence` | `read:Gossip`／24 | `z` `⏎` `←` `←` | 看板精華區：標題列【精華文章】、pageState 1；開的文章 footer 舊版跟看板文章一字不差、e7acb746 起是共用鍵表（沒有「回應」）（`b_man` 不 `setutmpmode`，currstat 還是 READING）⇒ `TermBuf.pagerContext()` 回 `'essence'`，重新整理／推文攔截／手機工具列推回分享都不給；回文章列表後旗標清掉 |
-| `digest` | `read:Gossip`／24 | `Tab` `Q` 空白 `⏎` `←` `←` | 文摘：標題列「文摘《板》」＋底列「文摘列表」⇒ 子列表（`listModeOf` select、重新整理不接手）、自己的編號空間；文摘裡 Q 的 AID 是 G 檔名（type 1）；文章是 pager，footer 舊版有「(y)回應(X)推文」＝reading，d3361184 起文摘是副本、鍵表 `read_digest_post_cmds` 只有 s／#／Q ⇒ footer「(])同主題下篇」＝unknown（舊版 fixture 留在 legacy `digest_2b27c997.json`）；文章裡 ← 回文摘、文摘上 ← 是 `board_digest` 回完整列表不是離板（`landedOnBoardList` 的 sub；`_enqueueLeaveSubList` 的依據） |
+| `digest_aid` | `read:Gossip`／24 | `1⏎` `#5giJk-0-⏎` `←` `←` `#1giJk-0-⏎` | 完整列表上 # 文摘的 G AID：c0ce95bf 起 `read_cmd_aid` 在看板找不到就把檔名首字換 M、到文摘找（`enter_digest_at`）⇒ 直接開文摘裡那篇（精華區文章，footer unknown），← 回文摘選單、再 ← 回列表；換成原文的 M（`aid_codec.toPostAid`）落在看板原文。舊版（`select_by_aid` 設的 default_ch=Tab 被丟掉 ⇒ 不切文摘、游標不動、沒有錯誤，`aidSearchLanded` 照樣過）留在 legacy `digest_aid_0a247821.json` |
+| `essence` | `read:Gossip`／24 | `z` `⏎` `←` `←` | 看板精華區：標題列【精華文章】、pageState 1；開的文章 footer 舊版跟看板文章一字不差、e7acb746 起是共用鍵表（沒有「回應」）（`b_man` 不 `setutmpmode`，currstat 還是 READING）⇒ `TermBuf.pagerContext()` 回 `'essence'`，重新整理／推文攔截／手機工具列推回分享都不給；回文章列表後旗標清掉。74023bbe 起由 `mbbsd/gem.c` 畫（說明列多「[i]目錄索引」），同板有文摘時頂層多一個「◆ [文摘]」目錄；announce.c 版留在 legacy `essence_0a247821.json` |
+| `digest` | `read:Gossip`／24 | `Tab` `⏎` `←` `←` | 文摘：c0ce95bf 起是看板精華區頂層的 DIGEST 目錄（`bbs.c#enter_digest` → `board_gem`）⇒ Tab 進的是精華區選單（標題列「【精華文章】 ◆ [文摘]」、`isEssenceListScreen`、kind otherMenu），文章是精華區文章（`pagerContext` essence），← 回文摘選單、再 ← 回完整列表。舊版（MODE_DIGEST 讀 `fn_mandex` 的「文摘《板》」子列表：`listModeOf` select、自己的編號空間、Q 的 AID 是 G 檔名、文摘上 ← 是 `board_digest` 回完整列表＝`landedOnBoardList` 的 sub、`_enqueueLeaveSubList` 的依據）留在 legacy `digest_0a247821.json`（footer「(])同主題下篇」＝unknown）與 `digest_2b27c997.json`（d3361184 之前，footer 有「(y)回應(X)推文」＝reading） |
 | `mark_read_prompt` | `read:Test`／24 | `v` | 文章列表 v 的「設定所有文章 …」prompt（`markReadPromptShown`）；是輸入欄 ⇒ 逃生送 ^C |
 | `goodbye` | `menu`／24 | `G⏎` `y⏎` | 一鍵登出：主功能表不送逃生鍵、確認 prompt（`isGoodbyeConfirm`）、停留時間是 pressanykey（`isAnyKeyPause`） |
 | `waterball_default` | `wmsg:default`／24 | ^R ×4 | `classifyReplyScreen`：第一下 prompt、之後訊息回顧選中 carol → bob → alice；`nextReplyStep` |
@@ -183,6 +183,18 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   場景用 `env: { PTT_SRC_ACTIVITY_SLOW: 'board,read,aid' }`（capture.mjs 傳給 driver）指定哪幾種要通知，各一次；沒設＝不通知。
 - 場景每一步都要有輸出（沒有就報「第 N 步沒有任何輸出」exit 2）：upstream 把某個鍵改成「忽略」時（例：490ceaf 實況只認 q 離開），改用新舊版都有反應的鍵。
 - driver.c 本身是 UTF-8：要寫 Big5 字串用跳脫序列，且拆開寫（`"\xc3" "D"`，否則 `\xc3D` 被吃成一個跳脫）。
+
+- **bof header 搬家**（3bbb5c06）：`bof.h`／`bof_files.h`… 從 `include/` 搬到 `bof/include/`（`bbs.h` 照樣
+  `#include "bof.h"`）⇒ 編 vers.c／driver.c 的 `$INCS` 有 `bof/include` 就加 `-I`（症狀：`'bof.h' file not found`）。
+- **精華區只在 gem.svc**（74023bbe，`service/gem`，Go＋cgo 連 libcmbbs；announce.c 拿掉、mbbsd/gem.c 全經
+  `common/bbs/gem.c` 問它）：`generate.sh` 看 `include/gem.h` 有 `gem_root_import` 就 `make -C service/gem gem.svc`
+  （要 Go，nightly 用 `actions/setup-go` 照 `service/go.mod`），以 `PTT_SRC_GEM_SVC` 傳給 driver。driver 種完 `man/`
+  （E 列）後 `start_gem_svc`：fork＋`PR_SET_PDEATHSIG` 起 `gem.svc -D -bbshome <場景 home>`（前景，driver 被收掉就跟著走）、
+  `gem_set_socket` 指過去、`gem_root_import("board:<板>")` 匯入。匯入保留檔案 mtime ⇒ 日期欄照舊釘 `FIXED_NOW`。
+- **文摘搬進精華區**（c0ce95bf，`-DHAS_GEM_DIGEST`：`gem.h` 有 `gem_digest_add`；`fn_mandex`／`MODE_DIGEST` 拿掉）：
+  seed 的 `g` 改成照 `common/bbs/gem_digest.c` 的 `digest_dir_item`／`digest_item` 寫 `man/…/DIGEST/` 的兩筆、跟 E 列
+  一起匯入。**不直接呼叫 `gem_digest_add`**：它的項目時間是 gem.svc（Go）的現在時間，driver 釘死的 `time()` 管不到
+  ⇒ 文摘列表日期欄每天不同、nightly 天天報「畫面變了」。
 
 upstream 再弄壞 build（新的必要 conf、新的需要排除的物件）時 generate 會紅（exit 2）：修法補進
 generate.sh 並記在這節。

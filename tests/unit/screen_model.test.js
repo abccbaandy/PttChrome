@@ -292,8 +292,8 @@ const KIND_CENSUS = {
   board_switch:
     "list=list article=article prompt=article note=pass notes-list=list test-list=list article-2=article rejected=list note-again=pass notes-list-again=list",
   class_list: "menu=menu root=otherMenu group=list",
-  digest: "list=list digest=list info=pass article=article back=list plain=list",
-  digest_aid: "list=list at-1=list g-aid=list m-aid=list",
+  digest: "list=list digest=otherMenu article=article back=otherMenu plain=list",
+  digest_aid: "list=list at-1=list g-aid=article g-back=otherMenu g-plain=list m-aid=list",
   editor: "list=list edit=editor save-menu=unknown",
   editor_prompt: "list=list edit=editor search=editor search-typed=editor case-prompt=editor",
   essence: "list=list menu=otherMenu article=article back=otherMenu list-again=list",
