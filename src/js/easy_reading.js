@@ -794,6 +794,21 @@ EasyReading.prototype._armWatchdog = function() {
     this._watchdogTimer = null;
     if (this._inFlightSig == null || this._inFlightSig !== this._watchdogSig)
       return;  // answered (or reset) in the meantime — nothing to recover
+    // Server bytes are in the buffer but not processed yet (the 30ms notify is still
+    // queued, or a BSU frame is open): the answer is arriving, the key was not lost.
+    // With a busy main thread the expired timers run in expiry order, so this one can
+    // fire between the last onData and the notify that would mark the transaction
+    // answered — a recovery key then lands in the middle of the response (P4). Re-arm
+    // instead; if the screen is still unanswered after that, the next expiry recovers.
+    const buf = this._termBuf;
+    if (buf && (buf.timerUpdate || buf.inSyncUpdate)) {
+      this._core.debugRecorder?.log('easyReading.watchdog', {
+        action: 'rearm', inFlightSig: this._inFlightSig,
+        pendingNotify: !!buf.timerUpdate, inSyncUpdate: !!buf.inSyncUpdate
+      });
+      this._armWatchdog();
+      return;
+    }
     this._maybeSendPageDown(this._inFlightKeys, /* recovery */ true);
   }, PAGE_DOWN_GRACE_MS + 20);
 };
