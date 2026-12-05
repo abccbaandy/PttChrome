@@ -70,6 +70,7 @@
     "triage:recordings": "yarn kill:dev && playwright test --project=offline-triage"
   },
   "resolutions": {
-    "@grpc/grpc-js": "^1.13.6"
+    "@grpc/grpc-js": "^1.13.6",
+    "tar": "^8.0.2"
   }
 }
