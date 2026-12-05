@@ -1103,6 +1103,8 @@ TermView.prototype = {
             ? this._captureRowAnchor() : null;
           this._renderScreenLines(this.buf.pageLines, /* dropHidden */ true, /* inlinePreview */ true, /* hoverPreview */ false, this._pageRenderOverrides());
           if (stitchAnchor) this._restoreRowAnchor(stitchAnchor);
+          // 底列在 accumulatePageLines 裡量的是渲染前的 DOM ⇒ 新列進 DOM 之後再量一次（見 _watchFooterScroll）。
+          this._scheduleFooterRefresh();
           if (liveFollow && this.bbscore && this.bbscore.easyReading)
             this.bbscore.easyReading._stickBottom();
         }
@@ -3947,20 +3949,35 @@ TermView.prototype = {
     return srow;
   },
 
-  // 捲動時重畫底列（rAF 合併）；只在上一次真的換成「讀到哪」時才做事。控制器跟 view 同壽。
+  // 捲動或版面變動時重畫底列（rAF 合併）；只在上一次真的換成「讀到哪」時才做事。控制器跟 view 同壽。
+  //
+  // 版面變動也要算：底列是在 accumulatePageLines 結尾鏡像的，那時新列還沒渲染進 DOM、
+  // 行內預覽的佔位盒還沒撐高（IntersectionObserver → mount → onLoad 是非同步的）。之後
+  // 內容長高卻沒有捲動、PTT 也不再送畫面 ⇒ 底列停在量的那一刻（實例：DOM 還比視窗矮時量到
+  // 「整篇放得下＝讀到 100%／白字藍底」，人其實在文章開頭）。兩個補算點：
+  //   - 好讀長頁渲染完（redraw 呼叫 _scheduleFooterRefresh）；
+  //   - 行內預覽尺寸變了（inline_preview_slot 的 onResize 發 bubbling 的 previewresize）。
+  // **不要改成對 screenRoot／#mainContainer 掛 ResizeObserver**：它們是預覽 slot 的淺層祖先，
+  // slot 的 observer 回呼一改高度，祖先這一幀就送不到 ⇒ 「ResizeObserver loop」錯誤，
+  // 被 tests/e2e/helpers/resize_observer_guard.js 判成本專案的迴圈。
   _watchFooterScroll: function() {
     var disp = this.mainDisplay;
     if (this._footerScrollWatching || !disp || typeof disp.addEventListener !== 'function') return;
     this._footerScrollWatching = true;
     var self = this;
-    disp.addEventListener('scroll', function() {
-      if (!self._footerProgressOn || self._footerRaf || typeof requestAnimationFrame !== 'function') return;
-      self._footerRaf = requestAnimationFrame(function() {
-        self._footerRaf = 0;
-        if (self._footerProgressOn && self.lastRowDiv && self.lastRowDiv.style.display === 'block')
-          self._mirrorStatusRowToFooter();
-      });
-    }, { passive: true });
+    var schedule = function() { self._scheduleFooterRefresh(); };
+    disp.addEventListener('scroll', schedule, { passive: true });
+    disp.addEventListener('previewresize', schedule);
+  },
+
+  _scheduleFooterRefresh: function() {
+    if (!this._footerProgressOn || this._footerRaf || typeof requestAnimationFrame !== 'function') return;
+    var self = this;
+    this._footerRaf = requestAnimationFrame(function() {
+      self._footerRaf = 0;
+      if (self._footerProgressOn && self.lastRowDiv && self.lastRowDiv.style.display === 'block')
+        self._mirrorStatusRowToFooter();
+    });
   },
 
   // Toggle whole-row highlight for all comments by `userid` (click handler).

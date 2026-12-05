@@ -729,6 +729,9 @@ export function createInlinePreviewSlot(href, sizeMode = "normal") {
     }
     if (state.pinned !== prevPinned || state.aspect !== prevAspect) remember();
     logSlot("resize");
+    // 通知外層「版面變了、但沒有捲動」（好讀底列的讀到哪要重量，term_view._watchFooterScroll）。
+    // 只發事件、不碰版面 ⇒ 不會在 ResizeObserver 回呼裡造成迴圈。
+    node.dispatchEvent(new CustomEvent("previewresize", { bubbles: true }));
   }
 
   // memo 命中 ⇒ 這個節點在**第一幀**就要有高度，不能等 observer 回報（那是下一個
