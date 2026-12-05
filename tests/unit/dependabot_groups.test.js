@@ -37,11 +37,18 @@ test.each([
 });
 
 // yarn.lock 裡某套件解析到的版本（同名多筆時全收）。
-function lockedVersions(name) {
-  const lock = fs.readFileSync(path.join(ROOT, "yarn.lock"), "utf8");
-  const re = new RegExp(`^"${name.replace(/[/.]/g, "\\$&")}@[^\\n]*:\\n  version: (\\S+)`, "gm");
+function lockedVersions(name, lock = fs.readFileSync(path.join(ROOT, "yarn.lock"), "utf8")) {
+  const re = new RegExp(`^"${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}@[^\\n]*:\\n  version: (\\S+)`, "gm");
   return [...new Set([...lock.matchAll(re)].map((m) => m[1]))];
 }
+
+// 套件名要當字面比對：正規式特殊字元（含反斜線）全部跳脫，否則 `+`／`(` 這類字元會讓比對失準或直接 throw。
+test("lockedVersions 把套件名當字面字串比對", () => {
+  const lock = '"a+b@npm:^1":\n  version: 1.2.3\n\n"aab@npm:^1":\n  version: 9.9.9\n';
+  expect(lockedVersions("a+b", lock)).toEqual(["1.2.3"]);
+  expect(lockedVersions("x(y", '"x(y@npm:^1":\n  version: 2.0.0\n')).toEqual(["2.0.0"]);
+  expect(lockedVersions("c\\d", '"c\\d@npm:^1":\n  version: 3.0.0\n')).toEqual(["3.0.0"]);
+});
 
 // 手動新增同家族套件（`^5.1.1` 會解到最新 patch）也會跟 vitest 錯開：@vitest/* 的 peer 是精確 vitest 版本，
 // Yarn 報 YN0060，Dependabot 也可能被拖進「peer dependencies are incorrectly met」。
