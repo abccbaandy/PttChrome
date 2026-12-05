@@ -220,6 +220,8 @@ generate.sh 並記在這節。
 - **upstream 改的是檔案格式**（#339：推文改 `|id|內容|creation|N`）：種子還是舊格式時，新 pmore 會把它當一般內文原樣印，
   fixture 看起來像「畫面變了」。先讀 upstream service/post 的寫法改種子重產；舊 fixture 搬 `ptt_src_screens_legacy`，
   同一組測試兩代都跑（`describe.each`）。
+- **重產 fixture 前先查誰在讀它**：不只 unit，offline e2e 也直接拿 fixture 組卷（`grep -rl ptt_src_screens tests/e2e`）⇒
+  push 前要跑讀到被重產檔的 offline spec，只跑 unit 會漏。守舊版行為的 spec（例：`mobile_digest_status` 守舊版文摘子列表）改讀 legacy 那份。
 - **upstream 改 struct**（#254：BM→moderators[]；8d5a7928 rating→score）：照 `FH_RATING`／`BH_MODERATORS` 的作法在
   `generate.sh` 看 header 給 `-D`，新舊都要編得過；用 `git worktree` 開新舊 upstream 各產一次 fixture 比對。
 - **upstream 改了被 `--wrap` 的函式簽名**（#351）：舊 wrapper 不會編譯錯，而是執行期 SIGSEGV（「driver 異常結束」）。

@@ -880,6 +880,12 @@ axios/tippy/GM_config/國旗 IP 查詢(外部 osk2.me:9977 已失效)、滑鼠�
   - **這條的「假事件要給 mac 形態」延伸到 session 層**：`list_session`／`board_list_session`
     自己呼叫 `altRemapCharCode`，只寫 `key:'t'` 的 Windows 形態等於沒測到 mac
     （`tests/unit/list_keys.test.js`、`board_list_session.test.js` 已各補一條）。
+- **`pttchrome.modalShown` 是推導值，禁止直接賦值**：它是終端機鍵盤／焦點的總閘門，一律走
+  `App.setModalOpen(source, open)`（具名來源集合）。React 側由 `components/ContextMenu/index.jsx`
+  的 `useEffect` 依 render state 推導後呼叫。手動兩邊維護時，只要關閉路徑中途 throw 就會「畫面上有對話框、
+  app 卻以為沒有」→ 焦點永久被搶回隱藏 input `#t`，整頁只能重整才能打字。
+  守護：lint 規則 `pttchrome/no-modal-shown-assign`、`tests/unit/modal_shown_sources.test.js`、`tests/e2e/offline/connect_failure.offline.spec.js`。
+  界線：`showsInputHelper`／`showsLiveArticleHelper` 刻意**不算** modal（終端機仍收鍵盤），勿順手納入。
 
 ### B. BePTT 反編譯（外部參考，不可由本專案 code 反推）
 

@@ -57,6 +57,32 @@ Setup script 的輸出記在 `/root/.cache/pttchrome-cloud-setup.log`（第一�
 
 **字型對齊 CI**（`scripts/cloud-fonts.mjs`）：雲端容器多裝了 CI 的 Playwright image 沒有的 DejaVu，終端機字型 `MingLiu, monospace` 在 Linux 落到 monospace＝DejaVu Sans Mono（CI 是 WenQuanYi Zen Hei Mono），字寬不同 ⇒ `screen_sanity` 的 `gridMisaligned`、`recording_triage` 在雲端必紅、CI 綠。以 fontconfig `rejectfont`（`/etc/fonts/conf.d/99-pttchrome-ci-parity.conf`）排除，不刪套件。雲端看到這兩支紅，先 `fc-match monospace` 確認不是 DejaVu。
 
+## git 規則：本機 worktree 與雲端 session 的細節
+
+判準與每套一行的總規則在 `CLAUDE.md`「慣例」的 git 規則；這裡是兩種非主目錄環境的完整做法。
+
+**本機 worktree（多 session 並行）**
+- 測試只跑 `yarn test:unit`（自動限流 `maxWorkers` 2、`testTimeout` 20s）。
+- e2e／integration／record／android 由 `scripts/worktree.js` 以 **exit 2 拒絕**：會搶 8080／Docker 容器／PTT 登入預算／CPU，
+  且 Playwright `reuseExistingServer` 會靜默測到主目錄的 code。逃生門 `ALLOW_WORKTREE_E2E=1` 只在使用者確認主目錄沒在跑測試時用。
+- 自己開分支 `claude/<主題>`、commit、push、開 PR 到 `dev`，`yarn ci:status --branch <分支>` loop 修到全綠。
+- 停止條件：失敗與被測 code 無關 ⇒ 照 `docs/ci-troubleshooting.md` 判斷／`--rerun-failed`，不改 code；同一個失敗修 3 輪仍紅 ⇒ 停手回報。
+- **不自行合併**（等使用者）。live e2e 由主目錄 session 合回 `dev` 後統一跑一輪（登入預算）。
+- 「改渲染提交前必跑 e2e」在 worktree 以 CI 的 offline＋adverse 代替，交付時註明 live 未跑。
+
+**雲端 session（Claude Code on the web）**
+- 以 session 指定的工作分支（通常 `claude/*`）為準，**不要切回或直推 `dev`**；做完**要自己 commit＋push 到該分支**
+  （雲端容器結束即銷毀，沒 push＝工作全丟），需要時開 PR 到 `dev`。
+- **授權自行 merge PR**：PR 的 CI 全綠後自己 merge（不必等使用者），merge 後照 `CLAUDE.md`「合進 dev 後」等 dev 綠。
+- 本機主目錄那兩條（不開分支、不主動 commit）在雲端**不適用**；其餘 commit 前檢查（隱私 `git diff` 自查、`--stat` 行數相稱、補測試、README 新功能列表）照舊。
+- 雲端 CI：`deploy.yml` 只在 push `dev` 觸發，`claude/*` 分支要**開 PR 後**才會跑 `pr.yml`（同一份 `test.yml`）；
+  `yarn ci:status --branch <工作分支>` 查它（需 `GH_TOKEN`；沒有就明講「CI 未驗」，不可當綠）。
+  **PR 綠 ≠ dev 綠**：merge 進 `dev` 後要等 dev 的 run，不可 merge 完就結束 session。
+- 環境＝上面「雲端 session」那節的 Setup script＋SessionStart hook；改環境裝什麼就改 `scripts/cloud-setup.sh`。
+  `3rd_script/pttbbs` 是 `--depth 1` clone，要查歷史先 `git fetch --unshallow`。
+- 雲端是 Linux：`CLAUDE.md` 中 Windows 專屬的坑不一定適用；live e2e 帳密（`PTT_USER`/`PTT_PASS`）通常不在雲端 env，
+  **不要在雲端跑 live e2e**（登入預算／BOT 封鎖風險），改跑 unit＋offline e2e 並在交付時註明。
+
 ## 指令對照
 
 | 動作 | 指令 |

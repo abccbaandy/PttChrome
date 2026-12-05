@@ -139,23 +139,11 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
 - git 規則依執行環境分三套（判準：env `CLAUDE_CODE_REMOTE=true` ＝雲端 session，Claude Code on the web；
   否則 `.git` 是檔案且指向 `.git/worktrees/` ＝本機 worktree（`scripts/worktree.js#isLinkedWorktree`）；其餘＝本機主目錄）：
   - **本機主目錄**：**不開新功能分支**，直接在現有分支（`dev`）修改；**不主動 commit**（等使用者說）。
-  - **本機 worktree（多 session 並行）**：測試只跑 `yarn test:unit`（自動限流 `maxWorkers` 2、`testTimeout` 20s）；
-    e2e／integration／record／android 由 `scripts/worktree.js` 以 **exit 2 拒絕**（會搶 8080／Docker 容器／PTT 登入預算／CPU，
-    且 Playwright `reuseExistingServer` 會靜默測到主目錄的 code）。逃生門 `ALLOW_WORKTREE_E2E=1` 只在使用者確認主目錄沒在跑測試時用。
-    ⇒ 自己開分支 `claude/<主題>`、commit、push、開 PR 到 `dev`，`yarn ci:status --branch <分支>` loop 修到全綠。
-    停止條件：失敗與被測 code 無關 ⇒ 照 `docs/ci-troubleshooting.md` 判斷／`--rerun-failed`，不改 code；
-    同一個失敗修 3 輪仍紅 ⇒ 停手回報。**不自行合併**（等使用者）。live e2e 由主目錄 session 合回 `dev` 後統一跑一輪（登入預算）。
-    「改渲染提交前必跑 e2e」在 worktree 以 CI 的 offline＋adverse 代替，交付時註明 live 未跑。
-  - **雲端 session**：以 session 指定的工作分支（通常 `claude/*`）為準，**不要切回或直推 `dev`**；
-    做完**要自己 commit＋push 到該分支**（雲端容器結束即銷毀，沒 push＝工作全丟），需要時開 PR 到 `dev`。
-    **雲端 session 授權自行 merge PR**：PR 的 CI 全綠後自己 merge（不必等使用者），merge 後照「合進 dev 後」等 dev 綠。
-    上面兩條本機規則在雲端**不適用**；其餘 commit 前檢查（隱私 `git diff` 自查、`--stat` 行數相稱、補測試、README 新功能列表）照舊。
-  - 雲端 CI：`deploy.yml` 只在 push `dev` 觸發，`claude/*` 分支要**開 PR 後**才會跑 `pr.yml`（同一份 `test.yml`）；
-    `yarn ci:status --branch <工作分支>` 查它（需 `GH_TOKEN`；沒有就明講「CI 未驗」，不可當綠）。
-    **PR 綠 ≠ dev 綠**：merge 進 `dev` 後照下面「合進 dev 後」規則等 dev 的 run，不可 merge 完就結束 session。
-  - 雲端環境＝環境 Setup script 呼叫 `scripts/cloud-setup.sh`＋SessionStart hook 自動補裝過期依賴／瀏覽器（見 `docs/run-local.md`「雲端 session」）；改環境裝什麼就改那支腳本。`3rd_script/pttbbs` 是 `--depth 1` clone，要查歷史先 `git fetch --unshallow`。
-  - 雲端是 Linux：本文中 Windows 專屬的坑不一定適用；live e2e 帳密（`PTT_USER`/`PTT_PASS`）通常不在雲端 env，
-    **不要在雲端跑 live e2e**（登入預算／BOT 封鎖風險），改跑 unit＋offline e2e 並在交付時註明。
+  - **本機 worktree（多 session 並行）**：只跑 `yarn test:unit`（e2e／integration／record／android 被 `scripts/worktree.js` exit 2 拒絕）；
+    自己開 `claude/<主題>` 分支 commit＋push＋開 PR 到 `dev`、`yarn ci:status` 修到綠，**不自行合併**；交付註明 live 未跑。
+  - **雲端 session**：留在指定工作分支（通常 `claude/*`），**不要切回或直推 `dev`**；做完**必 commit＋push**（容器銷毀＝沒 push 全丟）；
+    PR CI 全綠後**授權自行 merge**，merge 後等 dev 綠；**不跑 live e2e**（改 unit＋offline 並註明）。本機那兩條不適用，其餘 commit 前檢查照舊。
+  - 兩者的完整做法（逃生門、停止條件、雲端 CI 觸發、環境 setup、`--unshallow`）見 `docs/run-local.md`「git 規則：本機 worktree 與雲端 session 的細節」。
 - **換行一律 LF**，由 `.gitattributes`（`* text=auto eol=lf`）強制，不依賴各機器的
   `core.autocrlf`。勿把任何檔案轉成 CRLF：工具寫 LF 時整檔會被當成全改。唯一例外 `*.bat`（`android/gradlew.bat`，簽出為 CRLF）。
   - **原始碼裡不可以放真正的 NUL 位元組**（要用就寫跳脫序列）：git 看到一個 NUL 就把整份檔案當二進位 ⇒
@@ -187,12 +175,8 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
 - **純 JS 渲染鏈要自己收生命週期**：列被換掉／整份重建時，該列建立的延遲載入佔位盒
   （IntersectionObserver + ResizeObserver + `ImagePreviewer` 的 React root）必須 `destroy()`。
   入口只有 `render/screen.js#disposeNode` 一處，守護 `tests/unit/render_dispose.test.js`。
-- **`pttchrome.modalShown` 是推導值，禁止直接賦值**：它是終端機鍵盤／焦點的總閘門，一律走
-  `App.setModalOpen(source, open)`（具名來源集合）。React 側由 `components/ContextMenu/index.jsx`
-  的 `useEffect` 依 render state 推導後呼叫。手動兩邊維護時，只要關閉路徑中途 throw 就會「畫面上有對話框、
-  app 卻以為沒有」→ 焦點永久被搶回隱藏 input `#t`，整頁只能重整才能打字。
-  守護：lint 規則 `pttchrome/no-modal-shown-assign`、`tests/unit/modal_shown_sources.test.js`、`tests/e2e/offline/connect_failure.offline.spec.js`。
-  界線：`showsInputHelper`／`showsLiveArticleHelper` 刻意**不算** modal（終端機仍收鍵盤），勿順手納入。
+- **`pttchrome.modalShown` 是推導值，禁止直接賦值**：一律走 `App.setModalOpen(source, open)`（漏關＝焦點永久被搶回 `#t`）；
+  `showsInputHelper`／`showsLiveArticleHelper` 刻意不算 modal。理由與守護見 `docs/enhanced-addon.md`「踩坑筆記」A 段。
 - **`view.conn` 只在 `App.onConnect` 被設**：連線從未成功時是 `undefined`。送資料一律走
   `view._send()`／`_convSend()`（內含 `if (this.conn)`），禁止直接 `this.view.conn.send(...)`。
 - **改專案檔一律用 Edit／Write，不准經 shell**（`sed -i`、heredoc／`-c`／`-e` 行內腳本寫檔、
