@@ -1315,6 +1315,66 @@ describe("更多：常用項目的圖示格（P40）", () => {
   });
 });
 
+// 文章畫面的「更多」：看文章用的排在上面一組，打字／輸入才用的（全選、上傳圖片、貼上、指令面板）
+// 另成「輸入工具」一組放下面（more_sheet_layout.js）。只換位置、加小標題，一項都不少。
+describe("更多：文章畫面把輸入工具另成一組", () => {
+  const TOOLS = {
+    readLater: { board: "movie", aid: "1abc", title: "t", saved: false, current: true },
+    longPush: true,
+    commandPalette: true,
+  };
+  const ARTICLE_CTX = { push: true, reply: true, share: true, help: true, contentTools: true, search: [] };
+  const keysIn = (el) => [...el.querySelectorAll("[data-key]")].map((b) => b.dataset.key);
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  test("文章：上面一組是閱讀動作（照新順序），「輸入工具」小標題下是全選／上傳圖片／貼上／指令面板", async () => {
+    writeValues({ ...readValuesWithDefault(), enableImageUpload: true });
+    const core = makeCore({ context: ARTICLE_CTX });
+    core.imageUpload = { openFilePicker: vi.fn(), openPanel: vi.fn() };
+    core.articleFind = { available: () => true };
+    core.selectTextPage = { available: () => true };
+    core.articleTools = { mobileInfoAvailable: () => true };
+    renderBar(core, { queryMoreTools: () => TOOLS, onMoreTool: vi.fn() });
+    await openMore();
+    const wrap = document.querySelector("[data-more-grid]");
+    const groups = wrap.querySelectorAll(".mobileSheetQuickGrid");
+    expect(groups.length).toBe(2);
+    expect(keysIn(groups[0])).toEqual([
+      "__share",
+      "__readLater",
+      "__longPush",
+      "__findText",
+      "__articleInfo",
+      "__selectText",
+      "__select",
+      "__help",
+    ]);
+    const tools = document.querySelector("[data-more-input-tools]");
+    expect(tools).toBe(groups[1]);
+    expect(keysIn(tools)).toEqual(["__selectAll", "__uploadImage", "__paste", "__commandPalette"]);
+    expect(tools.getAttribute("aria-label")).toBe(i18n("mobileMore_sectionInputTools"));
+    // 小標題緊接在「輸入工具」那組上面
+    const label = tools.previousElementSibling;
+    expect(label.classList.contains("mobileSheetSectionLabel")).toBe(true);
+    expect(label.textContent).toBe(i18n("mobileMore_sectionInputTools"));
+    expect(label.textContent).toBeTruthy();
+    // 圖示格（兩組）都在清單上面
+    expect(wrap.compareDocumentPosition(byKey("__settings")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test("文章列表：不拆組（沒有「輸入工具」），全選／貼上照舊跟其他常用項目在同一個圖示格", async () => {
+    const core = makeCore({ context: { push: false, search: [], markAllRead: true, contentTools: true } });
+    renderBar(core);
+    await openMore();
+    expect(document.querySelector("[data-more-input-tools]")).toBeNull();
+    const groups = document.querySelectorAll("[data-more-grid] .mobileSheetQuickGrid");
+    expect(groups.length).toBe(1);
+    expect(keysIn(groups[0])).toEqual(["__markAllRead", "__select", "__selectAll", "__paste"]);
+  });
+});
+
 // 「更多」下半部的文字列（存成離線文章／圖片上傳紀錄／小幫手／設定／登出，以及項目太少不收圖示格時的
 // 每一列）：前面一個圖示，跟上面的圖示格同一套。圖示在字的左邊、同一行，字不因此折行。
 describe("更多：清單列前面都有圖示", () => {
