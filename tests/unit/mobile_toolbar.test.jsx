@@ -1371,7 +1371,7 @@ describe("更多：文章畫面把輸入工具另成一組", () => {
     expect(document.querySelector("[data-more-input-tools]")).toBeNull();
     const groups = document.querySelectorAll("[data-more-grid] .mobileSheetQuickGrid");
     expect(groups.length).toBe(1);
-    expect(keysIn(groups[0])).toEqual(["__markAllRead", "__select", "__selectAll", "__uploadImage", "__paste"]);
+    expect(keysIn(groups[0])).toEqual(["__markAllRead", "__select", "__selectAll", "__paste"]);
   });
 });
 
