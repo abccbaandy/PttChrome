@@ -433,6 +433,24 @@ describe("依畫面的動作（文章／信件／文章列表）", () => {
       await vi.waitFor(() => expect(mode()).toBe("top"));
     });
 
+    // 停在底部後，文末的行內預覽第一次載入把內容撐高：scrollTop 不變、不發 scroll 事件，
+    // 只有 inline_preview_slot 的 bubbling previewresize ⇒ 必須重量，離底部已經有距離就變回「到底」。
+    test("到頂之後文末預覽長高（沒有捲動）⇒ 重量、變回到底", async () => {
+      const core = makeCore({ context: { ...ARTICLE, end: true, endReached: "main" } });
+      core.view.mainDisplay = scroller;
+      renderBar(core);
+      toBottom();
+      await vi.waitFor(() => expect(mode()).toBe("top"));
+      const top = scroller.scrollTop;
+      const slot = document.createElement("div");
+      slot.style.height = "300px";
+      scroller.appendChild(slot);
+      // 同 inline_preview_slot.js#onResize：只發事件、不捲動。
+      slot.dispatchEvent(new CustomEvent("previewresize", { bubbles: true }));
+      expect(scroller.scrollTop).toBe(top);
+      await vi.waitFor(() => expect(mode()).toBe("end"));
+    });
+
     test("pref mobileToolbarEndToTop 關掉 ⇒ 維持到底", async () => {
       writeValues({ ...readValuesWithDefault(), mobileToolbarEndToTop: false });
       const core = makeCore({ context: { ...ARTICLE, end: true, endReached: "main" } });
