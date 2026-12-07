@@ -1538,6 +1538,29 @@ export const PrefModal = ({
   const urlAiDisabled =
     aiSubDisabled || !(values.enableBareDomainLink || values.enableAutoFixUrl);
 
+  // 窄版分類頁的標題列（Modal title）：「‹ 分類名」，點了回分類清單。
+  const categoryBack = (
+    <button
+      type="button"
+      className="PrefModal__CategoryBack"
+      data-pref-category-back=""
+      aria-label={i18n("options_categoryBack")}
+      onClick={() => setCategoryList(true)}
+    >
+      <IconChevronLeft size={20} aria-hidden />
+      <span>
+        {i18n(
+          mk(
+            (
+              PREF_CATEGORIES.find((c) => c.value === navActiveKey) ||
+              PREF_CATEGORIES[0]
+            ).labelKey,
+          ),
+        )}
+      </span>
+    </button>
+  );
+
   return (
     <SafeModeModal
       safeMode={!!values.nativeSafeMode}
@@ -1560,7 +1583,12 @@ export const PrefModal = ({
       // 窄螢幕改全螢幕：標題移到 Modal header（與關閉鈕同一列），省下一列高度。
       size="900px"
       fullScreen={narrow}
-      title={narrow ? i18n("menu_settings") : undefined}
+      // 窄版分類頁：標題列本身就是「‹ 分類名」（返回分類清單），右邊 × 照舊關設定；
+      // 不另疊一條返回列、也不畫搜尋框（搜尋只在分類清單），頁首只剩一條（Android
+      // Top App Bar 慣例）。
+      title={
+        narrow ? (inCategory ? categoryBack : i18n("menu_settings")) : undefined
+      }
       styles={{
         content: narrow ? undefined : { height: "90%" },
         body: { height: "100%" },
@@ -1575,11 +1603,13 @@ export const PrefModal = ({
         <div className="PrefModal__Grid">
           <div className="PrefModal__Grid__Col--left">
             {!narrow && <Title order={3}>{i18n("menu_settings")}</Title>}
-            <PrefSearchBox
-              onJump={onSearchJump}
-              resetToken={show}
-              mobile={mobileUi}
-            />
+            {!inCategory && (
+              <PrefSearchBox
+                onJump={onSearchJump}
+                resetToken={show}
+                mobile={mobileUi}
+              />
+            )}
             {!narrow && (
               <Tabs.List>
                 {PREF_CATEGORIES.map((c) => (
@@ -1618,27 +1648,6 @@ export const PrefModal = ({
                   </button>
                 ))}
               </nav>
-            )}
-            {narrow && !categoryList && (
-              <button
-                type="button"
-                className="PrefModal__CategoryBack"
-                data-pref-category-back=""
-                aria-label={i18n("options_categoryBack")}
-                onClick={() => setCategoryList(true)}
-              >
-                <IconChevronLeft size={20} aria-hidden />
-                <span>
-                  {i18n(
-                    mk(
-                      (
-                        PREF_CATEGORIES.find((c) => c.value === navActiveKey) ||
-                        PREF_CATEGORIES[0]
-                      ).labelKey,
-                    ),
-                  )}
-                </span>
-              </button>
             )}
             {!narrow && (
               <Button

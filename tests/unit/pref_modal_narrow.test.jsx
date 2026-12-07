@@ -110,6 +110,42 @@ describe("設定頁：窄螢幕（手機直向）", () => {
     expect(getComputedStyle(rightCol()).display).toBe("none");
   });
 
+  test("分類頁頁首只有一條：標題列＝「‹ 分類名」＋×，沒有「設定」標題、獨立返回列與搜尋框", async () => {
+    await page.viewport(390, 800);
+    openModal();
+    const c = await mounted();
+    const header = () => c.querySelector(".mantine-Modal-header");
+    const searchBox = () =>
+      screen.queryByLabelText(i18n("options_settingsSearchLabel"));
+    // 分類清單：標題「設定」＋搜尋框。
+    expect(header().textContent).toContain(i18n("menu_settings"));
+    expect(searchBox()).not.toBeNull();
+    expect(backBtn()).toBeNull();
+
+    fireEvent.click(category("general"));
+    // 返回鈕就在標題列裡，跟 × 同一列；標題不再是「設定」。
+    const h = header();
+    expect(h.contains(backBtn())).toBe(true);
+    expect(h.querySelector(".mantine-Modal-close")).not.toBeNull();
+    expect(h.textContent).not.toContain(i18n("menu_settings"));
+    expect(backBtn().textContent).toContain(i18n("options_general"));
+    const hr = h.getBoundingClientRect();
+    const br = backBtn().getBoundingClientRect();
+    expect(br.top).toBeGreaterThanOrEqual(hr.top - 1);
+    expect(br.bottom).toBeLessThanOrEqual(hr.bottom + 1);
+    expect(br.height).toBeGreaterThanOrEqual(44);
+    // 分類頁不畫搜尋框，左欄整欄收掉 ⇒ 內容緊接在標題列下面。
+    expect(searchBox()).toBeNull();
+    const left = document.querySelector(".PrefModal__Grid__Col--left");
+    expect(left.getBoundingClientRect().height).toBe(0);
+    expect(rightCol().getBoundingClientRect().top).toBeLessThanOrEqual(hr.bottom + 1);
+
+    // 回清單：標題與搜尋框回來。
+    fireEvent.click(backBtn());
+    expect(header().textContent).toContain(i18n("menu_settings"));
+    expect(searchBox()).not.toBeNull();
+  });
+
   test("系統返回：在分類裡才登記，觸發＝回清單、解除登記", async () => {
     await page.viewport(390, 800);
     const handlers = [];
