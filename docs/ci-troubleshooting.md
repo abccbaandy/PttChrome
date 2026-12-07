@@ -18,6 +18,9 @@
 
 ## `yarn ci:status` 細節
 
+- 參數：`--branch <b>`／`--sha <sha>`（吃短 sha／`HEAD`／tag）／`--no-wait`（只看當下）／`--rerun-failed`（僅在它判定為已知 flaky 時才會送出重跑）。
+- **EXIT=1 但紅的是跟本次改動無關的 workflow**（例：`startup_failure`、0 個 job）：可以照常 merge，但報告要寫明是哪個 run、什麼錯誤，
+  而且**沒有 open issue 在追就開一個**（或回報使用者）。每個 session 都標「已知、無關」略過，真問題（例：Dependabot PR 不再自動合併）就沒人修。
 - **「只查到 `event: dynamic` 的 run」不等於全綠**：那是 GitHub 動態 workflow（Dependabot 等）的 run，
   本專案的 `Deploy to GitHub Pages` 可能只是還沒被建立（可延遲十分鐘以上）；腳本必須看到本專案的 workflow run 才判定，等不到就 exit 2。
 - **反過來，EXIT=1 但紅的只有 `event: dynamic` 的 Dependabot 更新 run**（改 `.github/dependabot.yml` 的 push 會順帶觸發一次）：
@@ -72,6 +75,7 @@
 - **integration job（Firebase Emulator in Docker）timeout**：舊的偶發 `waitForCloud timeout: upload` 根因是 emulator「回 HTTP」不等於「暖好」——首次 Firestore 寫入要付 JVM 暖機（本機量 ~1.5s，4 核滿載 ~2s），落在第一條測試的 poll deadline 裡。現由 `scripts/run-integration.mjs#warmUp` 在 vitest 前先做一次 auth signUp＋Firestore 寫入付掉；**測試框架層不准 retry**（守護 `tests/unit/no_test_retry.test.js`，重試會把 flaky 吞成綠）。之後再紅一律當真錯查根因；只有 `not ready in …ms`／`warm-up failed`（image 拉取或 emulator 起不來，測試還沒跑）才屬基礎設施，可用 `yarn ci:status --rerun-failed`。本機跑 `yarn test:integration` 需 **Docker**（無 Docker 只能靠 CI）。
 - **GITHUB_TOKEN 造成的事件不會再觸發 workflow**（GitHub 防遞迴，例外只有 `workflow_dispatch`／`repository_dispatch`）：任何在 Actions 內做 merge／push 的步驟若用 `secrets.GITHUB_TOKEN`，產生的 push **不會**觸發 `deploy.yml` 的 `on: push` → 站台靜默停在舊 commit（實例 PR #16）。`dependabot-auto-merge.yml` 因此改用 GitHub App installation token（secret `AUTOMERGE_APP_CLIENT_ID`／`AUTOMERGE_APP_PRIVATE_KEY`），勿改回 GITHUB_TOKEN。查驗方式：merge commit 的 SHA 上要看得到 `Deploy to GitHub Pages` run（`event: dynamic` 的 run 是 GitHub 動態 workflow，不算）。
 - **Dependabot auto-merge 用 `on: pull_request`，不准用 `pull_request_target`**：GitHub 對公開 repo 預設以 Actions event policy 擋 `pull_request_target`，被擋的 run 是 `startup_failure`、0 個 job（沒有紅 step 可追），Dependabot PR 就一直不被併。Dependabot 觸發的 `pull_request` run **只拿得到 Dependabot secrets**（Settings → Secrets and variables → **Dependabot**），所以 App 的兩個 secret 要放在那裡，放 Actions secrets 會被 `Check App secrets` 步驟擋紅。守護 `tests/unit/dependabot_auto_merge_workflow.test.js`。
+- **對 Dependabot 下指令（`@dependabot rebase`／`recreate`）後，先讀該 PR 的留言與狀態**，別只輪詢 workflow run 列表空等：Dependabot 會用留言回覆結果（例：PR 已被另一個 group PR 取代並關閉，指令不會生效、也不會有新 run）。要重驗 secrets 之類的設定，直接 rerun 接手那個 PR 的 run。
 - **CodeQL 是 advanced setup（`.github/workflows/codeql.yml`），default setup 已停用，勿再開**：default setup 對 java-kotlin 只能 `build-mode: none`，而 Kotlin（`android/`）必須編譯 ⇒ 每次 push 紅 `could not process any of it using the 'none' build mode`。兩者不能並存（advanced 上傳會被拒）。新增語言改 matrix；category 維持 `/language:<lang>`（與舊 default setup 相同，alert 才延續）。
 - **`test-e2e-android` 紅**：先看 log 末行結論。`exit 2`（失敗全帶 `[android-env]`）＝環境：下載 artifact `e2e-android-shard-<片>-attempt-N` 的 `device-screen.png`（整個螢幕，系統／Chrome 對話框只拍得到這張）與 `logcat-crash`，對照 `docs/android-e2e.md` 踩坑表；新的對話框類型 ⇒ 在 fixture 處理，不是重跑了事。`exit 1`＝斷言紅，當真失敗處理（spike 40 輪 0 次）。開機逾時屬 runner 問題，可 `--rerun-failed`。紅在 emulator-runner 的「Install Android SDK」、log 有 `Error on ZipFile unknown archive`＝sdkmanager 下載的系統映像是壞檔，模擬器根本沒開機，與被測 code 無關，可重跑；系統映像已改由 `Cache Android system image` 步驟從 cache 還原（cache 沒命中的那輪才會下載），守護 `android_e2e.test.js`。模擬器本體（`Android Emulator` 套件）每輪照抓 latest，也會壞（`Error reading Zip content from a SeekableByteChannel`）；這兩種 `yarn ci:status --rerun-failed` 都認得（`isKnownFlaky`），會自己送重跑。
 - **`Android APK`（`android.yml`）不可加進 required checks**：它有 `paths` 過濾，沒動 `android/**` 的 PR 永遠不會跑 ⇒ required 會讓那些 PR 卡在 pending。

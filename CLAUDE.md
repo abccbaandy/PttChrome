@@ -159,9 +159,8 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
   - **一律用 `yarn ci:status`**（`scripts/ci-status.mjs`，需 env `GH_TOKEN`）：等該 commit 的所有 run 跑完 → 印每個 run 結果 → 失敗時自動挖出失敗 job/step 並印 log 尾巴。
     **本機 env 沒有 `GH_TOKEN` 就從 git credential helper 取**，別回報「CI 未驗」：
     `export GH_TOKEN=$(printf 'protocol=https\nhost=github.com\n\n' | git credential fill | sed -n 's/^password=//p')`。
-    參數：`--branch <b>`／`--sha <sha>`（吃短 sha／`HEAD`／tag）／`--no-wait`（只看當下）／`--rerun-failed`（僅在它判定為已知 flaky 時才會送出重跑）。
     exit code：`0` 全綠、`1` 有失敗、`2` 工具或設定問題（**刻意分三種**，「查不到」不可被當成「沒問題」；只查到 `event: dynamic` 的 run 也不算綠）。
-    改這支腳本前讀 `docs/ci-troubleshooting.md`「`yarn ci:status` 細節」。
+    參數、「紅的是無關 workflow」怎麼處理、改這支腳本前必讀：`docs/ci-troubleshooting.md`「`yarn ci:status` 細節」。
   - **禁止自己拼 `curl … | jq` 或 `gh run …` 輪詢迴圈**（本機沒有 `jq`／`gh`：解析永遠是空字串 → 空轉到逾時，看起來像 CI 卡住）。
   - **禁止把 `yarn ci:status` 接管線**（`| tail`／`| grep`／`| head`）：管線 exit code 取自**最後一個**指令 ⇒ 紅的 CI 會被讀成綠的，`head -N` 還可能 SIGPIPE 砍掉還在等的 `ci:status`。**一律 `yarn ci:status ... > <file> 2>&1; echo "EXIT=$?"` 再讀檔**。同理適用任何「exit code 就是結論」的指令（`yarn test:unit`、`playwright test`）。
     省 token：測試／CI 輸出一律寫檔，只讀失敗段落（全綠只看 summary），別整段印回 context。
