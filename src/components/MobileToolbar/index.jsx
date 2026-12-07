@@ -610,6 +610,9 @@ export const MobileToolbar = ({
 
   // 第 4 格「到底」⇄「到頂」（toolbar_end_to_top.js）：內容已經到尾（context.endReached）時才量
   // 那個捲動容器；捲動（scroll 不冒泡 ⇒ document capture）、視窗大小、換畫面時重算，一幀最多一次。
+  // 行內預覽載入／改尺寸會把內容撐高卻不捲動（停在底部 ⇒ 底下多出一段），靠
+  // inline_preview_slot 發的 bubbling previewresize 重量（與 term_view._watchFooterScroll 同一個訊號）。
+  // 不對內容容器掛 ResizeObserver：它是預覽 slot 的祖先 ⇒「ResizeObserver loop」（term_view 同段註解）。
   const endReached = context.end ? context.endReached || null : null;
   const [endMode, setEndMode] = useState("end");
   useEffect(() => {
@@ -634,10 +637,12 @@ export const MobileToolbar = ({
     schedule();
     const opts = { capture: true, passive: true };
     document.addEventListener("scroll", schedule, opts);
+    document.addEventListener("previewresize", schedule, opts);
     window.addEventListener("resize", schedule, { passive: true });
     return () => {
       if (raf) cancelAnimationFrame(raf);
       document.removeEventListener("scroll", schedule, opts);
+      document.removeEventListener("previewresize", schedule, opts);
       window.removeEventListener("resize", schedule);
     };
   }, [pttchrome, visible, endReached, context]);
