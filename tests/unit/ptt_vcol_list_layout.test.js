@@ -38,6 +38,7 @@ import {
 } from "../../src/js/board_list_parse";
 import { listRowIdentity, subjectMatches } from "../../src/js/long_push_anchor";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
+import { TITLE_ROW_UNICOLOR_COLS } from "../../src/js/screen_titles";
 
 loadBig5Tables();
 
@@ -439,7 +440,7 @@ describe("PTT VCOL 動態分欄（公告 2026-10-01）：80 欄下列表欄位�
         curX: 0,
         curY: 3,
         rows: 24,
-        row0Reversed: buf.isUnicolor(0, 0, 29),
+        row0Reversed: buf.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS),
         row2Reversed: buf.isUnicolor(2, 0, buf.cols - 10),
       })
     ).toEqual({ kind: "clean-list", boardName: "Gossiping" });

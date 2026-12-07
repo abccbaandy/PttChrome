@@ -174,6 +174,7 @@ import liveRepeatYesFx from "./fixtures/ptt_src_screens/live_repeat_yes.json";
 import editorPromptFx from "./fixtures/ptt_src_screens/editor_prompt.json";
 
 import { mountScreen, unmountAll } from "./helpers/mount_screen";
+import { TITLE_ROW_UNICOLOR_COLS } from "../../src/js/screen_titles";
 
 loadBig5Tables();
 
@@ -209,7 +210,7 @@ function screenAt(fx, name, opts) {
       curX: buf.cur_x,
       curY: buf.cur_y,
       // 同 easy_reading.js／board_note_skip.js 的呼叫端
-      row0Reversed: buf.isUnicolor(0, 0, 29),
+      row0Reversed: buf.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS),
       row2Reversed: buf.isUnicolor(2, 0, buf.cols - 10),
     },
   };

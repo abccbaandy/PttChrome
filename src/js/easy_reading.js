@@ -13,6 +13,7 @@ import { createBottomStick } from './bottom_stick';
 import { recordFor } from './reading_record';
 import { isLiveStatusRow, liveKeyMirrors } from './live_mode';
 import { PAGE_STATE } from './screen_model';
+import { TITLE_ROW_UNICOLOR_COLS } from './screen_titles';
 
 // Pure decision for auto-enabling easy reading, evaluated once per settle edge
 // (term_buf 'pageStateSettled'), not per redraw frame. Kept side-effect free so it
@@ -557,7 +558,7 @@ EasyReading.prototype._isJumpParkedListNow = function() {
     curX: buf.cur_x,
     curY: buf.cur_y,
     rows: buf.rows,
-    row0Reversed: buf.isUnicolor(0, 0, 29),
+    row0Reversed: buf.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS),
     row2Reversed: buf.isUnicolor(2, 0, buf.cols - 10)
   });
 };

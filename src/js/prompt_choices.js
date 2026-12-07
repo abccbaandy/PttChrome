@@ -17,6 +17,13 @@
 //              upstream be3ce30 起 V 也是存檔，row 1 寫成「[S/V]發文」⇒ 新舊兩種都認（送的仍是 s）。
 //              S 的字依種類是儲存／發文／發信；(U)上傳資料、(T)改標題 看設定有沒有。
 //              R/W/D（暫存檔）不放：手機上幾乎用不到，要用照樣自己打。
+//   boardPoll  mbbsd/poll.c（upstream 26cf84ab 起）：進板畫面之後問要不要投票。畫面一律先 poll_list
+//              （clear＋「本看板正在進行以下投票：」＋空列＋每列「(k) 標題[ [已投票]| [不再詢問]]」），
+//              再 getdata(b_lines - 1, …)：
+//              一個投票 b_notes_poll「現在可以投票嗎？ (y)投票 (s)不要再問 [N]晚點再說 : 」
+//              多個投票 poll_choose「請輸入要投的項目，(s)不要再問，或是 [N]離開。 」
+//                       （看板裡按 V＝poll_vote 是不帶 (s) 的「請輸入要投的項目，或是 [N]離開。 」）
+//              整句比對＋第 0 列標頭；多個投票的編號從畫面讀（1..n 連號），讀不齊就不出現。
 //   yesNo      vtuikit.c#vans／getdata 的是非題，提示結尾是 [y/N]、[Y/n]、(y/N)、(Y/N)？[N] 這幾種
 //              寫法（mbbsd 全部的 y/n 提示都是這個格式；例 xyz.c 離站「您確定要離開【 … 】嗎(Y/N)？[N]」）。
 //
@@ -50,6 +57,52 @@ const REPLY_PROMPTS = Object.freeze([
 ]);
 
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+// mbbsd/poll.c 的投票提問（見檔頭 boardPoll）。
+const POLL_LIST_HEAD = '本看板正在進行以下投票：';
+const POLL_ASK_ONE = '現在可以投票嗎？ (y)投票 (s)不要再問 [N]晚點再說 :';
+const POLL_CHOOSE_SKIP = '請輸入要投的項目，(s)不要再問，或是 [N]離開。';
+const POLL_CHOOSE = '請輸入要投的項目，或是 [N]離開。';
+const POLL_ROW_RE = /^\((\d{1,2})\) (.+?)( \[(?:已投票|不再詢問)\])?$/;
+
+// poll_list 畫的清單 → [{ n, title, mark }]；標頭不對、編號不連號、一列都沒有 ⇒ null。
+// 清單從第 2 列起連續印（prints "(%d) %s%s\n"），遇到第一個空列就結束。
+export function parsePollList(rowTexts) {
+  const rows = rowTexts || [];
+  if (norm(rows[0]) !== POLL_LIST_HEAD || norm(rows[1]) !== '') return null;
+  const out = [];
+  for (let y = 2; y < rows.length; ++y) {
+    const t = norm(rows[y]);
+    if (!t) break;
+    const m = POLL_ROW_RE.exec(t);
+    if (!m || Number(m[1]) !== out.length + 1) return null;
+    out.push({ n: out.length + 1, title: m[2].trim(), mark: m[3] ? m[3].trim() : '' });
+  }
+  return out.length ? out : null;
+}
+
+// anchor 一律 'top'（不讓位）：提問在倒數第二列，但要投什麼寫在最上面的清單裡 —— 讓位會把清單推進
+// App Bar 後面；面板標題就是提問本身，蓋掉底下那列提問不缺資訊。
+function pollChoices(prompt, rows) {
+  if (prompt !== POLL_ASK_ONE && prompt !== POLL_CHOOSE_SKIP && prompt !== POLL_CHOOSE) return null;
+  const polls = parsePollList(rows);
+  if (!polls) return null;
+  if (prompt === POLL_ASK_ONE) {
+    // b_notes_poll 只在 n == 1 時問這句
+    if (polls.length !== 1) return null;
+    return {
+      kind: 'boardPoll',
+      title: '現在可以投票嗎？',
+      titleKey: '',
+      anchor: 'top',
+      items: [item('y', '投票'), item('s', '不要再問'), item('n', '晚點再說', { isDefault: true })]
+    };
+  }
+  const items = polls.map((p) => item(String(p.n), p.mark ? p.title + ' ' + p.mark : p.title));
+  if (prompt === POLL_CHOOSE_SKIP) items.push(item('s', '不要再問'));
+  items.push(item('n', '離開', { isDefault: true }));
+  return { kind: 'boardPoll', title: '請輸入要投的項目', titleKey: '', anchor: 'top', items: items };
+}
 
 function item(send, label, opts) {
   const o = opts || {};
@@ -104,7 +157,7 @@ export function promptChoices(facts) {
   const c = recognize(facts);
   if (!c) return null;
   const rows = facts.rows > 0 ? facts.rows : 24;
-  c.anchor = facts.cursorRow < rows / 2 ? 'top' : 'bottom';
+  if (!c.anchor) c.anchor = facts.cursorRow < rows / 2 ? 'top' : 'bottom';
   return c;
 }
 
@@ -149,6 +202,9 @@ function recognize(facts) {
     return null;
   }
 
+  const poll = pollChoices(prompt, rows);
+  if (poll) return poll;
+
   const yn = YES_NO_RE.exec(prompt);
   if (yn) {
     const def = yn[4] ? yn[4].toLowerCase() : yesNoDefault(yn[2], yn[3]);
@@ -172,12 +228,16 @@ export function promptChoiceFacts(buf) {
   if (!buf || typeof buf.inputFieldText !== 'function') return null;
   const fieldText = buf.inputFieldText();
   if (fieldText === null) return null;
+  const rowTexts = [buf.getRowText(0, 0, buf.cols), buf.getRowText(1, 0, buf.cols)];
+  // 投票清單（poll_list）要整頁才讀得到各項；只在標頭對上時才多讀，平常仍只讀兩列。
+  if (norm(rowTexts[0]) === POLL_LIST_HEAD)
+    for (let y = 2; y < buf.rows; ++y) rowTexts.push(buf.getRowText(y, 0, buf.cols));
   return {
     promptText: buf.inputPromptText(),
     fieldText: fieldText,
     cursorRow: buf.cur_y,
     rows: buf.rows,
-    rowTexts: [buf.getRowText(0, 0, buf.cols), buf.getRowText(1, 0, buf.cols)]
+    rowTexts: rowTexts
   };
 }
 

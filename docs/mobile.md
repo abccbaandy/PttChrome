@@ -159,11 +159,13 @@ PTT 問「選一個」時，底部導覽上方浮出可點選項（`MobileToolba
 
 - **只認固定字樣、認不出不出現**：發文種類（bbs.c#do_post「種類：1.… (1-N或不選)」，種類名從畫面讀）、回文對象
   （do_generalboardreply 三句整句比對）、編輯器檔案處理（edit.c#write_file：標題「檔案處理」＋選項列格式＋第 2 列提問；
-  R/W/D 暫存檔不放）、是非題（提示結尾 `[y/N]`／`[Y/n]`／`(y/N)`／`(Y/N)？[N]`）。出處逐條在檔頭。
+  R/W/D 暫存檔不放）、看板投票（poll.c 三句整句比對＋`poll_list` 標頭，多個投票的項目從畫面讀、編號要 1..n 連號）、
+  是非題（提示結尾 `[y/N]`／`[Y/n]`／`(y/N)`／`(Y/N)？[N]`）。出處逐條在檔頭。
 - 共同條件：游標在 PTT 輸入欄上（`isCursorOnInputField`）而且欄位是空的（`term_buf.inputFieldText`）——使用者自己打了一半就不出現。
 - **送鍵前用本幀再認一次**（`promptChoicesSig` 要跟面板上那組相同）：context 是上次 settle 算的，提問可能已經換了。
 - **讓位看提問在哪**（`anchor`）：提問在下半部 ⇒ 面板高度併進 `setMobileKeysPanelInset`（同按鍵面板，終端機往上排、提問列不被蓋）；
   在上半部（檔案處理在第 2 列）⇒ 不讓位，不然整個往上排會把提問推進 App Bar 後面。按鍵／更多開著時不出現（同時只一個面板）。
+  看板投票例外一律不讓位：提問在底部，但要投什麼在最上面的清單，讓位會把清單推進 App Bar 後面（面板標題就是提問）。
 - 面板標題就是提問本身：主功能表卡片版面比視窗高時「離開」確認落在折疊線下，看面板就知道在問什麼。
 - 守護：`tests/unit/prompt_choices.test.js`（upstream 產的四種畫面＋字樣突變）、`mobile_toolbar.test.jsx`、
   `tests/e2e/offline/mobile_prompt_choices.offline.spec.js`（提問列不被蓋、真 tap 送出的 byte）。

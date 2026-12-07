@@ -49,7 +49,7 @@ const showStatusRow = (pager = "開啟", user = "someuser") =>
   ) + "(h)說明";
 
 // 子選單畫面：row0 是 showtitle() 的反白標題列（setPageState 要求
-// isUnicolor(0,0,29) 與 isUnicolor(0,cols-20,cols-10)，故整列都要上底色），
+// isUnicolor(0,0,TITLE_ROW_UNICOLOR_COLS) 與 isUnicolor(0,cols-20,cols-10)，故整列都要上底色），
 // 底列是 show_status。標題不是三個白名單之一 —— 這正是重點。
 const subMenuScreen = () =>
   CLEAR +

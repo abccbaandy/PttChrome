@@ -54,7 +54,8 @@ import {
   CLASS_LIST,
   FAVOURITE,
   MAIN_MENU,
-  rowHasAnyTitle
+  rowHasAnyTitle,
+  TITLE_ROW_UNICOLOR_COLS
 } from './screen_titles';
 import { readEffectivePrefs } from './pref_storage';
 import { holdWireWhile } from './wire_lease';
@@ -298,7 +299,7 @@ BoardNoteSkip.prototype = {
       rows: buf.rows,
       curX: snap ? snap.curX : buf.cur_x,
       curY: snap ? snap.curY : buf.cur_y,
-      row0Reversed: buf.isUnicolor ? buf.isUnicolor(0, 0, 29) : false,
+      row0Reversed: buf.isUnicolor ? buf.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS) : false,
       row2Reversed: buf.isUnicolor ? buf.isUnicolor(2, 0, buf.cols - 10) : false
     });
     if (d.action === 'landed') this._disarm('landed');

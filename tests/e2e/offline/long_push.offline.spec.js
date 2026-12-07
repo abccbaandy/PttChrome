@@ -109,7 +109,7 @@ async function drawBoardList(page, rows, cursorRow) {
       const OFF = '\x1b[0m';
       let d = '\x1b[2J';
       // row0 反白鋪滿整列、row1 不可留空：term_buf.setPageState 判 pageState 2
-      // 要的就是這兩件事（isUnicolor(0,0,29) + isUnicolor(0,cols-20,cols-10) +
+      // 要的就是這兩件事（isUnicolor(0,0,TITLE_ROW_UNICOLOR_COLS) + isUnicolor(0,cols-20,cols-10) +
       // !isLineEmpty(1) + isUnicolor(2,0,cols-10)）。少了它們畫面會落在 pageState 0，
       // 「列表(2) → 文章(3)」的 settle 邊緣就不成立 ⇒ 好讀不會自動開。
       d += '\x1b[1;1H' + REV + u2b('【板主：test】看板《Test》'.padEnd(80)) + OFF;

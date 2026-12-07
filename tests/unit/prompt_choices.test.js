@@ -9,7 +9,9 @@ import {
   promptChoicesSig,
   promptPanelFromBuf,
   parsePostTypes,
+  parsePollList,
 } from "../../src/js/prompt_choices";
+import { u2b } from "../../src/js/string_util";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 import postFlowFx from "./fixtures/ptt_src_screens/post_flow.json";
 import replyPromptFx from "./fixtures/ptt_src_screens/reply_prompt.json";
@@ -258,5 +260,95 @@ describe("promptPanelFromBuf（P61＋P62＋P63）", () => {
     const sigs = new Set([a, b, c].map(promptChoicesSig));
     expect(sigs.size).toBe(3);
     expect(promptChoicesSig(a)).toBe(promptChoicesSig(promptPanelFromBuf(screenAt(searchPromptsFx, "title"), ALL)));
+  });
+});
+
+// mbbsd/poll.c 的投票提問（upstream 26cf84ab）：進板畫面之後問要不要投票。
+// 畫面照 PTT 實際送的位元組組（poll_list 的清單＋getdata 的 4 格反白欄，游標停在欄首）。
+describe("投票提問（boardPoll）", () => {
+  const ALL = { mobilePromptChoices: true, mobilePromptKeyboard: true, mobileAnyKeyContinue: true };
+  const ROWS = 47;
+  function pollScreen(pollRows, prompt) {
+    const buf = new TermBuf(80, ROWS);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    const parser = new AnsiParser(buf);
+    const promptCols = [...prompt].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+    parser.feed(
+      u2b(
+        "\x1b[H\x1b[2J本看板正在進行以下投票：\r\n\n" +
+          pollRows.map((r) => r + "\r\n").join("") +
+          `\x1b[${ROWS - 1};1H` +
+          prompt +
+          "\x1b[30;47m    \r\n\x1b[m\x1b[K" +
+          `\x1b[${ROWS - 1};${promptCols + 1}H`
+      )
+    );
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    return buf;
+  }
+  const ASK_ONE = "現在可以投票嗎？ (y)投票 (s)不要再問 [N]晚點再說 : ";
+  const CHOOSE = "請輸入要投的項目，或是 [N]離開。 ";
+
+  test("一個投票：投票／不要再問／晚點再說（預設），各送字＋⏎", () => {
+    const c = promptPanelFromBuf(pollScreen(["(1) MobileComm 板主徵選"], ASK_ONE), ALL);
+    expect(c.kind).toBe("boardPoll");
+    // 不讓位：要投什麼寫在最上面的清單裡，讓位會把它推進 App Bar 後面
+    expect(c.anchor).toBe("top");
+    expect(c.title).toBe("現在可以投票嗎？");
+    expect(summary(c)).toEqual(["Y 投票", "S 不要再問", "N 晚點再說*"]);
+    expect(c.items.every((i) => i.enter)).toBe(true);
+  });
+
+  test("多個投票（進板後問）：讀出每一項＋不要再問＋離開（預設）", () => {
+    const c = promptPanelFromBuf(
+      pollScreen(
+        ["(1) 板主徵選", "(2) 板規修訂 [已投票]", "(3) 年度活動 [不再詢問]"],
+        "請輸入要投的項目，(s)不要再問，或是 [N]離開。 "
+      ),
+      ALL
+    );
+    expect(c.kind).toBe("boardPoll");
+    expect(summary(c)).toEqual([
+      "1 板主徵選", "2 板規修訂 [已投票]", "3 年度活動 [不再詢問]", "S 不要再問", "N 離開*",
+    ]);
+  });
+
+  test("多個投票（看板裡按 V）：沒有「不要再問」", () => {
+    expect(summary(promptPanelFromBuf(pollScreen(["(1) 甲", "(2) 乙"], CHOOSE), ALL))).toEqual([
+      "1 甲", "2 乙", "N 離開*",
+    ]);
+  });
+
+  test("認不出就不出現：退回開鍵盤輸入", () => {
+    // 標頭不對
+    const noHead = pollScreen(["(1) 甲"], ASK_ONE);
+    new AnsiParser(noHead).feed(u2b("\x1b[s\x1b[1;1H\x1b[K別的畫面\x1b[u"));
+    expect(promptPanelFromBuf(noHead, ALL).kind).toBe("typeInput");
+    // 編號不連號
+    expect(promptPanelFromBuf(pollScreen(["(1) 甲", "(3) 乙"], CHOOSE), ALL).kind).toBe("typeInput");
+    // 「現在可以投票嗎」卻列了兩個投票（b_notes_poll 只在 n == 1 時問）
+    expect(promptPanelFromBuf(pollScreen(["(1) 甲", "(2) 乙"], ASK_ONE), ALL).kind).toBe("typeInput");
+    // 字樣改一個字
+    expect(promptPanelFromBuf(pollScreen(["(1) 甲"], "現在可以投票嗎？ (y)投票 [N]晚點再說 : "), ALL).kind).toBe(
+      "typeInput"
+    );
+  });
+
+  test("欄位已經打了字 ⇒ 不出選項", () => {
+    const buf = pollScreen(["(1) 甲"], ASK_ONE);
+    typeInField(buf, "y");
+    expect(promptPanelFromBuf(buf, ALL).kind).not.toBe("boardPoll");
+  });
+
+  test("parsePollList：清單從第 2 列連續、遇空列結束", () => {
+    expect(parsePollList(["本看板正在進行以下投票：", "", "(1) 甲 [已投票]", "(2) 乙", "", "(3) 不算"])).toEqual([
+      { n: 1, title: "甲", mark: "[已投票]" },
+      { n: 2, title: "乙", mark: "" },
+    ]);
+    expect(parsePollList(["本看板正在進行以下投票：", "", ""])).toBeNull();
+    expect(parsePollList(["本看板正在進行以下投票：", "多一列", "(1) 甲"])).toBeNull();
   });
 });

@@ -107,6 +107,57 @@ test.describe('手機提問選項（離線）', () => {
     expect(await takeCapture(page)).toBe('m\r');
   });
 
+  // mbbsd/poll.c#b_notes_poll（upstream 26cf84ab）：進板畫面之後問要不要投票。位元組照真 PTT 的畫法
+  // （poll_list 清單、getdata(b_lines - 1) 的 4 格反白欄、游標停在欄首），列數跟著終端機。
+  // 不讓位（anchor top）：要投什麼寫在最上面的清單，讓位會把它推進 App Bar 後面；面板標題就是提問。
+  test('看板投票：投票清單不被推進 App Bar；tap「不要再問」送「s＋Enter」', async ({ page }) => {
+    test.setTimeout(60000);
+    await bootOffline(page, ptt);
+    await ptt.applyPrefs(page, LIST_TAKEOVER_OFF);
+    const prompt = '現在可以投票嗎？ (y)投票 (s)不要再問 [N]晚點再說 : ';
+    await page.evaluate((p) => {
+      const u2b = (str) => {
+        let out = '';
+        for (const ch of str) {
+          const c = ch.charCodeAt(0);
+          out += c < 0x80 ? ch
+            : String.fromCharCode(window.lib.u2bArray[2 * c]) + String.fromCharCode(window.lib.u2bArray[2 * c + 1]);
+        }
+        return out;
+      };
+      const rows = window.__app.buf.rows;
+      const promptCols = [...p].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+      window.__app.onData(
+        '\x1b[H\x1b[2J' + u2b('本看板正在進行以下投票：') + '\r\n\n' + u2b('(1) Test 板主徵選') + '\r\n' +
+        `\x1b[${rows - 1};1H` + u2b(p) + '\x1b[30;47m    \r\n\x1b[m\x1b[K' +
+        `\x1b[${rows - 1};${promptCols + 1}H`
+      );
+    }, prompt);
+    await waitScreenSettled(page, { 0: '本看板正在進行以下投票：' });
+    const panel = page.locator('#mobilePromptChoices');
+    await expect(panel).toBeVisible();
+    await expect(panel.locator('.mobilePromptChoicesTitle')).toHaveText('現在可以投票嗎？');
+    await expect(panel.locator('.mobilePromptChoice')).toHaveText([/投票/, /不要再問/, /晚點再說/]);
+    await waitRectStable(page, '#mobilePromptChoices');
+    const r = await page.evaluate(() => {
+      const top = (y) => document.querySelector(`#mainContainer [data-row="${y}"]`).getBoundingClientRect();
+      const bar = document.getElementById('mobileAppBar');
+      return {
+        head: top(0).top,
+        pollBottom: top(2).bottom,
+        barBottom: bar ? bar.getBoundingClientRect().bottom : 0,
+        panelTop: document.getElementById('mobilePromptChoices').getBoundingClientRect().top,
+      };
+    });
+    expect(r.head).toBeGreaterThanOrEqual(r.barBottom - 0.5);
+    expect(r.pollBottom).toBeLessThanOrEqual(r.panelTop + 0.5);
+
+    await startCapture(page);
+    await panel.locator('[data-choice="s"]').tap();
+    await expect.poll(() => peekCapture(page)).toBe('s\r');
+    expect(await takeCapture(page)).toBe('s\r');
+  });
+
   test('不是選擇題（列表、文章）不出現；開關關掉也不出現', async ({ page }) => {
     test.setTimeout(60000);
     await bootOffline(page, ptt);

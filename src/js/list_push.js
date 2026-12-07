@@ -12,7 +12,7 @@
 // 為什麼不放寬：這條路會替使用者把字寫進公開看板。push_screen.classifyPushScreen 只看
 // 「您覺得這篇文章 」開頭就夠用（那邊是在自己按過 X 之後判讀），這裡是**別人按的 X**、
 // 我們要接手送鍵，所以要整句對上 upstream 的字串。
-import { parseBoardKey } from './screen_titles';
+import { parseBoardKey, TITLE_ROW_UNICOLOR_COLS } from './screen_titles';
 import { listRowIdentity } from './long_push_anchor';
 import { parseListDate, pageArticleNums } from './comment_parse';
 
@@ -112,7 +112,7 @@ export function listPushFactsOf(buf) {
   return {
     rowTexts: rowTexts,
     rows: buf.rows,
-    row0Reversed: typeof buf.isUnicolor === 'function' ? buf.isUnicolor(0, 0, 29) : false,
+    row0Reversed: typeof buf.isUnicolor === 'function' ? buf.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS) : false,
     row2Reversed: typeof buf.isUnicolor === 'function' ? buf.isUnicolor(2, 0, buf.cols - 10) : false
   };
 }

@@ -70,7 +70,8 @@ import {
   boardNameFromKey,
   parseBoardKey,
   rowHasAnyTitle,
-  rowHasTitle
+  rowHasTitle,
+  TITLE_ROW_UNICOLOR_COLS
 } from './screen_titles';
 import { isArticleListFooter, isSubListFooter } from './screen_captions';
 import { recordFor, listRecordMatches } from './reading_record';
@@ -1080,7 +1081,7 @@ ListSession.prototype = {
       curX: snap ? snap.curX : buf.cur_x,
       curY: snap ? snap.curY : buf.cur_y,
       rows: buf.rows,
-      row0Reversed: buf.isUnicolor(0, 0, 29),
+      row0Reversed: buf.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS),
       row2Reversed: buf.isUnicolor(2, 0, buf.cols - 10)
     };
     const cls = classifyListScreen(facts);

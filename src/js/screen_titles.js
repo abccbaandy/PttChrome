@@ -29,6 +29,15 @@ export const ARCHIVE_LIST = '精華文章';
 export const BOARD_LIST = '看板列表';
 export const FAVOURITE = '我的最愛';
 
+// row 0 反白閘門的範圍：`buf.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS)`＝標題列左段同底色。
+// 這段只能涵蓋「保證是標題列底色」的欄：vtuikit.c#vs_draw_header 的中段若以 ESC 開頭就自帶顏色
+// （不套 VCLR_HEADER_MID），起點＝max(標題寬, (MAX_COL - 中段寬) / 2)，MAX_COL = t_columns - 1。
+// 最寬的自帶色中段是 bbs.c#readtitle 有未投投票時的 ANSI_COLOR(0;30;43)「  本看板投票中,請按 V 投票  」
+// （寬 28，黃底）⇒ 80 欄從第 25 欄起；新信件（menu.c#redraw_title，寬 18）從第 30 欄起。
+// 超過 25 會把投票板整個認不成文章列表（pageState、列表好讀、進板畫面跳過全失效）。
+// 守護：tests/unit/list_vote_title.test.js
+export const TITLE_ROW_UNICOLOR_COLS = 25;
+
 // row 0 的文字是否以 `name` 這個標題開頭（兩種括號形狀都算）。
 export function rowHasTitle(rowText, name) {
   if (!rowText || !name) return false;

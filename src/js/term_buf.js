@@ -31,7 +31,8 @@ import {
   BOARD_LIST,
   MENU_TITLES,
   rowHasAnyTitle,
-  rowHasTitle
+  rowHasTitle,
+  TITLE_ROW_UNICOLOR_COLS
 } from './screen_titles';
 import { isLiveStatusRow } from './live_mode';
 import { PAGE_STATE } from './screen_model';
@@ -1462,7 +1463,7 @@ TermBuf.prototype = {
     var lastRowNum = this.rows - 1;
     var lastRowText = this.getRowText(lastRowNum, 0, this.cols);
     if (isLiveStatusRow(lastRowText) || parseStatusRow(lastRowText)) return false;
-    return !(this.isUnicolor(0, 0, 29) && this.isUnicolor(0, this.cols-20, this.cols-10)) &&
+    return !(this.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS) && this.isUnicolor(0, this.cols-20, this.cols-10)) &&
       this.isUnicolor(lastRowNum, 28, 53) && this.cur_y == lastRowNum && this.cur_x == this.cols-1;
   },
 
@@ -1538,7 +1539,7 @@ TermBuf.prototype = {
 
     var firstRowText = this.getRowText(0, 0, cols);
 
-    if ( this.isUnicolor(0, 0, 29) && this.isUnicolor(0, cols-20, cols-10) ) {
+    if ( this.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS) && this.isUnicolor(0, cols-20, cols-10) ) {
       if (rowHasAnyTitle(firstRowText, MENU_TITLES) ||
         parseListRow(lastRowText)) {
         //console.log('pageState = 1 (MENU)');

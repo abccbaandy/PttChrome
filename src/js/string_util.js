@@ -409,7 +409,7 @@ export function statusSignature(status) {
 //
 // 兩條都不錨定 `^`（新格式最左側是 cmdtitle）；誤命中由**既有的**閘門吸收：
 //   term_buf.setPageState 先要求 row 0 是反白標題列
-//     （isUnicolor(0,0,29) && isUnicolor(0, cols-20, cols-10)）才會走到這裡；
+//     （isUnicolor(0,0,TITLE_ROW_UNICOLOR_COLS) && isUnicolor(0, cols-20, cols-10)）才會走到這裡；
 //   list_session.classifyListScreen 另有 row0 白名單。
 //
 // ⚠️ 2026-09 之前這裡寫的是 `[%d/%d 星期%c%c %d:%02d] … [呼叫器]%s`，**那個格式
