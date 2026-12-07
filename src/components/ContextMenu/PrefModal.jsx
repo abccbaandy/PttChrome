@@ -625,6 +625,7 @@ const PrefGroupHeading = ({ id }) => {
 //   - sub: true 的連續幾格包進同一個 .PrefModal__SubOptions（縮排子選項）；
 //   - shownIf 條件不成立的整格不畫；條件表標 wrap 的，連續幾格包進一個 <div>（第十六步）；
 //   - desktopOnly 的格子在手機版面（mobile）不畫，第一格的位置改畫一行說明（P100）；
+//   - appOnly 的格子不是 Android App 時不畫（prefShown 判斷，靜靜收起）；
 //   - 每段第一個畫出來的項目前面畫小標（pref_groups.js；段的 first 在手機被收起時往後順延）；
 //   - disabled：整區勾選列跟著反灰（AI 細部設定看總閘門＋機器能不能用，不是設定值能表達的）。
 // 長得跟上面不一樣的格子（帶警告字、另有 onChange、值要轉換）與沒有 name 的可操作項（ui:…）

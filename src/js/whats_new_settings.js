@@ -155,10 +155,14 @@ function currentEnv() {
   return { android: !!isAndroidApp(), ssh: !!sshSupported() };
 }
 
-// 手機版面不畫的格子（pref_schema.js 的 desktopOnly：雙欄、側欄、熱鍵…）同理。
+// 手機版面不畫的格子（pref_schema.js 的 desktopOnly：雙欄、側欄、熱鍵…）同理；
+// 不是 Android App 時不畫的格子（appOnly：行動網路省流量開圖…）也是。
 // pref_schema 是不 import 語系檔的葉模組，首頁儀表板載它不會把語系字串拖進首屏。
 const DESKTOP_ONLY = new Set(
   PREF_SEARCH_ITEMS.filter((it) => it.desktopOnly).map((it) => it.key),
+);
+const APP_ONLY = new Set(
+  PREF_SEARCH_ITEMS.filter((it) => it.appOnly).map((it) => it.key),
 );
 
 /**
@@ -174,6 +178,8 @@ export function settingKeyFor(name, env = {}) {
     : null;
   if (!key) return null;
   if (env.mobile && DESKTOP_ONLY.has(key)) return null;
+  const e = { ...currentEnv(), ...env };
+  if (APP_ONLY.has(key) && !e.android) return null;
   const hidden = HIDDEN_ON[key];
-  return hidden && hidden({ ...currentEnv(), ...env }) ? null : key;
+  return hidden && hidden(e) ? null : key;
 }

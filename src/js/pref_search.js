@@ -21,7 +21,12 @@ import { en_US } from "./en_US_messages";
 import { getLang } from "./i18n";
 import { groupTitleByKey } from "./pref_groups";
 // 索引本體在葉模組 pref_schema.js（不依賴 i18n，A7）；這裡照舊整份 re-export，呼叫端不用改。
-import { PREF_SEARCH_TABS, mobileTextKey, PREF_SEARCH_ITEMS } from "./pref_schema";
+import {
+  PREF_SEARCH_TABS,
+  mobileTextKey,
+  PREF_SEARCH_ITEMS,
+  prefAppOnlyHidden,
+} from "./pref_schema";
 export * from "./pref_schema";
 
 // 下拉最多顯示幾筆。**刻意壓在「不需要捲動」的高度內**：Mantine Modal 用
@@ -133,8 +138,9 @@ const scoreItem = (item, q, lang, tabKey = PREF_SEARCH_TABS[item.tab]) => {
  * 設定頁搜尋。純函式，無 DOM、無副作用。
  *
  * @param {string} query 使用者輸入
- * @param {{lang?: string, limit?: number, mobile?: boolean}} [opts] lang 預設取 i18n.getLang()；
- *   mobile＝手機版面，desktopOnly 的項目不列（設定頁上根本沒畫，跳過去會撲空）
+ * @param {{lang?: string, limit?: number, mobile?: boolean, android?: boolean}} [opts] lang 預設取 i18n.getLang()；
+ *   mobile＝手機版面，desktopOnly 的項目不列（設定頁上根本沒畫，跳過去會撲空）；
+ *   android＝在 Android App 裡（省略＝讀 isAndroidApp()），不是 App 時 appOnly 的項目不列（同理）
  * @returns {Array<{key, tab, tabLabel, sectionLabel, title, ranges, matchedVia, score}>}
  *   已排序、已截斷到 limit（預設 MAX_RESULTS）。ranges 是針對 title 的高亮區間，
  *   **UI 端直接照切，不得自己再比對一次**——比對規則只能有一份。
@@ -148,6 +154,7 @@ export function searchPrefSettings(query, opts = {}) {
   const hits = [];
   PREF_SEARCH_ITEMS.forEach((item, index) => {
     if (opts.mobile && item.desktopOnly) return;
+    if (prefAppOnlyHidden(item, opts)) return;
     const tabKey = mobileTextKey(PREF_SEARCH_TABS[item.tab], opts.mobile);
     if (opts.mobile) {
       item = {
