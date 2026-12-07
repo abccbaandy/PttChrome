@@ -49,6 +49,41 @@
   border-inline-end: none;
 }
 
+/* 桌機左欄分類：文字靠左（與「設定」標題、搜尋框左緣對齊，右欄內容也全靠左），
+   選中的分類整列標淡藍底＋左緣藍條。Mantine default variant 的垂直分頁是置中文字＋
+   右緣 2px 線（列表 ::before 一條灰線＋選中分頁右邊框），離文字太遠、看不出在哪一類，
+   這裡整組換掉。顏色一律走 Mantine 變數（暗／亮色都對）。
+   守護 tests/unit/pref_modal_nav_css.test.js。 */
+.PrefModal:not(.PrefModal--narrow)
+  .PrefModal__Grid__Col--left
+  .mantine-Tabs-list {
+  gap: 2px;
+  margin-top: 8px;
+}
+.PrefModal:not(.PrefModal--narrow)
+  .PrefModal__Grid__Col--left
+  .mantine-Tabs-list::before {
+  display: none;
+}
+.PrefModal:not(.PrefModal--narrow)
+  .PrefModal__Grid__Col--left
+  .mantine-Tabs-tab {
+  border-width: 0 0 0 3px;
+  border-radius: var(--mantine-radius-sm);
+  padding-inline: 10px 12px;
+}
+.PrefModal:not(.PrefModal--narrow)
+  .PrefModal__Grid__Col--left
+  .mantine-Tabs-tab[data-active] {
+  background-color: var(--mantine-primary-color-light);
+  border-color: var(--mantine-primary-color-filled);
+}
+.PrefModal:not(.PrefModal--narrow)
+  .PrefModal__Grid__Col--left
+  .mantine-Tabs-tabLabel {
+  text-align: start;
+}
+
 .PrefModal__Grid__Col--left__Reset {
   margin-top: auto;
   /* 左欄只有 160px：英文「Restore defaults」放不進一行，Mantine Button 的 label 預設
