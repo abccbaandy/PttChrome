@@ -142,8 +142,18 @@
   padding: 12px;
 }
 
-/* 窄版分類清單（PREF_CATEGORIES）：清單佔滿整頁、設定內容不畫；點進分類後左欄只剩
-   搜尋框＋「‹ 分類名」返回列。 */
+/* 窄版分類頁：標題列＝「‹ 分類名」（PrefModal.jsx categoryBack），搜尋框不畫 ⇒
+   左欄已無內容、整欄收掉；原本左欄的下框線改畫在標題列下面，跟內容分開。 */
+.PrefModal--narrow:not(.PrefModal--categoryList) .mantine-Modal-header {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.PrefModal--narrow:not(.PrefModal--categoryList) .PrefModal__Grid__Col--left {
+  display: none;
+}
+
+/* 窄版分類清單（PREF_CATEGORIES）：清單佔滿整頁、設定內容不畫；點進分類後頁首只剩
+   標題列那一條「‹ 分類名」（搜尋框只在清單）。 */
 .PrefModal--categoryList .PrefModal__Grid__Col--right {
   display: none;
 }
