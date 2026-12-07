@@ -103,6 +103,9 @@
     完整的字在 aria-label，跟長按推文的 P37 那排同一種樣子），不捲就點得到；圖示格一排 ~70px 放 4 項、清單一列 48px 放 1 項，
     新項目優先進圖示格。文章導覽、存到本機、上傳紀錄、小幫手、設定、登出留在下面清單。常用的少於 3 個就不收、照舊是清單。
     `data-key` 不變（e2e 與開關狀態的 `aria-pressed` 都照舊）。
+    **文章畫面拆兩組**（`grouped`：`reply`／`share`／`readOnly` 任一）：看文章用的在上（分享、稍後閱讀、長推文、找字、資訊、
+    選取文字、選取模式、說明，`ARTICLE_GRID_ORDER`），打字才用的（全選、上傳圖片、貼上、指令面板，`MORE_INPUT_TOOL_KEYS`）
+    另成小標「輸入工具」一組（`data-more-input-tools`）；只換位置不收項目，兩組都在 `[data-more-grid]` 裡。列表不拆（已有「這個看板／列表」）。
     **開著時不重新分組**（`stableMoreSplit`）：畫面 context 在 sheet 開著時變了（例：開機還沒第一次
     screenSettled 就開了「更多」，`contentTools` 從預設 false 變 true、圖示格湊滿 3 格），已經畫出來的項目
     留在原本那一區 —— 搬家＝按鈕節點換掉，手指按下到放開之間被換掉 Chromium 就不發 click（同 #152）。收起重開才重新分組。

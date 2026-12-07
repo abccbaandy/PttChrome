@@ -2119,6 +2119,9 @@
   "mobileMore_sectionArticle": {
     "message": "這篇文章"
   },
+  "mobileMore_sectionInputTools": {
+    "message": "輸入工具"
+  },
   "mobileMore_sectionDebug": {
     "message": "除錯"
   },

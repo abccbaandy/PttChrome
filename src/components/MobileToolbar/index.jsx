@@ -1118,13 +1118,17 @@ export const MobileToolbar = ({
     __logout: !context.readOnly,
   };
   // 開著時沿用上一次的分組（stableMoreSplit：項目不在圖示格與清單之間搬家）；收起就重來。
+  // 文章畫面（pager／存到本機的唯讀頁）把輸入才用的另成「輸入工具」一組（more_sheet_layout.js）。
   const moreVisible = Object.keys(moreItems).filter((k) => moreItems[k]);
+  const moreLayoutOpts = {
+    grouped: !!(context.reply || context.share || context.readOnly),
+  };
   const moreSplit =
     panel === "more"
-      ? stableMoreSplit(moreVisible, moreSplitRef.current)
-      : splitMoreGrid(moreVisible);
+      ? stableMoreSplit(moreVisible, moreSplitRef.current, moreLayoutOpts)
+      : splitMoreGrid(moreVisible, moreLayoutOpts);
   moreSplitRef.current = panel === "more" ? moreSplit : null;
-  const { grid: moreGrid, list: moreList } = moreSplit;
+  const { grid: moreGrid, tools: moreInputTools, list: moreList } = moreSplit;
   const pressedProps = (it) =>
     it.pressed === undefined
       ? {}
@@ -1208,6 +1212,32 @@ export const MobileToolbar = ({
         onClick={it.onClick}
       >
         {listRowContent(it.Icon, it.label)}
+      </button>
+    );
+  };
+
+  // 圖示格的一格（兩組共用）：短字＋完整字放 aria-label／title。
+  const renderMoreGridItem = (key) => {
+    const it = moreItems[key];
+    const Icon = it.Icon;
+    return (
+      <button
+        key={key}
+        type="button"
+        className={
+          "nomouse_command mobileSheetQuickItem pttRipple" +
+          (it.pressed ? " active" : "")
+        }
+        {...pressedProps(it)}
+        data-key={key}
+        aria-label={it.label}
+        title={it.label}
+        onClick={it.onClick}
+      >
+        <Icon size={22} stroke={1.75} aria-hidden="true" />
+        <span className="mobileSheetQuickLabel">
+          {i18n(it.short || MORE_GRID_LABEL_KEYS[key]) || it.label}
+        </span>
       </button>
     );
   };
@@ -1306,43 +1336,39 @@ export const MobileToolbar = ({
                 );
               })}
             </div>
-            {moreGrid.length ? (
+            {moreGrid.length || moreInputTools.length ? (
               <div className="mobileSheetSectionLabel">
                 {i18n("mobileMore_sectionList")}
               </div>
             ) : null}
           </>
         ) : null}
-        {moreGrid.length ? (
-          <div
-            className="mobileSheetQuickRow mobileSheetQuickGrid"
-            role="group"
-            data-more-grid=""
-          >
-            {moreGrid.map((key) => {
-              const it = moreItems[key];
-              const Icon = it.Icon;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className={
-                    "nomouse_command mobileSheetQuickItem pttRipple" +
-                    (it.pressed ? " active" : "")
-                  }
-                  {...pressedProps(it)}
-                  data-key={key}
-                  aria-label={it.label}
-                  title={it.label}
-                  onClick={it.onClick}
+        {moreGrid.length || moreInputTools.length ? (
+          <div data-more-grid="">
+            {moreGrid.length ? (
+              <div
+                className="mobileSheetQuickRow mobileSheetQuickGrid"
+                role="group"
+              >
+                {moreGrid.map(renderMoreGridItem)}
+              </div>
+            ) : null}
+            {moreInputTools.length ? (
+              <>
+                {/* 上一組的分隔線是 .mobileSheetQuickRow 自己的下框線，這裡只加小標題。 */}
+                <div className="mobileSheetSectionLabel">
+                  {i18n("mobileMore_sectionInputTools")}
+                </div>
+                <div
+                  className="mobileSheetQuickRow mobileSheetQuickGrid"
+                  role="group"
+                  aria-label={i18n("mobileMore_sectionInputTools")}
+                  data-more-input-tools=""
                 >
-                  <Icon size={22} stroke={1.75} aria-hidden="true" />
-                  <span className="mobileSheetQuickLabel">
-                    {i18n(it.short || MORE_GRID_LABEL_KEYS[key]) || it.label}
-                  </span>
-                </button>
-              );
-            })}
+                  {moreInputTools.map(renderMoreGridItem)}
+                </div>
+              </>
+            ) : null}
           </div>
         ) : null}
         {moreList.map(renderMoreListItem)}

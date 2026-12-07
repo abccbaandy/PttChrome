@@ -47,27 +47,74 @@ export const MORE_GRID_LABEL_KEYS = {
   __help: "mobileMoreShort_help",
 };
 
-// visibleKeys（這一刻要出現的項目，照清單順序）→ { grid, list }。不收時 grid 是空的、list 原封不動。
-export function splitMoreGrid(visibleKeys) {
-  const grid = MORE_GRID_KEYS.filter((k) => visibleKeys.includes(k));
-  if (grid.length < MORE_GRID_MIN)
-    return { grid: [], list: visibleKeys.slice() };
-  return { grid, list: visibleKeys.filter((k) => !grid.includes(k)) };
+// 文章畫面（opts.grouped）把圖示格拆兩組：上面是看文章用的（順序見 ARTICLE_GRID_ORDER），
+// 打字／輸入才用的另成「輸入工具」一組放下面 —— 只換位置、加小標題，一項都不收。列表的「更多」
+// 已經有「這個看板／這個列表」分組，不拆（grouped=false ⇒ tools 恆空、順序照 MORE_GRID_KEYS）。
+export const MORE_INPUT_TOOL_KEYS = [
+  "__selectAll",
+  "__uploadImage",
+  "__paste",
+  "__commandPalette",
+];
+
+// grouped 時兩組共用的排序（含 MORE_GRID_KEYS 每一項，各組照這個順序取自己的）。
+export const ARTICLE_GRID_ORDER = [
+  "__unreadJump",
+  "__followOnly",
+  "__markAllRead",
+  "__share",
+  "__readLater",
+  "__longPush",
+  "__findText",
+  "__articleInfo",
+  "__selectText",
+  "__select",
+  "__help",
+  ...MORE_INPUT_TOOL_KEYS,
+];
+
+const gridOrder = (opts) =>
+  opts && opts.grouped ? ARTICLE_GRID_ORDER : MORE_GRID_KEYS;
+// 這個 key 本來該去哪一區（不看下限）。
+const homeOf = (k, opts) =>
+  !MORE_GRID_KEYS.includes(k)
+    ? "list"
+    : opts && opts.grouped && MORE_INPUT_TOOL_KEYS.includes(k)
+      ? "tools"
+      : "grid";
+
+// visibleKeys（這一刻要出現的項目，照清單順序）→ { grid, tools, list }。不收時 grid／tools 是空的、
+// list 原封不動。下限算兩組加起來。
+export function splitMoreGrid(visibleKeys, opts) {
+  const icons = gridOrder(opts).filter((k) => visibleKeys.includes(k));
+  if (icons.length < MORE_GRID_MIN)
+    return { grid: [], tools: [], list: visibleKeys.slice() };
+  return {
+    grid: icons.filter((k) => homeOf(k, opts) === "grid"),
+    tools: icons.filter((k) => homeOf(k, opts) === "tools"),
+    list: visibleKeys.filter((k) => !icons.includes(k)),
+  };
 }
 
 // sheet 開著時畫面 context 變了（例：開機還沒第一次 screenSettled 就開了「更多」）：已經畫出來的
-// 項目留在原本那一區，不在圖示格與清單之間搬家 —— 搬家＝按鈕節點換掉，手指按下到放開之間被換掉
-// Chromium 就不發 click（同 #152）。新出現的：圖示格已經有東西才進圖示格，否則進清單；消失的照樣拿掉。
-// prev＝這次開著時上一次的分組（剛打開傳 null ⇒ 等於 splitMoreGrid）。
-export function stableMoreSplit(visibleKeys, prev) {
-  if (!prev) return splitMoreGrid(visibleKeys);
-  const toGrid = (k) =>
-    prev.grid.includes(k) ||
-    (!prev.list.includes(k) &&
-      prev.grid.length > 0 &&
-      MORE_GRID_KEYS.includes(k));
-  const grid = MORE_GRID_KEYS.filter(
-    (k) => visibleKeys.includes(k) && toGrid(k),
-  );
-  return { grid, list: visibleKeys.filter((k) => !grid.includes(k)) };
+// 項目留在原本那一區（圖示格／輸入工具／清單），不搬家 —— 搬家＝按鈕節點換掉，手指按下到放開之間
+// 被換掉 Chromium 就不發 click（同 #152）。新出現的：圖示格（兩組任一）已經有東西才進它該去的那組，
+// 否則進清單；消失的照樣拿掉。prev＝這次開著時上一次的分組（剛打開傳 null ⇒ 等於 splitMoreGrid）。
+export function stableMoreSplit(visibleKeys, prev, opts) {
+  if (!prev) return splitMoreGrid(visibleKeys, opts);
+  const prevTools = prev.tools || [];
+  const hadIcons = prev.grid.length + prevTools.length > 0;
+  const isNew = (k) =>
+    !prev.grid.includes(k) && !prevTools.includes(k) && !prev.list.includes(k);
+  const inArea = (area, was) => (k) =>
+    visibleKeys.includes(k) &&
+    (was.includes(k) || (isNew(k) && hadIcons && homeOf(k, opts) === area));
+  const order = gridOrder(opts);
+  const grid = order.filter(inArea("grid", prev.grid));
+  const tools = order.filter(inArea("tools", prevTools));
+  return {
+    grid,
+    tools,
+    list: visibleKeys.filter((k) => !grid.includes(k) && !tools.includes(k)),
+  };
 }

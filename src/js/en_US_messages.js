@@ -2120,6 +2120,9 @@ export const en_US = {
   "mobileMore_sectionArticle": {
     "message": "This article"
   },
+  "mobileMore_sectionInputTools": {
+    "message": "Input tools"
+  },
   "mobileMore_sectionDebug": {
     "message": "Debug"
   },
