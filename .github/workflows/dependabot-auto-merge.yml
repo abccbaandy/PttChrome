@@ -2,7 +2,14 @@ name: Dependabot auto-merge
 
 # Dependabot 的 minor/patch 更新自動合併（等分支保護的必跑 check 綠了才會真的併）。
 # major 更新（semver-major）不碰，留給人手動 review —— 這樣只需關注大版本 PR。
-on: pull_request_target
+#
+# 【觸發事件用 pull_request，不可改回 pull_request_target】
+# GitHub 對公開 repo 預設擋 pull_request_target（default Actions event policy），被擋的 run
+# 是 startup_failure、0 個 job ⇒ Dependabot PR 永遠不會被開 auto-merge。這裡不 checkout、
+# 不跑 PR 的 code，用 pull_request 就夠：Dependabot 觸發的 pull_request run 拿得到
+# **Dependabot secrets**（不是 Actions secrets），GITHUB_TOKEN 權限照下面 permissions 給。
+# 守護 tests/unit/dependabot_auto_merge_workflow.test.js。
+on: pull_request
 
 # GITHUB_TOKEN 只用來讀 metadata；merge 走 App token（見下方步驟註解）。
 permissions:
@@ -12,7 +19,8 @@ permissions:
 jobs:
   auto-merge:
     runs-on: ubuntu-latest
-    if: github.actor == 'dependabot[bot]'
+    # actor＝這次事件的觸發者：人推到 dependabot 分支、或別人開的 PR 都不跑。
+    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
     steps:
       # 解析這個 Dependabot PR 的 update-type（patch/minor/major）。
       # 分組 PR（minor-and-patch group）會回報組內最高的 bump 等級。
@@ -29,8 +37,22 @@ jobs:
       # （實例：PR #16 merge 成 19736fc，該 SHA 上只有 CodeQL 的 dynamic run，無 Deploy）。
       # App installation token 是獨立 bot 身分而非 GITHUB_TOKEN，push 事件會正常觸發
       # Deploy；且 token 每次現領、1 小時到期，沒有 PAT 需定期換發的問題。
-      # 需 repo secret：AUTOMERGE_APP_CLIENT_ID / AUTOMERGE_APP_PRIVATE_KEY（App 需
-      # Contents: write + Pull requests: write，並安裝到本 repo）。
+      # 需 **Dependabot secret**（Settings → Secrets and variables → Dependabot，不是 Actions）：
+      # AUTOMERGE_APP_CLIENT_ID / AUTOMERGE_APP_PRIVATE_KEY（App 需 Contents: write +
+      # Pull requests: write，並安裝到本 repo）。缺 secret 時下一步直接紅並說明，不默默略過。
+      - name: Check App secrets
+        if: >-
+          steps.meta.outputs.update-type == 'version-update:semver-patch' ||
+          steps.meta.outputs.update-type == 'version-update:semver-minor'
+        env:
+          CLIENT_ID: ${{ secrets.AUTOMERGE_APP_CLIENT_ID }}
+          PRIVATE_KEY: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
+        run: |
+          if [ -z "$CLIENT_ID" ] || [ -z "$PRIVATE_KEY" ]; then
+            echo "::error::缺 Dependabot secret AUTOMERGE_APP_CLIENT_ID / AUTOMERGE_APP_PRIVATE_KEY（Settings → Secrets and variables → Dependabot；Actions secrets 在 Dependabot 觸發的 run 裡拿不到）"
+            exit 1
+          fi
+
       - name: Mint GitHub App token
         id: app-token
         if: >-
