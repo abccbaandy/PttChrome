@@ -55,6 +55,21 @@ test("設定頁依平台不畫的項目不放按鈕（按了找不到那一項�
   expect(settingKeyFor("好讀模式", app)).toBe("enableEasyReading");
 });
 
+// 只對 Android App 有用的格子（pref_schema appOnly）：網頁版設定頁不畫 ⇒ 不放按鈕；App 照舊。
+test("網頁版：設定頁不畫的 appOnly 項目不放按鈕", () => {
+  const name = "行動網路省流量開圖";
+  expect(settingKeyFor(name, { android: false, ssh: true })).toBeNull();
+  expect(
+    settingKeyFor(name, { android: false, ssh: true, mobile: true }),
+  ).toBeNull();
+  expect(settingKeyFor(name, { android: true, ssh: true })).toBe(
+    "tapToLoadImagesOnMobileData",
+  );
+  expect(settingKeyFor(name, { android: true, ssh: true, mobile: true })).toBe(
+    "tapToLoadImagesOnMobileData",
+  );
+});
+
 // 手機版面收起的格子（pref_schema desktopOnly：雙欄、側欄、熱鍵、F5、滑鼠滾輪…）：
 // 設定頁上沒有那一格 ⇒ 不放按鈕；桌機照舊。
 test("手機版面：設定頁不畫的 desktopOnly 項目不放按鈕", () => {

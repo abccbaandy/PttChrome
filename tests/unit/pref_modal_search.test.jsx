@@ -277,15 +277,53 @@ describe("錨點覆蓋度（索引裡每一項都跳得到）", () => {
     return found;
   };
 
+  // appOnly 的格子只在 Android App 裡畫（網頁版收起）：有這種格子的分頁再以 App 身分掛一次取聯集。
+  const anchorsInApp = (tab, prefs) => {
+    window.__PTT_ANDROID__ = { site: "wstelnet://127.0.0.1:1/bbs/t" };
+    try {
+      return anchorsInTab(tab, prefs);
+    } finally {
+      delete window.__PTT_ANDROID__;
+    }
+  };
+
   Object.entries(byTab).forEach(([tab, items]) => {
     test(`「${tab}」分頁的 ${items.length} 個錨點都在 DOM 裡`, () => {
       const found = new Set([
         ...anchorsInTab(tab, { termSizeMode: "fixed-term-size" }),
         ...anchorsInTab(tab, { termSizeMode: "fixed-font-size" }),
+        ...(items.some((it) => it.appOnly)
+          ? anchorsInApp(tab, { termSizeMode: "fixed-term-size" })
+          : []),
       ]);
       const missing = items.filter((it) => !found.has(it.key)).map((it) => it.key);
       expect(`${tab} 缺錨點: ${missing.join(", ")}`).toBe(`${tab} 缺錨點: `);
     });
+  });
+
+  // 只對 Android App 有用的格子（行動網路省流量開圖）：網頁版設定頁、搜尋框都不出現；App 裡照舊。
+  test("appOnly 的格子：網頁版不畫也搜不到，Android App 裡照舊", () => {
+    const key = "tapToLoadImagesOnMobileData";
+    const web = anchorsInTab("general", {});
+    expect(web.has(key)).toBe(false);
+    expect(web.has("imageFitScreen")).toBe(true);
+    expect(anchorsInApp("general", {}).has(key)).toBe(true);
+
+    const title = i18n("options_tapToLoadImagesOnMobileData");
+    const listed = () => {
+      const { unmount } = openModal();
+      type("行動網路時不自動開圖");
+      const hit = options().some((o) => o.textContent.includes(title));
+      unmount();
+      return hit;
+    };
+    expect(listed()).toBe(false);
+    window.__PTT_ANDROID__ = { site: "wstelnet://127.0.0.1:1/bbs/t" };
+    try {
+      expect(listed()).toBe(true);
+    } finally {
+      delete window.__PTT_ANDROID__;
+    }
   });
 });
 

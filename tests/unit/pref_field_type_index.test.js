@@ -151,6 +151,33 @@ describe("設定索引的欄位型別", () => {
     expect(keys({ mobile: true })).not.toContain("termSizeMode");
   });
 
+  // appOnly：只對 Android App 有用的格子（行動網路省流量開圖只吃 App 回報的網路狀態），
+  // 網頁版（含 PWA）勾了也沒作用 ⇒ 不畫、不進設定搜尋；App 裡照舊。
+  test("appOnly：網頁版一律不畫、不進設定搜尋；Android App 照舊", () => {
+    expect(
+      PREF_SEARCH_ITEMS.filter((it) => it.appOnly).map((it) => it.key),
+    ).toEqual(["tapToLoadImagesOnMobileData"]);
+    const key = "tapToLoadImagesOnMobileData";
+    expect(prefShown(key, {}, { android: false })).toBe(false);
+    expect(prefShown(key, {}, { android: false, mobile: true })).toBe(false);
+    expect(prefShown(key, {}, { android: true })).toBe(true);
+    expect(prefShown(key, {}, { android: true, mobile: true })).toBe(true);
+    // 沒帶 env ＝讀目前環境：node 裡沒有 App 注入的設定 ⇒ 當網頁版。
+    expect(prefShown(key, {})).toBe(false);
+    // 別的格子不受影響。
+    expect(prefShown("imageFitScreen", {}, { android: false })).toBe(true);
+    const keys = (opts) =>
+      searchPrefSettings("行動網路", {
+        lang: "zh_tw",
+        limit: 50,
+        ...opts,
+      }).map((h) => h.key);
+    expect(keys({ android: true })).toContain(key);
+    expect(keys({ android: true, mobile: true })).toContain(key);
+    expect(keys({ android: false })).not.toContain(key);
+    expect(keys({})).not.toContain(key);
+  });
+
   test("P96：手機版面的設定搜尋用手機用語、不列滑鼠滾輪那類手機沒有的操作", () => {
     const hits = (q, opts) =>
       searchPrefSettings(q, { lang: "zh_tw", limit: 50, ...opts });

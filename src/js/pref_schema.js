@@ -8,6 +8,7 @@
 //
 // key 的命名規則、索引與設定頁的關係見 pref_search.js 檔頭。
 import { IMAGE_PROXY_SITES } from "./image_proxy";
+import { isAndroidApp } from "./android_bridge";
 
 // 分頁 value → 分頁標題的 i18n key。與 PrefModal.jsx 的 <Tabs.Tab value=…> 對齊。
 export const PREF_SEARCH_TABS = {
@@ -126,9 +127,11 @@ export const PREF_SEARCH_ITEMS = [
       titleKey: "options_imageFitScreen",
       tooltipKey: "tooltip_imageFitScreen",
     },
+    // 只吃 Android App 回報的網路狀態（image_load_gate.js）：網頁版（含安裝成 PWA）勾了也沒作用 ⇒ appOnly。
     {
       key: "tapToLoadImagesOnMobileData",
       type: "check",
+      appOnly: true,
       titleKey: "options_tapToLoadImagesOnMobileData",
       tooltipKey: "tooltip_tapToLoadImagesOnMobileData",
     },
@@ -1147,8 +1150,20 @@ export const PREF_SEARCH_ITEMS = [
  *   設定頁不畫、設定搜尋也不列；設定值照留（跨裝置同步，桌機照舊用）。
  * mobileNoteKey：desktopOnly 的格子收起來時，在原位畫的一行說明（同一分區只畫第一個）；
  *   沒帶就靜靜收起（P96 滑鼠滾輪那類手機根本沒有的操作，不需要解釋）。
- * @typedef {{ key: string, type?: PrefFieldType, sub?: boolean, titleKey: string, tooltipKey?: string, requires?: string, min?: number, hintInBox?: boolean, shownIf?: string, rows?: number, desktopOnly?: boolean, mobileNoteKey?: string }} PrefIndexItem
+ * appOnly：只在 Android App 裡有作用（desktopOnly 的反向）⇒ 不是 App（isAndroidApp() 為 false，
+ *   含安裝成 PWA 的網頁版）時設定頁不畫、設定搜尋／指令面板不列、新功能介紹不放設定鈕；設定值照留（雲端同步照常）。
+ * @typedef {{ key: string, type?: PrefFieldType, sub?: boolean, titleKey: string, tooltipKey?: string, requires?: string, min?: number, hintInBox?: boolean, shownIf?: string, rows?: number, desktopOnly?: boolean, mobileNoteKey?: string, appOnly?: boolean }} PrefIndexItem
  */
+
+/**
+ * appOnly 的格子在這個環境要不要收起來（不是 Android App）。
+ * @param {{ appOnly?: boolean }} it 索引項
+ * @param {{ android?: boolean }} [env] android 省略＝讀目前環境（isAndroidApp()）
+ */
+export function prefAppOnlyHidden(it, env = {}) {
+  if (!it.appOnly) return false;
+  return !(env.android === undefined ? isAndroidApp() : env.android);
+}
 
 // key → 索引項（只收 kind:"pref"）。設定頁的 PrefCheckRow 從這裡拿標題與說明的文字鍵
 // ⇒ 那些列的字跟搜尋結果是同一份來源，不會一邊改了另一邊沒跟上。
@@ -1176,15 +1191,17 @@ export const PREF_SHOWN_IF = {
 };
 
 /**
- * 這一格現在要不要畫出來（沒有 shownIf、也不是 desktopOnly 的一律要）。
+ * 這一格現在要不要畫出來（沒有 shownIf、也不是 desktopOnly／appOnly 的一律要）。
  * @param {string} key
  * @param {Record<string, unknown>} values
- * @param {{ mobile?: boolean }} [env] mobile＝目前是手機版面（App.mobile）
+ * @param {{ mobile?: boolean, android?: boolean }} [env] mobile＝目前是手機版面（App.mobile）；
+ *   android＝在 Android App 裡（省略＝讀 isAndroidApp()）
  */
 export function prefShown(key, values, env = {}) {
   const it = PREF_SEARCH_ITEMS.find((x) => x.key === key);
   if (!it) return true;
   if (it.desktopOnly && env.mobile) return false;
+  if (prefAppOnlyHidden(it, env)) return false;
   if (!it.shownIf) return true;
   const cond = PREF_SHOWN_IF[it.shownIf];
   if (!cond) throw new Error(`prefShown: ${key} 的 shownIf ${it.shownIf} 不在表裡`);
