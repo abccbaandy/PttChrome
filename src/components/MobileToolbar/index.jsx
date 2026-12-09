@@ -1279,12 +1279,16 @@ export const MobileToolbar = ({
                   ? {}
                   : { "aria-pressed": t.active ? "true" : "false" })}
                 data-key={"__articleTool-" + t.id}
+                disabled={!!t.disabled}
                 onClick={() => {
                   setPanel(null);
                   t.run();
                 }}
               >
-                {t.label}
+                <span>{t.label}</span>
+                {t.note ? (
+                  <span className="mobileSheetItemPreview">{t.note}</span>
+                ) : null}
               </button>
             ))}
             <div className="mobileSheetDivider" role="separator" />

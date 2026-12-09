@@ -3,6 +3,8 @@
 // 真 CSS／真 tap 的整條路徑在 tests/e2e/offline/mobile_app_bar.offline.spec.js。
 import { scrollContentToTop } from '../../src/js/app_bar_scroll_top';
 import { HOME_DASHBOARD_ID } from '../../src/js/home_dashboard';
+import { createBottomStick } from '../../src/js/bottom_stick';
+import { EasyReading } from '../../src/js/easy_reading';
 
 // 真的可以捲的盒子：給高度＋overflow，內容比它高。
 function scroller(id) {
@@ -99,6 +101,31 @@ describe('scrollContentToTop', () => {
     ).toBe('main');
     expect(main.scrollTop).toBe(0);
     expect(screen.scrollListTo).not.toHaveBeenCalled();
+  });
+
+  // 回歸：好讀按過「到底」（End ⇒ bottom_stick 黏在文末）之後再點「到頂」／App Bar 標題，
+  // 捲上去途中行內預覽一長高，黏底的 ResizeObserver 就把畫面拉回文末。點的是工具列／App Bar，
+  // 不在捲動容器裡 ⇒ bottom_stick 自己的 touchstart 放手聽不到，要由「到頂」這條路放開。
+  test('按過 End 黏在文末 ⇒ 到頂會放開黏底，之後內容長高不再被拉回底部', async () => {
+    const main = scroller();
+    const content = main.firstChild;
+    const stick = createBottomStick({ scroller: main, content });
+    const er = Object.create(EasyReading.prototype);
+    er._bottomStick = stick;
+    stick.engage();
+    expect(main.scrollTop).toBe(900);
+    expect(
+      scrollContentToTop({
+        doc: document,
+        view: { mainDisplay: main, bbscore: { easyReading: er } },
+        reducedMotion: true,
+      })
+    ).toBe('main');
+    expect(stick.engaged).toBe(false);
+    content.style.height = '1500px';
+    // 真的 ResizeObserver 在下一幀之後才回呼。
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    expect(main.scrollTop).toBe(0);
   });
 
   test('沒有可捲的東西 ⇒ null，不丟例外', () => {

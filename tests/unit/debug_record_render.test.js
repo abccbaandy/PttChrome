@@ -144,7 +144,7 @@ test("背景錄製開著 ⇒ 「⋯」裡有「存下最近 3 分鐘」，點下
   expect(onDebugSave).toHaveBeenCalledTimes(1);
 });
 
-test("背景錄製關 ⇒ 沒有存檔鈕；手動錄製中 ⇒ 存檔鈕收起（停止鈕就會下載）", () => {
+test("背景錄製關 ⇒ 沒有存檔鈕；手動錄製中 ⇒ 存檔鈕留著但反灰、寫明原因（停止鈕就會下載）", () => {
   const onDebugSave = vi.fn();
   expect(save(render(MENU_LINES, { debugSaveButton: false, onDebugSave }))).toBe(null);
   let recording = false;
@@ -158,6 +158,14 @@ test("背景錄製關 ⇒ 沒有存檔鈕；手動錄製中 ⇒ 存檔鈕收起�
   const panel = tools(s).querySelector(".floatTools__panel");
   expect(Array.from(panel.children).map((b) => b.id)).toEqual(["debugRecordBtn", "debugSaveBtn"]);
   rec(s).click();
+  // 點擊當下就換狀態（不等下一幀）。
+  expect(save(s).disabled).toBe(true);
   s.controller.setCursorHighlight({ row: 1, cls: "b2", col: 8 });
-  expect(save(s)).toBe(null);
+  expect(save(s).disabled).toBe(true);
+  expect(save(s).textContent).toContain(i18n("debugRecord_saveWhileRecording"));
+  save(s).click();
+  expect(onDebugSave).not.toHaveBeenCalled();
+  rec(s).click();
+  expect(save(s).disabled).toBe(false);
+  expect(save(s).textContent).toBe("⤓ " + i18n("debugRecord_save"));
 });

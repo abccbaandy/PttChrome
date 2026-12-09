@@ -302,4 +302,25 @@ test('手機：非文章畫面的「更多」也有除錯區（錄製、存下�
   await expect(panel).toBeHidden();
   // 錄製中照舊畫紅色「⋯」（正在錄要一直看得到）。
   await expect(page.locator('#floatTools')).toHaveAttribute('data-recording', '');
+
+  // 回歸：錄製中「更多」的除錯區整個消失 ⇒ 找不到「停止錄製」，「存下最近 3 分鐘」也不見。
+  // 現在：停止錄製照樣在；存下最近 3 分鐘反灰、寫明原因。
+  await page.locator('[data-key="__more"]').tap();
+  await waitDialogSettled(page, '[data-panel="more"]');
+  await expect(record).toBeVisible();
+  await expect(record).toContainText(await label(page, 'debugRecord_stop'));
+  const save = panel.locator('[data-key="__articleTool-debugSaveBtn"]');
+  await expect(save).toBeVisible();
+  await expect(save).toBeDisabled();
+  await expect(save).toContainText(await label(page, 'debugRecord_saveWhileRecording'));
+  const [download] = await Promise.all([page.waitForEvent('download'), record.tap()]);
+  expect(download.suggestedFilename()).toMatch(/^ptt-debug-.*\.json$/);
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#floatTools')).toHaveCount(0);
+
+  // 停了 ⇒ 存下最近 3 分鐘恢復可按、沒有附註。
+  await page.locator('[data-key="__more"]').tap();
+  await waitDialogSettled(page, '[data-panel="more"]');
+  await expect(save).toBeEnabled();
+  await expect(save).not.toContainText(await label(page, 'debugRecord_saveWhileRecording'));
 });

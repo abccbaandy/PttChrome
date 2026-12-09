@@ -70,6 +70,9 @@
     列表好讀補到板尾＝`ListSession.tailLoaded`、唯讀頁）——「到底」在文章是 pager End、在列表是跳板尾，
     沒讀完／沒補到時捲到底不代表 End 沒事做；②那個捲動容器真的捲到底且離開過頂端（工具列自己量，
     document capture 的 scroll＋resize＋換 context，一幀一次）。認不出一律維持「到底」。
+    「到頂」（與點 App Bar 標題同一條）捲 `mainDisplay` 前先 `easyReading.releaseBottomStick()`：按過「到底」（End）
+    的好讀文章黏在文末（`bottom_stick.js`），它只認捲動容器裡的 touch／wheel 放手，點工具列聽不到 ⇒ 不放開的話
+    平滑捲上去途中行內預覽一長高就被拉回文末。守護 unit `app_bar_scroll_top`、offline `mobile_toolbar_end_to_top`。
 
     推文：好讀文章且推文列收進底部導覽（pref `mobileCommentBarFold`，預設開）時＝展開推文列並叫出鍵盤，**不送 X**
     （`commentBar.expand()`；收回規則見 `docs/long-push.md`「底部常駐推文列」）；其他情況照送 X。
@@ -212,7 +215,10 @@ PTT 問「選一個」時，底部導覽上方浮出可點選項（`MobileToolba
   `view.componentScreen.sheetTools()`，畫在面板最上面的「這篇文章」區（label＝按鈕此刻的字、`run()`＝按那顆按鈕本身，
   效果跟在「⋯」裡點一樣；開關類帶 `aria-pressed`）。清單只有一份 ⇒ 兩邊不會各說各話。關掉開關回到「⋯」。
   **任何畫面都收**（不限文章）：debug 錄製／存下最近 3 分鐘在主選單、列表也要能按，每項帶 `group`
-  （`debug`／`article`），面板分「這篇文章」「除錯」兩區。debug 錄製中例外照畫紅色「⋯」。
+  （`debug`／`article`），面板分「這篇文章」「除錯」兩區。debug 錄製中例外照畫紅色「⋯」，**「更多」也照樣列出**
+  （停止錄製要在使用者開始錄製的地方找得到）：`sheetTools()` 只讀字、點擊轉給按鈕本身，按鈕節點住在「⋯」裡。
+  暫時不能用的工具照樣列出、反灰（項目帶 `disabled`＋`note`，取自按鈕的 `disabled`／`data-note`，`data-label`＝不含附註的本名）：
+  手動錄製中的「存下最近 3 分鐘」＝反灰＋「錄製中無法使用，停止錄製時會一起存下」（背景那卷已 `promote()` 進這次錄製）。
   守護 unit `float_tools_in_sheet.test.js`、offline `mobile_float_tools`（真 tap；「⋯」那幾條明確關掉開關）。
 - pref `showMergeCaptionButton`／`showLightsOnButton`（預設 true，增強分頁）→ `enhance.mergeCaptionButton`／`lightsButton`。
   關掉時 `screen.js#update` 還原效果（合併狀態、軌 A）；軌 B（已切純文字）要送鍵，按鈕保留到使用者切回。

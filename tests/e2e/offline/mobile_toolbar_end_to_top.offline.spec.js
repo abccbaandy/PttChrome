@@ -54,6 +54,47 @@ test.describe('手機工具列：到底 ⇄ 到頂', () => {
     expect(await page.evaluate(() => (window.__sent || []).join(''))).toBe('');
   });
 
+  // 回歸：文末往上拉一點 ⇒「到底」（End ⇒ bottom_stick 黏在文末）⇒「到頂」：捲上去途中內容一長高
+  // （行內預覽載入）就被黏底拉回文末。點的是工具列，不在捲動容器裡 ⇒ 黏底自己的放手聽不到。
+  test('拉離文末 → 到底 → 到頂：捲到頂之後內容長高也不會被拉回文末', async ({ page }) => {
+    test.skip(!article, '缺 article cassette');
+    test.setTimeout(90000);
+    await bootOffline(page, ptt);
+    await ptt.applyPrefs(page, { easyReadingEndSwitchNative: false });
+    await replayCassette(page, article, { easyReading: true });
+    await page.waitForFunction(() => window.__app.view.reflow === true);
+    await page.waitForFunction(() => window.__app.easyReading.easyReadingReachedPageEnd === true);
+
+    const box = await waitRectStable(page, '.main');
+    const x = box.left + box.width / 2;
+    for (let i = 0; i < 40 && (await mainPos(page)).gap > 2; ++i) {
+      await touchDrag(page, { x, y: box.top + box.height - 20 }, { x, y: box.top + 20 });
+      await waitScrollStable(page, '.main');
+    }
+    // 往回拉一小段：離開文末 ⇒ 第 4 格變回「到底」。
+    await touchDrag(page, { x, y: box.top + 100 }, { x, y: box.top + 300 });
+    await waitScrollStable(page, '.main');
+    expect((await mainPos(page)).gap).toBeGreaterThan(2);
+    await expect(endBtn(page)).toHaveAttribute('data-mode', 'end');
+
+    await endBtn(page).tap();
+    await expect.poll(async () => (await mainPos(page)).gap).toBeLessThanOrEqual(2);
+    await expect(endBtn(page)).toHaveAttribute('data-mode', 'top');
+
+    await endBtn(page).tap();
+    await expect.poll(() => page.evaluate(() => window.__app.view.mainDisplay.scrollTop)).toBe(0);
+    // 內容長高（等同文末的行內預覽此刻才載入）：仍停在頂端。
+    // ResizeObserver 看 content-box ⇒ 用 minHeight 撐（padding 不算）。
+    await page.evaluate(() => {
+      const c = document.getElementById('mainContainer');
+      c.style.minHeight = c.getBoundingClientRect().height + 2000 + 'px';
+    });
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+    );
+    expect(await page.evaluate(() => window.__app.view.mainDisplay.scrollTop)).toBe(0);
+  });
+
   test('文章列表補到板尾、視口在最後一筆 ⇒ 到頂；tap 捲回已載入的最上面、不送 End', async ({ page }) => {
     test.skip(!nav, '缺 cchat-list-nav cassette');
     test.setTimeout(90000);

@@ -923,6 +923,9 @@
   "debugRecord_save": {
     "message": "存下最近 3 分鐘"
   },
+  "debugRecord_saveWhileRecording": {
+    "message": "錄製中無法使用，停止錄製時會一起存下"
+  },
   "debugRecord_downloaded_warning": {
     "message": "已下載錄製檔。內容含你鍵入的所有按鍵（手動輸入的密碼無法自動遮蔽），分享前請自行檢查敏感資訊。"
   },

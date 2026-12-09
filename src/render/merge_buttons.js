@@ -282,13 +282,32 @@ export function createJumpNewCommentsButton(onClick) {
   return { el: button };
 }
 
-// 「存下最近 3 分鐘」鈕（背景錄製開著時出現，排在錄製鈕之後）。只有一個狀態：
-// 按一下就下載，錄製器照樣繼續錄。
+// 「存下最近 3 分鐘」鈕（背景錄製開著時出現，排在錄製鈕之後）。按一下就下載，錄製器照樣繼續錄。
+// 手動錄製中（背景那卷已併進這次錄製，停止時整卷一起下載）不能用：照樣出現、反灰，
+// 附註寫明原因（data-label＝本名、data-note＝原因：手機「更多」面板分兩行畫，見 screen.sheetTools）。
 export function createDebugSaveButton(onClick) {
   const button = floatingButton("debugSaveBtn", onClick);
-  restyle(button, "#495057", "2px solid #ced4da");
-  button.textContent = "⤓ " + i18n("debugRecord_save");
-  return { el: button };
+  const label = "⤓ " + i18n("debugRecord_save");
+  button.setAttribute("data-label", label);
+  return {
+    el: button,
+    update(recording) {
+      button.disabled = !!recording;
+      if (recording) {
+        // 反灰用不透明的暗底＋暗字，不用 opacity：半透明會讓底下的圖透出來、字糊掉。
+        const reason = i18n("debugRecord_saveWhileRecording");
+        restyle(button, "#343a40", "2px solid #495057");
+        button.style.color = "#868e96";
+        button.style.cursor = "not-allowed";
+        button.setAttribute("data-note", reason);
+        button.textContent = label + "（" + reason + "）";
+      } else {
+        restyle(button, "#495057", "2px solid #ced4da");
+        button.removeAttribute("data-note");
+        button.textContent = label;
+      }
+    },
+  };
 }
 
 // Debug 錄製鈕（面板裡排在後段，debug 模式開著時任何畫面都出現）。開始／停止與下載

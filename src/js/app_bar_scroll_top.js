@@ -27,6 +27,10 @@ export function scrollContentToTop({ doc, view, reducedMotion }) {
   }
   const disp = view && view.mainDisplay;
   if (!disp || disp.scrollTop <= 0) return null;
+  // 按過 End（「到底」）的好讀文章黏在文末（bottom_stick.js）：不先放開，平滑捲上去途中行內
+  // 預覽一長高就被拉回文末。點的是 App Bar／工具列，不在捲動容器裡 ⇒ 它自己的放手聽不到。
+  const er = view.bbscore && view.bbscore.easyReading;
+  if (er && typeof er.releaseBottomStick === 'function') er.releaseBottomStick();
   disp.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'auto' });
   return 'main';
 }

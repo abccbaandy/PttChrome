@@ -2485,6 +2485,12 @@ EasyReading.prototype._stickBottom = function() {
   return true;
 };
 
+// 不再黏在文末：讀者按了別的鍵，或從按鍵以外的入口把畫面捲走（「到頂」、點 App Bar 標題；
+// 點的是工具列／App Bar，不在捲動容器裡 ⇒ bottom_stick 自己的 touchstart 放手聽不到）。
+EasyReading.prototype.releaseBottomStick = function() {
+  if (this._bottomStick) this._bottomStick.release();
+};
+
 // 好讀累積頁正在接官方推文實況嗎（term_view._accumulateLive 接管中）。
 // 寫成接 er 的函式而不是只靠 method：呼叫端（App.onFunctionKey、按鍵測試的假 this）不一定是
 // 完整的 EasyReading。
@@ -2581,7 +2587,7 @@ EasyReading.prototype._onKeyDownProcessUI = function(e) {
   var stop = false;
   // 讀者按了別的鍵（捲動、翻頁、進 prompt…）⇒ 不再黏在文末。
   if (this._bottomStick && !(e.key === 'End' || e.key === '$' || e.key === 'G'))
-    this._bottomStick.release();
+    this.releaseBottomStick();
   // Configurable "switch to native at bottom" key (default End; $/G kept as fixed
   // vi aliases). When the pref is off we don't preventDefault, so the key falls
   // through to the native terminal (term_view.onKeyDown continues past us).

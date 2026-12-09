@@ -924,6 +924,9 @@ export const en_US = {
   "debugRecord_save": {
     "message": "Save last 3 min"
   },
+  "debugRecord_saveWhileRecording": {
+    "message": "Unavailable while recording; stopping saves it all"
+  },
   "debugRecord_downloaded_warning": {
     "message": "Recording downloaded. It contains every key you typed (manually entered passwords cannot be auto-redacted); review before sharing."
   },

@@ -1990,24 +1990,22 @@ export class ScreenController {
       this._debugRecordButton.update(this._debugRecording);
       tools.push(this._debugRecordButton.el);
     }
-    // 背景錄製的「存下最近 3 分鐘」（js/debug_record_control.js）。手動錄製中不出現：
-    // 那時錄製器在錄完整的一卷，停止鈕就會下載。
+    // 背景錄製的「存下最近 3 分鐘」（js/debug_record_control.js）。手動錄製中照樣出現但反灰、
+    // 寫明原因：那時背景那卷已併進這次錄製，停止鈕就會整卷下載。整顆消失看不出是功能不見還是暫時不能用。
     const showDebugSave = !!(
       enhance &&
       enhance.debugSaveButton &&
-      typeof enhance.onDebugSave === "function" &&
-      !(
-        typeof enhance.isDebugRecording === "function" &&
-        enhance.isDebugRecording()
-      )
+      typeof enhance.onDebugSave === "function"
     );
     if (showDebugSave) {
       if (!this._debugSaveButton) {
         this._debugSaveButton = createDebugSaveButton(() => {
           const enh = this.props && this.props.enhance;
-          if (enh && enh.onDebugSave) enh.onDebugSave();
+          if (enh && enh.onDebugSave && !this._debugRecording)
+            enh.onDebugSave();
         });
       }
+      this._debugSaveButton.update(this._debugRecording);
       tools.push(this._debugSaveButton.el);
     }
 
@@ -2015,11 +2013,14 @@ export class ScreenController {
     // mobileFloatToolsInMore）。**同一份 tools**：清單只在上面算一次，「⋯」與「更多」不會各說各話；
     // 收進去時不畫「⋯」，由 sheetTools() 在開面板那一刻交給 MobileToolbar。
     // 例外：debug 錄製中照舊畫「⋯」（紅色）——「正在錄」要一直看得到，收進面板就只剩打開才知道。
+    // 這時「更多」也照樣列出同一份工具（停止錄製、反灰的存下最近 3 分鐘）：開始錄製之後在
+    // 「更多」裡找不到停止鈕，會以為功能不見了。sheetTools() 只讀字、點擊轉給按鈕本身，
+    // 按鈕節點仍住在「⋯」裡，兩邊不會搶同一個節點。
     // **任何畫面都收**：debug 錄製／存下最近 3 分鐘在主選單、列表也要能用（跟「⋯」時一樣隨時都在），
     // 面板依 sheetTools() 每項的 group 分成「這篇文章」與「除錯」兩區。
-    const inSheet =
-      !!(enhance && enhance.floatToolsInSheet) && !this._debugRecording;
-    this._sheetTools = inSheet ? tools : [];
+    const toSheet = !!(enhance && enhance.floatToolsInSheet);
+    const inSheet = toSheet && !this._debugRecording;
+    this._sheetTools = toSheet ? tools : [];
 
     const wanted = [];
     if (tools.length && !inSheet) {
@@ -2063,12 +2064,15 @@ export class ScreenController {
   // P76：「更多」面板的「這篇文章」／「除錯」區（手機、pref 開著時才有東西）。每一項就是那顆浮動工具按鈕
   // 本身：label＝它此刻的字（一律是「點下去會發生什麼」），run＝按它 ⇒ 效果跟在「⋯」面板裡點
   // 一模一樣。開面板那一刻現問（同 savedArticles.canSave），不另存一份狀態。
+  // disabled＋note：暫時不能用的工具（錄製中的「存下最近 3 分鐘」）照樣列出、反灰，note 寫原因。
   sheetTools() {
     return this._sheetTools.map((b) => ({
       id: b.id,
       group: DEBUG_TOOL_IDS.has(b.id) ? "debug" : "article",
-      label: b.textContent,
+      label: b.getAttribute("data-label") || b.textContent,
       active: this._toolActive(b.id),
+      disabled: !!b.disabled,
+      note: b.getAttribute("data-note"),
       run: () => b.click(),
     }));
   }
@@ -2105,6 +2109,8 @@ export class ScreenController {
     this._debugRecording = !!toggle();
     if (this._debugRecordButton)
       this._debugRecordButton.update(this._debugRecording);
+    if (this._debugSaveButton)
+      this._debugSaveButton.update(this._debugRecording);
     this._syncFloatToolsActive();
     // 收進「更多」時，開始錄製要立刻換成紅色「⋯」（停止則收回面板），不等下一幀。
     if (
