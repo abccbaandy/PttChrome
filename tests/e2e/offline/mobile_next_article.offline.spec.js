@@ -8,7 +8,7 @@ const ptt = require('../helpers/ptt');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
 const { startCapture, peekCapture } = require('../helpers/capture');
 const { touchDrag } = require('../helpers/real_input');
-const { waitRectStable } = require('../helpers/layout');
+const { waitRectStable, waitScrollStable } = require('../helpers/layout');
 
 async function feed(page, map, cursor, col) {
   await page.evaluate(
@@ -116,6 +116,10 @@ test.describe('手機：讀到文末往上拉開下一篇', () => {
       }))
       .toBeGreaterThan(0);
     // 放手後補跑的那段捲動看平台：macOS Chromium 量到 30~45px，CI 的 Linux Chromium 不補。
+    // 先等它跑完再快轉：page.clock 快轉的是頁面計時器，合成器的慣性捲動照真實時間走 ⇒ 機器忙時
+    // watchdog 歸零的那一刻慣性還在跑，歸零後又被它接著捲下去（實測 0 → 34px）。真實的 watchdog
+    // 是 45 秒後，慣性早就停了；這裡沒等就是在量一個不會發生的時序。
+    await waitScrollStable(page, '.main');
     // 沒補的平台就把 .main 放到補過的位置（同一個狀態，不是在模擬輸入）。
     await page.evaluate(() => {
       const m = document.querySelector('.main');
