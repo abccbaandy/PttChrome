@@ -110,7 +110,13 @@ if grep -qs 'bof_files_format_comment' ../include/bof_files.h ../bof/include/bof
 if grep -q 'pwcuSetCommentTheme' ../include/proto.h; then HAS_COMMENT_THEME=1; CONTENT_WRAP=$CONTENT_WRAP,--wrap=pwcuSetCommentTheme; else HAS_COMMENT_THEME=0; fi
 # upstream c0ce95bf：文摘搬進精華區 DIGEST 目錄（fn_mandex 拿掉）⇒ seed 的 g 改呼叫 gem_digest_add（見 driver.c）。
 if grep -qs 'gem_digest_add' ../include/gem.h; then HAS_GEM_DIGEST=1; else HAS_GEM_DIGEST=0; fi
-clang -g -O0 -w $INCS -DHAS_GEM_SVC="$HAS_GEM_SVC" -DHAS_GEM_DIGEST="$HAS_GEM_DIGEST" -DBBSHOME='"/root"' -DFH_RATING="$FH_RATING" -DBH_MODERATORS="$BH_MODERATORS" -DHAS_IPC_FD="$HAS_IPC_FD" -DHAS_LIVE="$HAS_LIVE" -DHAS_CONTENT="$HAS_CONTENT" -DHAS_ACTIVITY_MSG="$HAS_ACTIVITY_MSG" -DHAS_ACTIVITY_SLOW="$HAS_ACTIVITY_SLOW" -DHAS_IPC_SYNC="$HAS_IPC_SYNC" -DIPC_HANDLER="$IPC_HANDLER" -DHAS_BOF_FORMAT_COMMENT="$HAS_BOF_FORMAT_COMMENT" -DHAS_COMMENT_THEME="$HAS_COMMENT_THEME" -c "$HERE/driver.c" -o "$OUT/driver.o" || exit 2
+# upstream 0805e2e7：板上人數等執行期數值搬進 SHM->brt（boardrt_t），boardheader_t 的 nuser 改名 deprecated_nuser。
+if grep -q 'boardrt_t' ../include/pttstruct.h; then HAS_BRT=1; else HAS_BRT=0; fi
+# upstream daaa9285：進板畫面開關從 time4_t bupdate 改成 uint8_t bnote。
+if grep -Eq '^[[:space:]]*uint8_t[[:space:]]+bnote;' ../include/pttstruct.h; then HAS_BNOTE=1; else HAS_BNOTE=0; fi
+# upstream 5b0a994c：SHM 的 Btouchtime／Ftouchtime 改名 deprecated_*。
+if grep -q 'deprecated_Btouchtime' ../include/pttstruct.h; then HAS_DEPRECATED_TOUCH=1; else HAS_DEPRECATED_TOUCH=0; fi
+clang -g -O0 -w $INCS -DHAS_BRT="$HAS_BRT" -DHAS_BNOTE="$HAS_BNOTE" -DHAS_DEPRECATED_TOUCH="$HAS_DEPRECATED_TOUCH" -DHAS_GEM_SVC="$HAS_GEM_SVC" -DHAS_GEM_DIGEST="$HAS_GEM_DIGEST" -DBBSHOME='"/root"' -DFH_RATING="$FH_RATING" -DBH_MODERATORS="$BH_MODERATORS" -DHAS_IPC_FD="$HAS_IPC_FD" -DHAS_LIVE="$HAS_LIVE" -DHAS_CONTENT="$HAS_CONTENT" -DHAS_ACTIVITY_MSG="$HAS_ACTIVITY_MSG" -DHAS_ACTIVITY_SLOW="$HAS_ACTIVITY_SLOW" -DHAS_IPC_SYNC="$HAS_IPC_SYNC" -DIPC_HANDLER="$IPC_HANDLER" -DHAS_BOF_FORMAT_COMMENT="$HAS_BOF_FORMAT_COMMENT" -DHAS_COMMENT_THEME="$HAS_COMMENT_THEME" -c "$HERE/driver.c" -o "$OUT/driver.o" || exit 2
 # --wrap：driver.c 接住 upstream 等 stdin 的阻塞點，在 stdout 標出幀尾（WAIT_MARK，見 driver.c）；
 # passwd_query 一律「查不到」（板主 id 從 SHM->userid 來，見 driver.c#set_moderators）。
 # shellcheck disable=SC2086

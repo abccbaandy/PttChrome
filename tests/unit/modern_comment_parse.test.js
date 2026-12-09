@@ -773,3 +773,98 @@ describe('6b8e3151 之後：經典醒目的原PO 推文是裸文字（沒有「�
     expect(r.content).toContain('原PO第二行');
   });
 });
+
+// ── upstream baf205a5／9dda80e2 之後（CONFIRMED @ pttbbs 9dda80e2 mbbsd/comments.c#comment_render_modern_header、
+//    mbbsd/pmore.c#mf_display）──────────────────────────────────────────────────────────────────
+//   樓號從「[N]」（改過「[~N]」）改成「#N」（改過「#~N」），右邊是「 MM/DD HH:MM #N」；
+//   max_width 改成 PMORE_TRADITIONAL_FULLCOL ? t_columns : t_columns-1 ＝ 80 ⇒ 樓號貼齊第 80 格（最後一欄）。
+//   時間塞不下就只剩「 #N」（跟以前「[N]」單獨一樣不認，fail-safe）。
+//   9dda80e2：經典批兔的 info_mark「推 」塞不下時只丟「推 」、時間照留（以前連時間一起丟）。
+function hashRow(left, right) {
+  const w = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+  return left + ' '.repeat(Math.max(1, 80 - w(left) - w(right))) + right;
+}
+
+describe('baf205a5 之後：樓號改成「#N」、貼齊第 80 格', () => {
+  test('單純易讀／經典醒目／對齊顯示：標頭照認，樓號（含改過的 ~）照畫面', () => {
+    expect(parseModernCommentHeader(hashRow('alice: 第一則推文', '10/28 12:00 #1'))).toEqual({
+      seq: 1,
+      userid: 'alice',
+      user: 'alice',
+      idCol: 0,
+      bodyCol: 7,
+      bodyIdx: 7,
+      contPrefix: 'alice: ',
+      content: '第一則推文',
+      ip: null,
+      time: '10/28 12:00',
+    });
+    expect(parseModernCommentHeader(hashRow('推 bob: 第二則', '10/28 12:01 #2'))).toMatchObject({
+      seq: 2,
+      userid: 'bob',
+      idCol: 3,
+      content: '第二則',
+    });
+    expect(parseModernCommentHeader(hashRow('erin        : 最後一則', '10/28 12:10 #~6'))).toMatchObject({
+      seq: 6,
+      userid: 'erin',
+      content: '最後一則',
+    });
+    expect(parseModernCommentHeader(hashRow('dave: 留言已移除 (廣告)', '10/28 12:07 #5'))).toMatchObject({
+      seq: 5,
+      deleted: '留言已移除 (廣告)',
+    });
+  });
+
+  test('經典批兔：「推 」在時間前照認；9dda80e2 塞不下只丟「推 」、時間還在也認', () => {
+    expect(parseModernCommentHeader(hashRow('→ alice:第一則', '推 10/28 12:00 #1'))).toMatchObject({
+      seq: 1,
+      userid: 'alice',
+      content: '第一則',
+      time: '10/28 12:00',
+    });
+    // 「→ alice:」9 格＋54 格內容 ⇒ avail 17、樓號「#~1」3 格 ⇒ room 12：放得下時間、放不下「推 」。
+    const long = '一'.repeat(27);
+    expect(parseModernCommentHeader(hashRow('→ alice:' + long, '10/28 12:00 #~1'))).toMatchObject({
+      seq: 1,
+      userid: 'alice',
+      content: long,
+      time: '10/28 12:00',
+    });
+    // 舊一代（[N]）沒有「推 」就不認：那一代塞不下會連時間一起丟，不會只剩時間。
+    expect(parseModernCommentHeader(hashRow('→ alice:' + long, '10/28 12:00 [1]'))).toBeNull();
+    // 塞得下「推 」卻沒印（內容跟時間之間還有 ≥ 4 格空白）：不是 pmore 畫的。
+    expect(parseModernCommentHeader(hashRow('→ alice:第一則', '10/28 12:00 #1'))).toBeNull();
+    // 空白剛好 3 格（room 13 < 14）仍是塞不下。
+    const fit = '一'.repeat(26) + 'xx';
+    expect(hashRow('→ alice:' + fit, '10/28 12:00 #1')).toContain(fit + '   10/28');
+    expect(parseModernCommentHeader(hashRow('→ alice:' + fit, '10/28 12:00 #1'))).toMatchObject({ seq: 1, content: fit });
+  });
+
+  test('經典醒目原PO 裸文字：「#N」要貼齊第 80 格（「[N]」那一代仍是 79）', () => {
+    const op = hashRow('原PO回覆', '10/28 12:05 #3');
+    expect(parseModernCommentHeader(op, 'nina')).toMatchObject({ seq: 3, userid: 'nina', content: '原PO回覆', opBare: true });
+    expect(parseModernCommentHeader(op.replace('  ', ' '), 'nina')).toBeNull();
+    expect(parseModernCommentHeader(op.replace('#3', '[3]'), 'nina')).toBeNull();
+  });
+
+  test('只剩「#N」（時間塞不下）不認；內文裡的「#12」不認', () => {
+    expect(parseModernCommentHeader(hashRow('alice: ' + '長'.repeat(34), '#1'))).toBeNull();
+    expect(parseModernCommentHeader('alice: 去看 #12')).toBeNull();
+  });
+
+  test('agent_parse：#N 世代照收（原PO 裸文字 id 取檔頭作者）', () => {
+    const r = parseArticleLines([
+      '作者  nina (妮娜) 看板  Test',
+      '標題  [測試] 新格式',
+      '內文',
+      '※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4',
+      hashRow('alice: 第一則', '10/28 12:00 #1'),
+      hashRow('原PO回覆', '10/28 12:05 #2'),
+    ]);
+    expect(r.comments).toEqual([
+      { type: 'modern', seq: 1, user: 'alice', content: '第一則', ip: null, time: '10/28 12:00' },
+      { type: 'modern', seq: 2, user: 'nina', content: '原PO回覆', ip: null, time: '10/28 12:05' },
+    ]);
+  });
+});

@@ -205,25 +205,36 @@ export function isBlacklistableUserId(id) {
 // 第 0 欄、沒有任何字首（跟內文一模一樣）。畫面上沒有 id ⇒ 只在呼叫端知道原PO 是誰（opAuthor）時才試，
 // 而且排在其他格式之後；整組指紋（第 0 欄不是空白＋空白＋「MM/DD HH:MM」＋「 [~N]」＋整列剛好 79 格）
 // 缺一就不認。續行沒有指紋 ⇒ 一律不接（bodyCol 0 ＋沒有字首，modernCommentBodyText 回 null）。
+// upstream baf205a5／9dda80e2（12/07）樓號改寫法（CONFIRMED，同樣新舊都吃）：右邊「 MM/DD HH:MM #N」（改過
+// 「#~N」），pmore 的 max_width 改成 t_columns（80）⇒ 樓號貼齊最後一欄、op_bare 整列剛好 80 格（「[N]」那一代
+// 仍是 79，寬度跟著樓號寫法配對）。時間塞不下只剩「 #N」⇒ 照舊不認。經典批兔的「推 」塞不下時只丟「推 」、
+// 時間照留（9dda80e2）⇒「#N」那一代允許沒有「推 」，但只在內容跟時間之間剩 1～3 格空白（真的塞不下）時。
 const PIPE_COMMENT_HEADER_RE =
-  /^(推 )?( *)([A-Za-z][0-9A-Za-z]{1,11})( *): (.*?) +(?:(\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]*:[0-9A-Fa-f:]+) )?(?:(\d{2}\/\d{2}(?:\/\d{4})?) )?(\d{2}:\d{2}) \[~?(\d+)\]\s*$/;
+  /^(推 )?( *)([A-Za-z][0-9A-Za-z]{1,11})( *): (.*?) +(?:(\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]*:[0-9A-Fa-f:]+) )?(?:(\d{2}\/\d{2}(?:\/\d{4})?) )?(\d{2}:\d{2}) (\[~?\d+\]|#~?\d+)\s*$/;
 const PIPE_TOMBSTONE_RE = /^(留言已刪除|留言已隱藏(?: \(.*\))?|留言已移除(?: \(.*\))?)$/;
 const PTT_IDLEN = 12;
 const CLASSIC2_COMMENT_HEADER_RE =
-  /^→ ([A-Za-z][0-9A-Za-z]{1,11}):(.*?) +推 (?:(\d{2}\/\d{2}(?:\/\d{4})?) )?(\d{2}:\d{2}) \[~?(\d+)\]\s*$/;
+  /^→ ([A-Za-z][0-9A-Za-z]{1,11}):(.*?)( +)(推 )?(?:(\d{2}\/\d{2}(?:\/\d{4})?) )?(\d{2}:\d{2}) (\[~?\d+\]|#~?\d+)\s*$/;
 const MARK_MORE = '→ ';
 const CLASSIC2_MARK_MORE = '   ';
-const OP_BARE_COMMENT_HEADER_RE = /^(\S.*?) +(\d{2}\/\d{2} \d{2}:\d{2}) \[~?(\d+)\]$/;
-// comments.h#comment_ctx_t.max_width（pmore.c 設 t_columns - 1；欄數恆 80，docs/terminal-size.md）。
-const COMMENT_MAX_WIDTH = 79;
+const OP_BARE_COMMENT_HEADER_RE = /^(\S.*?) +(\d{2}\/\d{2} \d{2}:\d{2}) (\[~?\d+\]|#~?\d+)$/;
+// comments.h#comment_ctx_t.max_width（欄數恆 80，docs/terminal-size.md）：「[N]」那一代 pmore.c 設
+// t_columns - 1 ＝ 79；baf205a5 起（同一個 commit 換成「#N」）PMORE_TRADITIONAL_FULLCOL ⇒ t_columns ＝ 80。
+const COMMENT_MAX_WIDTH_BRACKET = 79;
+const COMMENT_MAX_WIDTH_HASH = 80;
+// 樓號標記 → 樓號。baf205a5 之前「[N]」（改過「[~N]」），之後「#N」（改過「#~N」）。
+const floorTagSeq = (tag) => parseInt(tag.replace(/\D/g, ''), 10);
+const isHashFloorTag = (tag) => tag.charAt(0) === '#';
 function parseOpBareCommentHeader(text, opAuthor) {
   if (!opAuthor) return null;
   const t = text.trimEnd();
   const m = OP_BARE_COMMENT_HEADER_RE.exec(t);
-  if (!m || textCellWidth(t) !== COMMENT_MAX_WIDTH) return null;
+  if (!m) return null;
+  const width = isHashFloorTag(m[3]) ? COMMENT_MAX_WIDTH_HASH : COMMENT_MAX_WIDTH_BRACKET;
+  if (textCellWidth(t) !== width) return null;
   const content = m[1].trimEnd();
   const h = {
-    seq: parseInt(m[3], 10),
+    seq: floorTagSeq(m[3]),
     userid: opAuthor.toLowerCase(),
     user: opAuthor,
     idCol: null,
@@ -241,12 +252,15 @@ function parseOpBareCommentHeader(text, opAuthor) {
 function parseClassic2CommentHeader(text) {
   const m = CLASSIC2_COMMENT_HEADER_RE.exec(text);
   if (!m) return null;
+  // 「推 」只有 9dda80e2（「#N」那一代）塞不下時才會單獨被丟、時間照留；「[N]」那一代沒有「推 」就沒有時間。
+  // 塞不下＝comments.c 的 room（avail − 樓號寬 − 2）< 11＋3 ⇒ 內容跟時間之間只剩 1～3 格空白。
+  if (!m[4] && (!isHashFloorTag(m[7]) || m[3].length > 3)) return null;
   const id = m[1];
   const idIdx = MARK_MORE.length;
   const bodyIdx = idIdx + id.length + 1;
   const content = m[2].trimEnd();
   const h = {
-    seq: parseInt(m[5], 10),
+    seq: floorTagSeq(m[7]),
     userid: id.toLowerCase(),
     user: id,
     idCol: cellColOf(text, idIdx),
@@ -255,7 +269,7 @@ function parseClassic2CommentHeader(text) {
     contPrefix: CLASSIC2_MARK_MORE + id + ':',
     content,
     ip: null,
-    time: m[3] ? m[3] + ' ' + m[4] : m[4],
+    time: m[5] ? m[5] + ' ' + m[6] : m[6],
   };
   if (PIPE_TOMBSTONE_RE.test(content)) h.deleted = content;
   return h;
@@ -275,7 +289,7 @@ function parsePipeCommentHeader(text) {
   const bodyIdx = idIdx + id.length + tail + 2;
   const content = m[5].trimEnd();
   const h = {
-    seq: parseInt(m[9], 10),
+    seq: floorTagSeq(m[9]),
     userid: id.toLowerCase(),
     user: id,
     idCol: cellColOf(text, idIdx),

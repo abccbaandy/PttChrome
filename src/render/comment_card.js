@@ -259,7 +259,8 @@ export function buildCommentCard({
 // 刪除的推文（「留言已刪除」「留言已移除 (…)」「留言已隱藏 (…)」「留言不顯示 (…)」）內容灰色。
 // 欄位一律換算成 cell（cellColOf），內容照原欄號餵 LinkSegmentBuilder（連結範圍照舊）。
 
-const MODERN_SEQ_TAIL_RE = /\[(~?)(\d+)\]\s*$/;
+// 樓號：baf205a5 之前「[N]」／「[~N]」，之後「#N」／「#~N」（comment_parse.js 同一段說明）。
+const MODERN_SEQ_TAIL_RE = /(?:\[(~?)\d+\]|#(~?)\d+)\s*$/;
 const MODERN_TIME_TAIL_RE =
   /(?:\d{1,3}(?:\.\d{1,3}){3} )?\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}\s*$/;
 
@@ -282,7 +283,7 @@ export function modernCommentCardRegions(chars, opAuthor) {
     // 用字元索引 bodyIdx 算結尾，欄號仍是 bodyCol）。
     const seq = MODERN_SEQ_TAIL_RE.exec(text);
     if (!seq) return null;
-    edited = seq[1] === "~";
+    edited = (seq[1] || seq[2]) === "~";
     const contentEndIdx = h.bodyIdx + h.content.length;
     contentStart = h.bodyCol;
     contentEnd = cellColOf(text, contentEndIdx);

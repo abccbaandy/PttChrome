@@ -107,7 +107,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | `reply_prompt` | `read:Test`／24 | `1⏎` `⏎` `y` | 文章裡 y 的「回應至 (F)看板 (M)作者信箱…」畫在倒數第二列：狀態列照樣認得（pageState 3）、游標在輸入欄、不攔 X、上傳網址走剪貼簿、編輯器輸入框不出現 |
 | `post_flow` | `read:Test`／24 | `^P` | 發文的種類 prompt：不是 clean-list、不是編輯器（pageState 不是 6）、上傳網址走剪貼簿 |
 | `class_list` | `menu`／24 | `⏎` `⏎` | 分類根（row 0【分類看板】）不是可接管的看板列表；進群組後認成 `class` 變體、可接管、列解析得出板名 |
-| `modern_comments` | `read:Comment`／24 | `⏎` `o` `c` `q` `o` `c` `q` `o` `c` `q` | 新格式推文（seed 的 `T` 列接在檔尾：ea9fe3d6 起 `RS[*][-\|!]id\|[~]N\|creation\|[ip]\|內容`＋續行 `RS+id\|內容`，含刪除／移除）× 留言色彩主題四種（幀名照主題：`simple`（01dc2b11 起預設）→ `bordered`（對齊顯示）→ `classic` → `classic2`（0a247821 的經典批兔；更舊的 upstream 只有三種，這一幀循環回單純易讀））：`annotateComment` 六則標頭都認、黑名單連內容列一起藏、原PO id 欄落在畫面上的 id、`parseArticleLines` 接上內容。6b8e3151 起經典醒目的原PO 是裸文字（沒有「推 」與 id，id 取文章作者、沒有格子可高亮）。前四代畫面在 `ptt_src_screens_legacy/modern_comments_{768b172a,ea9fe3d6,0c3e3973,0a247821}.json`，同一組測試五代都跑 |
+| `modern_comments` | `read:Comment`／24 | `⏎` `o` `c` `q` `o` `c` `q` `o` `c` `q` | 新格式推文（seed 的 `T` 列接在檔尾：ea9fe3d6 起 `RS[*][-\|!]id\|[~]N\|creation\|[ip]\|內容`＋續行 `RS+id\|內容`，含刪除／移除）× 留言色彩主題四種（幀名照主題：`simple`（01dc2b11 起預設）→ `bordered`（對齊顯示）→ `classic` → `classic2`（0a247821 的經典批兔；更舊的 upstream 只有三種，這一幀循環回單純易讀））：`annotateComment` 六則標頭都認、黑名單連內容列一起藏、原PO id 欄落在畫面上的 id、`parseArticleLines` 接上內容。6b8e3151 起經典醒目的原PO 是裸文字（沒有「推 」與 id，id 取文章作者、沒有格子可高亮）；baf205a5 起樓號 `[N]`→`#N`、貼齊第 80 格。前五代畫面在 `ptt_src_screens_legacy/modern_comments_{768b172a,ea9fe3d6,0c3e3973,0a247821,6b8e3151}.json`，同一組測試六代都跑 |
 
 **加場景**：`scenes.mjs` 加一筆（第一步不送鍵；要斷言的幀取 name）→ 必要時 seed／driver 入口 →
 `sh tools/ptt-src-screens/generate.sh` → 在 test 加 describe。鍵只用 upstream 鍵表裡的鍵。
@@ -149,6 +149,11 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   `FH_RATING`＝`rating`／`recommend`；8d5a7928 再改名 `score`；5c1cd6bb 改名 `upvote` 並另加 `downvote`
   （列表顯示 `FHDR_SCORE`＝upvote − downvote，driver memset 過 downvote＝0 ⇒ 淨推數寫進 upvote 畫面不變）⇒
   `FH_RATING`＝`upvote`／`score`／`rating`／`recommend` 依序認（守護 `ptt_src_screens_capture.test.js`）。
+  同理（12/07～08）：0805e2e7 板上人數搬進 `SHM->brt`（`-DHAS_BRT`；driver 自己 calloc SHM、不走 attach 的搬移
+  ⇒ 直接寫 brt）、daaa9285 進板畫面開關 `bupdate`→`uint8_t bnote`（`-DHAS_BNOTE`）、5b0a994c SHM 的
+  `Btouchtime`／`Ftouchtime` 改名 `deprecated_*`（`-DHAS_DEPRECATED_TOUCH`）。
+- **本機舊 clone 的殘留 .o**：upstream 刪掉的原始檔（例：`announce.c`）的 `.o` 不會被 `make clean` 清掉，
+  generate.sh 連 `*.o` 會撞「multiple definition」⇒ 先 `git -C 3rd_script/pttbbs clean -fdX`（nightly 是新 clone，不會碰到）。
 - **留言主題持久化**（01dc2b11，`-DHAS_COMMENT_THEME`：`proto.h` 有 `pwcuSetCommentTheme`）：有 PERM_BASIC 的使用者
   主題存在 `cuser.comment_theme`，pmore 設定頁 `c` 走 `pwcuSetCommentTheme` 的 `PWCU_START`（要 `usernum`＋`.PASSWDS`，
   driver 都沒有 ⇒ `assert` SIGABRT，症狀是 `modern_comments` 第 3 步「driver 異常結束」）⇒ `--wrap=pwcuSetCommentTheme`

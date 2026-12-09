@@ -39,6 +39,7 @@ import modernCommentsLegacyFx from "./fixtures/ptt_src_screens_legacy/modern_com
 import modernCommentsPipeFx from "./fixtures/ptt_src_screens_legacy/modern_comments_ea9fe3d6.json";
 import modernCommentsThemeFx from "./fixtures/ptt_src_screens_legacy/modern_comments_0c3e3973.json";
 import modernCommentsClassic2Fx from "./fixtures/ptt_src_screens_legacy/modern_comments_0a247821.json";
+import modernCommentsOpBareFx from "./fixtures/ptt_src_screens_legacy/modern_comments_6b8e3151.json";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 import articleListFx from "./fixtures/ptt_src_screens/article_list.json";
 import articleListTallFx from "./fixtures/ptt_src_screens/article_list_tall.json";
@@ -1918,8 +1919,10 @@ describe("upstream pttbbs 產的離站流程（xyz.c#Goodbye）", () => {
   });
 });
 
-// 五代格式都守（PTT 實跑私有 commit，哪一代先上線未知）：
-// - 6b8e3151 之後（seed.tsv 現行）：經典醒目的原PO 推文是裸文字（comments.c 的 op_bare）：沒有「推 」、沒有 id，
+// 六代格式都守（PTT 實跑私有 commit，哪一代先上線未知）：
+// - baf205a5 之後（seed.tsv 現行）：樓號「[N]」改成「#N」（改過「#~N」），右邊「 MM/DD HH:MM #N」貼齊第 80 格
+//   （max_width 改成 t_columns）；9dda80e2 起經典批兔的「推 」塞不下時只丟「推 」、時間照留。其餘同下一代。
+// - 6b8e3151～baf205a5 之前（legacy fixture）：經典醒目的原PO 推文是裸文字（comments.c 的 op_bare）：沒有「推 」、沒有 id，
 //   內容從第 0 欄起、右邊照樣「MM/DD HH:MM [N]」；續行也沒有字首。id 只能取文章作者。
 // - 0a247821～6b8e3151 之前（legacy fixture）：檔案同下一代；畫面 meta 只剩「MM/DD HH:MM」（不印年份與 IP，raw mode 才有）、
 //   對齊顯示改成 id 靠左＋後面補空白到 12 格、單純易讀／經典醒目原PO 的續行是「→ 」＋空白；
@@ -1933,8 +1936,19 @@ describe("upstream pttbbs 產的離站流程（xyz.c#Goodbye）", () => {
 //   第三個主題「典雅邊框」加「╭ 」「├ 」。
 const MODERN_COMMENT_GENERATIONS = [
   {
-    label: "6b8e3151 之後（經典醒目原PO 裸文字）",
+    label: "baf205a5 之後（樓號 #N、貼齊第 80 格）",
     fx: modernCommentsFx,
+    headerOf: (id) => new RegExp(`^(?:推 |→ )?${id} *: ?.* #~?\\d+\\s*$`),
+    opBareThemes: ["classic"],
+    opBareRow: /^原PO回覆 +10\/28 12:05 #3\s*$/,
+    themes: ["classic", "simple", "bordered", "classic2"],
+    bobBodyRows: 1,
+    hiddenReason: "留言已移除 (廣告)",
+    aliceMeta: { ip: null, time: "10/28 12:00" },
+  },
+  {
+    label: "6b8e3151 之後（經典醒目原PO 裸文字）",
+    fx: modernCommentsOpBareFx,
     headerOf: (id) => new RegExp(`^(?:推 |→ )?${id} *: ?.*\\[~?\\d+\\]\\s*$`),
     // op_bare 的主題：原PO 那一則沒有 id，用內容認列；id 欄沒有可高亮的格子。
     opBareThemes: ["classic"],

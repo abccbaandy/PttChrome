@@ -1426,7 +1426,13 @@ pmore 只在 `comments_start`（檔案最後一個 `※ ` 開頭行之後）且 
   id 改成亮黃（只換色）。client：畫面上沒有 id ⇒ 只在知道原PO（檔頭作者）時、其他格式都認不出之後才試，整組指紋
   （第 0 欄非空白＋空白＋`MM/DD HH:MM`＋` [~N]`＋整列剛好 79 格）缺一就不認（突變矩陣 `parse_failure_degrade`）；
   原PO 的續行跟內文無從分辨 ⇒ 不接（黑名單原PO 時續行照樣顯示、agent 只拿到第一行）。
-  由 `fixtures/ptt_src_screens/modern_comments.json`（d2109b8a 產）守。
+  由 legacy `modern_comments_6b8e3151.json`（d2109b8a 產）守。
+- **baf205a5／9dda80e2（12/07）樓號改 `#N`**：右邊從 `MM/DD HH:MM [N]`（改過 `[~N]`）改成 ` MM/DD HH:MM #N`（`#~N`），
+  時間塞不下只剩 ` #N`；pmore 的 `max_width` 改成 `PMORE_TRADITIONAL_FULLCOL ? t_columns : t_columns-1`＝80 ⇒ 樓號貼齊
+  最後一欄、op_bare 整列剛好 80 格；推文換行寬從 64 改 60。9dda80e2：經典批兔的 `推 ` 塞不下時只丟 `推 `、時間照留
+  （`room`＝avail − 樓號寬 − 2 < 14 ⇒ 內容跟時間之間只剩 1～3 格空白）。client：樓號兩種寫法都吃；op_bare 的寬度跟著
+  寫法配對（`[N]`↔79、`#N`↔80）；經典批兔只在 `#N` 那一代、空白 ≤ 3 格時允許沒有 `推 `；只剩 ` #N` 照舊不認。
+  由 `fixtures/ptt_src_screens/modern_comments.json`（3f9e8a77 產）守。
 - **終端推文仍是舊格式**：`bbs.c#comment` → `post.c#CommentAddRecord` 寫的是 `FormatCommentString` 那一列。
   ⇒ 一篇文章可以「上半舊格式、下半新格式」並存；兩種都要認。
 - client：`comment_parse.parseModernCommentHeader`（要求列尾 creation，80 欄下一定塞得下；id 照 `is_validuserid`）、

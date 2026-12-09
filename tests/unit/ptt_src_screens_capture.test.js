@@ -99,6 +99,33 @@ test("留言主題持久化（upstream 01dc2b11）：pwcuSetCommentTheme 經 --w
   expect(block[1]).not.toMatch(/__real_pwcuSetCommentTheme/);
 });
 
+test("看板／SHM 欄位搬家新舊都編得過：nuser 進 brt（0805e2e7）、bupdate→bnote（daaa9285）、touchtime 改名（5b0a994c）", () => {
+  const dir = path.join(__dirname, "../../tools/ptt-src-screens");
+  const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");
+  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
+  for (const flag of ["HAS_BRT", "HAS_BNOTE", "HAS_DEPRECATED_TOUCH"]) {
+    expect(gen, `generate.sh 沒傳 ${flag}`).toContain(`-D${flag}="$${flag}"`);
+    expect(gen, `generate.sh 沒看 header 決定 ${flag}`).toMatch(new RegExp(`\\.\\./include/pttstruct\\.h; then ${flag}=1; else ${flag}=0; fi`));
+  }
+  // 每個欄位兩代各一條路，舊名只准出現在 #else 那一邊。
+  const pair = (flag) => {
+    const m = c.match(new RegExp(`#if ${flag}\\n([\\s\\S]*?)#else\\n([\\s\\S]*?)#endif`));
+    expect(m, `driver.c 缺 #if ${flag} … #else … #endif`).not.toBeNull();
+    return { neu: m[1], old: m[2], all: m[0] };
+  };
+  const brt = pair("HAS_BRT");
+  expect(brt.neu).toMatch(/SHM->brt\[bid\]\.nuser = /);
+  expect(brt.old).toMatch(/bh->nuser = /);
+  const bnote = pair("HAS_BNOTE");
+  expect(bnote.neu).toMatch(/\.bnote = 1;/);
+  expect(bnote.old).toMatch(/\.bupdate = /);
+  const touch = pair("HAS_DEPRECATED_TOUCH");
+  expect(touch.neu).toMatch(/SHM->deprecated_Btouchtime = .*SHM->deprecated_Ftouchtime = 1;/);
+  expect(touch.old).toMatch(/SHM->Btouchtime = .*SHM->Ftouchtime = 1;/);
+  const rest = [brt, bnote, touch].reduce((s, p) => s.replace(p.all, ""), c).replace(/\/\/.*$/gm, "");
+  expect(rest).not.toMatch(/->nuser\b|\.bupdate\b|\bBtouchtime\b|\bFtouchtime\b/);
+});
+
 test("upstream 改名的欄位新舊都編得過：呼叫器只經 UT_WMSG 寫（c4a7085f），實況兩個檔都認 live_run（10db344b）", () => {
   const dir = path.join(__dirname, "../../tools/ptt-src-screens");
   const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");

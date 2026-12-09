@@ -530,7 +530,13 @@ static void seed(const char *path)
             STRLCPY(bh->bclass, f[2]);
             STRLCPY(bh->desc, f[3]);
             set_moderators(bh, f[4]);
+            // 板上人數：upstream 0805e2e7 起只在 SHM->brt（boardrt_t）、boardheader_t 的是 deprecated_nuser。
+            // driver 自己 calloc SHM、不走 attach（那裡才從舊欄位搬進 brt）⇒ 直接寫 brt。
+#if HAS_BRT
+            SHM->brt[bid].nuser = 42;
+#else
             bh->nuser = 42;
+#endif
             // 分類看板：G＝群組（目錄，BRD_GROUPBOARD）；parent＝所屬群組（gid，
             // cache.c#resolve_board_group 依它串子清單）。主功能表 C 的根是 bid 1。
             if (n >= 6 && strchr(f[5], 'G'))
@@ -668,8 +674,13 @@ static void seed(const char *path)
             if (!nf) die("notes open");
             fprintf(nf, "%s\n", f[1]);
             fclose(nf);
-            // Read() 只在 bupdate 非 0 時畫進板畫面（bbs.c#Read 的 board_note_time）。
+            // Read() 只在 bupdate 非 0 時畫進板畫面（bbs.c#Read 的 board_note_time）；
+            // upstream daaa9285 起改看 uint8_t bnote（0/1），bupdate 改名 deprecated_bupdate。
+#if HAS_BNOTE
+            SHM->bcache[bid - 1].bnote = 1;
+#else
             SHM->bcache[bid - 1].bupdate = FIXED_NOW;
+#endif
         } else if (f[0][0] == 'T' && n >= 2) {
             // 文章檔尾的一列（原樣，含行首空白）：發信站「※ 」列與 post.svc 的新格式推文
             // （upstream 87c3a1f3 起 "|id[!]|內容|ip 日期 時間|[~]N"＋"| 續行"；之前是 "[N] id creation"＋"  內容"）。
@@ -739,7 +750,12 @@ int main(int argc, char *argv[])
     SHM->version = SHM_VERSION;
     SHM->size = sizeof(SHM_t);
     SHM->loaded = 1;
+    // upstream 5b0a994c 把 Btouchtime／Ftouchtime 改名 deprecated_*（行為不變），ee77f6c3 起沒人讀。
+#if HAS_DEPRECATED_TOUCH
+    SHM->deprecated_Btouchtime = SHM->Ptouchtime = SHM->deprecated_Ftouchtime = 1;
+#else
     SHM->Btouchtime = SHM->Ptouchtime = SHM->Ftouchtime = 1;
+#endif
     bcache = SHM->bcache;
 
     currutmp = &SHM->uinfo[0];
