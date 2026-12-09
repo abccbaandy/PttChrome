@@ -645,6 +645,11 @@ test.describe('长文连续累积（离线重放）', () => {
       await bootOffline(page, ptt);
       await ptt.applyPrefs(page, { enableEasyReading: true });
       await replayCassette(page, cassette, { easyReading: true });
+      // 卷是截断的（最后一页不到 100%）⇒ 喂完后好读照常再送一个 PageDown，harness 没有
+      // 下一页可回 ⇒ watchdog 过了 grace 会重送（PAGE_DOWN_MAX_RETRIES）再 giveup。
+      // 等这一轮跑完才读 sends：否则「卷尾的重送有没有被记到」取决于 replayCassette
+      // 收尾花了多久（CPU 忙的 adverse 才会超过 grace）⇒ 断言在机器快慢之间摇摆。
+      await page.waitForFunction(() => window.__app.easyReading._watchdogTimer == null);
 
       const state = await page.evaluate(() => window.__replay);
       expect(state.fed).toBe(state.total); // 30 页全部翻完
@@ -655,12 +660,18 @@ test.describe('长文连续累积（离线重放）', () => {
       expect(keys.filter((d) => /^:\d+\r$/.test(d))).toEqual([]);
 
       // 同一页签章不得送两次 PageDown（P4：第二个会让中间那页永远画不出来）。
+      // 卷尾（pastEnd）的送键另外验：harness 没东西可回 ⇒ 只能是最后一页的 PageDown，
+      // 且 watchdog 重送有上限（1 + PAGE_DOWN_MAX_RETRIES），不得无限重送。
       const perPage = new Map();
       for (const s of state.sends) {
-        if (s.data.indexOf('\x1b[6~') < 0 || !s.sig) continue;
+        if (s.data.indexOf('\x1b[6~') < 0 || !s.sig || s.pastEnd) continue;
         perPage.set(s.sig, (perPage.get(s.sig) || 0) + 1);
       }
       for (const [sig, n] of perPage) expect(`${sig}:${n}`).toBe(`${sig}:1`);
+      const pastEnd = state.sends.filter((s) => s.pastEnd);
+      const lastSig = await page.evaluate(() => window.__app.easyReading._currentPageSignature());
+      for (const s of pastEnd) expect({ data: s.data, sig: s.sig }).toEqual({ data: '\x1b[6~', sig: lastSig });
+      expect(pastEnd.length).toBeLessThanOrEqual(2);
 
       // 累积页从文章 header 开始（没有被从中段重建过），且相邻列不重复。
       const rows = await readBbsLines(page);
@@ -684,7 +695,8 @@ test.describe('长文连续累积（离线重放）', () => {
       //
       // 门槛刻意放宽（倍数 + 绝对值下限）：30 页只累积到 ~660 列，绝对差本来就小，
       // CI 上的单点抖动可能比讯号还大。守的是**趋势**，不是精准耗时。
-      const pd = state.sends.filter((s) => s.data.indexOf('\x1b[6~') >= 0 && s.t != null);
+      // 卷尾的送键不算：watchdog 重送的间隔是 grace（~620ms），不是重绘成本。
+      const pd = state.sends.filter((s) => s.data.indexOf('\x1b[6~') >= 0 && s.t != null && !s.pastEnd);
       const gaps = [];
       for (let i = 1; i < pd.length; i++) gaps.push(pd[i].t - pd[i - 1].t);
       if (gaps.length >= 12) {

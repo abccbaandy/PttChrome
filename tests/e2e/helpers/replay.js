@@ -440,10 +440,14 @@ async function replayCassette(page, cassette, opts = {}) {
         // t：送键的 wall clock。重放的门控就在这里（送键 → 喂下一页），所以相邻两次
         // 送键的间隔 ≈「收到一页 → 重绘整份累积页 → 送下一个 PageDown」的成本，正是
         // 使用者回报「越读越慢」量到的那条曲线（实录 55ms → 1196ms）。
+        // pastEnd：送键当下卷已喂完（没有录到的下一页可回）。卷多半是截断的（最后一页
+        // 不到 100%），好读在那一页照常送 PageDown、等不到回应就由 watchdog 重送 ——
+        // 那是「真的掉键」的正确处置，不是 P4 重复送键；断言按签章分组时要排除它们。
         window.__replay.sends.push({
           data,
           sig: er._currentPageSignature(),
           t: performance.now(),
+          pastEnd: idx >= steps.length && pending === 0,
         });
         // **必须 return**（2026-09-20）：easy_reading._send 现在回传「bytes 有没有
         // 真的上线」，_maybeSendPageDown 靠它决定要不要写交易状态
