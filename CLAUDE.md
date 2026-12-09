@@ -14,7 +14,7 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
 - 啟動 dev server：`yarn start` → http://localhost:8080（= `vite`）
   - **收工前務必手動關掉：`yarn kill:dev`**。這是規範不是自動化——**只要這個 session 起過 dev server（`yarn start`），結束前就要自己跑一次**，別指望 hook。
     - `.claude/settings.json` 的 hook 只在 SessionEnd 跑 `kill-dev-server.js --own`：只殺本 checkout 的 vite（PID 由 `vite.config.mjs` 寫 pidfile），不碰別的 session／worktree 的 server。不要加 Stop hook：它每個 assistant turn 結束都會觸發，會砍掉 Playwright 自己起的 dev server，讓 e2e 整批 `ERR_CONNECTION_REFUSED`。
-  - Windows 上 vite 只綁 IPv6 `[::1]:8080`，所以 `kill-dev-server.js` 用不帶 `-p` 的 `netstat -ano` 篩 PID（守護 `tests/unit/kill_dev_server_parse.test.js`）。
+    - Windows 上 `kill-dev-server.js` 怎麼找 PID 見 `docs/run-local.md`「必要設定 / 踩雷」。
   - 用 **Node**（dev server ≥20.19；Vitest 5 需 ≥22 → 裝最新 v24）跑，**不要用 bun**（bun 的 ws proxy 不轉發 upgrade）。
   - 套件管理用 **yarn**（Yarn v4，`node-modules` linker，設定於 `.yarnrc.yml`）。`corepack enable` 即可用 `yarn`（版本由 `package.json` 的 `packageManager` 鎖定）。**勿用 npm**（會產生多餘 `package-lock.json`）。CI 安裝用 `yarn install --immutable`。Yarn v4 不跑自訂 `pre*`/`post*` script；build 產物清理由 Vite `emptyOutDir` 處理。Yarn v4 script 是 portable shell，跨平台支援 `VAR=1 cmd` 行內環境變數（勿再引入 cross-env）。
 - dev server 內建 `/bbs` WebSocket proxy，改寫 Origin→term.ptt.cc，直連 `wss://ws.ptt.cc/bbs`。開頁即自動連真 PTT，**不需任何中繼**。

@@ -32,6 +32,7 @@ yarn start
 | 套件管理用 **yarn** | repo 為 yarn 專案（Yarn v4，`node-modules` linker，`.yarnrc.yml`）。Node 內建 corepack：`corepack enable` 即可用 `yarn`（版本由 `package.json` 的 `packageManager` 鎖定 4.x）。CI 用 `yarn install --immutable`（非 `--frozen-lockfile`）。 |
 | `node_modules` | 已存在直接用。需重裝時 `yarn install`。 |
 | 連外網 | 需能連到 `wss://ws.ptt.cc/bbs`。 |
+| `yarn kill:dev` 在 Windows | Windows 上 vite 只綁 IPv6 `[::1]:8080`，所以 `kill-dev-server.js` 用不帶 `-p` 的 `netstat -ano` 篩 PID（守護 `tests/unit/kill_dev_server_parse.test.js`）。 |
 
 ## 雲端 session（Claude Code on the web）
 
