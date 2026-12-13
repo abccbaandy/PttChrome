@@ -117,6 +117,23 @@ describe("failedStage／renderBody：分清楚是環境紅還是解析器紅", (
     expect(renderBody({ event: "schedule", generate: "failure", check: "skipped" })).toContain("紅在 generate");
   });
 
+  test("generate 降級（綠，但有相容點認不得／場景產不出來）⇒ degraded，body 逐項列出、不說成紅", () => {
+    const degraded = "相容點 WMSG_KIND 認不得（…）|場景 waterball_default 產不出來（沿用 repo 的 fixture）：…";
+    expect(failedStage({ generate: "success", check: "success", degraded })).toBe("degraded");
+    expect(failedStage({ generate: "success", check: "success", degraded: " " })).toBe(null);
+    // 真的紅優先：check 紅就是 check（降級項目另外列）
+    expect(failedStage({ generate: "success", check: "failure", degraded })).toBe("check");
+    const body = renderBody({ event: "schedule", sha: "a", headSha: "a", generate: "success", check: "success", degraded });
+    expect(body).toContain("generate **降級**");
+    expect(body).not.toContain("結果紅");
+    expect(body).toContain("- 相容點 WMSG_KIND 認不得（…）");
+    expect(body).toContain("- 場景 waterball_default 產不出來");
+    expect(body).toContain("generate=success（降級 2 項）");
+    const red = renderBody({ event: "schedule", generate: "success", check: "failure", degraded });
+    expect(red).toContain("紅在 check");
+    expect(red).toContain("另外 generate 有降級");
+  });
+
   test("過時紅／手動觸發在 body 寫明為什麼沒開新 issue", () => {
     expect(renderBody({ event: "schedule", sha: "a", headSha: "b", generate: "success", check: "failure" })).toContain(
       "已非 dev HEAD",
@@ -141,11 +158,28 @@ describe("ptt-src-screens.yml", () => {
     expect(yml.match(/sparse-checkout: scripts\/ptt-src-screens-report\.mjs\s*$/gm)).toHaveLength(2);
   });
 
-  test("report 只在 dev 上的紅執行（PR 驗證紅不開 issue），changed 只在 dev 上全綠且有變動時執行", () => {
-    expect(yml).toMatch(/if: failure\(\) && github\.ref == 'refs\/heads\/dev'/);
+  test("report 只在 dev 上的紅或降級執行（PR 驗證不開 issue），changed 只在 dev 上全綠、沒降級且有變動時執行", () => {
+    expect(yml).toContain(
+      "if: ${{ !cancelled() && github.ref == 'refs/heads/dev' && (needs.generate.result != 'success' || needs.check.result != 'success' || needs.generate.outputs.degraded != '') }}",
+    );
     expect(yml).toContain("node scripts/ptt-src-screens-report.mjs failure");
-    expect(yml).toMatch(/if: success\(\) && needs\.generate\.outputs\.changed != '' && github\.ref == 'refs\/heads\/dev'/);
+    expect(yml).toMatch(/DEGRADED: \$\{\{ needs\.generate\.outputs\.degraded \}\}/);
+    // 降級時 changed 的變動可能只是降級造成的，交給 report 一起講
+    expect(yml).toMatch(
+      /if: success\(\) && needs\.generate\.outputs\.changed != '' && needs\.generate\.outputs\.degraded == '' && github\.ref == 'refs\/heads\/dev'/,
+    );
     expect(yml).toContain("node scripts/ptt-src-screens-report.mjs changed");
+  });
+
+  test("generate 把降級清單交給 workflow（generate.sh 寫 PTT_SRC_DEGRADED，diff step 輸出 degraded）", () => {
+    expect(yml).toMatch(/PTT_SRC_DEGRADED: \$\{\{ runner\.temp \}\}\/ptt-src-degraded\.txt/);
+    expect(yml).toMatch(/echo "degraded=.*ptt-src-degraded|f="\$RUNNER_TEMP\/ptt-src-degraded\.txt"/);
+    expect(yml).toMatch(/degraded: \$\{\{ steps\.diff\.outputs\.degraded \}\}/);
+  });
+
+  test("Go 的版本檔用找的（upstream 搬目錄不該讓 job 紅在 setup-go）", () => {
+    expect(yml).not.toMatch(/go-version-file: 3rd_script\//);
+    expect(yml).toContain("go-version-file: ${{ steps.gomod.outputs.file }}");
   });
 
   // 只跑 ptt_src_screens.test.js 時，upstream be3ce30 的「[S/V]儲存」讓 prompt_choices 的
@@ -188,9 +222,46 @@ describe("tools/ptt-src-screens", () => {
     expect(gen).toMatch(/#define USE_PFTERM\\n#define USE_PMORE/);
   });
 
-  test("自帶 main 的物件檔自動排除（upstream 新增小程式時 generate 不會紅在重複的 main）", () => {
-    expect(gen).toContain("nm \"$o\"");
-    expect(gen).toContain("' T main$'");
+  // upstream a9cb22a6 把物件檔搬進 .obj/ ⇒ 寫死「mbbsd.o」「*.o」「-I../include」的舊 generate.sh 整個紅在
+  // objcopy（還沒檢查到任何畫面）。build／link／include 一律借 upstream 自己的 makefile，不准再寫死它的檔案配置。
+  describe("重構無感知：不寫死 upstream 的檔案配置", () => {
+    const code = gen.replace(/^\s*#.*$/gm, ""); // 註解不算
+
+    test("不自己湊物件檔、不改名 main：link 用 upstream 連 mbbsd 的那條指令，driver 從 __wrap_main 進", () => {
+      expect(code).not.toMatch(/\bobjcopy\b/);
+      expect(code).not.toMatch(/\bmbbsd\.o\b|for o in \*\.o|\*\.o\b/);
+      expect(code).toMatch(/make -C "\$MB" --no-print-directory -n mbbsd/);
+      expect(code).toMatch(/-o \$OUT\/driver \$OUT\/driver\.o/);
+      // --wrap 清單取自 driver.o 定義的 __wrap_*（新增假服務不用改這裡），而且一定有 main
+      expect(code).toMatch(/nm "\$OUT\/driver\.o".*__wrap_/);
+      expect(code).toMatch(/--wrap=main/);
+      const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");
+      expect(c).toMatch(/^int __wrap_main\(int argc, char \*argv\[\]\)$/m);
+      expect(c).not.toMatch(/^int main\(/m);
+    });
+
+    test("build 交給 upstream 頂層 make（它自己的依賴順序），編譯旗標經環境變數接上、不蓋掉它的", () => {
+      expect(code).toMatch(/make -C "\$P" -j8 mbbsd/);
+      expect(code).toMatch(/export EXT_CFLAGS/);
+      expect(code).not.toMatch(/make[^\n]*"\$X"|EXT_CFLAGS=[^\n]*make/);
+      // 不各自 make 子目錄（common／bof／mbbsd 的順序與存在與否是 upstream 的事）
+      expect(code).not.toMatch(/make[^\n]*\$P\/(common|bof|mbbsd)\b/);
+    });
+
+    test("include／define 取 upstream mbbsd 的 CFLAGS，不寫死 -I 路徑", () => {
+      expect(code).toMatch(/--eval 'ptt-src-cflags: ; @echo \$\(CFLAGS\)'/);
+      expect(code).not.toMatch(/-I\.\.\/|-I"?\$P\//);
+    });
+
+    test("相容點不 grep 特定 header：試編 driver.c 從 FEATURES 挑；認不得＝降級（PTT_SRC_DEGRADED），不是 exit 2", () => {
+      expect(code).not.toMatch(/grep[^\n]*include\/[a-z_]+\.h/);
+      expect(code).not.toMatch(/grep[^\n]*pttstruct\.h|grep[^\n]*proto\.h/);
+      expect(gen).toMatch(/^FEATURES='$/m);
+      expect(code).toMatch(/try_driver \$CHOSEN "-D\$name=\$v"/);
+      expect(code).toMatch(/degrade "相容點 \$name 認不得/);
+      expect(code).toMatch(/DEGRADED=\$\{PTT_SRC_DEGRADED:-/);
+      expect(code).toMatch(/capture\.mjs" "\$OUT\/driver" "\$OUT\/seed\.big5" "[^"]+" "\$DEGRADED"/);
+    });
   });
 
   test("按鍵等 driver 回到等鍵才送（不准固定睡）", () => {

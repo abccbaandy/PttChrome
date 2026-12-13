@@ -12,20 +12,46 @@ upstream 改畫面讓本專案判錯時，要在使用者回報前就知道。�
 ## 架構（CONFIRMED）
 
 ```
-generate.sh ── make upstream common/＋mbbsd/（clang、Big5）
-   │           objcopy 把 mbbsd.o 的 main 改名 → 連 driver.c
+generate.sh ── upstream 自己的 build：頂層 `make mbbsd`（common／bof／mbbsd 的順序、.obj/ 都是它的事）
+   │           試編 driver.c 挑相容點（FEATURES）→ 用 upstream 連 mbbsd 的那條指令（make -n）連 driver.o
    ├─ driver.c   假 SHM（calloc）、假使用者、暫存 BBSHOME 裡依 seed.tsv 建看板／.DIR／notes／我的最愛，
-   │             依「入口」直接呼叫 upstream 的畫面函式，pfterm 吐的位元組寫到 stdout，按鍵讀 stdin
+   │             假扮站方服務（--wrap／假 socket），依「入口」直接呼叫 upstream 的畫面函式，
+   │             pfterm 吐的位元組寫到 stdout，按鍵讀 stdin；從 __wrap_main 進（-Wl,--wrap=main）
    ├─ capture.mjs 依 scenes.mjs 逐場景 spawn driver：送鍵 → 收到 driver 回到等鍵的標記 → 切一幀
    └─ 產出 tests/unit/fixtures/ptt_src_screens/<場景>.json  { cols, rows, entry, frames:[{name,keys,bytes}] }
 tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的 AnsiParser → TermBuf，跑本專案的判定／解析器
 ```
 
-- 不架站、不登入、不需要 logind／Go 服務。`generate.sh` exit 2＝build／driver／場景問題（不是解析器壞）。
+- 不架站、不登入、不需要 logind。`generate.sh` exit 0＝有產出（可能**降級**，見下）；exit 2＝連 driver 都做不出來
+  或所有場景都失敗（build／driver 環境問題，不是解析器壞）。
 - 平常 `yarn test:unit` 跑 repo 裡那份 fixture；nightly 換成 upstream HEAD 產的，check 跑**每一支**吃
   `fixtures/ptt_src_screens/` 的測試（不只 `ptt_src_screens.test.js`；新增消費端要列進 workflow，`ptt_src_screens_report.test.js` 守）。
 - **輸出可重現**：driver 定義自己的 `time()`（執行檔的符號蓋過 libc），時間釘在 `FIXED_NOW`；同一份
   upstream 跑兩次 fixture 逐位元組相同。所以 fixture 有 diff＝upstream 改了畫面。
+
+## 重構無感知（CONFIRMED）
+
+目標：upstream 重構（搬目錄、改名、改簽名、加新服務）不讓 generate 整個紅掉；check 一定跑得到，認不得的部分
+縮到最小並說清楚。三層：
+
+1. **不寫死 upstream 的檔案配置**（守護 `ptt_src_screens_report.test.js`「重構無感知」）：
+   - build＝頂層 `make mbbsd`（失敗再單線重試一次）；編譯旗標經環境變數 `EXT_CFLAGS`（upstream 是 `+=`，接上不蓋掉）。
+   - link＝刪掉 `mbbsd/mbbsd` 後 `make -n mbbsd` 印出的那條指令，`-o mbbsd` 換成 `-o <driver> <driver.o>`，
+     加 `-Wl,--wrap=` driver.o 定義的每個 `__wrap_*`（`nm` 取，含 `main`）。物件檔在哪、有哪些、lib 順序全是 upstream 的。
+   - driver.c 的 `-I`／`-D`＝upstream mbbsd 的 `$(CFLAGS)`（`make --eval` 印出、只留 -I／-D／-U／-std／-include）。
+   - gem.svc 的目錄、workflow 的 `go.mod` 都用 `find` 找（`*/gem/main.go`）。
+   - **不准**再加「grep 某個 header 決定旗標」、寫死 `.o`／`-I` 路徑、各自 `make` 子目錄。
+2. **相容點＝試編挑值**：`generate.sh` 的 `FEATURES`（名稱、候選值新到舊、降級條件）；每個旗標在「前面已挑好＋
+   後面全關」下試編 driver.c（`-fsyntax-only`），取第一個編得過的；都不過＝`-1`（關）。driver.c 每個旗標都有
+   `#ifndef … -1`，關掉時不碰任何 upstream 欄位（全關一定要編得過，否則 exit 2）。`--wrap` 假服務一律 `WRAP_SIG(fn)`
+   （`_Static_assert` 比對 `__typeof__`）：upstream 改簽名 ⇒ 編不過 ⇒ 該功能關掉，不會連出參數錯位、執行期才 SIGSEGV 的 driver。
+   降級條件：`!`＝一定要有（畫面靠它）；`?`＝輔助旗標不單獨報；符號名＝upstream 宣告了它才算（沒有＝upstream 沒這功能）。
+   **新相容寫法＝driver.c 加 `#elif NAME == n` 分支＋FEATURES 補候選值**（值的意義寫在 driver.c 用到處）。
+3. **場景隔離**：`capture.mjs#captureAll` 一個場景失敗只記降級、不寫檔（沿用 repo 的 fixture），其餘照產；全部失敗才 exit 2。
+
+降級清單（一行一項，`相容點 X 認不得（X=n: driver.c:行: error: …）`／`場景 X 產不出來（…）`）寫到
+`PTT_SRC_DEGRADED` 指的檔；workflow 把它交給 report（見「nightly 與 issue」）。`PTT_SRC_KEEP=1` 留下暫存目錄
+（driver、seed.big5）供手動重跑場景。
 
 ### driver 入口
 
@@ -123,86 +149,53 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
 （空幀＝這一步失敗）；沒等到 `WAIT_MARK` driver 就結束＝失敗；`FRAME_MAX_MS` 只是卡死保險。
 兩邊的 `WAIT_MARK` 必須同一串。守護 `tests/unit/ptt_src_screens_capture.test.js`（假 driver，含機器忙的兩種情境）。
 
-## build 踩坑（都已寫進 generate.sh／driver.c）
+## build／driver 踩坑（都已寫進 generate.sh／driver.c；相容點的來龍去脈在 driver.c 該分支的註解）
 
 - sample conf 要補 PTT 實跑、sample 沒開的兩項：`USE_PFTERM`（vtuikit 無條件呼叫 `grayout_rect`）、
   `USE_PMORE`（沒開時 `more()` 是 `more.c` 的 minimore，狀態列「瀏覽 P.1」不是 PTT 的 pmore 狀態列，
   文章場景會測錯東西）。另外要**關掉** sample 開著、PTT 沒開的 `CONFIG_OLD_RECOMMEND`（舊式推文：按 X 直接
   `→ id:`、沒有型別選單，推文列是「→ id:msg推 日期」）；開著時推文場景測的是 PTT 不會送的畫面，型別選單
-  從沒被驗過。
-- 必須 clang＋`-finput-charset=big5`（gcc 把 Big5 尾碼 0x5C 當跳脫字元，字串壞掉）；upstream HEAD 在
-  `-Werror` 下常編不過 ⇒ `-Wno-error`。
-- 連結的物件檔：排除 `mbbsd.o`（用改名過的那份）、`vers.o`（重編）、`screen.o`（非 pfterm 畫面層），
-  以及**任何自帶 `main` 的物件**（`nm` 偵測；upstream 的 `test_*.o`／`testsz.o` 這類小程式，新增的也自動排除）。
-- **bof**（a6ff78ff 起的 Birds Of Feather 層）：mbbsd 連 `-lbof`（`mbbsd/testsz` 這類小程式在 `make mbbsd`
-  時就要）⇒ 順序 common → `make -C bof libbof.a` → mbbsd，driver 連結也加 `-L../bof -lbof`；沒有 `bof/` 的舊
-  upstream 跳過。f72c44a5 把 `FormatCommentString` 改名 `bof_files_format_comment`（實況推文用，參數不變）⇒
-  `-DHAS_BOF_FORMAT_COMMENT`（看 `include/bof_files.h`）。編輯／發文的草稿改寫在 BBSHOME 的
-  `tmp/post.<pid>.<n>`（`post.c#post_draft_path`）⇒ driver 要建 `tmp/`，沒有它 `editor*` 場景只剩「系統錯誤，
-  無法準備編輯檔案」。
+  從沒被驗過。upstream 原始碼認得 `CONFIG_CONTENT_SVC` 就開（內容檢查）。
+- Big5：upstream 現在自己處理（`EXT_CFLAGS+=-finput-charset=big5` ＋ `mk/clang_src.py` 轉碼）；舊 upstream 沒有時
+  generate.sh 補 `-finput-charset=big5`（gcc 把 Big5 尾碼 0x5C 當跳脫字元）。upstream HEAD 在 `-Werror` 下常編不過
+  ⇒ `-Wno-error`；漏 `#include` 的隱式宣告在 clang 16 起是預設 error ⇒ `-Wno-error=implicit-function-declaration`。
+- driver.c 自己用 plain clang 編（UTF-8 原始碼，不走 upstream 的 Big5 轉碼）：要寫 Big5 字串用跳脫序列，且拆開寫
+  （`"\xc3" "D"`，否則 `\xc3D` 被吃成一個跳脫）。試編留 `-Werror=implicit-function-declaration`／
+  `incompatible-pointer-types`／`int-conversion`：upstream 改名的函式不准被隱式宣告矇過去。
 - driver 要先 `init_io()`（否則 pfterm 沒輸出緩衝）、`currboard` 先清空再 `enter_board`（`brc_initial_board`
-  同名會走捷徑不設 `currbid`）。
-- driver 要設 `is_login_ready = 1`（登入流程最後才設）：沒有它 Ctrl+Z 快速切換（`menu.c#ZA_Select`）、
-  Ctrl+U 等全域鍵一律不理，^Z m 會變成「主功能表游標移到 (M)ail」。
-- driver.c 碰到的 upstream struct 欄位被改名時，新舊都要編得過：`generate.sh` 看 header 決定、用 `-D` 傳給
-  driver。例：b500faf 把 `fileheader_t` 的 `char pad`＋`char recommend` 併成 `int16_t rating`（畫面不變）⇒
-  `FH_RATING`＝`rating`／`recommend`；8d5a7928 再改名 `score`；5c1cd6bb 改名 `upvote` 並另加 `downvote`
-  （列表顯示 `FHDR_SCORE`＝upvote − downvote，driver memset 過 downvote＝0 ⇒ 淨推數寫進 upvote 畫面不變）⇒
-  `FH_RATING`＝`upvote`／`score`／`rating`／`recommend` 依序認（守護 `ptt_src_screens_capture.test.js`）。
-  同理（12/07～08）：0805e2e7 板上人數搬進 `SHM->brt`（`-DHAS_BRT`；driver 自己 calloc SHM、不走 attach 的搬移
-  ⇒ 直接寫 brt）、daaa9285 進板畫面開關 `bupdate`→`uint8_t bnote`（`-DHAS_BNOTE`）、5b0a994c SHM 的
-  `Btouchtime`／`Ftouchtime` 改名 `deprecated_*`（`-DHAS_DEPRECATED_TOUCH`）。
-- **本機舊 clone 的殘留 .o**：upstream 刪掉的原始檔（例：`announce.c`）的 `.o` 不會被 `make clean` 清掉，
-  generate.sh 連 `*.o` 會撞「multiple definition」⇒ 先 `git -C 3rd_script/pttbbs clean -fdX`（nightly 是新 clone，不會碰到）。
-- **留言主題持久化**（01dc2b11，`-DHAS_COMMENT_THEME`：`proto.h` 有 `pwcuSetCommentTheme`）：有 PERM_BASIC 的使用者
-  主題存在 `cuser.comment_theme`，pmore 設定頁 `c` 走 `pwcuSetCommentTheme` 的 `PWCU_START`（要 `usernum`＋`.PASSWDS`，
-  driver 都沒有 ⇒ `assert` SIGABRT，症狀是 `modern_comments` 第 3 步「driver 異常結束」）⇒ `--wrap=pwcuSetCommentTheme`
-  只寫 `pwcuser.comment_theme`（`CONFIG_CONST_CUSER` 下 `cuser` 是 const 巨集）。
-- upstream acee9aa 起等鍵（`igetch.c#dogetch` 的 select、`nios.c#vkey_poll` 的 poll）也等 IPC service 的 fd；
-  **沒連上時改成有逾時的等待**（每 2～3 秒醒來 `ipc_check_reconnect`），`WAIT_MARK` 永遠不出現 ⇒ 每個場景第 0 步
-  逾時。driver 在 `init_io()` 後把一個永遠不可讀的 pipe 掛成 IPC fd（`vkey_attach_ipc`）⇒ 回到無限期等待。
-  舊 upstream 沒有這個函式：`generate.sh` 看 `proto.h` 決定 `-DHAS_IPC_FD`。
-- 呼叫器欄位改名：c4a7085f 把 `userinfo_t.pager`／`PAGER_ON`／`UF_PAGER_OFO` 改成 `wmsg`／`WMSG_ON`／
-  `UF_WMSG_OFO`（畫面不變）。同一個 commit 改的 ⇒ driver.c 看 `#ifdef WMSG_ON` 選 `UT_WMSG`／`UT_WMSG_ON`／
-  `UF_WMSG_OFO_FLAG`，不必經 generate.sh（守護 `ptt_src_screens_capture.test.js`）。
-- **實況推文**（3c7d9af，`-DHAS_LIVE`：`proto.h` 有 `pmore_feed_comment`，c6d35a8 起改認 `more.c` 有 `live_run`，
-  10db344b 起 `live_run` 搬到 `livepost.c` ⇒ 兩個檔都認；認不到時 HAS_LIVE=0，症狀是 `live_short` 第 4 步逾時）：IPC fd 改用 capture.mjs 開著的 fd 3
-  （平常不寫＝永遠不可讀）。場景步驟寫 `{ live: '<ASCII 內容>' }` ⇒ capture 往 fd 3 寫一列，driver 以 --wrap 接住
-  `ipc_read_packet`，用 upstream 的 `FormatCommentString`（bbs.c#recommend 的參數，推／bob）排成推文列、包成
-  `IPC_TYPE_LIVE_COMMENT` 交回 `wmsg_ipc_handler`，之後是 upstream 自己的 pmore 實況路徑。`ipc_sub` 只在
-  **Live 看板**成功（其他看板照舊「連不上」，`article_live` 守失敗路徑）。
-  f5bb8f5 起三件事要跟著改：①每次等鍵前 `vkey_sync_ipc` 用 libcmbbs 的 `ipc_get_fd()` 重抓 IPC fd、蓋掉
-  `vkey_attach_ipc` 掛的（`-DHAS_IPC_SYNC`：`proto.h` 有 `vkey_sync_ipc` ⇒ `--wrap=ipc_get_fd` 交回 driver 的 fd）；
-  ②`vkey_process_ipc` 一次醒來連讀到 32 包、讀不到才停 ⇒ `__wrap_ipc_read_packet` 沒有下一列要回 0，不可阻塞；
-  ③ handler 改名 `mbbsd_ipc_handler`（`-DIPC_HANDLER`）。c6d35a8 的實況迴圈每秒醒來重畫經過時間（有逾時的等待）：
-  driver 時間釘死、每秒畫同一幀 ⇒ 同時等 stdin 與 driver IPC fd 的有逾時 select 當無限期等待；IPC fd 已可讀時
-  不寫 WAIT_MARK（不然推文還沒畫就切幀）。只限 ≥1 秒的等待：`vkey_purge` 的 `wait_input(0.01)` 若也當無限期，
-  會吃掉下一個鍵、畫面也不 flush（「第 N 步沒有任何輸出」）。
-- **內容檢查**（254a21b，`-DHAS_CONTENT`：有 `include/content.h`）：`pttbbs.conf` 開 `CONFIG_CONTENT_SVC`，
-  `--wrap=content_filter` 假扮站方服務：推文內容含 `spam` 才擋（`CONTENT_UI_ALERT`、佔位理由），其餘放行＝跟服務連不上
-  一樣，其他場景畫面不變。真的規則與理由字串在私有服務裡，解析端不准認理由本文。
-- **使用限制**（368f91f5，`-DHAS_ACTIVITY_MSG`：`include/activity.h` 的 `activity_nav_track` 有 `msgsz`）：
-  `--wrap=activity_nav_track` 假扮 activity.svc：只在 `Mine` 板拒絕 #AID 與搜尋（佔位理由），其餘放行、不延遲。
-- **限速通知**（f369626a，`-DHAS_ACTIVITY_SLOW`：`include/activity.h` 有 `activity_delay_fn`）：`activity_nav_track` 的
-  `delay_ms` 拿掉、改帶 `on_delay` callback（簽名不同，舊 wrapper 照新簽名呼叫會 SIGSEGV），並多 `--wrap=activity_read_post`。
-  場景用 `env: { PTT_SRC_ACTIVITY_SLOW: 'board,read,aid' }`（capture.mjs 傳給 driver）指定哪幾種要通知，各一次；沒設＝不通知。
-- 場景每一步都要有輸出（沒有就報「第 N 步沒有任何輸出」exit 2）：upstream 把某個鍵改成「忽略」時（例：490ceaf 實況只認 q 離開），改用新舊版都有反應的鍵。
-- driver.c 本身是 UTF-8：要寫 Big5 字串用跳脫序列，且拆開寫（`"\xc3" "D"`，否則 `\xc3D` 被吃成一個跳脫）。
-
-- **bof header 搬家**（3bbb5c06）：`bof.h`／`bof_files.h`… 從 `include/` 搬到 `bof/include/`（`bbs.h` 照樣
-  `#include "bof.h"`）⇒ 編 vers.c／driver.c 的 `$INCS` 有 `bof/include` 就加 `-I`（症狀：`'bof.h' file not found`）。
-- **精華區只在 gem.svc**（74023bbe，`service/gem`，Go＋cgo 連 libcmbbs；announce.c 拿掉、mbbsd/gem.c 全經
-  `common/bbs/gem.c` 問它）：`generate.sh` 看 `include/gem.h` 有 `gem_root_import` 就 `make -C service/gem gem.svc`
-  （要 Go，nightly 用 `actions/setup-go` 照 `service/go.mod`），以 `PTT_SRC_GEM_SVC` 傳給 driver。driver 種完 `man/`
-  （E 列）後 `start_gem_svc`：fork＋`PR_SET_PDEATHSIG` 起 `gem.svc -D -bbshome <場景 home>`（前景，driver 被收掉就跟著走）、
-  `gem_set_socket` 指過去、`gem_root_import("board:<板>")` 匯入。匯入保留檔案 mtime ⇒ 日期欄照舊釘 `FIXED_NOW`。
-- **文摘搬進精華區**（c0ce95bf，`-DHAS_GEM_DIGEST`：`gem.h` 有 `gem_digest_add`；`fn_mandex`／`MODE_DIGEST` 拿掉）：
-  seed 的 `g` 改成照 `common/bbs/gem_digest.c` 的 `digest_dir_item`／`digest_item` 寫 `man/…/DIGEST/` 的兩筆、跟 E 列
-  一起匯入。**不直接呼叫 `gem_digest_add`**：它的項目時間是 gem.svc（Go）的現在時間，driver 釘死的 `time()` 管不到
-  ⇒ 文摘列表日期欄每天不同、nightly 天天報「畫面變了」。
-
-upstream 再弄壞 build（新的必要 conf、新的需要排除的物件）時 generate 會紅（exit 2）：修法補進
-generate.sh 並記在這節。
+  同名會走捷徑不設 `currbid`）、建 `tmp/`（bof 起發文草稿 `tmp/post.<pid>.<n>`，沒有它 `editor*` 場景只剩
+  「系統錯誤，無法準備編輯檔案」）、設 `is_login_ready = 1`（沒有它 Ctrl+Z／Ctrl+U 等全域鍵一律不理）。
+- 相容點一覽（FEATURES；細節看 driver.c）：`FH_RATING_KIND`（推文數欄位 recommend→rating b500faf→score 8d5a7928→
+  upvote 5c1cd6bb）、`BH_MODERATORS`（BM→moderators[] 653523c，配 `--wrap=passwd_query`）、`HAS_BRT`（0805e2e7）、
+  `HAS_BNOTE`（daaa9285）、`HAS_DEPRECATED_TOUCH`（5b0a994c）、`WMSG_KIND`（pager→wmsg c4a7085f；之後水球改走 IPC
+  `chat_on_write_deliver`、`userinfo_t.msgs` 與 `UF_WMSG_OFO` 拿掉 ⇒ 2）、`HAS_IPC_FD`（acee9aa：等鍵也等 IPC fd，沒連上
+  是有逾時的等待 ⇒ 掛永不可讀的 pipe）、`HAS_IPC_SYNC`（f5bb8f5：`--wrap=ipc_get_fd`）、`IPC_HANDLER_KIND`／`LIVE_FMT`／
+  `HAS_LIVE`（實況推文，見下）、`HAS_READMARK_SVC`（見下）、`HAS_CONTENT`（254a21b）、`ACTIVITY_KIND`（368f91f5 帶 msg、
+  f369626a 帶 on_delay）、`HAS_COMMENT_THEME`（01dc2b11：`pwcuSetCommentTheme` 走 PWCU 要 `.PASSWDS` ⇒ assert SIGABRT，
+  wrap 成只寫 `pwcuser`）、`HAS_GEM_SVC`／`HAS_GEM_DIGEST`（見下）。
+- **實況推文**：IPC fd 改用 capture.mjs 開著的 fd 3（平常不寫＝永遠不可讀）。場景步驟寫 `{ live: '<ASCII 內容>' }`
+  ⇒ capture 往 fd 3 寫一列，`__wrap_ipc_read_packet` 用 upstream 的推文排版（bbs.c#recommend 的參數，推／bob）包成
+  `IPC_TYPE_LIVE_COMMENT` 交回 handler，之後是 upstream 自己的 pmore 實況路徑。`ipc_sub` 只在 **Live 看板**成功
+  （`article_live` 守失敗路徑）。`vkey_process_ipc` 一次醒來連讀到 32 包 ⇒ 沒有下一列要回 0，不可阻塞。實況迴圈每秒
+  醒來重畫經過時間 ⇒ 同時等 stdin 與 driver IPC fd、≥1 秒的有逾時 select 當無限期；IPC fd 已可讀時不寫 WAIT_MARK。
+  `vkey_purge` 的 `wait_input(0.01)` 若也當無限期，會吃掉下一個鍵（「第 N 步沒有任何輸出」）。
+- **內容檢查／使用限制／限速通知**：`--wrap` 假扮站方服務，只對場景特定輸入回擋（推文含 `spam`、`Mine` 板的 #AID／搜尋）、
+  其餘放行 ⇒ 舊場景不變。限速通知由場景 `env: { PTT_SRC_ACTIVITY_SLOW: 'board,read,aid' }` 指定。解析端不准認理由本文。
+- **已讀服務**（readmark.svc，bof）：連不上時 bof 把每篇都當已讀（列表沒有未讀記號），且進第一個看板時 vmsg
+  「文章已讀資料服務無法連線…」要按鍵 ⇒ 每個場景的按鍵錯位一格。真服務要掛 BBS 的 SHM ⇒ driver 起假服務
+  （`start_readmark_svc`）對每個請求回 `OK 0`（沒有已讀紀錄＝全部未讀），`rdmk_set_socket`（bof 內部函式，weak 引用）指過去。
+  **不要**改成 `--wrap` 掉 `bof_bbs_read_marks_unavailable`：提示會消失，但列表的未讀全不見（`board_list` 的未讀斷言紅）。
+- **精華區只在 gem.svc**（74023bbe，Go＋cgo）：generate.sh 編 upstream 的 gem.svc（編不出來＝降級，driver 不 die），以
+  `PTT_SRC_GEM_SVC` 傳給 driver；driver 種完 `man/`（E 列）後 `start_gem_svc`：fork＋`PR_SET_PDEATHSIG` 起
+  `gem.svc -D -bbshome <場景 home>`、`gem_set_socket`、`gem_root_import("board:<板>")`。匯入保留 mtime ⇒ 日期欄釘 `FIXED_NOW`。
+  **文摘**（c0ce95bf）不直接呼叫 `gem_digest_add`（項目時間是 gem.svc 的現在時間，fixture 每天不同），照
+  `gem_digest.c` 的 `digest_dir_item`／`digest_item` 寫 `man/…/DIGEST/` 跟 E 列一起匯入。
+- 假服務子程序（gem.svc、readmark）一律 `PR_SET_PDEATHSIG` 並把 0／1／2 與 fd 3 以上關掉：留著 capture.mjs 的管線，
+  driver 死了 capture 也等不到 close。
+- 場景每一步都要有輸出（沒有就報「第 N 步沒有任何輸出」，該場景降級）：upstream 把某個鍵改成「忽略」時（例：490ceaf
+  實況只認 q 離開），改用新舊版都有反應的鍵；upstream 改了整條流程（例：水球改成全螢幕聊天視窗，^R 之後不再換畫面）
+  就要依新流程改 scenes.mjs，並確認本專案用到該畫面的功能跟得上。
+- **本機舊 clone**：`make clean` 不清 upstream 已刪原始檔的舊產物 ⇒ 先 `git -C 3rd_script/pttbbs clean -fdX`（nightly 是新 clone）。
 
 ## 查 bug 的做法
 
@@ -211,10 +204,11 @@ generate.sh 並記在這節。
   那個入口有沒有 `setutmpmode`；fixture 裡有日期就釘 `FIXED_NOW`。
 - **本機的 `3rd_script/pttbbs` 可能是舊 clone**（雲端是 `--depth 1`）：跑 `generate.sh` 前先
   `git -C 3rd_script/pttbbs fetch --depth 50 origin` 再 checkout `origin/main`（upstream main 會 force-push）。
-  不然會像「upstream 改了畫面」（例：`modern_comments` 失敗）。每次 fetch 完先跑一次 `generate.sh`：exit 2 就是
-  當晚 nightly 會紅。
-- **本機重產 fixture 不必等 nightly**：`generate.sh` 要 Linux 的 clang／objcopy／iconv（`-Wl,--wrap` 是 GNU ld 的旗標，
-  macOS 的 ld 沒有）⇒ macOS 上開一個 ubuntu Docker 容器掛進 repo 跑它即可（nightly 也是直接跑在 ubuntu runner 上）。
+  不然會像「upstream 改了畫面」（例：`modern_comments` 失敗）。每次 fetch 完先跑一次 `generate.sh`：exit 2 或有降級
+  就是當晚 nightly 會報。
+- **本機重產 fixture 不必等 nightly**：`generate.sh` 要 Linux 的 clang／make／python3／iconv／node（gem.svc 另要 Go；
+  `-Wl,--wrap` 是 GNU ld 的旗標，macOS 的 ld 沒有）⇒ 開一個 ubuntu Docker 容器掛進 repo 跑它即可（nightly 也是直接跑在
+  ubuntu runner 上）；arm64 容器也行。
 - **看 fixture 的畫面最快**：臨時 browser test 用 `expect(rows).toBe('')` 讓逐幀畫面＋pageState 印在 diff 裡
   （browser mode 看不到 console.log）；或轉成假錄製檔丟 `yarn debug:screens`。
 - **種子**：`T` 列接在上一個 `A`（或 `L` 信件）的檔尾（「※ 」列、新格式推文）；`L` 信件有內文（`mail_read` 場景可讀信）；
@@ -227,10 +221,9 @@ generate.sh 並記在這節。
   同一組測試兩代都跑（`describe.each`）。
 - **重產 fixture 前先查誰在讀它**：不只 unit，offline e2e 也直接拿 fixture 組卷（`grep -rl ptt_src_screens tests/e2e`）⇒
   push 前要跑讀到被重產檔的 offline spec，只跑 unit 會漏。守舊版行為的 spec（例：`mobile_digest_status` 守舊版文摘子列表）改讀 legacy 那份。
-- **upstream 改 struct**（#254：BM→moderators[]；8d5a7928 rating→score）：照 `FH_RATING`／`BH_MODERATORS` 的作法在
-  `generate.sh` 看 header 給 `-D`，新舊都要編得過；用 `git worktree` 開新舊 upstream 各產一次 fixture 比對。
-- **upstream 改了被 `--wrap` 的函式簽名**（#351）：舊 wrapper 不會編譯錯，而是執行期 SIGSEGV（「driver 異常結束」）。
-  `generate.sh` 看 header 選簽名。場景可帶 `env`（capture.mjs 傳給 driver），讓假服務只在該場景觸發，舊場景零 diff。
+- **upstream 改 struct／改簽名**（#254、#351）：降級訊息會指出 driver.c 哪一行編不過 ⇒ driver.c 加新值的分支、FEATURES
+  補候選值（「重構無感知」第 2 層），新舊都要編得過；用 `git worktree` 開新舊 upstream 各產一次 fixture 比對。
+  場景可帶 `env`（capture.mjs 傳給 driver），讓假服務只在該場景觸發，舊場景零 diff。
 - **driver 卡在「第 N 步沒有任何輸出」**：先用 gdb 斷 `mark_wait` 看 backtrace（例：`vkey_purge` 的 10ms 等待被當成無限期）。
 - **站方私有服務的畫面**（#319）：`--wrap` 掉 libcmbbs 的 client 函式假扮服務，只對場景特定輸入回擋、其餘放行 ⇒ 舊場景不變。
 
@@ -242,14 +235,15 @@ generate.sh 並記在這節。
 
 ## nightly 與 issue（`.github/workflows/ptt-src-screens.yml`、`scripts/ptt-src-screens-report.mjs`）
 
-每天台灣 06:43。job：`generate`（runner 上 build＋產生；印 fixture diff，輸出變動場景與畫面雜湊）→
-`check`（Playwright image 跑 `ptt_src_screens.test.js`）→ `report`（紅）／`changed`（綠但有變動）。
+每天台灣 06:43。job：`generate`（runner 上 build＋產生；印 fixture diff，輸出變動場景、畫面雜湊與降級清單
+`degraded`＝`|` 分隔）→ `check`（Playwright image 跑 `ptt_src_screens.test.js` 等）→ `report`（紅或降級）／
+`changed`（綠、沒降級但有變動）。降級不算紅：check 照跑，report 的 body 先講檢查結果、再逐項列降級。
 issue 只在 dev 上的 run 寫；PR／工作分支上的驗證看 run 本身。`yarn ci:status` 不算 schedule／dispatch 的 run；
 有 paths 過濾 ⇒ 不可加進 required checks。
 
 | issue | 何時 | 去重 | routine |
 |---|---|---|---|
-| 「PTT 原始碼畫面檢查失敗」（label `ptt-src-screens`） | generate 或 check 紅 | open 的只留言；**新開只在 schedule＋沒有 open＋跑的 commit 仍是 dev HEAD**；否則留言在最近關掉的（不 reopen） | **新開會觸發** |
+| 「PTT 原始碼畫面檢查失敗」（label `ptt-src-screens`） | generate 或 check 紅，或 generate 降級 | open 的只留言；**新開只在 schedule＋沒有 open＋跑的 commit 仍是 dev HEAD**；否則留言在最近關掉的（不 reopen） | **新開會觸發** |
 | 「PTT 原始碼畫面有變動」（label `ptt-src-screens-changed`） | 全綠但 fixture 有 diff | body 的畫面雜湊 marker：open 的或最近關掉的已講過同一份畫面就不寫 | 不接（低優先，人看） |
 
 連鎖防護（同 flaky hunt，`docs/ci-troubleshooting.md`）：session 修完會 dispatch 驗證；PR 的 `Fixes #N`

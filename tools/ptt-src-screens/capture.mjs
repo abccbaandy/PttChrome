@@ -1,7 +1,8 @@
 // 跑 scenes.mjs 的每個場景：spawn driver、每送一個鍵就收到 driver 下一次等鍵為止、逐幀切出位元組，
 // 寫成 tests/unit/fixtures/ptt_src_screens/<file>.json。
-// 用法：node tools/ptt-src-screens/capture.mjs <driver> <seed.big5> <輸出目錄>
-// exit 2 ＝ driver 跑不起來／某一步沒有輸出就結束（環境或場景問題，不是解析器壞）。
+// 用法：node tools/ptt-src-screens/capture.mjs <driver> <seed.big5> <輸出目錄> [降級清單檔]
+// 某個場景失敗（某一步沒有輸出就結束、卡死）⇒ 該場景記進降級清單、其餘照產；
+// exit 2 ＝ 所有場景都失敗（driver 跑不起來，環境問題，不是解析器壞）。
 //
 // 幀尾怎麼認：pfterm 只在阻塞讀鍵前 flush，鍵送早了會被 typeahead 吃掉中間幀。以前用「多久沒有
 // 新位元組」猜幀尾，機器忙時 driver 被排程延後就切早（半幀）、或在 driver 還沒死透前就當成功。
@@ -112,14 +113,37 @@ export function runScene(cmd, seed, scene, timing = {}) {
   })();
 }
 
-async function main([driver, seed, outDir]) {
-  if (!driver || !seed || !outDir) throw new CaptureError('usage: capture.mjs <driver> <seed> <outdir>');
+// 逐場景擷取。一個場景失敗（driver 在那條路上壞了）不拖垮其他場景：失敗的場景**不寫檔**
+// （保留 repo 裡原本的 fixture）、記進回傳的 failed，其餘照常產出、照常給 check 檢查。
+// 全部失敗才丟 CaptureError（＝driver 根本跑不起來）。
+export async function captureAll(cmd, seed, outDir, scenes = SCENES, timing = {}) {
   fs.mkdirSync(outDir, { recursive: true });
-  for (const scene of SCENES) {
-    const out = await runScene([path.resolve(driver)], path.resolve(seed), scene);
+  const failed = [];
+  for (const scene of scenes) {
+    let out;
+    try {
+      out = await runScene(cmd, seed, scene, timing);
+    } catch (e) {
+      if (!(e instanceof CaptureError)) throw e;
+      failed.push({ file: scene.file, error: e.message });
+      console.error(e.message);
+      continue;
+    }
     fs.writeFileSync(path.join(outDir, `${scene.file}.json`), JSON.stringify(out, null, 1) + '\n');
     console.log(`${scene.file}: ${out.frames.length} 幀`);
   }
+  if (scenes.length && failed.length === scenes.length)
+    throw new CaptureError(`所有場景都失敗（driver 跑不起來）：${failed[0].error}`);
+  return { failed };
+}
+
+// 降級清單一行一項（generate.sh 的 PTT_SRC_DEGRADED）：只取錯誤訊息第一行（後面是 driver 的 stderr）。
+export const degradedLine = ({ file, error }) => `場景 ${file} 產不出來（沿用 repo 的 fixture）：${error.split('\n')[0]}`;
+
+async function main([driver, seed, outDir, degradedFile]) {
+  if (!driver || !seed || !outDir) throw new CaptureError('usage: capture.mjs <driver> <seed> <outdir> [降級清單檔]');
+  const { failed } = await captureAll([path.resolve(driver)], path.resolve(seed), outDir);
+  if (failed.length && degradedFile) fs.appendFileSync(degradedFile, failed.map((f) => degradedLine(f) + '\n').join(''));
 }
 
 const invokedDirectly =

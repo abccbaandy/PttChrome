@@ -1,9 +1,10 @@
 // tools/ptt-src-screens/capture.mjs：送鍵 → 收到 driver 回到等鍵（WAIT_MARK）為止＝一幀。用假 driver
-// （tests/unit/helpers/fake_ptt_driver.mjs）驗切幀與各種失敗都會變成 CaptureError
-// （generate.sh 據此 exit 2＝環境／場景問題，不會產出半套 fixture 當成功）。
+// （tests/unit/helpers/fake_ptt_driver.mjs）驗切幀與各種失敗都會變成 CaptureError（失敗的場景不存半套
+// fixture、記成降級；全部失敗 generate.sh 才 exit 2）。另守 driver.c／generate.sh 的相容點機制。
 import path from "node:path";
 import fs from "node:fs";
-import { CaptureError, runScene, WAIT_MARK } from "../../tools/ptt-src-screens/capture.mjs";
+import os from "node:os";
+import { CaptureError, captureAll, degradedLine, runScene, WAIT_MARK } from "../../tools/ptt-src-screens/capture.mjs";
 import { SCENES } from "../../tools/ptt-src-screens/scenes.mjs";
 
 const FAKE = [process.execPath, path.join(__dirname, "helpers/fake_ptt_driver.mjs")];
@@ -39,135 +40,141 @@ test("driver 一直沒回到等鍵 ⇒ CaptureError（不把半幀存成 fixture
   await expect(runScene(FAKE, "seed", scene("hang", [{ name: "a" }]), { frameMaxMs: 300 })).rejects.toThrow(/沒等到/);
 });
 
-test("driver.c 的 WAIT_MARK 跟 capture.mjs 同一串，且 generate.sh 用 --wrap 接住 read／select／poll", () => {
+test("driver.c 的 WAIT_MARK 跟 capture.mjs 同一串，且 driver 以 --wrap 接住 read／select／poll", () => {
   const dir = path.join(__dirname, "../../tools/ptt-src-screens");
   const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");
   const lit = c.match(/#define WAIT_MARK "((?:[^"\\]|\\.)*)"/);
   expect(lit).not.toBeNull();
   const unescaped = lit[1].replace(/\\x([0-9a-fA-F]{2})|\\(.)/g, (_, hex, ch) => (hex ? String.fromCharCode(parseInt(hex, 16)) : ch));
   expect(unescaped).toBe(WAIT_MARK);
-  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
-  expect(gen).toContain("--wrap=read,--wrap=select,--wrap=poll");
+  // generate.sh 對 driver.o 定義的每個 __wrap_* 都加 --wrap（見 ptt_src_screens_report.test.js「重構無感知」）
+  for (const fn of ["read", "select", "poll"]) expect(c).toMatch(new RegExp(`^\\S[^\\n(]*\\b__wrap_${fn}\\(`, "m"));
 });
 
-test("fileheader_t 推文數欄位新舊 header 都編得過：driver.c 只經 FH_RATING 寫，generate.sh 依 header 選 upvote／score／rating／recommend", () => {
-  const dir = path.join(__dirname, "../../tools/ptt-src-screens");
-  const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");
-  expect(c).not.toMatch(/\.(recommend|rating|score|upvote|downvote)\b/);
-  expect(c).toContain("fh.FH_RATING =");
-  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
-  expect(gen).toContain('-DFH_RATING="$FH_RATING"');
-  const reOf = (name) => {
-    const m = gen.match(new RegExp(`^${name}='([^']*)'$`, "m"));
-    expect(m, `generate.sh 缺 ${name}`).not.toBeNull();
-    return new RegExp(m[1].replaceAll("[[:space:]]", "\\s"), "m");
-  };
-  const upvote = reOf("UPVOTE_RE");
-  const score = reOf("SCORE_RE");
-  const rating = reOf("RATING_RE");
-  // upstream 5c1cd6bb 後（score 改名 upvote、另加 downvote；淨推數＝FHDR_SCORE＝upvote - downvote）、
-  // 8d5a7928 後、b500faf 後、b500faf 前的 fileheader_t
-  const upH =
-    "    char    reserved[LEGACY_FNSIZE - FNSIZE - 2]; /* 0; was the end of filename */\n    int16_t downvote;                /* was the end of filename */\n    time4_t modified;\n    int16_t upvote;                  /* was pad + recommend; old records: the net score */\n";
-  const nowH = "    time4_t modified;\n    int16_t score;                   /* net votes (upvotes - downvotes); was pad + recommend */\n";
-  const midH = "    time4_t modified;\n    int16_t rating;                  /* was pad + recommend */\n";
-  const oldH = "    char    pad;\t\t     /* padding */\n    char    recommend;               /* important level */\n";
-  expect([upvote.test(upH), score.test(upH), rating.test(upH)]).toEqual([true, false, false]);
-  expect([upvote.test(nowH), score.test(nowH), rating.test(nowH)]).toEqual([false, true, false]);
-  expect([upvote.test(midH), score.test(midH), rating.test(midH)]).toEqual([false, false, true]);
-  expect([upvote.test(oldH), score.test(oldH), rating.test(oldH)]).toEqual([false, false, false]);
-  // 先認 upvote、再 score、再 rating，都沒有才是 recommend
-  expect(gen.indexOf('"$UPVOTE_RE"')).toBeGreaterThan(-1);
-  expect(gen.indexOf('"$UPVOTE_RE"')).toBeLessThan(gen.indexOf('"$SCORE_RE"'));
-  expect(gen.indexOf('"$SCORE_RE"')).toBeLessThan(gen.indexOf('"$RATING_RE"'));
-  expect(gen).toMatch(/"\$UPVOTE_RE"[^\n]*then FH_RATING=upvote\b/);
+const TOOL_DIR = path.join(__dirname, "../../tools/ptt-src-screens");
+const driverC = () => fs.readFileSync(path.join(TOOL_DIR, "driver.c"), "utf8");
+const generateSh = () => fs.readFileSync(path.join(TOOL_DIR, "generate.sh"), "utf8");
+const noComments = (c) => c.replace(/\/\/.*$/gm, "");
+// generate.sh 的 FEATURES：名稱 → { cands, need }
+const features = () => {
+  const m = generateSh().match(/^FEATURES='\n([\s\S]*?)\n'$/m);
+  expect(m, "generate.sh 缺 FEATURES").not.toBeNull();
+  return new Map(
+    m[1]
+      .split("\n")
+      .filter(Boolean)
+      .map((l) => {
+        const [name, cands, need] = l.split(/\s+/);
+        return [name, { cands: cands.split(","), need }];
+      }),
+  );
+};
+// driver.c 裡 `#if NAME == v` … 到同層下一個 #elif／#else／#endif 為止的內容（不處理巢狀，夠用）
+const branch = (c, name, v) => {
+  const m = c.match(new RegExp(`#(?:el)?if ${name} == ${v}\\n([\\s\\S]*?)\\n#(?:elif|else|endif)`));
+  expect(m, `driver.c 缺 #if ${name} == ${v}`).not.toBeNull();
+  return m[1];
+};
+
+// 相容點（upstream 改名／搬家／改簽名）的機制：generate.sh 依序試編 driver.c 挑候選值，都不過＝-1（關）＋降級。
+describe("相容點：driver.c 的功能旗標 × generate.sh 的 FEATURES", () => {
+  test("每個旗標 driver.c 都有預設 -1（沒給＝關），候選值都有對應分支；關掉時不碰任何 upstream 欄位", () => {
+    const c = driverC();
+    for (const [name, { cands, need }] of features()) {
+      expect(c, `${name} 沒有預設 -1`).toMatch(new RegExp(`#ifndef ${name}\\n#define ${name} -1\\n#endif`));
+      expect(need, `${name} 的第三欄`).toMatch(/^(!|\?|[A-Za-z_][A-Za-z0-9_]*)$/);
+      for (const v of cands) expect(c, `${name}=${v} 沒有分支`).toMatch(new RegExp(`#(el)?if ${name} (==|>=) ${v}\\b`));
+    }
+  });
+
+  test("fileheader_t 推文數欄位（rating→score→upvote）：只在 FH_RATING_KIND 各分支裡寫，新到舊依序試", () => {
+    const c = driverC();
+    expect(features().get("FH_RATING_KIND")).toEqual({ cands: ["3", "2", "1", "0"], need: "!" });
+    expect(branch(c, "FH_RATING_KIND", 3)).toMatch(/fh\.upvote = atoi\(f\[3\]\);/);
+    expect(branch(c, "FH_RATING_KIND", 2)).toMatch(/fh\.score = atoi\(f\[3\]\);/);
+    expect(branch(c, "FH_RATING_KIND", 1)).toMatch(/fh\.rating = atoi\(f\[3\]\);/);
+    expect(branch(c, "FH_RATING_KIND", 0)).toMatch(/fh\.recommend = atoi\(f\[3\]\);/);
+    const rest = noComments(c).replace(/#if FH_RATING_KIND == 3[\s\S]*?#endif/, "");
+    expect(rest).not.toMatch(/\.(recommend|rating|score|upvote|downvote)\b/);
+  });
+
+  test("看板／SHM 欄位搬家：nuser 進 brt、bupdate→bnote、touchtime 改名，舊名只在 == 0 分支", () => {
+    const c = driverC();
+    const f = features();
+    for (const n of ["BH_MODERATORS", "HAS_BRT", "HAS_BNOTE", "HAS_DEPRECATED_TOUCH"])
+      expect(f.get(n), n).toEqual({ cands: ["1", "0"], need: "!" });
+    expect(branch(c, "HAS_BRT", 1)).toMatch(/SHM->brt\[bid\]\.nuser = /);
+    expect(branch(c, "HAS_BRT", 0)).toMatch(/bh->nuser = /);
+    expect(branch(c, "HAS_BNOTE", 1)).toMatch(/\.bnote = 1;/);
+    expect(branch(c, "HAS_BNOTE", 0)).toMatch(/\.bupdate = /);
+    expect(branch(c, "HAS_DEPRECATED_TOUCH", 1)).toMatch(/SHM->deprecated_Btouchtime = .*SHM->deprecated_Ftouchtime = 1;/);
+    expect(branch(c, "HAS_DEPRECATED_TOUCH", 0)).toMatch(/SHM->Btouchtime = .*SHM->Ftouchtime = 1;/);
+    expect(branch(c, "BH_MODERATORS", 0)).toMatch(/STRLCPY\(bh->BM, bms\);/);
+    const rest = noComments(c).replace(/#elif (HAS_BRT|HAS_BNOTE|HAS_DEPRECATED_TOUCH|BH_MODERATORS) == 0\n[\s\S]*?\n#(elif|else|endif)/g, "");
+    expect(rest).not.toMatch(/->nuser\b(?! = 42;\n#elif)|\.bupdate\b|\bBtouchtime\b|\bFtouchtime\b|->BM\b/);
+  });
+
+  test("水球：WMSG_KIND 2＝IPC 投遞（chat_on_write_deliver，non-modal）、1／0＝舊 msgs；呼叫器欄位只經 UT_WMSG 寫", () => {
+    const c = driverC();
+    expect(features().get("WMSG_KIND")).toEqual({ cands: ["2", "1", "0"], need: "!" });
+    expect(branch(c, "WMSG_KIND", 2)).toMatch(/#define UT_WMSG wmsg/);
+    expect(branch(c, "WMSG_KIND", 1)).toMatch(/#define UT_WMSG wmsg[\s\S]*UF_WMSG_OFO_FLAG UF_WMSG_OFO/);
+    expect(branch(c, "WMSG_KIND", 0)).toMatch(/#define UT_WMSG pager/);
+    const inject = noComments(c).match(/static void inject_waterballs\(void\)\n\{([\s\S]*?)\n\}/);
+    expect(inject).not.toBeNull();
+    // 投遞前切 non-modal、之後還原：不當場彈出等鍵（那會吃掉場景的第一個鍵）
+    expect(inject[1]).toMatch(/bool prev = chat_set_nonmodal\(true\);\s*chat_on_write_deliver\(&w\);\s*chat_set_nonmodal\(prev\);/);
+    const rest = noComments(c).replace(/#if WMSG_KIND == 2\n[\s\S]*?#endif/, "");
+    expect(rest).not.toMatch(/->(pager|wmsg)\b|\bPAGER_ON\b|\bWMSG_ON\b|\bUF_(PAGER|WMSG)_OFO\b/);
+  });
+
+  // upstream 改簽名時，舊的 __wrap_ 照樣編得過、連得起來，跑起來才參數錯位。每個假服務都要核對簽名。
+  test("每個 --wrap 假服務都用 WRAP_SIG 核對 upstream 的簽名（read／select／poll／main 除外）", () => {
+    const c = noComments(driverC());
+    const wraps = [...c.matchAll(/^\S[^\n(]*\b__wrap_([A-Za-z0-9_]+)\(/gm)].map((m) => m[1]);
+    expect(wraps).toEqual(expect.arrayContaining(["main", "read", "select", "poll", "passwd_query", "content_filter"]));
+    for (const w of new Set(wraps)) {
+      if (["main", "read", "select", "poll"].includes(w)) continue;
+      expect(c, `__wrap_${w} 沒有 WRAP_SIG`).toContain(`WRAP_SIG(${w});`);
+    }
+    expect(c).toMatch(/#define WRAP_SIG\(name\)[\s\S]*?__builtin_types_compatible_p\(__typeof__\(name\), __typeof__\(__wrap_##name\)\)/);
+  });
+
+  test("留言主題持久化（upstream 01dc2b11）：pwcuSetCommentTheme 經 --wrap 只寫 cuser，不走 PWCU（driver 沒 usernum／.PASSWDS，assert SIGABRT）", () => {
+    const c = driverC();
+    expect(features().get("HAS_COMMENT_THEME")).toEqual({ cands: ["1"], need: "pwcuSetCommentTheme" });
+    const block = branch(c, "HAS_COMMENT_THEME", 1);
+    expect(block).toMatch(/int __wrap_pwcuSetCommentTheme\(uint8_t theme\)/);
+    expect(block).toContain("pwcuser.comment_theme = theme;");
+    expect(block).not.toMatch(/__real_pwcuSetCommentTheme/);
+  });
+
+  test("已讀服務（readmark.svc）：driver 起假服務回「沒有已讀紀錄」，不是把 unavailable 蓋掉（那樣列表的未讀全不見）", () => {
+    const c = noComments(driverC());
+    expect(features().get("HAS_READMARK_SVC")).toEqual({ cands: ["1"], need: "bof_bbs_read_marks_unavailable" });
+    expect(c).not.toMatch(/__wrap_bof_bbs_read_marks_unavailable/);
+    // bof 的內部函式 ⇒ weak：upstream 改名也連得起來（只是接不上，stderr 說）
+    expect(c).toMatch(/extern void rdmk_set_socket\(const char \*path\) __attribute__\(\(weak\)\);/);
+    expect(c).toMatch(/if \(write\(c, "OK 0\\n", 5\) < 0\)/);
+    expect(c).toMatch(/seed\(argv\[2\]\);[\s\S]*start_readmark_svc\(\);[\s\S]*init_io\(\);/);
+  });
 });
 
-test("留言主題持久化（upstream 01dc2b11）：pwcuSetCommentTheme 經 --wrap 只寫 cuser，不走 PWCU（driver 沒 usernum／.PASSWDS，assert SIGABRT）", () => {
-  const dir = path.join(__dirname, "../../tools/ptt-src-screens");
-  const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");
-  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
-  // 舊 upstream 沒有這個函式（主題存在 pmore 的 static）⇒ 看 proto.h 決定，wrap 只在有的時候接
-  expect(gen).toMatch(/grep -q 'pwcuSetCommentTheme' \.\.\/include\/proto\.h; then HAS_COMMENT_THEME=1/);
-  expect(gen).toContain('-DHAS_COMMENT_THEME="$HAS_COMMENT_THEME"');
-  expect(gen).toMatch(/--wrap=pwcuSetCommentTheme/);
-  const block = c.match(/#if HAS_COMMENT_THEME\n([\s\S]*?)#endif/);
-  expect(block).not.toBeNull();
-  expect(block[1]).toMatch(/int __wrap_pwcuSetCommentTheme\(uint8_t theme\)/);
-  // CONFIG_CONST_CUSER 下 cuser 是 const 巨集 ⇒ 寫可寫本體 pwcuser
-  expect(block[1]).toContain("pwcuser.comment_theme = theme;");
-  expect(block[1]).not.toMatch(/__real_pwcuSetCommentTheme/);
-});
-
-test("看板／SHM 欄位搬家新舊都編得過：nuser 進 brt（0805e2e7）、bupdate→bnote（daaa9285）、touchtime 改名（5b0a994c）", () => {
-  const dir = path.join(__dirname, "../../tools/ptt-src-screens");
-  const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");
-  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
-  for (const flag of ["HAS_BRT", "HAS_BNOTE", "HAS_DEPRECATED_TOUCH"]) {
-    expect(gen, `generate.sh 沒傳 ${flag}`).toContain(`-D${flag}="$${flag}"`);
-    expect(gen, `generate.sh 沒看 header 決定 ${flag}`).toMatch(new RegExp(`\\.\\./include/pttstruct\\.h; then ${flag}=1; else ${flag}=0; fi`));
-  }
-  // 每個欄位兩代各一條路，舊名只准出現在 #else 那一邊。
-  const pair = (flag) => {
-    const m = c.match(new RegExp(`#if ${flag}\\n([\\s\\S]*?)#else\\n([\\s\\S]*?)#endif`));
-    expect(m, `driver.c 缺 #if ${flag} … #else … #endif`).not.toBeNull();
-    return { neu: m[1], old: m[2], all: m[0] };
-  };
-  const brt = pair("HAS_BRT");
-  expect(brt.neu).toMatch(/SHM->brt\[bid\]\.nuser = /);
-  expect(brt.old).toMatch(/bh->nuser = /);
-  const bnote = pair("HAS_BNOTE");
-  expect(bnote.neu).toMatch(/\.bnote = 1;/);
-  expect(bnote.old).toMatch(/\.bupdate = /);
-  const touch = pair("HAS_DEPRECATED_TOUCH");
-  expect(touch.neu).toMatch(/SHM->deprecated_Btouchtime = .*SHM->deprecated_Ftouchtime = 1;/);
-  expect(touch.old).toMatch(/SHM->Btouchtime = .*SHM->Ftouchtime = 1;/);
-  const rest = [brt, bnote, touch].reduce((s, p) => s.replace(p.all, ""), c).replace(/\/\/.*$/gm, "");
-  expect(rest).not.toMatch(/->nuser\b|\.bupdate\b|\bBtouchtime\b|\bFtouchtime\b/);
-});
-
-test("upstream 改名的欄位新舊都編得過：呼叫器只經 UT_WMSG 寫（c4a7085f），實況兩個檔都認 live_run（10db344b）", () => {
-  const dir = path.join(__dirname, "../../tools/ptt-src-screens");
-  const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");
-  // 只准出現在 #ifdef WMSG_ON 的相容區塊裡
-  const compat = c.match(/#ifdef WMSG_ON\n([\s\S]*?)#endif/);
-  expect(compat).not.toBeNull();
-  expect(compat[1]).toMatch(/#define UT_WMSG wmsg[\s\S]*#else[\s\S]*#define UT_WMSG pager/);
-  const rest = c.replace(compat[0], "").replace(/\/\/.*$/gm, ""); // 註解不算
-  expect(rest).not.toMatch(/->(pager|wmsg)\b|\bPAGER_ON\b|\bWMSG_ON\b|\bUF_(PAGER|WMSG)_OFO\b/);
-  expect(rest).toContain("->UT_WMSG = UT_WMSG_ON");
-  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
-  expect(gen).toMatch(/grep -qs '\^live_run\(' more\.c livepost\.c/);
-});
-
-test("bof header 搬到 bof/include（upstream 3bbb5c06）：driver.c／vers.c 都經 $INCS 編，有該目錄就加 -I", () => {
-  const dir = path.join(__dirname, "../../tools/ptt-src-screens");
-  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
-  expect(gen).toMatch(/\[ -d \.\.\/bof\/include \] && INCS="\$INCS -I\.\.\/bof\/include"/);
-  const compiles = gen.split("\n").filter((l) => /^clang .* -c /.test(l));
-  expect(compiles.length).toBe(2); // vers.c、driver.c
-  for (const l of compiles) {
-    expect(l).toContain("$INCS");
-    expect(l).not.toContain("-I../include"); // 只寫在 INCS，不各自寫死
-  }
-  expect(gen).toMatch(/grep -qs 'bof_files_format_comment' \.\.\/include\/bof_files\.h \.\.\/bof\/include\/bof_files\.h/);
-});
-
-test("精華區只在 gem.svc（upstream 74023bbe）：generate.sh 編 upstream 的 gem.svc，driver 種完 man/ 才起它並匯入", () => {
-  const dir = path.join(__dirname, "../../tools/ptt-src-screens");
-  const gen = fs.readFileSync(path.join(dir, "generate.sh"), "utf8");
-  expect(gen).toMatch(/grep -qs 'gem_root_import' "\$P\/include\/gem\.h"/);
-  expect(gen).toMatch(/make -C "\$P\/service\/gem" "\$X" gem\.svc/);
+test("精華區只在 gem.svc（upstream 74023bbe）：generate.sh 找出 upstream 的 gem.svc 來編，driver 種完 man/ 才起它並匯入", () => {
+  const gen = generateSh().replace(/^\s*#.*$/gm, "");
+  expect(gen).toMatch(/find "\$P" [^\n]*'\*\/gem\/main\.go'/);
   expect(gen).toMatch(/export PTT_SRC_GEM_SVC/);
-  expect(gen).toMatch(/-DHAS_GEM_SVC="\$HAS_GEM_SVC"/);
-  expect(gen).toMatch(/-DHAS_GEM_DIGEST="\$HAS_GEM_DIGEST"/);
+  expect(gen).toMatch(/degrade "gem\.svc 編不出來/);
+  expect(features().get("HAS_GEM_SVC")).toEqual({ cands: ["1"], need: "gem_root_import" });
+  expect(features().get("HAS_GEM_DIGEST")).toEqual({ cands: ["1", "0"], need: "!" });
 
-  const c = fs.readFileSync(path.join(dir, "driver.c"), "utf8");
-  const code = c.replace(/\/\/.*$/gm, ""); // 註解不算
+  const code = noComments(driverC());
   // 種完（seed）才起 gem.svc：匯入讀的是 seed 寫好的 man/
-  expect(code).toMatch(/seed\(argv\[2\]\);\n#if HAS_GEM_SVC\n\s+start_gem_svc\(\);/);
+  expect(code).toMatch(/seed\(argv\[2\]\);\n#if HAS_GEM_SVC == 1\n\s+start_gem_svc\(\);/);
   const start = code.match(/static void start_gem_svc\(void\)\n\{([\s\S]*?)\n\}/);
   expect(start).not.toBeNull();
+  // 沒有 gem.svc（generate.sh 編不出來、已記降級）⇒ 不 die：只有精華區場景會壞
+  expect(start[1]).not.toMatch(/die\("PTT_SRC_GEM_SVC/);
   // driver 被 capture.mjs 收掉時跟著走；-D＝前景（不 fork 到背景，否則 PDEATHSIG 沒用、場景間殘留）
   expect(start[1]).toMatch(/prctl\(PR_SET_PDEATHSIG, SIGKILL\)/);
   expect(start[1]).toMatch(/execl\(svc, svc, "-D", "-bbshome", home, "-socket", sock/);
@@ -181,6 +188,30 @@ test("精華區只在 gem.svc（upstream 74023bbe）：generate.sh 編 upstream 
   expect(digest[1]).toMatch(/utime\(ddir, &ut\)/);
   expect(digest[1]).toMatch(/GEM_DIGEST_DIR/);
   expect(digest[1]).toMatch(/GEM_DIGEST_TITLE/);
+});
+
+// upstream 改了某條畫面流程（例：水球改成全螢幕聊天視窗，^R 之後的鍵不再換畫面），只有那幾個場景產不出來；
+// 以前一個場景失敗整個 generate exit 2，其餘 40 個畫面都沒驗到。
+describe("captureAll：一個場景失敗不拖垮其他場景", () => {
+  const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pss-capture-"));
+
+  test("失敗的場景記進 failed、不寫檔（保留 repo 原本的 fixture），其餘照常寫", async () => {
+    const out = tmp();
+    fs.writeFileSync(path.join(out, "die.json"), "OLD\n");
+    const { failed } = await captureAll(FAKE, "seed", out, [scene("echo", [{ name: "start" }]), scene("die", [{ name: "list" }])], TIMING);
+    expect(failed.map((f) => f.file)).toEqual(["die"]);
+    expect(failed[0].error).toMatch(/enter_board/);
+    expect(fs.readFileSync(path.join(out, "die.json"), "utf8")).toBe("OLD\n");
+    expect(JSON.parse(fs.readFileSync(path.join(out, "echo.json"), "utf8")).frames[0].bytes).toBe("HELLO-SCREEN");
+    // 降級清單一行一項：只取第一行（後面是 driver 的 stderr）
+    expect(degradedLine(failed[0])).toMatch(/^場景 die 產不出來（沿用 repo 的 fixture）：die: 第 0 步：driver 異常結束[^\n]*$/);
+  });
+
+  test("全部場景都失敗 ⇒ CaptureError（driver 根本跑不起來，generate exit 2）", async () => {
+    await expect(captureAll(FAKE, "seed", tmp(), [scene("die", [{ name: "a" }]), scene("die", [{ name: "b" }])], TIMING)).rejects.toThrow(
+      /所有場景都失敗/,
+    );
+  });
 });
 
 test("送鍵之後沒有任何輸出 ⇒ CaptureError（鍵在 upstream 失效，不存空幀）", async () => {

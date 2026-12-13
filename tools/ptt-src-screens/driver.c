@@ -1,6 +1,14 @@
-// 用 upstream pttbbs 原始碼產生畫面位元組（不架站、不登入）：連結 mbbsd 的物件檔
-// （main 改名成 ptt_main），自己假造 SHM／使用者狀態，從指定入口直接呼叫 upstream 的
+// 用 upstream pttbbs 原始碼產生畫面位元組（不架站、不登入）：跟 upstream 自己的 mbbsd 用同一條
+// link 指令連結（generate.sh 從 upstream 的 makefile 取，加 -Wl,--wrap=main 讓程式從本檔的
+// __wrap_main 進來），自己假造 SHM／使用者狀態，從指定入口直接呼叫 upstream 的
 // 畫面函式，畫面由 upstream 自己的 readdoent／psb／pfterm 畫出來，寫到 stdout。
+//
+// 相容點（upstream 改名／搬家／改簽名）一律寫成「功能旗標」：每個旗標是一組候選值（新到舊）＋
+// -1＝關。generate.sh 依序試編本檔挑第一個編得過的值（見它的 FEATURES）；都不過就關掉、記成
+// 降級（那幾個場景的畫面可能不對，其餘照常產出、照常檢查）。所以：
+//   - 新的相容寫法＝在這裡加一個值的分支，並在 generate.sh 的 FEATURES 補上候選值；
+//   - --wrap 的假服務一律用 WRAP_SIG 核對簽名：upstream 改簽名 ⇒ 編不過 ⇒ 該功能關掉，
+//     不會連出一個參數錯位、跑起來才壞的 driver。
 // 按鍵從 stdin 進來（capture.mjs 等到 WAIT_MARK 才送下一個鍵）。
 //
 // 用法：driver <bbshome 絕對路徑> <seed 檔絕對路徑> <入口> [列數]
@@ -28,19 +36,104 @@
 #include <unistd.h>
 #include <utime.h>
 
+// 功能旗標（generate.sh 以 -D 給；沒給＝-1＝關）。值的意義寫在各自用到的地方。
+#ifndef FH_RATING_KIND
+#define FH_RATING_KIND -1
+#endif
+#ifndef BH_MODERATORS
+#define BH_MODERATORS -1
+#endif
+#ifndef HAS_BRT
+#define HAS_BRT -1
+#endif
+#ifndef HAS_BNOTE
+#define HAS_BNOTE -1
+#endif
+#ifndef HAS_DEPRECATED_TOUCH
+#define HAS_DEPRECATED_TOUCH -1
+#endif
+#ifndef WMSG_KIND
+#define WMSG_KIND -1
+#endif
+#ifndef HAS_IPC_FD
+#define HAS_IPC_FD -1
+#endif
+#ifndef HAS_IPC_SYNC
+#define HAS_IPC_SYNC -1
+#endif
+#ifndef HAS_CONTENT
+#define HAS_CONTENT -1
+#endif
+#ifndef ACTIVITY_KIND
+#define ACTIVITY_KIND -1
+#endif
+#ifndef HAS_COMMENT_THEME
+#define HAS_COMMENT_THEME -1
+#endif
+#ifndef HAS_GEM_SVC
+#define HAS_GEM_SVC -1
+#endif
+#ifndef HAS_GEM_DIGEST
+#define HAS_GEM_DIGEST -1
+#endif
+
+// --wrap 的假服務：簽名跟 upstream 的宣告不同就編不過（generate.sh 因此關掉該功能，見檔頭）。
+#define WRAP_SIG(name) \
+    _Static_assert(__builtin_types_compatible_p(__typeof__(name), __typeof__(__wrap_##name)), \
+                   #name " 的簽名跟 driver 的 __wrap_" #name " 不同")
+
 // 水球呼叫器：upstream c4a7085f 把 PAGER_* 改名成 WMSG_*（userinfo_t.pager→wmsg、UF_PAGER_OFO→UF_WMSG_OFO，
-// 畫面不變）。同一個 commit 改的 ⇒ 看 WMSG_ON 這個 macro 在不在就知道欄位叫什麼，新舊 header 都編得過。
-#ifdef WMSG_ON
+// 畫面不變）。之後水球改走 IPC（ipc_wmsg_t ⇒ chat.c#chat_on_write_deliver 記進 chat store），^R 開
+// 全螢幕的 chat.c#chat_ui_write；userinfo_t.msgs 與一對一模式（UF_WMSG_OFO）都拿掉了。
+// WMSG_KIND 2＝IPC 投遞、1＝msgs＋WMSG 名、0＝msgs＋PAGER 名、-1＝都不認得（wmsg 入口不能用）。
+#if WMSG_KIND == 2
+#include "chat.h"
+#define UT_WMSG wmsg
+#define UT_WMSG_ON WMSG_ON
+#elif WMSG_KIND == 1
 #define UT_WMSG wmsg
 #define UT_WMSG_ON WMSG_ON
 #define UF_WMSG_OFO_FLAG UF_WMSG_OFO
-#else
+#elif WMSG_KIND == 0
 #define UT_WMSG pager
 #define UT_WMSG_ON PAGER_ON
 #define UF_WMSG_OFO_FLAG UF_PAGER_OFO
 #endif
 
-int ptt_main(int argc, char *argv[], char *envp[]);
+// 實況推文的排版函式：upstream f72c44a5 把 comments.c 的 FormatCommentString 搬進 bof、改名
+// bof_files_format_comment（參數與輸出相同）。LIVE_FMT 1＝新名、0＝舊名。
+#ifndef LIVE_FMT
+#define LIVE_FMT -1
+#endif
+#if LIVE_FMT == 1
+#include "bof_files.h"
+#define FormatCommentString bof_files_format_comment
+#endif
+#if LIVE_FMT >= 0
+_Static_assert(__builtin_types_compatible_p(__typeof__(FormatCommentString),
+                                            void(char *, size_t, int, const char *, int, const char *, const char *)),
+               "FormatCommentString 簽名變了");
+#endif
+// IPC 封包 handler：upstream f5bb8f5 把 wmsg_ipc_handler 改名 mbbsd_ipc_handler。IPC_HANDLER_KIND 1＝新名、0＝舊名。
+#ifndef IPC_HANDLER_KIND
+#define IPC_HANDLER_KIND -1
+#endif
+#if IPC_HANDLER_KIND == 1
+#define IPC_HANDLER mbbsd_ipc_handler
+#elif IPC_HANDLER_KIND == 0
+#define IPC_HANDLER wmsg_ipc_handler
+#endif
+#if IPC_HANDLER_KIND >= 0
+_Static_assert(__builtin_types_compatible_p(__typeof__(IPC_HANDLER), int(const ipc_hdr_t *, const void *)),
+               "IPC handler 簽名變了");
+#endif
+// 實況模式（HAS_LIVE 1＝接）要上面兩個加上 IPC fd 都接得上。
+#ifndef HAS_LIVE
+#define HAS_LIVE -1
+#endif
+#if HAS_LIVE == 1 && (LIVE_FMT < 0 || IPC_HANDLER_KIND < 0 || HAS_IPC_FD != 1)
+#error "HAS_LIVE needs LIVE_FMT, IPC_HANDLER_KIND and HAS_IPC_FD"
+#endif
 
 static void die(const char *m) { fprintf(stderr, "driver: %s\n", m); exit(2); }
 
@@ -78,7 +171,7 @@ ssize_t __wrap_read(int fd, void *buf, size_t n)
 
 int __wrap_select(int n, fd_set *r, fd_set *w, fd_set *e, struct timeval *tv)
 {
-#if HAS_LIVE
+#if HAS_LIVE == 1
     // 實況迴圈（upstream c6d35a8 起在 more.c#live_run）每秒醒來重畫狀態列的經過時間（有逾時的等待
     // ⇒ WAIT_MARK 永遠不出現）。driver 的時間是釘死的（見 time()），每秒重畫畫的是同一幀 ⇒ 同時在等
     // stdin 與 driver 的 IPC fd 的有逾時等待，一律當成無限期等待：等到按鍵或推文才醒。
@@ -110,16 +203,19 @@ int __wrap_poll(struct pollfd *fds, nfds_t n, int timeout)
 // 板主：upstream 653523c 起 boardheader_t 的 BM 字串改成 moderators[]（使用者編號），畫面由
 // cache.c#board_format_moderators 換回 id：先 passwd_query（沒有 .PASSWDS 就 exit(1)），
 // 查不到且 firstlogin＝0 才退回 getuserid（SHM->userid）。driver 不造 .PASSWDS ⇒ 以
-// --wrap=passwd_query 一律回「查不到」，id 寫在 SHM->userid。新舊 upstream 都要編得過：
-// generate.sh 看 header 有沒有 moderators[] 決定 BH_MODERATORS。
+// --wrap=passwd_query 一律回「查不到」，id 寫在 SHM->userid。
+// BH_MODERATORS 1＝moderators[]、0＝舊的 char BM[]、-1＝都不認得（板主欄留空）。
+#if BH_MODERATORS == 1
 int __wrap_passwd_query(int num, userec_t *buf)
 {
     (void)num;
     (void)buf;
     return -1;
 }
+WRAP_SIG(passwd_query);
+#endif
 
-#if HAS_COMMENT_THEME
+#if HAS_COMMENT_THEME == 1
 // 留言主題：upstream 01dc2b11 起有 PERM_BASIC 的使用者存在 cuser.comment_theme（comments.c#comment_pref_theme
 // 讀它），設定走 passwd.c#pwcuSetCommentTheme 的 PWCU_START／END：要 usernum＋.PASSWDS，driver 都沒有
 // （assert 失敗 SIGABRT）。畫面只看 cuser ⇒ 只寫它的可寫本體 pwcuser（CONFIG_CONST_CUSER 下 cuser 是 const），
@@ -129,11 +225,12 @@ int __wrap_pwcuSetCommentTheme(uint8_t theme)
     pwcuser.comment_theme = theme;
     return 0;
 }
+WRAP_SIG(pwcuSetCommentTheme);
 #endif
 
 static void set_moderators(boardheader_t *bh, const char *bms)
 {
-#if BH_MODERATORS
+#if BH_MODERATORS == 1
     char tmp[IDLEN * 3 + 3];
     STRLCPY(tmp, bms);
     int m = 0;
@@ -153,8 +250,11 @@ static void set_moderators(boardheader_t *bh, const char *bms)
         bh->moderators[m].firstlogin = 0;
         m++;
     }
-#else
+#elif BH_MODERATORS == 0
     STRLCPY(bh->BM, bms);
+#else
+    (void)bh;
+    (void)bms;
 #endif
 }
 
@@ -176,28 +276,23 @@ time_t time(time_t *t)
 // driver 沒有 service：--wrap 讓訂閱一律成功並記下 bid／aid；IPC fd 用 capture.mjs 給的 fd 3，
 // 場景的 live 步驟往 fd 3 寫一列推文內容（msg），__wrap_ipc_read_packet 照 bbs.c#recommend 的參數
 // 用 upstream 自己的 FormatCommentString 排成推文列，包成 LIVE_COMMENT 封包交回去。
-// generate.sh 看 proto.h 有沒有 pmore_feed_comment 決定 HAS_LIVE（舊 upstream 沒有這些符號）。
-#if HAS_LIVE
-// upstream f72c44a5 把 comments.c 的 FormatCommentString 搬進 bof、改名 bof_files_format_comment
-// （參數與輸出相同）⇒ generate.sh 看 bof_files.h 決定 HAS_BOF_FORMAT_COMMENT。
-#if HAS_BOF_FORMAT_COMMENT
-#include "bof_files.h"
-#define FormatCommentString bof_files_format_comment
-#endif
+#if HAS_LIVE == 1
 #define LIVE_FD 3
 static uint32_t live_bid;
 static aidu_t live_aid;
 
 int __wrap_ipc_is_connected(void) { return 1; }
+WRAP_SIG(ipc_is_connected);
 #endif
 
-#if HAS_IPC_SYNC
+#if HAS_IPC_SYNC == 1
 // upstream f5bb8f5：等鍵前 vkey_sync_ipc 以 ipc_get_fd() 重抓 IPC fd，蓋掉 vkey_attach_ipc 掛的那個
 // （沒連上 ⇒ 0 ⇒ 實況推文進不來、實況迴圈只剩有逾時的等待，WAIT_MARK 不出現）。交回 driver 掛的 fd。
 int __wrap_ipc_get_fd(void) { return driver_ipc_fd; }
+WRAP_SIG(ipc_get_fd);
 #endif
 
-#if HAS_LIVE
+#if HAS_LIVE == 1
 // 只有 Live 看板訂閱得到：其他看板照舊走「service 連不上」（article_live 場景守 override_msg 那條）。
 int __wrap_ipc_sub(uint32_t bid, aidu_t aid)
 {
@@ -213,6 +308,8 @@ int __wrap_ipc_unsub(uint32_t bid, aidu_t aid)
     (void)aid;
     return 0;
 }
+WRAP_SIG(ipc_sub);
+WRAP_SIG(ipc_unsub);
 
 int __real_ipc_read_packet(int fd, ipc_hdr_t *hdr, void *payload_buf, size_t bufsz);
 int __wrap_ipc_read_packet(int fd, ipc_hdr_t *hdr, void *payload_buf, size_t bufsz)
@@ -259,14 +356,95 @@ int __wrap_ipc_read_packet(int fd, ipc_hdr_t *hdr, void *payload_buf, size_t buf
     hdr->len = sizeof(ps);
     return 1;
 }
+WRAP_SIG(ipc_read_packet);
+#endif
+
+// 已讀資料服務（readmark.svc，bof/readmarks.c）：連不上時 bof 把每篇都當已讀（列表沒有未讀記號），
+// mbbsd/readmarks.c#rdmk_tell_down 還在進第一個看板時 vmsg「文章已讀資料服務無法連線…」要按鍵
+// ⇒ 每個場景的按鍵都錯位一格。真的 readmark.svc 要掛 BBS 的 SHM（driver 的是 calloc 的）⇒ 起一個
+// 假服務（start_readmark_svc）：每個請求都回「OK 0」＝這個人沒有任何已讀紀錄（新帳號：全部未讀）。
+// bof 連的 socket 是編譯期的 BBSHOME/run/readmark.svc.sock ⇒ 用 bof 的 rdmk_set_socket 改指到 driver 的。
+// 它是 bof 的內部函式（bof_int.h）⇒ weak 引用：upstream 改名也連得起來，只是服務接不上（stderr 會說）。
+// HAS_READMARK_SVC 1＝接。
+#ifndef HAS_READMARK_SVC
+#define HAS_READMARK_SVC -1
+#endif
+#if HAS_READMARK_SVC == 1
+#include "bof.h"
+#include <signal.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+_Static_assert(__builtin_types_compatible_p(__typeof__(bof_bbs_read_marks_unavailable), int(void)),
+               "bof_bbs_read_marks_unavailable 簽名變了");
+extern void rdmk_set_socket(const char *path) __attribute__((weak));
+
+static void readmark_serve(int ls)
+{
+    for (;;) {
+        int c = accept(ls, NULL, NULL);
+        if (c < 0) continue;
+        // 請求是一行 "<CMD> <userid> <published> ..."；SAVE 的最後一欄是後面 payload 的長度，讀掉再回。
+        char hdr[256];
+        size_t n = 0;
+        char ch;
+        while (n + 1 < sizeof(hdr) && read(c, &ch, 1) == 1 && ch != '\n') hdr[n++] = ch;
+        hdr[n] = '\0';
+        if (!strncmp(hdr, "SAVE ", 5)) {
+            const char *last = strrchr(hdr, ' ');
+            unsigned long left = last ? strtoul(last + 1, NULL, 10) : 0;
+            char buf[4096];
+            while (left > 0) {
+                ssize_t r = read(c, buf, left < sizeof(buf) ? left : sizeof(buf));
+                if (r <= 0) break;
+                left -= (unsigned long)r;
+            }
+        }
+        if (write(c, "OK 0\n", 5) < 0) {}
+        close(c);
+    }
+}
+
+static void start_readmark_svc(void)
+{
+    if (!rdmk_set_socket) {
+        fprintf(stderr, "driver: bof 沒有 rdmk_set_socket，假 readmark.svc 接不上\n");
+        return;
+    }
+    static char sock[PATHLEN];
+    char home[PATHLEN];
+    if (!getcwd(home, sizeof(home))) die("getcwd");
+    if (system("mkdir -p run")) die("mkdir run");
+    snprintf(sock, sizeof(sock), "%s/run/readmark.svc.sock", home);
+    int ls = socket(AF_UNIX, SOCK_STREAM, 0);
+    struct sockaddr_un sa = { .sun_family = AF_UNIX };
+    STRLCPY(sa.sun_path, sock);
+    if (ls < 0 || bind(ls, (struct sockaddr *)&sa, sizeof(sa)) < 0 || listen(ls, 16) < 0)
+        die("readmark socket");
+    pid_t pid = fork();
+    if (pid < 0) die("fork readmark");
+    if (pid == 0) {
+        // driver 被 capture.mjs 收掉時跟著走；stdin／stdout／fd 3 是 capture.mjs 的管線，一個都不能留。
+        prctl(PR_SET_PDEATHSIG, SIGKILL);
+        int null = open("/dev/null", O_RDWR);
+        if (null < 0) _exit(127);
+        dup2(null, 0); dup2(null, 1); dup2(null, 2);
+        for (int fd = 3; fd < 256; fd++)
+            if (fd != ls) close(fd);
+        readmark_serve(ls);
+        _exit(0);
+    }
+    close(ls);
+    rdmk_set_socket(sock);
+}
 #endif
 
 // 內容檢查（upstream 254a21b，content.svc）：推文／發文／信件／水球送出前問外部服務，擋下來時
 // contentcheck.c#content_alert 畫「 內容檢查 ／ 未送出」整頁＋pressanykey。服務是站方私有的
 // （規則、理由字串都不在 upstream），driver 沒有服務 ⇒ --wrap=content_filter：推文內容含「spam」
 // 才擋（ui＝ALERT、理由用佔位英文字串，解析端不准認理由本文），其餘一律放行（跟服務連不上一樣）。
-// generate.sh 看有沒有 include/content.h 決定 HAS_CONTENT，並在 pttbbs.conf 開 CONFIG_CONTENT_SVC。
-#if HAS_CONTENT
+// generate.sh 看 upstream 有沒有 CONFIG_CONTENT_SVC 決定要不要在 pttbbs.conf 開它（HAS_CONTENT 1＝接）。
+#if HAS_CONTENT == 1
 #include "content.h"
 int __wrap_content_filter(int kind, const char *userid, const char *ip, const char *board,
                           const char *target, unsigned flags, int extra, const char *path,
@@ -283,15 +461,18 @@ int __wrap_content_filter(int kind, const char *userid, const char *ip, const ch
     STRLCPY(v->reason, "placeholder reason from content.svc");
     return 1;
 }
+WRAP_SIG(content_filter);
 #endif
 
 // 使用限制提示（upstream 368f91f5，activity.svc）：服務拒絕 #AID／搜尋時帶「為什麼、到何時」的理由，
 // read.c 改畫 contentcheck.c#activity_alert（vs_hdr2(" 使用限制 ", " 未搜尋 ")＋理由＋pressanykey）。
 // 服務是站方私有的 ⇒ --wrap=activity_nav_track：只在 Mine 板（沒有別的場景在那裡搜尋）拒絕 AID 與
 // 搜尋，理由用佔位字串（解析端不准認理由本文）；其餘一律放行、不延遲（跟服務沒開一樣）。
-#if HAS_ACTIVITY_MSG
+// ACTIVITY_KIND 2＝帶 on_delay 的簽名（f369626a 起，連 activity_read_post 一起接）、1＝帶 msg 的舊簽名。
+// （第二個參數 upstream 由 time4_t firstlogin 改成 int32_t user_token：同一型別，簽名核對照樣過。）
+#if ACTIVITY_KIND >= 1
 #include "activity.h"
-#if HAS_ACTIVITY_SLOW
+#if ACTIVITY_KIND == 2
 // 限速通知（upstream f369626a）：服務回「slow <到何時> <理由>」時，read_post／enter_board／#AID／搜尋
 // 在延遲之前先 on_delay(理由) ⇒ contentcheck.c#activity_slow_alert 畫 activity_alert(理由, " 限速中 ")
 // 整頁＋pressanykey，按鍵後照常繼續（開文、進板、跳到那篇）。同一次限速只通知一次（common/bbs/activity.c
@@ -314,6 +495,7 @@ void __wrap_activity_read_post(const char *userid, time4_t firstlogin, uint32_t 
     (void)userid; (void)firstlogin; (void)client_code; (void)is_exempt; (void)bid; (void)filename;
     activity_slow_once("read", on_delay);
 }
+WRAP_SIG(activity_read_post);
 
 int __wrap_activity_nav_track(const char *userid, time4_t firstlogin, const char *hostip,
                               uint32_t client_code, int is_exempt, int nav_type, int target_bid,
@@ -337,6 +519,7 @@ int __wrap_activity_nav_track(const char *userid, time4_t firstlogin, const char
     if (msg && msgsz) strlcpy(msg, "placeholder reason from activity.svc", msgsz);
     return 1;
 }
+WRAP_SIG(activity_nav_track);
 #endif
 
 #define MAX_FAV 16
@@ -349,8 +532,11 @@ static char wb_from[MAX_WB][IDLEN + 1];
 static char wb_text[MAX_WB][76];
 static int wb_count = 0;
 
-// 寄件人各佔一個 SHM->uinfo（在線），訊息照 common/bbs/message.c#write_message_full 填進
-// currutmp->msgs —— 不直接呼叫它：它會對收件人（＝自己）送 SIGUSR2。
+// 寄件人各佔一個 SHM->uinfo（在線）。WMSG_KIND 2：照 ipc.svc 投遞的樣子交給 chat_on_write_deliver，
+// 以 non-modal 收（同 livepost.c 的實況模式：只記進 chat store、不當場彈出等鍵）。
+// WMSG_KIND 1／0：訊息照 common/bbs/message.c#write_message_full 填進 currutmp->msgs ——
+// 不直接呼叫它：它會對收件人（＝自己）送 SIGUSR2。
+#if WMSG_KIND >= 0
 static void inject_waterballs(void)
 {
     int users = 0;
@@ -366,6 +552,20 @@ static void inject_waterballs(void)
             u->pid = 10000 + slot;
             u->UT_WMSG = UT_WMSG_ON;
         }
+#if WMSG_KIND == 2
+        ipc_wmsg_t w;
+        memset(&w, 0, sizeof(w));
+        STRLCPY(w.from_userid, wb_from[i]);
+        STRLCPY(w.to_userid, currutmp->userid);
+        w.from_pid = (uint32_t)SHM->uinfo[slot].pid;
+        w.from_uslot = slot;
+        w.msgmode = MSGMODE_WRITE;
+        w.timestamp = (uint32_t)now;
+        STRLCPY(w.text, wb_text[i]);
+        bool prev = chat_set_nonmodal(true);
+        chat_on_write_deliver(&w);
+        chat_set_nonmodal(prev);
+#else
         msgque_t *m = &currutmp->msgs[i];
         m->pid = SHM->uinfo[slot].pid;
         STRLCPY(m->userid, wb_from[i]);
@@ -373,10 +573,12 @@ static void inject_waterballs(void)
         STRLCPY(m->last_call_in, wb_text[i]);
         m->uslot = slot;
         currutmp->msgcount = i + 1;
+#endif
     }
 }
+#endif
 
-#if HAS_GEM_SVC
+#if HAS_GEM_SVC == 1
 // upstream 74023bbe 起精華區只在 gem.svc（service/gem，Go）：mbbsd/gem.c 的列表與文章都經
 // common/bbs/gem.c 問它，man/ 下的檔案只剩 gem.ctl import 的來源。seed 照舊寫 man/（E 列），
 // 種完由 start_gem_svc 起一個 upstream 自己的 gem.svc（generate.sh 編好、經 PTT_SRC_GEM_SVC 傳進來），
@@ -404,7 +606,7 @@ static void gem_note_board(const char *bname)
     STRLCPY(gem_boards[gem_board_count++], bname);
 }
 
-#if HAS_GEM_DIGEST
+#if HAS_GEM_DIGEST == 1
 // 文摘（upstream c0ce95bf）：bbs.c#good_post 的 gem_digest_add 在精華區頂層加一個 GEM_DIGEST_DIR 目錄
 // （common/bbs/gem_digest.c#digest_dir_item）、裡面放文章副本（#digest_item）。這裡寫成同樣兩筆的
 // man/ 檔案、跟 E 列一起經 gem_root_import 匯入，不直接呼叫 gem_digest_add：它的項目時間是 gem.svc
@@ -453,12 +655,16 @@ static void seed_gem_digests(void)
 
 static void start_gem_svc(void)
 {
-#if HAS_GEM_DIGEST
+#if HAS_GEM_DIGEST == 1
     seed_gem_digests();
 #endif
     if (!gem_board_count) return;
+    // generate.sh 編不出 gem.svc 時不給（它記成降級）：只有進精華區的場景會壞，其餘場景照常產出。
     const char *svc = getenv("PTT_SRC_GEM_SVC");
-    if (!svc || !*svc) die("PTT_SRC_GEM_SVC (gem.svc path)");
+    if (!svc || !*svc) {
+        fprintf(stderr, "driver: no PTT_SRC_GEM_SVC, gem area left empty\n");
+        return;
+    }
     static char sock[PATHLEN];
     char home[PATHLEN];
     if (!getcwd(home, sizeof(home))) die("getcwd");
@@ -499,7 +705,7 @@ static void start_gem_svc(void)
         }
     }
 }
-#elif HAS_GEM_DIGEST
+#elif HAS_GEM_DIGEST == 1
 #error "gem_digest_add without gem.svc"
 #endif
 
@@ -532,9 +738,10 @@ static void seed(const char *path)
             set_moderators(bh, f[4]);
             // 板上人數：upstream 0805e2e7 起只在 SHM->brt（boardrt_t）、boardheader_t 的是 deprecated_nuser。
             // driver 自己 calloc SHM、不走 attach（那裡才從舊欄位搬進 brt）⇒ 直接寫 brt。
-#if HAS_BRT
+            // HAS_BRT 1＝brt、0＝舊的 bh->nuser、-1＝都不認得（不寫）。
+#if HAS_BRT == 1
             SHM->brt[bid].nuser = 42;
-#else
+#elif HAS_BRT == 0
             bh->nuser = 42;
 #endif
             // 分類看板：G＝群組（目錄，BRD_GROUPBOARD）；parent＝所屬群組（gid，
@@ -583,7 +790,19 @@ static void seed(const char *path)
             serial++;
             STRLCPY(fh.owner, f[1]);
             STRLCPY(fh.date, f[2]);
-            fh.FH_RATING = atoi(f[3]); // 淨推數；generate.sh 依 header 給 upvote／score／rating／recommend
+            // 淨推數。fileheader_t 的欄位：upstream b500faf 把 char pad＋char recommend 併成 int16_t rating、
+            // 8d5a7928 改名 score、5c1cd6bb 改名 upvote 並另拿 reserved 尾端當 downvote（列表顯示
+            // FHDR_SCORE＝upvote - downvote；downvote 已 memset 0 ⇒ 淨推數寫進 upvote，畫面不變）。
+            // FH_RATING_KIND 3＝upvote、2＝score、1＝rating、0＝recommend、-1＝都不認得（不寫）。
+#if FH_RATING_KIND == 3
+            fh.upvote = atoi(f[3]);
+#elif FH_RATING_KIND == 2
+            fh.score = atoi(f[3]);
+#elif FH_RATING_KIND == 1
+            fh.rating = atoi(f[3]);
+#elif FH_RATING_KIND == 0
+            fh.recommend = atoi(f[3]);
+#endif
             if (strchr(f[4], 'm')) fh.filemode |= FILE_MARKED;
             STRLCPY(fh.title, f[5]);
             // 置底：upstream 的置底是 boardheader_t.bottom[] 裡的 AID 參照（指回 .DIR 裡
@@ -612,7 +831,7 @@ static void seed(const char *path)
             // upstream c0ce95bf 起文摘改成精華區的 DIGEST 目錄（fn_mandex、MODE_DIGEST 都拿掉）：
             // g 走 common/bbs/gem_digest.c#gem_digest_add（bbs.c#good_post 同一條），不再掛 FILE_DIGEST；
             // 它要 gem.svc ⇒ 先記下來，種完由 start_gem_svc 補。
-#if HAS_GEM_DIGEST
+#if HAS_GEM_DIGEST == 1
             if (strchr(f[4], 'g')) {
                 if (gem_digest_count >= MAX_GEM) die("too many digests");
                 STRLCPY(gem_digests[gem_digest_count].board, bname);
@@ -620,7 +839,7 @@ static void seed(const char *path)
                 STRLCPY(gem_digests[gem_digest_count].fpath, fpath);
                 gem_digest_count++;
             }
-#else
+#elif HAS_GEM_DIGEST == 0
             if (strchr(f[4], 'g')) {
                 fileheader_t digest = fh;
                 digest.filename[0] = 'G';
@@ -663,7 +882,7 @@ static void seed(const char *path)
             if (utime(fpath, &ut) < 0) die("utime man");
             snprintf(dir, sizeof(dir), "%s/" FN_DIR, apath);
             if (append_record(dir, &fh, sizeof(fh)) < 0) die("append_record man");
-#if HAS_GEM_SVC
+#if HAS_GEM_SVC == 1
             gem_note_board(bname);
 #endif
         } else if (f[0][0] == 'N' && n >= 2) {
@@ -676,9 +895,10 @@ static void seed(const char *path)
             fclose(nf);
             // Read() 只在 bupdate 非 0 時畫進板畫面（bbs.c#Read 的 board_note_time）；
             // upstream daaa9285 起改看 uint8_t bnote（0/1），bupdate 改名 deprecated_bupdate。
-#if HAS_BNOTE
+            // HAS_BNOTE 1＝bnote、0＝bupdate、-1＝都不認得（進板畫面出不來）。
+#if HAS_BNOTE == 1
             SHM->bcache[bid - 1].bnote = 1;
-#else
+#elif HAS_BNOTE == 0
             SHM->bcache[bid - 1].bupdate = FIXED_NOW;
 #endif
         } else if (f[0][0] == 'T' && n >= 2) {
@@ -738,7 +958,9 @@ static void seed(const char *path)
         setbtotal(i);
 }
 
-int main(int argc, char *argv[])
+// 進入點：generate.sh 以 -Wl,--wrap=main 連結 ⇒ C runtime 呼叫的 main 進到這裡；upstream 的 main
+// 照樣連進去但沒人呼叫（不必像以前找出 mbbsd.o 改名，物件檔在哪個目錄都一樣）。
+int __wrap_main(int argc, char *argv[])
 {
     if (argc < 4) die("usage: driver <bbshome> <seed> <entry> [rows]");
     int rows = argc >= 5 ? atoi(argv[4]) : 24;
@@ -751,10 +973,13 @@ int main(int argc, char *argv[])
     SHM->size = sizeof(SHM_t);
     SHM->loaded = 1;
     // upstream 5b0a994c 把 Btouchtime／Ftouchtime 改名 deprecated_*（行為不變），ee77f6c3 起沒人讀。
-#if HAS_DEPRECATED_TOUCH
+    // HAS_DEPRECATED_TOUCH 1＝新名、0＝舊名、-1＝都不認得（只寫 Ptouchtime）。
+#if HAS_DEPRECATED_TOUCH == 1
     SHM->deprecated_Btouchtime = SHM->Ptouchtime = SHM->deprecated_Ftouchtime = 1;
-#else
+#elif HAS_DEPRECATED_TOUCH == 0
     SHM->Btouchtime = SHM->Ptouchtime = SHM->Ftouchtime = 1;
+#else
+    SHM->Ptouchtime = 1;
 #endif
     bcache = SHM->bcache;
 
@@ -778,18 +1003,20 @@ int main(int argc, char *argv[])
     if (system(cmd)) die("mkdir home");
 
     seed(argv[2]);
-#if HAS_GEM_SVC
+#if HAS_GEM_SVC == 1
     start_gem_svc();
+#endif
+#if HAS_READMARK_SVC == 1
+    start_readmark_svc();
 #endif
 
     // init_io 沒叫的話 pfterm 的輸出緩衝不存在，什麼都不會寫出來。
     init_io();
-#if HAS_IPC_FD
+#if HAS_IPC_FD == 1
     int ipc_attach_fd;
     // upstream acee9aa 起等鍵也等 IPC service 的 fd；沒連上時改成每 2～3 秒醒來重連（有逾時的等待），
     // WAIT_MARK 永遠不出現。掛一個永遠不會可讀的 pipe 當 IPC fd ⇒ 回到無限期等待（select(NULL)／poll(INFTIM)）。
-    // generate.sh 看 header 有沒有 vkey_attach_ipc 決定 HAS_IPC_FD。
-#if HAS_LIVE
+#if HAS_LIVE == 1
     // 實況推文從 fd 3 進來（見 __wrap_ipc_read_packet）；capture.mjs 一直開著它，沒寫就永遠不可讀。
     if (fcntl(LIVE_FD, F_GETFD) < 0) die("live fd 3");
     ipc_attach_fd = LIVE_FD;
@@ -827,14 +1054,23 @@ int main(int argc, char *argv[])
         currutmp->alerts |= ALERT_NEW_MAIL;
         main_menu();
     } else if (strncmp(entry, "wmsg:", 5) == 0) {
+#if WMSG_KIND < 0
+        die("wmsg: userinfo_t 的呼叫器欄位認不得（WMSG_KIND）");
+#else
+        if (strcmp(entry + 5, "default") != 0 && strcmp(entry + 5, "ofo") != 0)
+            die("wmsg mode");
+#ifdef UF_WMSG_OFO_FLAG
+        // 一對一模式（WMSG_KIND 2 起 upstream 沒有了：ofo 跟 default 同一個畫面）。
         if (strcmp(entry + 5, "ofo") == 0)
             pwcuser.uflag |= UF_WMSG_OFO_FLAG;
-        else if (strcmp(entry + 5, "default") != 0)
-            die("wmsg mode");
+#endif
         currutmp->UT_WMSG = UT_WMSG_ON;
         inject_waterballs();
+#if WMSG_KIND <= 1
         write_request(0);
+#endif
         main_menu();
+#endif
     } else {
         die("entry");
     }

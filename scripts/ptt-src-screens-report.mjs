@@ -14,6 +14,8 @@
 //      - 不新開時留言在最近一個 closed 的（**不 reopen**），一個都沒有就不寫，看 run 本身。
 //    紅分兩種（body 寫清楚）：generate 紅＝upstream build／driver 壞了（環境，修 tools/ptt-src-screens/），
 //    check 紅＝upstream 的畫面讓本專案的解析器判錯（真的不相容）。
+//    另有「降級」（generate 綠、check 綠）：某些相容點認不得或某些場景產不出來（沿用 repo 的 fixture，
+//    那幾個畫面這輪沒驗到）。一樣寫進同一個 issue（要人跟上 upstream），body 列出降級項目。
 //
 // 2. changed ─「PTT 原始碼畫面有變動」（label ptt-src-screens-changed）：全綠，但 upstream 產的畫面
 //    跟 repo 裡的 fixture 不同＝upstream 改了畫面、解析器仍認得。低優先、**不接 routine**，只讓人知道
@@ -53,21 +55,37 @@ export function decideReport({ event, issues, sha, headSha }) {
   return { kind: "none" };
 }
 
-// generate／check：job result（success／failure／cancelled／skipped）。
-export function failedStage({ generate, check }) {
+// generate／check：job result（success／failure／cancelled／skipped）。degraded：降級清單（| 分隔，空＝沒有）。
+export function failedStage({ generate, check, degraded }) {
   if (generate !== "success") return "generate";
   if (check !== "success") return "check";
+  if (degradedItems(degraded).length) return "degraded";
   return null;
 }
 
+export function degradedItems(degraded) {
+  return String(degraded || "")
+    .split("|")
+    .map((x) => x.trim())
+    .filter(Boolean);
+}
+
 // changed：有變動的 fixture 名稱（空白分隔，generate job 的輸出）。
-export function renderBody({ event, date, runUrl, sha, headSha, pttbbsSha, generate, check, changed }) {
-  const stage = failedStage({ generate, check });
+export function renderBody({ event, date, runUrl, sha, headSha, pttbbsSha, generate, check, changed, degraded }) {
+  const stage = failedStage({ generate, check, degraded });
+  const items = degradedItems(degraded);
+  const upstream = `${date}（${event}）用 upstream pttbbs ${pttbbsSha || "（未取得）"} 產生畫面並檢查`;
   const lines = [
-    `${date}（${event}）用 upstream pttbbs ${pttbbsSha || "（未取得）"} 產生畫面並檢查，結果紅。`,
+    stage === "degraded" ? `${upstream}：檢查通過，但 generate **降級**。` : `${upstream}，結果紅。`,
     "",
   ];
-  if (stage === "generate") {
+  if (stage === "degraded") {
+    lines.push(
+      "**generate 降級**：upstream 改了 driver 認得的東西（欄位改名、函式改簽名、畫面流程），下列項目這輪沒驗到；",
+      "其餘場景照常產出並檢查通過。修 `tools/ptt-src-screens/`（driver.c 加相容分支＋generate.sh 的 FEATURES 補候選值，",
+      "或依新流程改 scenes.mjs），本機重現：`sh tools/ptt-src-screens/generate.sh`（docs/ptt-src-screens.md「重構無感知」）。",
+    );
+  } else if (stage === "generate") {
     lines.push(
       "**紅在 generate**：upstream 原始碼 build 不過或 driver 跑不起來（環境問題，還沒檢查到本專案的解析器）。",
       "修 `tools/ptt-src-screens/`（generate.sh／driver.c／capture.mjs），本機重現：`sh tools/ptt-src-screens/generate.sh`。",
@@ -78,6 +96,10 @@ export function renderBody({ event, date, runUrl, sha, headSha, pttbbsSha, gener
       "重現：`sh tools/ptt-src-screens/generate.sh && yarn vitest run tests/unit/ptt_src_screens.test.js`；",
       "先讀 upstream 對應的 commit 確認畫面怎麼變，再改解析器（新舊格式都要吃）並更新 repo 裡的 fixture。",
     );
+  }
+  if (items.length && stage !== "generate") {
+    lines.push("", stage === "degraded" ? "降級項目：" : "另外 generate 有降級（下列項目沿用 repo 的 fixture，這輪沒驗到）：");
+    for (const it of items) lines.push(`- ${it}`);
   }
   if (changed) lines.push("", `畫面與 repo 裡的 fixture 不同的場景：${changed}`);
   if (isStale({ sha, headSha })) {
@@ -93,7 +115,7 @@ export function renderBody({ event, date, runUrl, sha, headSha, pttbbsSha, gener
     `- run: ${runUrl}`,
     `- 本專案 commit: ${sha}`,
     `- upstream pttbbs: ${pttbbsSha ? `https://github.com/ptt/pttbbs/commit/${pttbbsSha}` : "（未取得）"}`,
-    `- 結果: generate=${generate} check=${check}`,
+    `- 結果: generate=${generate}${items.length ? `（降級 ${items.length} 項）` : ""} check=${check}`,
   );
   return lines.join("\n");
 }
@@ -197,6 +219,7 @@ function main(argv, env) {
     runUrl: env.RUN_URL,
     pttbbsSha: env.PTTBBS_SHA,
     changed: (env.CHANGED || "").trim(),
+    degraded: (env.DEGRADED || "").trim(),
   };
   if (mode === "failure") mainFailure(env, common);
   else if (mode === "changed") mainChanged(env, common);
