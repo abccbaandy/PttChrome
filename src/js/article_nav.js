@@ -18,7 +18,7 @@ import { readEffectivePrefs } from './pref_storage';
 import { COMMENT_BAR_HEIGHT, commentBarHeight } from './comment_bar';
 import { offsetTopWithin } from './scroll_anchor';
 import { measureContentEdge, stackFloorOf } from './bottom_stack';
-import { isScreenChunk, isChunkRendered } from '../render/screen_chunk';
+import { isScreenChunk, isChunkRendered, chunkAtScrollTop, renderChunksAround } from '../render/screen_chunk';
 import { PAGE_STATE } from './screen_model';
 
 export const ARTICLE_NAV_ID = 'articleNav';
@@ -295,9 +295,15 @@ ArticleNav.prototype = {
   // 窄 10px。判斷一律在「補了寬度」的版面上量：補了寬度內容只會更高，補了還放得下才拿掉
   // （同瀏覽器「不加捲軸放得下就不加」的方向，而且不會在邊界來回切）。內容尺寸變了由
   // ResizeObserver 經 _scheduleMeasure 再判一次；只在那時候強制排版，捲動時不會跑。
+  // 剛建的塊在第一次 rendering update 前量到的是估計高度（CHUNK_ROWS 列，screen_chunk.js
+  // 不變量 6）：settle 當下、rAF 裡都還是估計值 ⇒ 短文被誤判超出、窄 10px 畫出來一幀。量之前
+  // 先把視窗所在的塊改成照常渲染（它下一幀本來就會照常渲染，不多花成本）。
   _syncGutter: function() {
-    const disp = (this._core.view || {}).mainDisplay;
+    const view = this._core.view || {};
+    const disp = view.mainDisplay;
     if (!disp || !disp.classList) return;
+    const chunk = chunkAtScrollTop(view.mainContainer, disp);
+    if (chunk) renderChunksAround(chunk);
     disp.classList.add(ARTICLE_NAV_GUTTER_CLASS);
     if (!(disp.scrollHeight > disp.clientHeight)) disp.classList.remove(ARTICLE_NAV_GUTTER_CLASS);
   },

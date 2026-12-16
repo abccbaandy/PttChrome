@@ -16,6 +16,7 @@ const {
   replayListCassette,
   waitScreenSettled,
   offlineImageProfile,
+  waitPageDownIdle,
 } = require('../helpers/replay');
 const {
   startCapture,
@@ -993,6 +994,9 @@ test.describe('滑鼠（離線重放）', () => {
         ...prefs,
       });
       await replayCassette(page, longArticle, { easyReading: true });
+      // longArticle（stock-end）是截斷卷：喂完後好讀的 PageDown 沒人回，watchdog 會在
+      // ~620ms 後重送一次 —— 落進下面點擊的擷取窗就變成「點一下送了 ESC[6~」。
+      await waitPageDownIdle(page);
     };
 
     const edgeBand = (page) =>
@@ -1016,6 +1020,12 @@ test.describe('滑鼠（離線重放）', () => {
     const clickAt = async (page, x, y) => {
       await page.mouse.move(x, y);
       await nextFrames(page);
+      // 擷取窗裡只能有這一下點擊的 byte：好讀的翻頁 watchdog 還在待命 ⇒ 它隨時會自己重送
+      // PageDown（截斷卷的卷尾），斷言就看運氣。先等 waitPageDownIdle。
+      expect(
+        await page.evaluate(() => (window.__app.easyReading || {})._watchdogTimer ?? null),
+        '擷取前好讀的 PageDown watchdog 還在待命（boot 後沒等 waitPageDownIdle）'
+      ).toBeNull();
       await startCapture(page);
       await page.mouse.down();
       await page.mouse.up();

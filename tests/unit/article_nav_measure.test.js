@@ -8,7 +8,8 @@
 //   2. 沒有自己節點的列：在合併塊裡取塊頂、被黑名單拿掉取下一列；上一幀不是這份 lines ⇒ 不量；
 //   3. 控制器把標記換成像素比例，並在顯示時於 .main 掛 ARTICLE_NAV_ON_CLASS（原生捲軸隱形）。
 // 真瀏覽器的整條鏈（真分塊、真圖片、真捲軸）在 article_nav.offline／article_nav_scrollbar.offline。
-import { ArticleNav, ARTICLE_NAV_ON_CLASS, nodeTopWithin, rowTopWithin } from "../../src/js/article_nav";
+import mainCss from "../../src/css/main.css?raw";
+import { ArticleNav, ARTICLE_NAV_ON_CLASS, ARTICLE_NAV_GUTTER_CLASS, nodeTopWithin, rowTopWithin } from "../../src/js/article_nav";
 import { CHUNK_CLASS, CHUNK_NEAR_CLASS } from "../../src/render/screen_chunk";
 import { ScreenController } from "../../src/render/screen";
 import { row as fixtureRow, seg } from "./helpers/screen_fixtures";
@@ -167,6 +168,81 @@ describe("ArticleNav 控制器（真 DOM）", () => {
     await frame();
     const expected = (ROW_H * 2 + 1000) / disp.scrollHeight;
     expect(nav.state.marks.find((m) => m.kind === "comments").f).toBeCloseTo(expected, 4);
+  });
+
+  // 短文（內容沒超出）⇒ 本來就沒有原生捲軸，不補 gutter，連一幀都不行（補了內容就窄 10px
+  // 畫出來，下一幀才拿掉）。陷阱：剛建好的塊在第一次 rendering update 之前同步量到的是估計
+  // 高度（CHUNK_ROWS 列，screen_chunk.js 不變量 6），settle 當下、rAF 裡量都會誤判「超出」。
+  // 這裡掛真的塊規則（main.css 的 content-visibility＋估計高度），塊是剛建的、還沒照常渲染。
+  describe("內容超出才補 gutter（新塊量到估計高度不算）", () => {
+    const STRIPPED = mainCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    const chunkRules = Array.from(STRIPPED.matchAll(/([^{}]*\.screenChunk[^{}]*)\{([^}]*)\}/g))
+      .filter((m) => !m[1].includes("#mainContainer"))
+      .map((m) => `${m[1]}{${m[2]}}`)
+      .join("\n");
+    let style;
+    beforeEach(() => {
+      style = document.createElement("style");
+      style.textContent = chunkRules;
+      document.head.appendChild(style);
+    });
+    afterEach(() => style.remove());
+
+    function setupFresh(rows) {
+      const { disp, mc } = scroller();
+      disp.style.lineHeight = ROW_H + "px";
+      const listeners = {};
+      const lines = ["作者 someone 看板 Test"];
+      for (let i = 1; i < rows; ++i) lines.push("內文 " + i);
+      const core = {
+        mobile: false,
+        buf: {
+          pageState: 3,
+          cols: 80,
+          pageLines: lines,
+          getRowText: (r, s, e, acc) => String((acc || lines)[r]),
+          addEventListener: (name, fn) => (listeners[name] = fn),
+        },
+        easyReading: { _enabled: true, _functionMode: false },
+        view: { mainDisplay: disp, mainContainer: mc, componentScreen: fakeScreen(lines, []) },
+      };
+      const nav = new ArticleNav(core);
+      // 進文章：render 建出新塊 → 同一個 task 裡 settle（同 term_view 的順序）。
+      const open = () => {
+        const k = chunk(mc, false);
+        for (let i = 0; i < rows; ++i) rowNode(k);
+        listeners.screenSettled();
+      };
+      return { nav, disp, open };
+    }
+
+    // 同一個 task 裡「先掛、量完放得下再拿掉」不會被畫出來（_syncGutter 本來就這樣判）；會畫出來
+    // 的是 task 結束時、以及控制器的 rAF 跑完之後（paint 前只剩排版）的狀態。
+    test("短文：導覽軸出現的那一幀與之後，.main 都沒掛 ARTICLE_NAV_GUTTER_CLASS", async () => {
+      const { nav, disp, open } = setupFresh(5);
+      const seen = [];
+      const sample = (when) => seen.push(when + ":" + disp.classList.contains(ARTICLE_NAV_GUTTER_CLASS));
+      open();
+      sample("settle 的 task 結束");
+      for (let i = 1; i <= 3; ++i) {
+        // 排在控制器的 rAF（settle 時排的）之後 ⇒ 量到的是這一幀要畫的狀態。
+        await frame();
+        sample("第 " + i + " 幀");
+      }
+      expect(nav.state.visible).toBe(true);
+      expect(disp.scrollHeight).toBeLessThanOrEqual(disp.clientHeight);
+      expect(seen.filter((s) => s.endsWith(":true")), "短文被補了 gutter（內容窄 10px 畫出來）").toEqual([]);
+    });
+
+    test("長文（真的超出）：settle 當下就補 gutter，之後也留著", async () => {
+      const { disp, open } = setupFresh(40);
+      open();
+      expect(disp.classList.contains(ARTICLE_NAV_GUTTER_CLASS)).toBe(true);
+      await frame();
+      await frame();
+      expect(disp.scrollHeight).toBeGreaterThan(disp.clientHeight);
+      expect(disp.classList.contains(ARTICLE_NAV_GUTTER_CLASS)).toBe(true);
+    });
   });
 
   test("顯示中 .main 掛 ARTICLE_NAV_ON_CLASS（原生捲軸隱形）；不顯示就拿掉", () => {

@@ -37,7 +37,8 @@
 //    scrollHeight` 落在假的底部、視窗內找不到捲動錨點 ⇒ 插頁當下不補償（實測 +2953，
 //    paint 前才被 content-visibility 解鎖＋bottom_stick 修正）。現有的同步讀者都有人收尾：
 //    EasyReading._scrollBottom（End 後由 bottom_stick 的 ResizeObserver 收尾）、
-//    _restoreRowAnchor／_scrollToPageRow（先 renderChunksAround）。**新增「render 後同步
+//    _restoreRowAnchor／_scrollToPageRow（先 renderChunksAround）、article_nav._syncGutter
+//    （先 chunkAtScrollTop＋renderChunksAround；這個結果會被畫出來：短文誤補捲軸寬）。**新增「render 後同步
 //    量座標、而且結果會拿去用」的程式碼**：先 renderChunksAround(el)，或改到下一幀量。
 //    守護 tests/unit/screen_chunk_sync_layout.test.js（真 Chromium 鎖住這個瀏覽器事實）。
 import { el } from "./dom";
@@ -93,6 +94,20 @@ export function rowsFromScrollTop(container, scroller, st) {
   return out;
 }
 
+// 視窗頂端（scroller.scrollTop）所在的塊；沒分塊（或都在視窗上方）⇒ null。只量塊的盒子。
+// 給「量整體版面之前先把視窗那塊照常渲染」用（renderChunksAround(chunk)）。
+export function chunkAtScrollTop(container, scroller) {
+  const kids = container && container.children;
+  if (!kids || !scroller) return null;
+  const st = scroller.scrollTop;
+  for (let i = 0; i < kids.length; ++i) {
+    const k = kids[i];
+    if (isScreenChunk(k) && offsetTopWithin(k, scroller) + k.offsetHeight > st)
+      return k;
+  }
+  return null;
+}
+
 // 程式要把 `el` 捲進視窗**之前**呼叫：把它所在的塊與上下鄰塊立刻改成照常渲染
 // （.screenChunkNear），之後量到的 offsetTop 才是真高度下的位置。
 // 為什麼需要：全量重建（反向讀取接合）會按順序沿用塊元素、換上別的列，視窗所在的塊
@@ -133,7 +148,10 @@ export function readSelectionText() {
   if (opened && document.body) void document.body.offsetHeight;
   const sel = window.getSelection();
   if (!sel) return "";
-  const restore = unfoldSelection(sel, document.getElementById("mainContainer"));
+  const restore = unfoldSelection(
+    sel,
+    document.getElementById("mainContainer"),
+  );
   try {
     return sel.toString();
   } finally {

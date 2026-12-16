@@ -50,6 +50,14 @@ function setup({ mobile = false, chunked = false } = {}) {
   const { disp, mc } = scroller();
   let parent = mc;
   if (chunked) {
+    // 視窗頂端那塊與它的鄰塊在量 gutter 前會被改成照常渲染（article_nav.js#_syncGutter），
+    // 被測的閉塊要離視窗兩塊以上（真實情況：遠處的塊）⇒ 前面墊兩個一列高的照常渲染塊。
+    for (let i = 0; i < 2; ++i) {
+      const pad = document.createElement("div");
+      pad.className = CHUNK_CLASS + " " + CHUNK_NEAR_CLASS;
+      rowNode(pad);
+      mc.appendChild(pad);
+    }
     parent = document.createElement("div");
     parent.className = CHUNK_CLASS;
     mc.appendChild(parent);
@@ -110,7 +118,7 @@ describe("捲動時導覽軸不重量標記（U8）", () => {
     settle();
     await frames(3);
     const est = nav.state.marks.find((m) => m.kind === "comments").f;
-    const real = (ROW_H * 2 + 1000) / disp.scrollHeight;
+    const real = (ROW_H * 2 + ROW_H * 2 + 1000) / disp.scrollHeight;
     expect(est).not.toBeCloseTo(real, 2);
     chunk.classList.add(CHUNK_NEAR_CLASS);
     await frames(4);

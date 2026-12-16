@@ -873,6 +873,16 @@ async function waitFed(page, n, timeout = 20000) {
   await page.waitForFunction((k) => window.__replay && window.__replay.fed >= k, n, { timeout });
 }
 
+// 卷尾的翻頁交易跑完（好讀的 PageDown watchdog 不再待命）。截斷的卷（最後一頁不到 100%，
+// 例如 stock-end：最後一步是 'end'，自動翻頁餵不到）喂完後好讀照常再送一個 PageDown，
+// harness 沒東西可回 ⇒ 過了 grace（~620ms）watchdog 重送一次、再過一個 grace 才 giveup。
+// 要斷言「某個動作送了哪些 byte」的測試，擷取前先等它：否則那一次重送落不落在擷取窗內
+// 取決於機器快慢（實測：重送比第一次點擊的擷取窗只早 120ms）。watchdog 重送時在同一個
+// task 裡重新上膛，中間不會出現 null ⇒ 等到 null 就是整輪跑完。
+async function waitPageDownIdle(page, timeout = 10000) {
+  await page.waitForFunction(() => window.__app.easyReading._watchdogTimer == null, null, { timeout });
+}
+
 // 好讀的自動開圖是**延遲載入**的（src/render/inline_preview_slot.js：捲到附近才解析網址
 // 並掛上 <ImagePreviewer>，捲遠了再卸掉釋放已解碼的點陣圖）。所以「replay 完就去
 // querySelector('img')」永遠只會量到空的佔位盒 —— 要驗預覽，一律先用這兩個 helper 把
@@ -981,4 +991,5 @@ module.exports = {
   SCENARIO_BASE_PREFS,
   bootScenario,
   waitFed,
+  waitPageDownIdle,
 };

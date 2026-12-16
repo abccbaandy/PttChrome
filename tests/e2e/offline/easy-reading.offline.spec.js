@@ -17,6 +17,7 @@ const {
   offlineExternalUrls,
   seekInlineMedia,
   waitScreenSettled,
+  waitPageDownIdle,
 } = require('../helpers/replay');
 // 量座標／量媒體之前一律先等版面停（helpers/layout.js 是判準的單一來源）。
 const { waitPreviewsSettled, waitRectStable } = require('../helpers/layout');
@@ -649,7 +650,7 @@ test.describe('长文连续累积（离线重放）', () => {
       // 下一页可回 ⇒ watchdog 过了 grace 会重送（PAGE_DOWN_MAX_RETRIES）再 giveup。
       // 等这一轮跑完才读 sends：否则「卷尾的重送有没有被记到」取决于 replayCassette
       // 收尾花了多久（CPU 忙的 adverse 才会超过 grace）⇒ 断言在机器快慢之间摇摆。
-      await page.waitForFunction(() => window.__app.easyReading._watchdogTimer == null);
+      await waitPageDownIdle(page);
 
       const state = await page.evaluate(() => window.__replay);
       expect(state.fed).toBe(state.total); // 30 页全部翻完
