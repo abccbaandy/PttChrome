@@ -146,6 +146,19 @@ describe("相容點：driver.c 的功能旗標 × generate.sh 的 FEATURES", () 
     expect(noComments(c).replace(/#elif defined\(PERM_LOGINOK\)\n#define DRIVER_PERM_ACCEPTED PERM_LOGINOK\n/, "")).not.toMatch(/\bPERM_LOGINOK\b/);
   });
 
+  // Cdate_mdHM 改成吃 time_t（傳值）後，舊寫法 Cdate_mdHM(&now) 是 int-conversion 錯 ⇒ HAS_LIVE 整個關掉、
+  // 實況場景全部產不出來，live_repeat_yes 還會換成「沒有提問」的畫面讓 check 紅。
+  test("實況推文的日期：只經 LIVE_DATE() 取，HAS_LIVE 要它在", () => {
+    const c = driverC();
+    expect(features().get("LIVE_DATE_KIND")).toEqual({ cands: ["1", "0"], need: "?" });
+    expect(branch(c, "LIVE_DATE_KIND", 1)).toBe("#define LIVE_DATE() Cdate_mdHM4(&now)");
+    expect(branch(c, "LIVE_DATE_KIND", 0)).toBe("#define LIVE_DATE() Cdate_mdHM(&now)");
+    expect(noComments(c).replace(/#define LIVE_DATE\(\) Cdate_mdHM4?\(&now\)/g, "")).not.toMatch(/\bCdate_mdHM4?\(/);
+    expect(c).toMatch(/#if HAS_LIVE == 1 && \([^)]*LIVE_DATE_KIND < 0/);
+    const order = [...features().keys()];
+    expect(order.indexOf("LIVE_DATE_KIND")).toBeLessThan(order.indexOf("HAS_LIVE"));
+  });
+
   test("水球：WMSG_KIND 2＝IPC 投遞（chat_on_write_deliver，non-modal）、1／0＝舊 msgs；呼叫器欄位只經 UT_WMSG 寫", () => {
     const c = driverC();
     expect(features().get("WMSG_KIND")).toEqual({ cands: ["2", "1", "0"], need: "!" });

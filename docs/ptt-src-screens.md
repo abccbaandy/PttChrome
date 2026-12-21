@@ -174,6 +174,7 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   巨集 ⇒ driver.c 直接 `#ifdef`，不是 FEATURES）、`WMSG_KIND`（pager→wmsg c4a7085f；之後水球改走 IPC
   `chat_on_write_deliver`、`userinfo_t.msgs` 與 `UF_WMSG_OFO` 拿掉 ⇒ 2）、`HAS_IPC_FD`（acee9aa：等鍵也等 IPC fd，沒連上
   是有逾時的等待 ⇒ 掛永不可讀的 pipe）、`HAS_IPC_SYNC`（f5bb8f5：`--wrap=ipc_get_fd`）、`IPC_HANDLER_KIND`／`LIVE_FMT`／
+  `LIVE_DATE_KIND`（`Cdate_mdHM` 改吃 time_t 後推文日期用 `Cdate_mdHM4`；認不得時 `HAS_LIVE` 跟著關、實況場景全滅）／
   `HAS_LIVE`（實況推文，見下）、`HAS_READMARK_SVC`（見下）、`HAS_CONTENT`（254a21b）、`ACTIVITY_KIND`（368f91f5 帶 msg、
   f369626a 帶 on_delay）、`HAS_COMMENT_THEME`（01dc2b11：`pwcuSetCommentTheme` 走 PWCU 要 `.PASSWDS` ⇒ assert SIGABRT，
   wrap 成只寫 `pwcuser`）、`HAS_GEM_SVC`／`HAS_GEM_DIGEST`（見下）。

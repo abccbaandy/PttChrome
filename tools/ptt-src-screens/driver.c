@@ -155,12 +155,22 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(FormatCommentString),
 _Static_assert(__builtin_types_compatible_p(__typeof__(IPC_HANDLER), int(const ipc_hdr_t *, const void *)),
                "IPC handler 簽名變了");
 #endif
-// 實況模式（HAS_LIVE 1＝接）要上面兩個加上 IPC fd 都接得上。
+// 推文列的「月/日 時:分」：upstream 6dca4b5 前後把 Cdate_mdHM 改成吃 time_t（傳值），吃 time4_t 指標的
+// 另名 Cdate_mdHM4（bbs.c#recommend 用它）。LIVE_DATE_KIND 1＝Cdate_mdHM4(&now)、0＝舊的 Cdate_mdHM(&now)。
+#ifndef LIVE_DATE_KIND
+#define LIVE_DATE_KIND -1
+#endif
+#if LIVE_DATE_KIND == 1
+#define LIVE_DATE() Cdate_mdHM4(&now)
+#elif LIVE_DATE_KIND == 0
+#define LIVE_DATE() Cdate_mdHM(&now)
+#endif
+// 實況模式（HAS_LIVE 1＝接）要上面幾個加上 IPC fd 都接得上。
 #ifndef HAS_LIVE
 #define HAS_LIVE -1
 #endif
-#if HAS_LIVE == 1 && (LIVE_FMT < 0 || IPC_HANDLER_KIND < 0 || HAS_IPC_FD != 1)
-#error "HAS_LIVE needs LIVE_FMT, IPC_HANDLER_KIND and HAS_IPC_FD"
+#if HAS_LIVE == 1 && (LIVE_FMT < 0 || LIVE_DATE_KIND < 0 || IPC_HANDLER_KIND < 0 || HAS_IPC_FD != 1)
+#error "HAS_LIVE needs LIVE_FMT, LIVE_DATE_KIND, IPC_HANDLER_KIND and HAS_IPC_FD"
 #endif
 
 static void die(const char *m) { fprintf(stderr, "driver: %s\n", m); exit(2); }
@@ -401,7 +411,7 @@ int __wrap_ipc_read_packet(int fd, ipc_hdr_t *hdr, void *payload_buf, size_t buf
     const char *myid = "bob";
     int maxlength = 78 - 3 - 6 - 1 - 6 - (int)strlen(myid);
     char tail[STRLEN];
-    SNPRINTF(tail, " %s", Cdate_mdHM(&now));
+    SNPRINTF(tail, " %s", LIVE_DATE());
     char formatted[STRLEN * 2];
     FormatCommentString(formatted, sizeof(formatted), 0, myid, maxlength, msg, tail);
     // post.c 送出前去掉行尾換行（ipc_pub 那段）。
