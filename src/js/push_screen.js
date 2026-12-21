@@ -301,11 +301,9 @@ export function classifyPushScreen(rowTexts, rows) {
 
   if (last.indexOf('您覺得這篇文章 ') === 0) {
     if (last.indexOf(RATING_MENU_TEXT) >= 0) return { kind: 'ratingMenu' };
-    return {
-      kind: 'typeMenu',
-      booAllowed: last.indexOf('2.') >= 0,
-      commentOnly: last.indexOf(COMMENT_ONLY_TEXT) >= 0
-    };
+    const menu = { kind: 'typeMenu', booAllowed: last.indexOf('2.') >= 0 };
+    if (last.indexOf(COMMENT_ONLY_TEXT) >= 0) menu.commentOnly = true;
+    return menu;
   }
 
   if (/要使用小天使匿名(?:推文|留言)嗎？/.test(last)) return { kind: 'angel' };
