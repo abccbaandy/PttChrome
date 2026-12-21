@@ -236,6 +236,7 @@ describe("CommentBar：何時出現、畫在哪", () => {
       listTarget: null,
       booAllowed: true,
       arrowOnly: false,
+      modern: false,
       notice: null,
       coverExtra: 0,
     });
@@ -655,6 +656,17 @@ describe("CommentBar 列表模式（P90）", () => {
     expect(h.bar.submitList({ text: "補充", type: "push" }).ok).toBe(true);
     expect(h.session.startFromList).toHaveBeenCalledWith(expect.objectContaining({ type: "arrow" }));
     expect(h.bar.state).toMatchObject({ visible: false, arrowOnly: false, notice: null });
+  });
+
+  // issue 578：新留言系統按 X 直接是單行輸入列（底列「id: 」、上一列 line prompt），留言不帶推噓。
+  test("新留言系統的輸入列 ⇒ 列表模式出現、只能 →（modern）；送出一律當 →", () => {
+    const h = makeListCore();
+    h.paint("testuser:                      ", "請輸入留言 (Tab/Ctrl-I 改為多行)");
+    h.settle();
+    expect(h.bar.state).toMatchObject({ visible: true, mode: "list", arrowOnly: true, modern: true, booAllowed: false, notice: null });
+    expect(h.bar.submitList({ text: "補充", type: "push" }).ok).toBe(true);
+    expect(h.session.startFromList).toHaveBeenCalledWith(expect.objectContaining({ type: "arrow" }));
+    expect(h.bar.state).toMatchObject({ visible: false, arrowOnly: false, modern: false });
   });
 
   test("takesOverListPrompt：推文列接手的那一幀才是 true（手機工具列靠它讓位）", () => {

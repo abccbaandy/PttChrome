@@ -14,6 +14,8 @@ import {
   classifyPushScreen,
   parseVmsgText,
   parseCooldownSeconds,
+  parseModernCommentInput,
+  modernPromptRowCount,
 } from "../../src/js/push_screen";
 
 const ROWS = 24;
@@ -202,5 +204,85 @@ describe("parseVmsgText / parseCooldownSeconds", () => {
 
   test("認不出秒數回 null", () => {
     expect(parseCooldownSeconds("系統禁止短時間內大量推文")).toBe(null);
+  });
+});
+
+// issue 578：新留言系統（CONFIG_NEST）。字串照 bbs.c#comment 的 CONFIG_NEST 分支與
+// vtuikit.c#vtextarea／vta_line／vta_ask／vans 建構（COMMENT_STR＝留言）。
+describe("新留言系統（bbs.c#comment 的 CONFIG_NEST 分支，issue 578）", () => {
+  const LINE_PROMPT = "請輸入留言 (Tab/Ctrl-I 改為多行)";
+  const HINT = [
+    "◆若要回覆前面留言，建議可在留言最開頭使用 >>No 的方式標註，",
+    "  如 >>5 或 >>5-8 (回應5-8號留言)、>>1, 4, 7 (回應1/4/7號留言)。",
+    "  此類標註在網頁上會變成連結。",
+  ];
+  const input = (last, above, extra) =>
+    screen(last, Object.assign({ [ROWS - 2]: above === undefined ? LINE_PROMPT : above }, extra || {}));
+
+  test("單行輸入列：底列「id: 」＋上一列 line prompt ⇒ inputPrompt（modern、沒有型別）", () => {
+    const r = classifyPushScreen(input("testuser: "), ROWS);
+    expect(r).toMatchObject({ kind: "inputPrompt", modern: true, type: null, userId: "testuser", typed: "" });
+  });
+
+  test("第一則有 3 列 >>No 說明、評過分多一列「已評分過」：輸入列照認，modernPromptRowCount 算得出整塊", () => {
+    const rows = input("testuser: ", undefined, {
+      [ROWS - 6]: "已評分過，使用留言方式",
+      [ROWS - 5]: HINT[0],
+      [ROWS - 4]: HINT[1],
+      [ROWS - 3]: HINT[2],
+    });
+    expect(classifyPushScreen(rows, ROWS).kind).toBe("inputPrompt");
+    expect(modernPromptRowCount(rows, ROWS)).toBe(5);
+    expect(modernPromptRowCount(input("testuser: "), ROWS)).toBe(1);
+  });
+
+  test("小天使暱稱（不是合法帳號）：照樣是輸入列，帳號給 null", () => {
+    const r = classifyPushScreen(input("小天使小美: "), ROWS);
+    expect(r).toMatchObject({ kind: "inputPrompt", modern: true, userId: null });
+  });
+
+  test("已經打了字：typed 是反白欄裡的字", () => {
+    expect(parseModernCommentInput(input("testuser: 你好   "), ROWS)).toEqual({ userId: "testuser", typed: "你好" });
+  });
+
+  test("上一列不是 line prompt ⇒ 不是輸入列（一般文章裡的「id: 內容」）", () => {
+    expect(kindOf("testuser: 你好")).toBe("other");
+    expect(classifyPushScreen(input("testuser: ", "隨便一列"), ROWS).kind).toBe("other");
+  });
+
+  test("Enter 之後 vta_ask 蓋在底列的上一列 ⇒ confirm（modern）", () => {
+    const r = classifyPushScreen(input("testuser: 你好", "確定要送出嗎？[y/N]: "), ROWS);
+    expect(r).toEqual({ kind: "confirm", modern: true });
+  });
+
+  test("多行文字區、^X 的送出詢問、^C 的放棄詢問", () => {
+    const area = screen(" 留言 ", {
+      [ROWS - 4]: "請輸入留言 (Enter換行, ^Y刪行, ^X送出, ^C取消)",
+      [ROWS - 3]: "testuser: 第一行",
+    });
+    expect(classifyPushScreen(area, ROWS).kind).toBe("textArea");
+    expect(kindOf("確定要送出嗎? (Y/S)送出 [N/E]繼續編輯 (Q/A)放棄: ")).toBe("areaConfirm");
+    expect(kindOf("確定要放棄嗎？[y/N]: ")).toBe("giveUp");
+  });
+
+  test("傳統推文模式的型別選單（3.只留言）仍是 typeMenu，帶 commentOnly", () => {
+    const r = classifyPushScreen(screen("您覺得這篇文章 1.值得推薦 2.給它噓聲 3.只留言 [1]? "), ROWS);
+    expect(r).toEqual({ kind: "typeMenu", booAllowed: true, commentOnly: true });
+    const noBoo = classifyPushScreen(screen("您覺得這篇文章 1.值得推薦 3.只留言 [1]? "), ROWS);
+    expect(noBoo).toMatchObject({ kind: "typeMenu", booAllowed: false, commentOnly: true });
+  });
+
+  test("% 的評分選單不是型別選單（送 1 是評分，不會進輸入列）", () => {
+    expect(kindOf("您覺得這篇文章 1.值得推薦(推) 2.不喜歡(噓) 0.取消評分 V.評分明細 [1]? ")).toBe("ratingMenu");
+    expect(kindOf("您覺得這篇文章 1.值得推薦(推) 0.取消評分 [1]? ")).toBe("ratingMenu");
+  });
+
+  test("COMMENT_STR＝留言 的冷卻、致命、小天使、強制留言", () => {
+    const cd = classifyPushScreen(screen(vmsg("本文已過長, 禁止快速連續留言, 請再等 7 秒")), ROWS);
+    expect(cd).toMatchObject({ kind: "cooldown", waitSec: 7 });
+    expect(kindOf(vmsg("系統禁止短時間內大量留言"))).toBe("fatal");
+    expect(kindOf("要使用小天使匿名留言嗎？ [Y/n]: ")).toBe("angel");
+    expect(kindOf("此板目前禁止留言，要以管理身份強制留言嗎？ [y/N]: ")).toBe("forceComment");
+    expect(kindOf("此板目前禁止推文，要以管理身份強制推文嗎？ [y/N]: ")).toBe("forceComment");
   });
 });

@@ -266,3 +266,17 @@ describe("buildUploadFormData", () => {
     expect(form.get("token")).toBe("abc123");
   });
 });
+
+// issue 578：新留言系統（CONFIG_NEST）的單行輸入列要看底列的上一列（line prompt）才認得。
+describe("decideInsertMode：新留言系統的輸入列（issue 578）", () => {
+  const LINE_PROMPT = "請輸入留言 (Tab/Ctrl-I 改為多行)";
+  test("「id: 」＋上一列 line prompt ⇒ 送進終端機", () => {
+    expect(decideInsertMode({ pageState: 3, lastRowText: "someuser: ", promptRowText: LINE_PROMPT })).toBe("send");
+  });
+  test("沒有上一列、或上一列是確定要送出嗎 ⇒ 剪貼簿", () => {
+    expect(decideInsertMode({ pageState: 3, lastRowText: "someuser: " })).toBe("clipboard");
+    expect(
+      decideInsertMode({ pageState: 3, lastRowText: "someuser: 你好", promptRowText: "確定要送出嗎？[y/N]: " }),
+    ).toBe("clipboard");
+  });
+});

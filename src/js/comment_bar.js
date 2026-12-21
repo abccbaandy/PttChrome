@@ -174,6 +174,8 @@ const HIDDEN = {
   booAllowed: true,
   // P91：PTT 已經直接進 → 輸入列（作者本人／90 秒內連推）⇒ 類型只剩 →，notice 是 PTT 那一行原話。
   arrowOnly: false,
+  // 新留言系統的直接輸入列（list_push.listPushTarget 的 modern）。
+  modern: false,
   notice: null,
   // 列要往上多蓋的高度（px，P91 蓋住 PTT 的說明列）。
   coverExtra: 0,
@@ -322,7 +324,7 @@ CommentBar.prototype = {
     this.releasePendingInput();
     this._releaseBack();
     if (this._state.visible || this._state.available || this._state.expanded || this._state.mode !== 'article')
-      this._set({ visible: false, available: false, expanded: false, mode: 'article', listTarget: null, booAllowed: true, arrowOnly: false, notice: null, coverExtra: 0 });
+      this._set({ visible: false, available: false, expanded: false, mode: 'article', listTarget: null, booAllowed: true, arrowOnly: false, modern: false, notice: null, coverExtra: 0 });
   },
 
   // 推文列計數用的單則上限（commentBarMaxBytes）。依累積頁長度快取：同一篇沒長新列就不重掃。
@@ -400,10 +402,12 @@ CommentBar.prototype = {
     // 量不到那一列就照文章模式貼終端機下緣。
     const lastTop = this._lastRowTop(1);
     // P91 只有 → 時連 PTT 的說明列（倒數第二列）一起蓋住：說明改在列裡顯示（notice），不蓋的話
-    // 列的上緣會切掉說明列字形的下半。下緣照舊對齊最後一列，列往上多長一列高（coverExtra）。
+    // 列的上緣會切掉說明列字形的下半。下緣照舊對齊最後一列，列往上多長（coverExtra）。
+    // 新留言系統的 line prompt 可能有好幾列（target.coverRows），一樣整塊蓋住。
     let coverExtra = 0;
-    if (target.arrowOnly && lastTop != null) {
-      const upTop = this._lastRowTop(2);
+    const coverRows = target.coverRows || (target.arrowOnly ? 1 : 0);
+    if (coverRows > 0 && lastTop != null) {
+      const upTop = this._lastRowTop(1 + coverRows);
       if (upTop != null) coverExtra = Math.max(0, Math.round(lastTop - upTop));
     }
     if (lastTop != null && typeof window !== 'undefined')
@@ -430,6 +434,7 @@ CommentBar.prototype = {
       listTarget: target,
       booAllowed: target.booAllowed,
       arrowOnly: !!target.arrowOnly,
+      modern: !!target.modern,
       notice: target.notice || null,
       coverExtra: coverExtra,
       focusN: entering ? prev.focusN + 1 : prev.focusN,

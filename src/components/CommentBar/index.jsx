@@ -66,7 +66,10 @@ export const CommentBar = ({ pttchrome }) => {
   const booAllowed = !state || state.booAllowed !== false;
   // P91：PTT 已經直接給 → 輸入列（作者本人／90 秒內連推）⇒ 類型只剩 →，提示照 PTT 原話。
   const arrowOnly = !!(state && state.arrowOnly);
-  const notice = (state && state.notice) || "";
+  // 新留言系統的直接輸入列（list_push.parseListPushModernInput）：PTT 沒有一行說明可以照抄，由這裡說。
+  const notice =
+    (state && state.notice) ||
+    (state && state.modern ? i18n("commentBar_modernNotice") : "");
   const prefill = state && state.prefill;
   const foldedOpen = !!(state && state.folded && state.expanded);
   // 正在打字：輸入框長高；手機改上下兩層。收合展開中焦點下一幀才到，先排好版面不跳一下。

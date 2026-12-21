@@ -78,6 +78,15 @@ describe("pushMaxBytes", () => {
     expect(pushMaxBytes({ userId: "testuser", ipLogged: false, alignedCmt: true })).toBe(48);
     expect(pushMaxBytes({ userId: "testuser", ipLogged: false, alignedCmt: false })).toBe(52);
   });
+
+  // issue 578：新留言系統的單行輸入列是 vtextarea，寬度 COMMENT_LINE_LEN（60），跟 id／IP 欄無關；
+  // 多打一個字就切進多行文字區 ⇒ 量到的欄寬再大也不超過 60。
+  test("新留言系統（modern）＝ 60，量到的欄寬只會往下修", () => {
+    expect(pushMaxBytes({ modern: true, userId: "testuser", ipLogged: true })).toBe(60);
+    expect(pushMaxBytes({ modern: true, fieldWidth: 61 })).toBe(60);
+    expect(pushMaxBytes({ modern: true, fieldWidth: 70 })).toBe(60);
+    expect(pushMaxBytes({ modern: true, fieldWidth: 41 })).toBe(40);
+  });
 });
 
 describe("detectAlignedComments", () => {

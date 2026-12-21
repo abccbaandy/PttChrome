@@ -460,6 +460,9 @@
   "commentBar_arrow": {
     "message": "→"
   },
+  "commentBar_modernNotice": {
+    "message": "新留言系統：留言不帶推噓"
+  },
   "commentBar_placeholder": {
     "message": "寫推文，Enter 送出"
   },

@@ -26,7 +26,12 @@ import {
   PINNED_ANCHOR_ROW,
   OTHER_ROW,
   LIVE_REPEAT_PROMPT,
+  MODERN_INPUT,
+  LEGACY_RATING_MENU,
+  modernInputRows,
+  modernConfirmRows,
 } from "./helpers/long_push_harness";
+import { abortKeyFor } from "../../src/js/long_push_session";
 import { VK_NORMAL, nextSendState } from "../../src/js/vtkbd_send_state";
 
 beforeAll(() => loadBig5Tables());
@@ -782,5 +787,88 @@ describe("onSent 只在整段成功送完時響一次", () => {
     h.session.start({ text: "內容", type: "push" });
     h.queue.flush();
     expect(calls).toEqual([]);
+  });
+});
+
+// issue 578：新留言系統（CONFIG_NEST，bbs.c#comment → vtuikit.c#vtextarea；push_screen.js 檔頭）。
+// 沒有型別選單是常態、確認列在底列的上一列，認錯的後果：內容打進確認列（非 y＝整則取消），
+// 或把型別鍵 "1" 當成留言內容送出去。
+describe("新留言系統（issue 578）", () => {
+  test("X → 直接是單行輸入列 ⇒ 不送型別鍵；內容+Enter → 確定要送出嗎 y+Enter", () => {
+    const h = harness();
+    h.session.start({ text: "安安你好", type: "push" });
+    expect(h.sent).toEqual(["X"]);
+    h.settle(MODERN_INPUT, modernInputRows());
+    expect(h.sent).toEqual(["X", u2b("安安你好") + "\r"]);
+    h.settle(MODERN_INPUT + "安安你好", modernConfirmRows());
+    expect(h.sent).toEqual(["X", u2b("安安你好") + "\r", "y\r"]);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.active).toBe(false);
+    expect(h.results).toEqual([]);
+  });
+
+  // vtextarea 寬度 60：多打一個字 PTT 就把輸入切進多行文字區（Enter 變成換行）⇒ 每則一定 ≤ 60 bytes。
+  test("單則上限＝反白欄寬－1（60），長文每則都不超過", () => {
+    const h = harness();
+    const text = "一二三四五六七八九十".repeat(4); // 80 bytes
+    h.session.start({ text, type: "push", maxBytes: 30 });
+    h.settle(MODERN_INPUT, modernInputRows());
+    const first = h.sent[1];
+    expect(first.length - 1).toBeLessThanOrEqual(60);
+    expect(first.length - 1).toBeGreaterThan(30); // 用量到的欄寬重切，不是保守的 30
+    h.settle(MODERN_INPUT, modernConfirmRows());
+    h.settle(ARTICLE_FOOTER);
+    expect(h.sent[h.sent.length - 1]).toBe("X");
+    // 量不到欄寬（假 buf 回 null）也用 vtextarea 的 60，不退回舊格式的保守公式。
+    h.settle(MODERN_INPUT, modernInputRows({ fieldWidth: null }));
+    expect(h.sent[h.sent.length - 1]).toMatch(/\r$/);
+    expect(h.session._maxBytes).toBe(60);
+  });
+
+  test("傳統推文模式的選單（3.只留言）：照樣送單一 byte 型別鍵，之後走新的輸入列", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "arrow" });
+    h.settle(LEGACY_RATING_MENU);
+    expect(h.sent).toEqual(["X", "3"]);
+    h.settle(MODERN_INPUT, modernInputRows());
+    expect(h.sent[2]).toBe(u2b("內容") + "\r");
+  });
+
+  test("「留言」字樣的冷卻橫幅一樣等得到（不是致命）", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.settle(vmsg("本文已過長, 禁止快速連續留言, 請再等 3 秒"));
+    expect(h.sent[h.sent.length - 1]).toBe(" ");
+    expect(h.session.active).toBe(true);
+  });
+
+  test("單行輸入列上取消 ⇒ Ctrl-C（vgetstring 清空離開，什麼都不寫）", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.settle(MODERN_INPUT, modernInputRows());
+    h.session.cancel();
+    expect(h.sent[h.sent.length - 1]).toBe("\x03");
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", rest: "內容" });
+  });
+
+  test("按 X 落到評分選單 ⇒ 不送內容，Ctrl-C 收掉再停手", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.settle("您覺得這篇文章 1.值得推薦(推) 2.不喜歡(噓) 0.取消評分 V.評分明細 [1]? ");
+    expect(h.sent).toEqual(["X", "\x03"]);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "sending", rest: "內容" });
+  });
+
+  test("收尾遇到多行文字區的兩個 vans：放棄答 y、送出問答 q（abortKeyFor）", () => {
+    expect(abortKeyFor({ kind: "giveUp" })).toBe("y\r");
+    expect(abortKeyFor({ kind: "areaConfirm" })).toBe("q\r");
+    expect(abortKeyFor({ kind: "textArea" })).toBe("\x03");
+    expect(abortKeyFor({ kind: "inputPrompt", modern: true })).toBe("\x03");
+    expect(abortKeyFor({ kind: "confirm", modern: true })).toBe("\x03");
+    expect(abortKeyFor({ kind: "fatal" })).toBe(" ");
   });
 });

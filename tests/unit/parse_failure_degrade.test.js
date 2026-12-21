@@ -883,6 +883,54 @@ describe("列表推文列只有 →（P91）：認不出 ⇒ 原生輸入列", (
   });
 });
 
+// issue 578 新留言系統（CONFIG_NEST）在列表按 X：沒有類型選單，倒數第二列是 vtextarea 的 line prompt
+// 「請輸入留言 (Tab/Ctrl-I 改為多行)」、底列「id: 」＋反白欄。upstream 的畫面產生器沒開 CONFIG_NEST ⇒
+// 真實畫面＝push_again.json too-close 幀（列表本體是 upstream 吐的），底下兩列照 bbs.c#comment／vta_line 換掉。
+describe("列表推文列：新留言系統的輸入列（issue 578）：認不出 ⇒ 原生輸入列", () => {
+  const LINE_PROMPT = "請輸入留言 (Tab/Ctrl-I 改為多行)";
+  const real = (() => {
+    loadBig5Tables();
+    const buf = new TermBuf(pushAgainFx.cols, pushAgainFx.rows);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    const p = new AnsiParser(buf);
+    for (let i = 0; i <= pushAgainFx.frames.findIndex((f) => f.name === "too-close"); ++i) p.feed(pushAgainFx.frames[i].bytes);
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    const facts = listPushFactsOf(buf);
+    const n = facts.rows;
+    const rowTexts = facts.rowTexts.map((r, j) =>
+      j === n - 2 ? LINE_PROMPT.padEnd(72, " ") : j === n - 1 ? "tester: " + " ".repeat(61) : r,
+    );
+    return { ...facts, rowTexts };
+  })();
+  const last = real.rows - 1;
+  const prompt = real.rows - 2;
+  const cursorRow = real.rowTexts.findIndex((t, i) => i >= 3 && i < prompt && t.charAt(0) === ">");
+  const withRow = (i, text) => ({ ...real, rowTexts: real.rowTexts.map((r, j) => (j === i ? text : r)) });
+
+  test("對照組：認得出、只能 →（modern）", () => {
+    expect(cursorRow).toBeGreaterThanOrEqual(3);
+    expect(listPushTarget(real)).toMatchObject({ arrowOnly: true, modern: true, coverRows: 1 });
+  });
+
+  test.each([
+    ["line prompt 不見", () => withRow(prompt, " ".repeat(80))],
+    ["line prompt 改字", () => withRow(prompt, "請輸入留言 (Enter換行, ^Y刪行, ^X送出, ^C取消)")],
+    ["line prompt 換成確定要送出嗎", () => withRow(prompt, "確定要送出嗎？[y/N]: ")],
+    ["輸入列已經有字", () => withRow(last, "tester: abc")],
+    ["輸入列沒有冒號", () => withRow(last, "tester " + " ".repeat(61))],
+    ["輸入列不見", () => withRow(last, " ".repeat(80))],
+    ["標題列不是反白", () => ({ ...real, row0Reversed: false })],
+    ["欄位表頭不見", () => withRow(2, " ".repeat(80))],
+    ["游標記號不見", () => withRow(cursorRow, " " + real.rowTexts[cursorRow].slice(1))],
+    ["兩列都有游標記號", () => withRow(cursorRow === 3 ? 4 : 3, ">" + real.rowTexts[cursorRow === 3 ? 4 : 3].slice(1))],
+  ])("%s → 不接手", (_n, make) => {
+    expect(listPushTarget(make())).toBeNull();
+  });
+});
+
 // P92 列表按 Q 的文章資訊框（prompt_choices.postInfoOnScreen）：認不出 AID／板名 ⇒ 面板照舊只有
 // 「繼續」，不給複製／分享（複製出錯的連結比沒有按鈕糟）。真實畫面＝upstream 產的 post_info.json info 幀。
 describe("文章資訊框（P92）：認不出 ⇒ 只有「繼續」", () => {

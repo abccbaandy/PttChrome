@@ -25,6 +25,9 @@ import {
   ANCHOR_ROW,
   OTHER_ROW,
   LIVE_REPEAT_PROMPT,
+  MODERN_INPUT,
+  LEGACY_RATING_MENU,
+  modernInputRows,
 } from "./helpers/long_push_harness";
 
 import { FORCE_COMMENT_MESSAGE } from "../../src/js/push_screen";
@@ -455,5 +458,43 @@ describe("探路階段不會誤清草稿", () => {
     h.settle(ARTICLE_FOOTER);
     h.settle(ARTICLE_FOOTER);
     expect(calls).toEqual([]);
+  });
+});
+
+// issue 578：新留言系統（CONFIG_NEST）。沒有型別選單是常態，不是「被降級成 →」。
+describe("新留言系統的探路（issue 578）", () => {
+  test("X → 單行輸入列 ⇒ 一次 Ctrl-C 退出；回報 modern、不是 degraded，上限用量到的欄寬（60）", () => {
+    const h = pre();
+    h.session.startPreflight({});
+    h.settle(MODERN_INPUT, modernInputRows());
+    expect(h.sent).toEqual(["X", "\x03"]);
+    leaveToArticle(h);
+    expect(h.session.active).toBe(false);
+    expect(h.preflight[0]).toMatchObject({ blocked: false, modern: true, userId: "testuser", maxBytes: 60 });
+    expect(h.preflight[0].degraded).toBeUndefined();
+  });
+
+  test("量不到欄寬也用 vtextarea 的 60（不退回舊格式的保守公式）", () => {
+    const h = pre();
+    h.session.startPreflight({});
+    h.settle(MODERN_INPUT, modernInputRows({ fieldWidth: null }));
+    leaveToArticle(h);
+    expect(h.preflight[0]).toMatchObject({ modern: true, maxBytes: 60 });
+  });
+
+  test("傳統推文模式的選單（3.只留言）：Ctrl-C 直接離開（CONFIG_RATING 分支不進輸入列），回報 modern", () => {
+    const h = pre();
+    probe(h, LEGACY_RATING_MENU);
+    expect(h.sent).toEqual(["X", "\x03"]);
+    leaveToArticle(h);
+    expect(h.preflight[0]).toMatchObject({ blocked: false, modern: true, booAllowed: true });
+  });
+
+  test("按 X 落到評分選單 ⇒ 收掉、算不能推（不打開輸入框）", () => {
+    const h = pre();
+    probe(h, "您覺得這篇文章 1.值得推薦(推) 2.不喜歡(噓) 0.取消評分 V.評分明細 [1]? ");
+    expect(h.sent).toEqual(["X", "\x03"]);
+    leaveToArticle(h);
+    expect(h.preflight[0]).toMatchObject({ blocked: true });
   });
 });

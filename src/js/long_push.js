@@ -114,9 +114,15 @@ export function big5ByteLength(text) {
 // vgetstring 的 size check 是 `iend+1 >= len → bell()`（舊版 vtuikit.c#vgetstring；upstream 4784fab4 的
 // vgetstring_sz 改成 `max_bytes - rt.iend < mblen + 1 → bell()`，同樣留一個 byte 給 NUL）
 // ⇒ 真正打得進去的是 maxlength - 1 bytes。
+//
+// 新留言系統（CONFIG_NEST，modern）的單行輸入列：vtuikit.c#vtextarea 的寬度是 COMMENT_LINE_LEN（60），
+// 只有螢幕放不下（80 － id 寬 － 4）才縮 ⇒ 80 欄、id 最長 12 一律 60；vta_line 的 vgetstring len＝寬度＋1，
+// 反白欄寬－1 的算法照樣成立。打超過寬度的那一個字會把輸入切進多行文字區（Enter 變換行）⇒ 一定不能超過。
+export const MODERN_COMMENT_LINE_LEN = 60;
 export function pushMaxBytes(opts) {
   const o = opts || {};
-  if (o.fieldWidth >= 2) return o.fieldWidth - 1;
+  if (o.fieldWidth >= 2) return o.modern ? Math.min(o.fieldWidth - 1, MODERN_COMMENT_LINE_LEN) : o.fieldWidth - 1;
+  if (o.modern) return MODERN_COMMENT_LINE_LEN;
   // 拿不到 id 就用 IDLEN 保守估；對齊推文板一律扣 IDLEN。
   const idLen = o.alignedCmt ? 12 : (o.userId || '').length || 12;
   const base = o.ipLogged === false ? 61 : 46; // 判不出來時當 IP 板（較短＝安全）
