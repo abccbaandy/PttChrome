@@ -11,9 +11,6 @@
   },
   "devDependencies": {
     "vitest": "^5.0.0",
-    "wrangler": "^4.152.0"
-  },
-  "overrides": {
-    "undici": "^7.30.1"
+    "wrangler": "^4.176.0"
   }
 }
