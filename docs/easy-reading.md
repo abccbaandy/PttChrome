@@ -324,6 +324,9 @@ scaleX / scaleY / dpr / fontsReady`，另有 `cursor.geom` 取樣（游標真的
 ## 長引言收起（P106，pref `enableQuoteCollapse`）
 
 - 判準只有一條：**連續**以「: 」開頭的行（pttbbs `mbbsd/edit.c` 回文引用的格式；多層「: : 」也算），≥5 行留前 2 行。
+  引言行太長被 pmore 折到下一列時，續行沒有「: 」，但算同一段（`quote_collapse.isQuoteWrapContinuation`：上一列寫滿
+  `pmoreMaxCol`、這一列行首跟上一列同色且不是預設色——pmore 依**檔案行**行首上引言色，續行同色）。沒接回時一段長引言
+  會被續行切成好幾截、只收其中夠長的幾截（2026-12-20 Stock 轉貼新聞的回文實錄）。
   標註在 `js/quote_collapse.js`，接在 `computeAnnotations` 的推文篩選之後；反向讀取接合中不收。跨列 ⇒ 前沿的 `quote`
   選項把結尾那段留給下一幀（`screen_annotations_frontier.test.js` 有引言組）。
 - 收起的列**不標 `hidden`**（那是「整列移除」）、只標 `quoteHidden`：render 照常畫那一列、包進

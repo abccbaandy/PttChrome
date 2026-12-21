@@ -52,7 +52,7 @@ import { isBoardBulletMark, isBoardUnreadMark } from "./board_list_parse";
 import { mergeRunKey } from "./screen_annotate_cache";
 import { detectHiddenRow } from "./hidden_text";
 import { applyJustPushedMark } from "./just_pushed";
-import { applyQuoteCollapse, isQuoteLine } from "./quote_collapse";
+import { applyQuoteCollapse, quoteRowFlags } from "./quote_collapse";
 
 // PttChrome pageState (see term_buf.js#setPageState): 2 = board list, 3 = reading.
 export const PAGE_LIST = 2;
@@ -360,8 +360,12 @@ function annotationFrontier(lines, texts, result, opts) {
     f = Math.min(f, r);
   }
   if (opts.quote) {
+    // 引言列與它的 pmore 折行續行算同一段（quote_collapse.quoteRowFlags）。續行要從前面的引言列
+    // 一路接下來才算，所以要從頭往下判，不能從尾巴往回猜（往回猜會把寫滿 maxcol 的同色推文當成
+    // 續行，前沿落在一串推文中間 ⇒ 推文合併被切斷）。逐列只是字元比較，跟 applyQuoteCollapse 同級。
+    const q = quoteRowFlags(texts, lines);
     let r = n;
-    while (r > 0 && isQuoteLine(texts[r - 1])) --r;
+    while (r > 0 && q[r - 1]) --r;
     f = Math.min(f, r);
   }
   if (opts.blank) {
@@ -1014,7 +1018,7 @@ export function computeAnnotations(
     // 排在推文篩選之後（篩選的串認 hidden，引言收起不標 hidden、也不碰已藏的列，兩者互不影響）。
     // 反向讀取接合中不收（提案：一律整段展開；接合完 J 消失 ⇒ 快取鍵變 ⇒ 全量重算時才收）。
     if (easyReading && enhance.quoteCollapse && J == null)
-      applyQuoteCollapse(result, enhance.quoteExpanded, texts);
+      applyQuoteCollapse(result, enhance.quoteExpanded, texts, lines);
     // ---- 給下一幀的前沿（見上方 fastFrom）----
     // 反向期間不算（tail 之後還會往 J 插入，前沿的前提「只往後接」不成立）。
     let frontier =
