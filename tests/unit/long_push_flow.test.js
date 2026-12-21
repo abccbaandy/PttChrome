@@ -30,6 +30,9 @@ import {
   LEGACY_RATING_MENU,
   modernInputRows,
   modernConfirmRows,
+  modernAreaRows,
+  MODERN_AREA_CONFIRM,
+  MODERN_GIVE_UP,
 } from "./helpers/long_push_harness";
 import { abortKeyFor } from "../../src/js/long_push_session";
 import { VK_NORMAL, nextSendState } from "../../src/js/vtkbd_send_state";
@@ -808,21 +811,66 @@ describe("新留言系統（issue 578）", () => {
   });
 
   // vtextarea 寬度 60：多打一個字 PTT 就把輸入切進多行文字區（Enter 變成換行）⇒ 每則一定 ≤ 60 bytes。
-  test("單則上限＝反白欄寬－1（60），長文每則都不超過", () => {
+  // 一列放得下（≤ 60 欄）才走單行模式：多打一個字 PTT 就把輸入切進多行文字區（Enter 變成換行）。
+  test("一列放得下 ⇒ 單行模式；上限＝反白欄寬－1（60），量不到也是 60", () => {
     const h = harness();
-    const text = "一二三四五六七八九十".repeat(4); // 80 bytes
-    h.session.start({ text, type: "push", maxBytes: 30 });
-    h.settle(MODERN_INPUT, modernInputRows());
-    const first = h.sent[1];
-    expect(first.length - 1).toBeLessThanOrEqual(60);
-    expect(first.length - 1).toBeGreaterThan(30); // 用量到的欄寬重切，不是保守的 30
-    h.settle(MODERN_INPUT, modernConfirmRows());
-    h.settle(ARTICLE_FOOTER);
-    expect(h.sent[h.sent.length - 1]).toBe("X");
-    // 量不到欄寬（假 buf 回 null）也用 vtextarea 的 60，不退回舊格式的保守公式。
+    const text = "一二三四五六七八九十".repeat(3); // 60 bytes，以全形結尾
+    h.session.start({ text: text.slice(0, 29) + "a", type: "push", maxBytes: 30 });
     h.settle(MODERN_INPUT, modernInputRows({ fieldWidth: null }));
-    expect(h.sent[h.sent.length - 1]).toMatch(/\r$/);
+    expect(h.sent[1]).toBe(u2b(text.slice(0, 29) + "a") + "\r");
     expect(h.session._maxBytes).toBe(60);
+  });
+
+  // issue 578 第 2 批：一則多行。Tab 切進文字區（看到文字區才打字）→ 段落以 Enter 分、^X 送出 →
+  // vans「確定要送出嗎? (Y/S)…」答 y。
+  test("有換行 ⇒ 一則多行：Tab → 內容（Enter 分段）＋^X → y＋Enter", () => {
+    const h = harness();
+    h.session.start({ text: "第一行\n第二行", type: "push" });
+    h.settle(MODERN_INPUT, modernInputRows());
+    expect(h.sent).toEqual(["X", "\t"]);
+    h.settle(" 留言 ", modernAreaRows());
+    expect(h.sent[2]).toBe(u2b("第一行") + "\r" + u2b("第二行") + "\x18");
+    h.settle(MODERN_AREA_CONFIRM);
+    expect(h.sent[3]).toBe("y\r");
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.active).toBe(false);
+    expect(h.sent).toHaveLength(4);
+    expect(h.results).toEqual([]);
+  });
+
+  test("一列放不下的長段 ⇒ 一樣一則（不再拆成好幾則 60 欄）", () => {
+    const h = harness();
+    const text = "一二三四五六七八九十".repeat(8); // 160 bytes
+    h.session.start({ text, type: "push" });
+    h.settle(MODERN_INPUT, modernInputRows());
+    expect(h.sent[1]).toBe("\t");
+    h.settle(" 留言 ", modernAreaRows());
+    expect(h.sent[2]).toBe(u2b(text) + "\x18");
+    h.settle(MODERN_AREA_CONFIRM);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.active).toBe(false);
+  });
+
+  test("Tab 之後沒看到文字區 ⇒ 不打字、停手", () => {
+    const h = harness();
+    h.session.start({ text: "第一行\n第二行", type: "push" });
+    h.settle(MODERN_INPUT, modernInputRows());
+    h.settle(MODERN_INPUT, modernInputRows()); // 畫面沒變
+    expect(h.sent).toEqual(["X", "\t"]);
+  });
+
+  test("文字區裡取消 ⇒ Ctrl-C，再對「確定要放棄嗎」答 y", () => {
+    const h = harness();
+    h.session.start({ text: "第一行\n第二行", type: "push" });
+    h.settle(MODERN_INPUT, modernInputRows());
+    h.settle(" 留言 ", modernAreaRows());
+    h.session.cancel();
+    expect(h.sent[h.sent.length - 1]).toBe("\x03");
+    h.settle(MODERN_GIVE_UP);
+    expect(h.sent[h.sent.length - 1]).toBe("y\r");
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled" });
   });
 
   test("傳統推文模式的選單（3.只留言）：照樣送單一 byte 型別鍵，之後走新的輸入列", () => {

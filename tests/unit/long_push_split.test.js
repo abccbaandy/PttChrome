@@ -11,6 +11,12 @@ import {
   stripNonBig5,
   big5ByteLength,
   pushMaxBytes,
+  modernWrapRows,
+  modernCommentRows,
+  modernCommentRoom,
+  splitModernCommentSpans,
+  fitsModernLine,
+  splitCommentSegments,
   splitPushSegments,
   findUrlSpans,
 } from "../../src/js/long_push";
@@ -284,5 +290,66 @@ describe("pushMaxBytes：輸入欄寬優先", () => {
     expect(pushMaxBytes({ fieldWidth: 51 })).toBe(
       pushMaxBytes({ userId: "tester1234", ipLogged: false }),
     );
+  });
+});
+
+// issue 578 第 2 批：新留言系統一則多行（vtuikit.c#vtextarea：寬 60、最多 15 列，mbs_wrap_row 任何地方都折、
+// 雙寬字不拆、空段佔一列）。超過 15 列的那個字會被吞掉（bell）⇒ 每則一定要 ≤ 15 列。
+describe("新留言系統的分則（splitModernCommentSpans）", () => {
+  test("modernWrapRows：照 mbs_wrap_row 折（雙寬字不拆）", () => {
+    expect(modernWrapRows("", 60)).toBe(1);
+    expect(modernWrapRows("a".repeat(60), 60)).toBe(1);
+    expect(modernWrapRows("a".repeat(61), 60)).toBe(2);
+    // 59 個半形＋1 個全形：全形放不進第 60 欄 ⇒ 折到下一列。
+    expect(modernWrapRows("a".repeat(59) + "中", 60)).toBe(2);
+    expect(modernCommentRows("一\n\n二", 60)).toBe(3);
+  });
+
+  test("短文、有換行的短文 ⇒ 一則，段落保留", () => {
+    expect(splitModernCommentSpans("安安", 60)).toEqual([{ text: "安安", end: 2 }]);
+    expect(splitModernCommentSpans("第一行\n第二行\n", 60)).toEqual([{ text: "第一行\n第二行", end: 8 }]);
+  });
+
+  test("每則都 ≤ 15 列；段落放不下就另起一則", () => {
+    const para = "中".repeat(40); // 80 欄 ⇒ 2 列
+    const text = Array.from({ length: 10 }, () => para).join("\n"); // 20 列
+    const spans = splitModernCommentSpans(text, 60);
+    expect(spans.length).toBe(2);
+    for (const s of spans) expect(modernCommentRows(s.text, 60)).toBeLessThanOrEqual(15);
+    expect(spans[0].text.split("\n")).toHaveLength(7);
+    // 位移模型：從第一則的 end 接著切，結果就是第二則。
+    expect(splitModernCommentSpans(text.slice(spans[0].end), 60)[0].text).toBe(spans[1].text);
+  });
+
+  test("一段本身超過 15 列 ⇒ 依 (60-1)×15 bytes 切，每則仍 ≤ 15 列", () => {
+    const text = "一二三四五六七八九十，".repeat(80); // 1760 bytes 一段
+    const spans = splitModernCommentSpans(text, 60);
+    expect(spans.length).toBeGreaterThan(1);
+    for (const s of spans) expect(modernCommentRows(s.text, 60)).toBeLessThanOrEqual(15);
+    expect(spans.map((s) => s.text).join("")).toBe(text);
+  });
+
+  test("開頭／結尾的空行不送，中間的空段保留", () => {
+    expect(splitModernCommentSpans("\n\n甲\n\n乙\n\n", 60).map((s) => s.text)).toEqual(["甲\n\n乙"]);
+  });
+
+  test("fitsModernLine：沒換行且一列放得下才走單行模式（塞滿又以全形結尾的走文字區）", () => {
+    expect(fitsModernLine("a".repeat(60), 60)).toBe(true);
+    expect(fitsModernLine("a".repeat(61), 60)).toBe(false);
+    expect(fitsModernLine("中".repeat(30), 60)).toBe(false);
+    expect(fitsModernLine("中".repeat(29) + "a", 60)).toBe(true);
+    expect(fitsModernLine("一\n二", 60)).toBe(false);
+  });
+
+  test("splitCommentSegments：modern 走多行分則，其餘同 splitPushSegments", () => {
+    const text = "中".repeat(100);
+    expect(splitCommentSegments(text, 60, true)).toHaveLength(1);
+    expect(splitCommentSegments(text, 60, false)).toEqual(splitPushSegments(text, 60));
+  });
+
+  test("modernCommentRoom：整則還能打幾欄", () => {
+    expect(modernCommentRoom("", 60)).toBe(15 * 60);
+    expect(modernCommentRoom("a".repeat(10), 60)).toBe(14 * 60 + 50);
+    expect(modernCommentRoom("a".repeat(60 * 15), 60)).toBe(0);
   });
 });

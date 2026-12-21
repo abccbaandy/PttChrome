@@ -20,8 +20,10 @@ import { i18n } from "../../js/i18n";
 import { modEnterShortcutLabel } from "../../js/platform";
 import {
   stripNonBig5,
-  splitPushSegments,
+  splitCommentSegments,
   big5ByteLength,
+  MODERN_COMMENT_LINE_LEN,
+  MODERN_COMMENT_MAX_ROWS,
   findUrlSpans,
   PUSH_TYPE_COLOR,
 } from "../../js/long_push";
@@ -207,20 +209,33 @@ export const LongPushModal = ({
     [uploadEnabled, imageUpload],
   );
 
+  // 新留言系統（探路回報 modern，issue 578）：一則可以多行（long_push.js#splitModernCommentSpans）、
+  // 沒有型別選單（傳統推文模式的「3.只留言」選單除外，commentOnly）。
+  const modern = !!(preflight && preflight.modern);
+  const showTypes = !modern || !!preflight.commentOnly;
   const parsed = useMemo(() => {
     const { text, dropped } = stripNonBig5(value);
-    return { text, dropped, segments: splitPushSegments(text, maxBytes) };
-  }, [value, maxBytes]);
+    return {
+      text,
+      dropped,
+      segments: splitCommentSegments(text, maxBytes, modern),
+    };
+  }, [value, maxBytes, modern]);
 
   // 網址本身就比單則上限長時 splitPushSpans 只能硬切 ⇒ 圖開不起來。maxBytes 只是
   // 預估（送出時由畫面校正，而且是雙向的：IP 板與否決定 base 是 61 還是 46），
   // 所以文案寫「可能」，不寫成斷言。**警告不擋送出**。
+  // 新留言系統一則多行、段落裡的軟折行不切網址 ⇒ 只有比一整則還長的網址會被切。
+  const urlLimit = modern
+    ? (Math.min(maxBytes, MODERN_COMMENT_LINE_LEN) - 1) *
+      MODERN_COMMENT_MAX_ROWS
+    : maxBytes;
   const urlTooLong = useMemo(
     () =>
       findUrlSpans(parsed.text).some(
-        (s) => big5ByteLength(parsed.text.slice(s.start, s.end)) > maxBytes,
+        (s) => big5ByteLength(parsed.text.slice(s.start, s.end)) > urlLimit,
       ),
-    [parsed.text, maxBytes],
+    [parsed.text, urlLimit],
   );
 
   // 禁噓板（BRD_NOBOO）：型別選單上根本沒有 "2."，送 2 會被 vkey() 當成預設值＝推。
@@ -240,8 +255,9 @@ export const LongPushModal = ({
       setConfirming(true);
       return;
     }
-    onConfirm({ text: parsed.text, type });
-  }, [count, confirming, parsed.text, type, onConfirm]);
+    // 沒有型別選單時送什麼型別都一樣（不送型別鍵），記成 → 跟 PTT 的 RECTYPE_ARROW 一致。
+    onConfirm({ text: parsed.text, type: showTypes ? type : "arrow" });
+  }, [count, confirming, parsed.text, type, showTypes, onConfirm]);
 
   const onSubmit = useCallback(
     (event) => {
@@ -291,53 +307,59 @@ export const LongPushModal = ({
         onPaste={onPaste}
       />
       <Group gap="md" align="center">
-        <Text size="sm">{i18n("longPushModal_type")}</Text>
-        <SegmentedControl
-          name="longPushType"
-          size="xs"
-          value={type}
-          onChange={setType}
-          data={[
-            {
-              value: "push",
-              label: (
-                <TypeLabel
-                  type="push"
-                  selected={type === "push"}
-                  text={i18n("longPushModal_typePush")}
-                />
-              ),
-            },
-            {
-              value: "boo",
-              label: (
-                <TypeLabel
-                  type="boo"
-                  selected={type === "boo"}
-                  text={i18n("longPushModal_typeBoo")}
-                  disabled={!booAllowed}
-                />
-              ),
-              disabled: !booAllowed,
-            },
-            {
-              value: "arrow",
-              label: (
-                <TypeLabel
-                  type="arrow"
-                  selected={type === "arrow"}
-                  text={i18n("longPushModal_typeArrow")}
-                />
-              ),
-            },
-          ]}
-        />
+        {showTypes && <Text size="sm">{i18n("longPushModal_type")}</Text>}
+        {showTypes && (
+          <SegmentedControl
+            name="longPushType"
+            size="xs"
+            value={type}
+            onChange={setType}
+            data={[
+              {
+                value: "push",
+                label: (
+                  <TypeLabel
+                    type="push"
+                    selected={type === "push"}
+                    text={i18n("longPushModal_typePush")}
+                  />
+                ),
+              },
+              {
+                value: "boo",
+                label: (
+                  <TypeLabel
+                    type="boo"
+                    selected={type === "boo"}
+                    text={i18n("longPushModal_typeBoo")}
+                    disabled={!booAllowed}
+                  />
+                ),
+                disabled: !booAllowed,
+              },
+              {
+                value: "arrow",
+                label: (
+                  <TypeLabel
+                    type="arrow"
+                    selected={type === "arrow"}
+                    text={i18n("longPushModal_typeArrow")}
+                  />
+                ),
+              },
+            ]}
+          />
+        )}
         <Text size="sm" c="dimmed" data-testid="longPushSegments">
           {replaceI18n("longPushModal_segments", { n: count })}
         </Text>
       </Group>
       {/* 探過路就用畫面上的事實取代那句「90 秒內連推會改成 →」的推測。 */}
-      {preflight && preflight.degraded ? (
+      {modern ? (
+        <Text size="xs" c="dimmed" data-testid="longPushModernNote">
+          {i18n("longPushModal_modernNote")}
+        </Text>
+      ) : preflight && preflight.degraded ? (
         <Alert color="yellow" variant="light" data-testid="longPushArrowNote">
           {i18n("longPushModal_preflightArrow")}
         </Alert>

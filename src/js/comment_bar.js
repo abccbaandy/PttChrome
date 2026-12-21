@@ -11,7 +11,7 @@
 // functionMode＋累積頁非空。原生 pmore、列表、選單都不出現 ⇒ 認不出就是原生。
 // 送出期間長推文會切進 functionMode（原生鏡像），列跟著收起，送完回到好讀再出現。
 import { readEffectivePrefs } from './pref_storage';
-import { stripNonBig5, splitPushSegments, big5ByteLength, pushMaxBytes } from './long_push';
+import { stripNonBig5, splitCommentSegments, big5ByteLength, pushMaxBytes, modernCommentRoom } from './long_push';
 import { detectIpLogged, detectAlignedComments } from './push_screen';
 import { screenOf, SCREEN_KIND } from './screen_model';
 import { listPushTarget, listPushFactsOf, sameListPushTarget } from './list_push';
@@ -64,7 +64,7 @@ export function quickPushPlan(result, quick, maxBytes) {
   if (!text.trim()) return { direct: false, reason: 'empty', text };
   if (type === 'boo' && r.booAllowed === false) return { direct: false, reason: 'noBoo', text };
   if (dropped && dropped.length) return { direct: false, reason: 'dropped', text };
-  if (splitPushSegments(text, r.maxBytes || maxBytes).length > QUICK_PUSH_MAX_SEGMENTS)
+  if (splitCommentSegments(text, r.maxBytes || maxBytes, !!r.modern).length > QUICK_PUSH_MAX_SEGMENTS)
     return { direct: false, reason: 'tooMany', text };
   return { direct: true, reason: 'ok', text };
 }
@@ -77,12 +77,13 @@ export function listPushEnabled(prefs) {
 
 // 列表上按送出：直接送，還是擋下來請使用者先改字（列表上沒有長推文輸入框可以退回）。
 // 擋下的兩種跟 quickPushPlan 相同理由：有 PTT 顯示不了的字（送出前會被濾掉）、分段太多。
-export function listPushPlan(quick, maxBytes) {
+// modern：新留言系統的輸入列（一則可以多行，long_push.js#splitCommentSegments）。
+export function listPushPlan(quick, maxBytes, modern) {
   const raw = String((quick && quick.text) || '');
   const { text, dropped } = stripNonBig5(raw);
   if (!text.trim()) return { ok: false, reason: 'empty', text };
   if (dropped && dropped.length) return { ok: false, reason: 'dropped', text };
-  if (splitPushSegments(text, maxBytes).length > QUICK_PUSH_MAX_SEGMENTS) return { ok: false, reason: 'tooMany', text };
+  if (splitCommentSegments(text, maxBytes, !!modern).length > QUICK_PUSH_MAX_SEGMENTS) return { ok: false, reason: 'tooMany', text };
   return { ok: true, reason: 'ok', text };
 }
 
@@ -91,12 +92,15 @@ export function listPushPlan(quick, maxBytes) {
 // splitPushSegments，所以「會分成 N 則」就是按下去之後真的會送出的則數（maxBytes 是預估，
 // 送出時會再被畫面校正，見 commentBarMaxBytes）。空字串不顯示（回 null）。
 // PTT 畫不出來的字（emoji）先濾掉再算：它們送出前本來就會被濾掉。
-export function commentBarCounter(text, maxBytes) {
+// modern（新留言系統）：一則可以多行（15 列）⇒ 則數照多行切，「剩 N 字」算整則的空間。
+export function commentBarCounter(text, maxBytes, modern) {
   const clean = stripNonBig5(text).text;
   if (!clean.trim()) return null;
   const limit = Math.max(2, maxBytes | 0);
-  const segments = splitPushSegments(clean, limit).length;
+  const segments = splitCommentSegments(clean, limit, !!modern).length;
   if (segments > 1) return { segments, remaining: 0 };
+  // 一則多行：剩的是整則（15 列）還能打幾個全形字。
+  if (modern) return { segments: 1, remaining: Math.floor(modernCommentRoom(clean.trim(), limit) / 2) };
   // 結尾是全形字的一則最多 limit - 1 byte（splitPushSpans 的 DBCS 餘裕）⇒ 全形字從 limit - 1 算。
   return { segments: 1, remaining: Math.max(0, Math.floor((limit - 1 - big5ByteLength(clean.trim())) / 2)) };
 }
@@ -334,7 +338,8 @@ CommentBar.prototype = {
     const view = core.view || {};
     const userId = view._selfId || readEffectivePrefs().autoLoginUser || '';
     // 列表上看不到推文列（認不出 IP 欄）⇒ 保守值；送出時第一則的輸入列欄寬會校正。
-    if (this._state.mode === 'list') return commentBarMaxBytes([], userId);
+    // 新留言系統的輸入列寬度固定（vtextarea 的 60）。
+    if (this._state.mode === 'list') return this._state.modern ? pushMaxBytes({ modern: true }) : commentBarMaxBytes([], userId);
     const acc = (buf && buf.pageLines) || [];
     const key = acc.length + ':' + userId;
     if (this._maxBytesKey === key) return this._maxBytesVal;
@@ -473,7 +478,7 @@ CommentBar.prototype = {
     const st = this._state;
     if (st.mode !== 'list' || !st.listTarget) return { ok: false, reason: 'gone' };
     const maxBytes = this.maxBytes();
-    const plan = listPushPlan(quick, maxBytes);
+    const plan = listPushPlan(quick, maxBytes, st.modern);
     if (!plan.ok) return plan;
     const session = this._core.longPush;
     if (!session || !session.startFromList) return { ok: false, reason: 'gone' };

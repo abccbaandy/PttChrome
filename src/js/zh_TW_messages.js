@@ -285,6 +285,9 @@
   "longPushModal_preflightArrow": {
     "message": "PTT 已經決定這次推文改用 → 加註（你是作者本人，或 90 秒內推過文），選哪個類型都一樣。"
   },
+  "longPushModal_modernNote": {
+    "message": "新留言系統：一則最多 15 行，長文會盡量併成一則送出；留言不帶推噓，要評分請在文章裡按 %。"
+  },
   "longPushModal_preflightNoBoo": {
     "message": "本板禁止噓文。"
   },

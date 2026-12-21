@@ -29,6 +29,12 @@ export const LEGACY_RATING_MENU = "您覺得這篇文章 1.值得推薦 2.給它
 export const modernInputRows = (extra) =>
   Object.assign({ rows: { [ROWS - 2]: MODERN_LINE_PROMPT }, fieldWidth: MODERN_FIELD_WIDTH }, extra || {});
 export const modernConfirmRows = () => ({ rows: { [ROWS - 2]: MODERN_CONFIRM } });
+// 多行文字區（Tab 之後）：提示列畫在文字區上方，底列是 cmd bar（caption「 留言 」）。
+export const MODERN_AREA_PROMPT = "請輸入留言 (Enter換行, ^Y刪行, ^X送出, ^C取消)";
+export const modernAreaRows = () => ({ rows: { [ROWS - 4]: MODERN_AREA_PROMPT, [ROWS - 3]: MODERN_INPUT } });
+// 文字區 ^X 之後、有字時 ^C 之後的 vans（底列）。
+export const MODERN_AREA_CONFIRM = "確定要送出嗎? (Y/S)送出 [N/E]繼續編輯 (Q/A)放棄: ";
+export const MODERN_GIVE_UP = "確定要放棄嗎？[y/N]: ";
 export const ARTICLE_FOOTER =
   "  瀏覽 第 1/2 頁 ( 50%)  目前顯示: 第 01~23 行  (y)回應(X%)推文(h)說明(←)離開 ";
 export const vmsg = (msg) => " ◆ " + msg + "          [按任意鍵繼續]";

@@ -285,6 +285,9 @@ export const en_US = {
   "longPushModal_preflightArrow": {
     "message": "PTT has already decided this comment will be a -> note (you are the author, or you commented within 90s), so the type you pick makes no difference."
   },
+  "longPushModal_modernNote": {
+    "message": "New comment system: up to 15 lines per comment, so long text is sent as few comments as possible. Comments carry no push/boo; press % in the article to rate."
+  },
   "longPushModal_preflightNoBoo": {
     "message": "This board does not allow boo."
   },
