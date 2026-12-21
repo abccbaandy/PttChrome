@@ -305,3 +305,46 @@ describe("NewComments：故障停用", () => {
     }
   });
 });
+
+// issue 578 第 3 批：新留言系統（CONFIG_NEST）的留言自帶樓號（comment_parse.parseModernCommentHeader）。
+// 單純易讀主題：標頭列「id: 內容 … MM/DD HH:MM #N」、續行「→ 」＋空白縮到內容欄。
+const modern = (id, text, seq) => (id + ": " + text).padEnd(66) + " 12/20 12:00 #" + seq;
+const cont = (text) => "→ " + "".padEnd(6) + text;
+const withModern = (n) =>
+  ARTICLE.concat(...Array.from({ length: n }, (_, i) => [modern("u" + i, "第 " + (i + 1) + " 樓", i + 1), cont("續行")]));
+
+describe("CommentScanner：新留言系統（issue 578）", () => {
+  test("數法＝看過的最大樓號，第 k 樓＝它的標頭列（續行不算）", () => {
+    const s = new CommentScanner();
+    withModern(3).forEach((t) => s.feed(t));
+    expect(s.modern).toBe(true);
+    expect(s.count).toBe(3);
+    expect(s.rowAfter(1)).toBe(ARTICLE.length + 2);
+    expect(s.rowAfter(3)).toBeNull();
+  });
+  test("某樓的標頭列沒認出來（樓號被擠掉）⇒ 往後找第一個看得到的", () => {
+    const s = new CommentScanner();
+    const rows = withModern(3);
+    rows[ARTICLE.length + 2] = "u1: 很長很長的留言".padEnd(80, "長"); // 第 2 樓沒有樓號
+    rows.forEach((t) => s.feed(t));
+    expect(s.rowAfter(1)).toBe(ARTICLE.length + 4);
+  });
+  test("meta 列之前（內文裡）的長相不算", () => {
+    const s = new CommentScanner();
+    [modern("a", "x", 1), modern("b", "y", 2)].forEach((t) => s.feed(t));
+    expect(s.count).toBe(0);
+    expect(s.modern).toBe(false);
+  });
+});
+
+describe("NewComments：新留言系統的文章（issue 578）", () => {
+  test("讀完只記樓數（不帶身分與推噓分 ⇒ 列表 +N 不拿它比）；重開時標第一則新留言的標頭列", () => {
+    const st = memStorage();
+    const { show } = makeCore(st);
+    show(withModern(2), true);
+    expect(loadSeen(st, "test/1ABCDEFG")).toBe(2);
+    expect(JSON.parse(st.raw.get(NEW_COMMENTS_KEY))["test/1ABCDEFG"]).toHaveLength(2);
+    const again = makeCore(st);
+    expect(again.show(withModern(4), true)).toBe(ARTICLE.length + 4);
+  });
+});

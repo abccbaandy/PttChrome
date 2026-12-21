@@ -21,7 +21,7 @@
 
 import { STORAGE_KEYS } from './user_data_keys';
 import { defaultStorage, readRaw, writeJson } from './user_data';
-import { parseComment, FloorCounter } from './comment_parse';
+import { parseComment, FloorCounter, parseModernCommentHeader } from './comment_parse';
 import { readEffectivePrefs } from './pref_storage';
 import { parseListEntry } from './agent_parse';
 import { listRowIdentity, subjectKey, subjectMatches } from './long_push_anchor';
@@ -37,12 +37,19 @@ export const NEW_COMMENTS_LIMIT = 1000;
 // ---------------------------------------------------------------------------
 
 // 逐列餵文字，記下第 k 則推文在哪一列（只算過了文末 meta 列之後的）。
+// 新留言系統（issue 578，CONFIG_NEST）的留言（comment_parse.parseModernCommentHeader 認的標頭列）自帶樓號：
+// 數法改成「看過的最大樓號」、第 k 樓的列＝樓號 k 的標頭列（續行不算）。一樣只算 meta 列之後的。
+// 新留言不帶推噓 ⇒ 沒有推噓分（modern 為 true 時 score 沒有意義，列表 +N 不用它，見 NewComments._onSettled）。
+// opAuthor：原PO 的 id（經典醒目主題的原PO 標頭列沒有 id，要知道是誰才認得出）。
 export class CommentScanner {
-  constructor() {
+  constructor(opAuthor) {
     this.counter = new FloorCounter();
     this.rows = []; // rows[k-1] ＝第 k 則推文的列
     this.scanned = 0;
     this.score = 0; // 推噓分（只算過了文末 meta 列之後的）
+    this.opAuthor = opAuthor || null;
+    this.modernRows = []; // modernRows[k-1] ＝第 k 樓新留言的標頭列
+    this.modernMax = 0; // 看過的最大樓號
   }
 
   feed(text) {
@@ -52,6 +59,15 @@ export class CommentScanner {
       if (this.counter.nonComment(text)) {
         this.rows = [];
         this.score = 0;
+        this.modernRows = [];
+        this.modernMax = 0;
+        return;
+      }
+      if (!this.counter.metaSeen) return;
+      const h = parseModernCommentHeader(text, this.opAuthor);
+      if (h && h.seq > 0) {
+        if (this.modernRows[h.seq - 1] == null) this.modernRows[h.seq - 1] = row;
+        if (h.seq > this.modernMax) this.modernMax = h.seq;
       }
       return;
     }
@@ -62,13 +78,24 @@ export class CommentScanner {
     else if (c.type === '噓') this.score--;
   }
 
+  // 這篇是新留言系統的格式（看到新留言的樓號）。轉換過的文章只有新格式；兩種都有時以新格式為準。
+  get modern() {
+    return this.counter.metaSeen && this.modernMax > 0;
+  }
+
   get count() {
-    return this.counter.metaSeen ? this.counter.seq : 0;
+    if (!this.counter.metaSeen) return 0;
+    return this.modernMax > 0 ? this.modernMax : this.counter.seq;
   }
 
   // 上次看到 seen 則 ⇒ 第 seen+1 則（第一則新推文）在哪一列；還沒有／沒讀到 ⇒ null。
+  // 新留言：第 seen+1 樓的標頭列沒畫出來（樓號被擠掉、經典醒目的原PO 不知道是誰）就往後找第一個看得到的。
   rowAfter(seen) {
     if (seen == null || seen < 0) return null;
+    if (this.modern) {
+      for (let k = seen; k < this.modernMax; ++k) if (this.modernRows[k] != null) return this.modernRows[k];
+      return null;
+    }
     const r = this.rows[seen];
     return r == null ? null : r;
   }
@@ -206,11 +233,25 @@ export function isListNewPushTarget(target) {
 
 // ---------------------------------------------------------------------------
 // 控制器
+// 原PO（新留言系統經典醒目主題的原PO 標頭列沒有 id，CommentScanner 要知道是誰）。
+function articleAuthorOf(core) {
+  const view = (core && core.view) || {};
+  return view._articleAuthor || null;
+}
+
+// 文章列表的底列是不是新留言系統的（bbs.c 的 cmd bar 用 COMMENT_STR：CONFIG_RATING 時 X 標「留言」）。
+// 新系統的列表數字在沒開評分的板是留言數、開了的是評分，分不出是哪一種 ⇒ 「+N」整個不畫。
+export function isModernListFooter(lastRowText) {
+  return /\(X\)留言/.test(String(lastRowText || ''));
+}
+
 // ---------------------------------------------------------------------------
 
 export function NewComments(core, storage) {
   this._core = core;
   this._storage = storage === undefined ? defaultStorage() : storage;
+  // 這次執行看過新留言系統的文章（CommentScanner.modern）：列表底列被擠掉「(X)留言」時的退路。
+  this._modernSeen = false;
   this._reset(null);
   const self = this;
   // 故障停用（docs/feature-isolation.md）：settle 出錯 ⇒ 這次連線不再記推文數、不再標新推文與
@@ -299,7 +340,7 @@ NewComments.prototype = {
 
   _reset: function(head) {
     this._head = head;
-    this._scanner = new CommentScanner();
+    this._scanner = new CommentScanner(articleAuthorOf(this._core));
     this._key = null;
     this._date = null;
     // 這篇開文時讀到的「上次看到幾則」：整段閱讀期間不變（讀完會寫新的進 storage，但
@@ -319,6 +360,7 @@ NewComments.prototype = {
     if (inst !== this._inst || head !== this._head || lines.length < this._scanner.scanned) this._reset(head);
     this._inst = inst;
     for (let r = this._scanner.scanned; r < lines.length; ++r) this._scanner.feed(buf.getRowText(r, 0, buf.cols, lines));
+    if (this._scanner.modern) this._modernSeen = true;
     if (this._key) return;
     const view = this._core.view || {};
     const nav = this._core.aidNavigation;
@@ -335,7 +377,7 @@ NewComments.prototype = {
   _reversing: function() {
     const er = this._core.easyReading;
     if (!er || !er._reverse) return false;
-    this._scanner = new CommentScanner();
+    this._scanner = new CommentScanner(articleAuthorOf(this._core));
     return true;
   },
 
@@ -360,12 +402,20 @@ NewComments.prototype = {
     }
     const records = c.records;
     if (!records.length) return null;
+    // 新留言系統（issue 578）：列表數字的意思變了（留言數或評分），舊紀錄的推噓分也對不上 ⇒ 不畫。
+    if (this._modernSeen || isModernListFooter(this._listFooterText())) return null;
     return {
       key: lb + '#' + c.rev,
       fn: function(text) {
         return listNewPush(records, text);
       }
     };
+  },
+
+  _listFooterText: function() {
+    const buf = this._core.buf;
+    if (!buf || typeof buf.getRowText !== 'function' || !buf.rows) return '';
+    return buf.getRowText(buf.rows - 1, 0, buf.cols);
   },
 
   _onSettled: function() {
@@ -384,7 +434,9 @@ NewComments.prototype = {
     const count = this._scanner.count;
     if (!this._key || !count || count === this._saved) return;
     const view = core.view || {};
-    saveSeen(this._storage, this._key, count, Date.now(), null, {
+    // 新留言系統的文章只記樓數（「以下是新推文」用），不帶身分與推噓分 ⇒ 列表「+N」不會拿它比
+    // （boardRecords 只收帶身分的紀錄）。
+    saveSeen(this._storage, this._key, count, Date.now(), null, this._scanner.modern ? null : {
       score: this._scanner.score,
       author: view._articleAuthor,
       subject: subjectKey(view._articleTitle),
