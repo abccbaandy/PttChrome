@@ -179,3 +179,92 @@ describe("startWaterballReply", () => {
     expect(t.ends).toEqual(["cancel"]);
   });
 });
+
+// upstream d5d1a74 起 ^R 開的是 chat.c 的全螢幕訊息視窗（版型照 chat.c 的 msg_ui_header／msg_ui_top_bar／
+// msg_ui_footer 寫）：row 0「聊天訊息 … tester → <id>」、row 1 分頁列、底列 footer。一般模式換人是 Tab
+// （視窗裡再按 ^R 在對象分頁上什麼都不做），一對一選人（UF_CHAT_OFO）是 ^R。
+const CHAT_FOOTER = " 聊天訊息  (Tab/S-Tab)切換對象 (PgUp/PgDn)回顧 (^Z)說明         (^C/空行)離開";
+const CHAT_OFO_FOOTER = " 聊天訊息  (^R/↓)下一位 (^T/↑)上一位 (Enter)開始輸入            (←/^C)離開   ";
+const chatTabs = (ids, sel) =>
+  (sel < 0 ? "[全部] " : " 全部  ") + ids.map((id, i) => (i === sel ? `[${id}]` : ` ${id}* `)).join(" ");
+const chatWin = (ids, sel, ofoMode) => {
+  const rows = Array(24).fill("");
+  rows[0] = ` 聊天訊息  tester → ${sel < 0 ? `全部 (${ids.length} 位對象)` : ids[sel]}`;
+  rows[1] = chatTabs(ids, sel);
+  rows[2] = "09:06 carol: 第三顆水球";
+  rows[21] = "──────────────────────────────  ^Z 說明 ^C 離開   ";
+  rows[22] = sel < 0 ? "無對話對象: " : `傳給${ids[sel]}:`;
+  rows[23] = ofoMode ? CHAT_OFO_FOOTER : CHAT_FOOTER;
+  return rows;
+};
+
+describe("chat.c 訊息視窗（d5d1a74 起）", () => {
+  test("認得出選中的對象分頁；一對一選人時標 ofo", () => {
+    expect(classifyReplyScreen(chatWin(["carol", "bob"], 0, false))).toEqual({
+      mode: "chat",
+      selected: "carol",
+      panel: false,
+      ofo: false,
+    });
+    expect(classifyReplyScreen(chatWin(["carol", "bob"], 1, true))).toEqual({
+      mode: "chat",
+      selected: "bob",
+      panel: false,
+      ofo: true,
+    });
+    // 有未讀的分頁是 [id*]
+    const unread = chatWin(["carol", "bob"], 0, false);
+    unread[1] = " 全部  [carol*]  bob* ";
+    expect(classifyReplyScreen(unread).selected).toBe("carol");
+  });
+
+  test("停在「全部」分頁 ⇒ 沒有對象，要換", () => {
+    const s = classifyReplyScreen(chatWin(["carol", "bob"], -1, false));
+    expect(s).toEqual({ mode: "chat", selected: null, panel: false, ofo: false });
+    expect(nextReplyStep(s, "carol", "carol", 1)).toBe("next");
+  });
+
+  test("分頁列讀不懂（兩格都像選中）⇒ 認不出", () => {
+    const rows = chatWin(["carol", "bob"], 0, false);
+    rows[1] = " 全部  [carol]  [bob] ";
+    expect(classifyReplyScreen(rows)).toBe(null);
+  });
+
+  test("只有標題像、沒有分頁列與 footer ⇒ 不是訊息視窗（交給舊版判斷）", () => {
+    expect(classifyReplyScreen([" 聊天訊息  tester → carol", "", "", ""])).toBe(null);
+  });
+
+  test("一般模式：第一下 ^R 打開，之後送 Tab 換到對象為止（不是 ^R：在對象分頁上 ^R 沒反應）", () => {
+    const sent = [];
+    const buf = Object.assign(new EventTarget(), { rows: 24, screen: [] });
+    buf.getRowText = (i) => buf.screen[i] || "";
+    const show = (rows) => {
+      buf.screen = rows;
+      buf.dispatchEvent(new CustomEvent("screenSettled"));
+    };
+    const view = { sendKeyAsUser: (k, m) => sent.push(k + (m && m.ctrlKey ? "^" : "")) };
+    const ends = [];
+    startWaterballReply({ buf, view }, "alice", "carol", { onEnd: (o) => ends.push(o) });
+    const ids = ["carol", "bob", "alice"];
+    show(chatWin(ids, 0, false));
+    show(chatWin(ids, 1, false));
+    show(chatWin(ids, 2, false));
+    expect(sent).toEqual(["r^", "Tab", "Tab"]);
+    expect(ends).toEqual(["done"]);
+  });
+
+  test("一對一選人：換人送 ^R", () => {
+    const sent = [];
+    const buf = Object.assign(new EventTarget(), { rows: 24, screen: [] });
+    buf.getRowText = (i) => buf.screen[i] || "";
+    const view = { sendKeyAsUser: (k, m) => sent.push(k + (m && m.ctrlKey ? "^" : "")) };
+    const ends = [];
+    startWaterballReply({ buf, view }, "bob", "carol", { onEnd: (o) => ends.push(o) });
+    for (const sel of [0, 1]) {
+      buf.screen = chatWin(["carol", "bob"], sel, true);
+      buf.dispatchEvent(new CustomEvent("screenSettled"));
+    }
+    expect(sent).toEqual(["r^", "r^"]);
+    expect(ends).toEqual(["done"]);
+  });
+});

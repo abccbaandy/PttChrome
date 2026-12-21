@@ -454,22 +454,18 @@ export const SCENES = [
     ],
   },
   {
-    // 一般水球模式回水球（wmsg.c#wmsg_handle_ctrl_r_default）：收了 alice、bob、carol 三顆，
-    // 第一下 ^R 回最新一位（carol）的 prompt，再按 ^R 出訊息回顧、每按一下往舊的選一則。
+    // 一般模式回水球：收了 alice、bob、carol 三顆。d5d1a74 起是 chat.c 的全螢幕訊息視窗
+    // （chat_global_key_hook → chat_ui_message）：^R 打開、停在第一個有未讀的對象分頁；視窗裡再按
+    // ^R 只在「全部」分頁換選取，已經在最新來訊的對象分頁就什麼都不做（沒有輸出）⇒ 只按一下。
+    // 舊版（wmsg.c：第一下 prompt、再按 ^R 出訊息回顧）留在 legacy `*_c161c6c.json`。
     file: 'waterball_default',
     entry: 'wmsg:default',
     rows: 24,
-    steps: [
-      { name: 'menu' },
-      { keys: '\x12', name: 'prompt' },
-      { keys: '\x12', name: 'panel-1' },
-      { keys: '\x12', name: 'panel-2' },
-      { keys: '\x12', name: 'panel-3' },
-    ],
+    steps: [{ name: 'menu' }, { keys: '\x12', name: 'chat' }],
   },
   {
-    // 一對一模式（UF_PAGER_OFO，wmsg.c#ofo_my_write）：^R 開「↑反擊對象↓」名單，
-    // 預設選最新一位，每按一下 ^R 換下一位（ofo_switch_user(1)）。
+    // 一對一模式（4c674d3 起 UF_CHAT_OFO，chat.c#msg_ui_ofo_peek_key）：^R 打開訊息視窗、先選對象，
+    // 再按 ^R 換下一位（msg_ui_ofo_switch(ctx, 1)）。舊版「↑反擊對象↓」名單在 legacy `*_c161c6c.json`。
     file: 'waterball_ofo',
     entry: 'wmsg:ofo',
     rows: 24,

@@ -113,11 +113,24 @@
 // 水球呼叫器：upstream c4a7085f 把 PAGER_* 改名成 WMSG_*（userinfo_t.pager→wmsg、UF_PAGER_OFO→UF_WMSG_OFO，
 // 畫面不變）。之後水球改走 IPC（ipc_wmsg_t ⇒ chat.c#chat_on_write_deliver 記進 chat store），^R 開
 // 全螢幕的 chat.c#chat_ui_write；userinfo_t.msgs 與一對一模式（UF_WMSG_OFO）都拿掉了。
-// WMSG_KIND 2＝IPC 投遞、1＝msgs＋WMSG 名、0＝msgs＋PAGER 名、-1＝都不認得（wmsg 入口不能用）。
+// 6dca4b5／4c674d3 再改名：userinfo_t.wmsg→chatmsg（WMSG_ON→CHATMSG_ON）、ipc_wmsg_t→ipc_chatmsg_t、
+// chat_on_write_deliver→chat_on_msg_deliver（回 int）。
+// WMSG_KIND 3＝IPC 投遞＋chatmsg 名、2＝IPC 投遞＋wmsg 名、1＝msgs＋WMSG 名、0＝msgs＋PAGER 名、
+// -1＝都不認得（wmsg 入口不能用）。
 #if WMSG_KIND == 2
 #include "chat.h"
 #define UT_WMSG wmsg
 #define UT_WMSG_ON WMSG_ON
+#define WMSG_IPC_T ipc_wmsg_t
+#define WMSG_DELIVER chat_on_write_deliver
+#elif WMSG_KIND == 3
+#include "chat.h"
+#define UT_WMSG chatmsg
+#define UT_WMSG_ON CHATMSG_ON
+#define WMSG_IPC_T ipc_chatmsg_t
+#define WMSG_DELIVER chat_on_msg_deliver
+// 4c674d3 起一對一模式回來了：UF_CHAT_OFO（^R 先選對象再打字，chat.c#msg_ui_ofo_peek_key）。
+#define UF_WMSG_OFO_FLAG UF_CHAT_OFO
 #elif WMSG_KIND == 1
 #define UT_WMSG wmsg
 #define UT_WMSG_ON WMSG_ON
@@ -630,8 +643,8 @@ static void inject_waterballs(void)
             u->pid = 10000 + slot;
             u->UT_WMSG = UT_WMSG_ON;
         }
-#if WMSG_KIND == 2
-        ipc_wmsg_t w;
+#if WMSG_KIND >= 2
+        WMSG_IPC_T w;
         memset(&w, 0, sizeof(w));
         STRLCPY(w.from_userid, wb_from[i]);
         STRLCPY(w.to_userid, currutmp->userid);
@@ -641,7 +654,7 @@ static void inject_waterballs(void)
         w.timestamp = (uint32_t)now;
         STRLCPY(w.text, wb_text[i]);
         bool prev = chat_set_nonmodal(true);
-        chat_on_write_deliver(&w);
+        WMSG_DELIVER(&w);
         chat_set_nonmodal(prev);
 #else
         msgque_t *m = &currutmp->msgs[i];
@@ -1166,7 +1179,7 @@ int __wrap_main(int argc, char *argv[])
         if (strcmp(entry + 5, "default") != 0 && strcmp(entry + 5, "ofo") != 0)
             die("wmsg mode");
 #ifdef UF_WMSG_OFO_FLAG
-        // 一對一模式（WMSG_KIND 2 起 upstream 沒有了：ofo 跟 default 同一個畫面）。
+        // 一對一模式（WMSG_KIND 2 的 upstream 沒有：ofo 跟 default 同一個畫面；3 又有了，UF_CHAT_OFO）。
         if (strcmp(entry + 5, "ofo") == 0)
             pwcuser.uflag |= UF_WMSG_OFO_FLAG;
 #endif

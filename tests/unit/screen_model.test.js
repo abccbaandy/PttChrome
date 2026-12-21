@@ -326,8 +326,8 @@ const KIND_CENSUS = {
   reply_prompt: "list=list article=article reply=article",
   search_prompts: "list=list title=list author=list push=list board=list",
   search_refine: "list=list result=list title=list",
-  waterball_default: "menu=menu prompt=otherMenu panel-1=otherMenu panel-2=otherMenu panel-3=otherMenu",
-  // 一對一水球：row 0 被「丟<id>:」蓋掉 ⇒ 不是選單（手機主功能表卡片讓開，輸入列與名單才看得到）。
+  // 回水球：chat.c 的全螢幕訊息視窗（row 0「聊天訊息」）⇒ 不是主功能表（手機主功能表卡片讓開）。
+  waterball_default: "menu=menu chat=otherMenu",
   waterball_ofo: "menu=menu ofo-1=otherMenu ofo-2=otherMenu ofo-3=otherMenu",
 };
 
