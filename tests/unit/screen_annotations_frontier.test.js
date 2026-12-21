@@ -28,6 +28,8 @@ function rng(seed) {
 }
 
 const MAXCOL = 77; // pmoreMaxCol(80)
+// pmore 給引言行（含折下來的續行）上的顏色：ANSI_COLOR(0;36)。
+const QUOTE_CYAN = color(6, 0);
 const pad80 = (s) => row(seg(s.padEnd(80).slice(0, 80)));
 const push = (type, uid, text, mm) =>
   row(seg(type + " " + uid + ": " + text, color(2, 0)), seg("  08/09 22:" + mm));
@@ -113,7 +115,16 @@ function makeArticle(seed, total, fullPush = false, quotes = false, osc = false)
       if (quotes) {
         // 引言段長度 1～9 行，常常剛好被頁界切開（下一頁再變長、收不收會變）。
         const k = 1 + Math.floor(r() * 9);
-        for (let q = 0; q < k; ++q) rows.push(pad80(": 引言 " + i + "-" + q));
+        // 每三段有一段的引言行太長、被 pmore 折到下一列（續行沒有「: 」，靠引言色接回同一段；
+        // quote_collapse.isQuoteWrapContinuation）。用 i 決定、不抽亂數 ⇒ 其他組的種子序列不變。
+        const wrap = i % 3 === 0;
+        for (let q = 0; q < k; ++q) {
+          if (!wrap) rows.push(pad80(": 引言 " + i + "-" + q));
+          else {
+            rows.push(row(seg((": 引言 " + i + "-" + q + " ").padEnd(MAXCOL + 1, "長"), QUOTE_CYAN)));
+            rows.push(row(seg("續行 " + i + "-" + q, QUOTE_CYAN)));
+          }
+        }
       } else rows.push(pad80("edit reply line " + i));
     } else if (x < 0.8) {
       const k = r() < 0.5 ? 2 : 3;
@@ -236,6 +247,11 @@ describe("前沿快路徑：逐頁 append 與全量重算逐列相同", () => {
           // 正向對照：真的有收起的段
           const { annotations } = computeAnnotations(full, enhance, o.mergeCaption, false, {}, {}, {}, null, null);
           expect(annotations.filter((a) => a && a.quoteSkip).length).toBeGreaterThan(2);
+          // 折行續行真的被收進引言段（不是被當成回文把段切斷）
+          const hiddenWraps = full.filter(
+            (rw, k) => annotations[k] && annotations[k].quoteHidden && rw[0].ch === "\xc4" && rw[1].ch === "\xf2", // 「續」
+          );
+          expect(hiddenWraps.length).toBeGreaterThan(0);
         }
         if (o.quoteExpand) {
           enhance.quoteExpanded = expandedQuoteKeys(full, o);
