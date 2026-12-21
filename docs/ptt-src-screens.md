@@ -123,8 +123,8 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | `digest` | `read:Gossip`／24 | `Tab` `⏎` `←` `←` | 文摘：c0ce95bf 起是看板精華區頂層的 DIGEST 目錄（`bbs.c#enter_digest` → `board_gem`）⇒ Tab 進的是精華區選單（標題列「【精華文章】 ◆ [文摘]」、`isEssenceListScreen`、kind otherMenu），文章是精華區文章（`pagerContext` essence），← 回文摘選單、再 ← 回完整列表。舊版（MODE_DIGEST 讀 `fn_mandex` 的「文摘《板》」子列表：`listModeOf` select、自己的編號空間、Q 的 AID 是 G 檔名、文摘上 ← 是 `board_digest` 回完整列表＝`landedOnBoardList` 的 sub、`_enqueueLeaveSubList` 的依據）留在 legacy `digest_0a247821.json`（footer「(])同主題下篇」＝unknown）與 `digest_2b27c997.json`（d3361184 之前，footer 有「(y)回應(X)推文」＝reading） |
 | `mark_read_prompt` | `read:Test`／24 | `v` | 文章列表 v 的「設定所有文章 …」prompt（`markReadPromptShown`）；是輸入欄 ⇒ 逃生送 ^C |
 | `goodbye` | `menu`／24 | `G⏎` `y⏎` | 一鍵登出：主功能表不送逃生鍵、確認 prompt（`isGoodbyeConfirm`）、停留時間是 pressanykey（`isAnyKeyPause`） |
-| `waterball_default` | `wmsg:default`／24 | ^R ×4 | `classifyReplyScreen`：第一下 prompt、之後訊息回顧選中 carol → bob → alice；`nextReplyStep` |
-| `waterball_ofo` | `wmsg:ofo`／24 | ^R ×3 | `classifyReplyScreen`：一對一名單選中 carol → bob → alice；主功能表幀認不出 |
+| `waterball_default` | `wmsg:default`／24 | ^R | d5d1a74 起 chat.c 全螢幕訊息視窗：`classifyReplyScreen` 認出停在 carol、換人 `switchKey`＝Tab（視窗裡再按 ^R 在對象分頁上沒有輸出 ⇒ 場景只按一下）。舊版 wmsg.c（第一下 prompt、再按 ^R 出訊息回顧 carol → bob → alice）在 legacy `waterball_default_c161c6c.json` |
+| `waterball_ofo` | `wmsg:ofo`／24 | ^R ×3 | 4c674d3 起 `UF_CHAT_OFO`：訊息視窗先選對象，^R 換 carol → bob → alice（`switchKey`＝^R）；主功能表幀認不出。舊版「↑反擊對象↓」名單在 legacy `waterball_ofo_c161c6c.json` |
 | `live_short`／`live_long` | `read:Live`／24 | `⏎` `v` 推文×2 再按 `q` | 實況切換成功＋別人推文送到。c6d35a8 起是 more.c#live_run 自己的迴圈：狀態列「 實況中 mm:ss [+N]  (X)留言(B)鈴聲…」（不是 pmore 狀態列 ⇒ 好讀照原生鏡像）、「實 況 開 始」橫幅、推文逐列往下寫；按 q **回到文章列表**。490ceaf 起只認 q／Q 離開（其他鍵忽略、**沒有任何輸出** ⇒ 場景的離開步驟不可用別的鍵，否則 generate 報「沒有任何輸出」），狀態列「… (T/M/S)調時 (q)離開」；更早（844e8d0）是「(任意鍵)離開」、X／B／T／M／S 以外的鍵都離開，fixture 留在 legacy `*_844e8d0.json`。offline e2e `live_mode` 守「進實況後一個鍵都不替使用者送」。3c7d9af 的舊版（pmore 裡的實況，短文原地長高、`isShortPageGrowth`）fixture 留在 `tests/unit/fixtures/ptt_src_screens_legacy/` |
 | `live_countdown` | `read:Live`／24 | `⏎` `v` `T` 推文 `t` `q` | 432e98a：T 把計時調成負的（倒數）⇒ 狀態列「 實況中 -10:00 [+N] 」仍要認得是實況（pageState 3、不是 PASS）。pfterm 只重送變動的字，倒數幀的位元組裡看不到「實況中」，要用 `screenAt` 疊幀看 |
 | `live_long_read` | `read:Live`／24 | `⏎` PgDn ×2（到 100%）`v` 推文×26 再按 `q` | 好讀的常態：讀完整篇才進實況 ⇒ 實況畫面的文章段＝累積頁尾巴；推文多到「實 況 開 始」橫幅捲出畫面（每列 `ESC[24;1H\n` 上捲）。`live_mode.mergeLiveArticle`／`mergeLiveWindow` 逐幀接上（unit＋offline e2e `live_mode`）。fixture 產自 babcbce |
@@ -172,7 +172,8 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   `UTMP_KIND`（78c16c9：線上使用者表搬進 utmp.svc 的 SHM `UTMP`，假的照樣 calloc、`ready=1`）、
   `NEWMAIL_KIND`（96c708f：alerts 改成 session 自己記，`alerts_add`）、認證權限位元（e346385 `PERM_LOGINOK`→`PERM_ACCEPTED`，
   巨集 ⇒ driver.c 直接 `#ifdef`，不是 FEATURES）、`WMSG_KIND`（pager→wmsg c4a7085f；之後水球改走 IPC
-  `chat_on_write_deliver`、`userinfo_t.msgs` 與 `UF_WMSG_OFO` 拿掉 ⇒ 2）、`HAS_IPC_FD`（acee9aa：等鍵也等 IPC fd，沒連上
+  `chat_on_write_deliver`、`userinfo_t.msgs` 與 `UF_WMSG_OFO` 拿掉 ⇒ 2；再改名 wmsg→chatmsg、`ipc_chatmsg_t`／
+  `chat_on_msg_deliver`，一對一模式以 `UF_CHAT_OFO` 回來 ⇒ 3）、`HAS_IPC_FD`（acee9aa：等鍵也等 IPC fd，沒連上
   是有逾時的等待 ⇒ 掛永不可讀的 pipe）、`HAS_IPC_SYNC`（f5bb8f5：`--wrap=ipc_get_fd`）、`IPC_HANDLER_KIND`／`LIVE_FMT`／
   `LIVE_DATE_KIND`（`Cdate_mdHM` 改吃 time_t 後推文日期用 `Cdate_mdHM4`；認不得時 `HAS_LIVE` 跟著關、實況場景全滅）／
   `HAS_LIVE`（實況推文，見下）、`HAS_READMARK_SVC`（見下）、`HAS_CONTENT`（254a21b）、`ACTIVITY_KIND`（368f91f5 帶 msg、

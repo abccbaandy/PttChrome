@@ -159,18 +159,25 @@ describe("相容點：driver.c 的功能旗標 × generate.sh 的 FEATURES", () 
     expect(order.indexOf("LIVE_DATE_KIND")).toBeLessThan(order.indexOf("HAS_LIVE"));
   });
 
-  test("水球：WMSG_KIND 2＝IPC 投遞（chat_on_write_deliver，non-modal）、1／0＝舊 msgs；呼叫器欄位只經 UT_WMSG 寫", () => {
+  test("水球：WMSG_KIND 3／2＝IPC 投遞（chat_on_msg_deliver／chat_on_write_deliver，non-modal）、1／0＝舊 msgs；呼叫器欄位只經 UT_WMSG 寫", () => {
     const c = driverC();
-    expect(features().get("WMSG_KIND")).toEqual({ cands: ["2", "1", "0"], need: "!" });
-    expect(branch(c, "WMSG_KIND", 2)).toMatch(/#define UT_WMSG wmsg/);
+    expect(features().get("WMSG_KIND")).toEqual({ cands: ["3", "2", "1", "0"], need: "!" });
+    expect(branch(c, "WMSG_KIND", 3)).toMatch(
+      /#define UT_WMSG chatmsg\n#define UT_WMSG_ON CHATMSG_ON\n#define WMSG_IPC_T ipc_chatmsg_t\n#define WMSG_DELIVER chat_on_msg_deliver\n/,
+    );
+    // 4c674d3 起一對一模式回來了（UF_CHAT_OFO）
+    expect(branch(c, "WMSG_KIND", 3)).toMatch(/#define UF_WMSG_OFO_FLAG UF_CHAT_OFO/);
+    expect(branch(c, "WMSG_KIND", 2)).toMatch(/#define UT_WMSG wmsg[\s\S]*#define WMSG_DELIVER chat_on_write_deliver/);
     expect(branch(c, "WMSG_KIND", 1)).toMatch(/#define UT_WMSG wmsg[\s\S]*UF_WMSG_OFO_FLAG UF_WMSG_OFO/);
     expect(branch(c, "WMSG_KIND", 0)).toMatch(/#define UT_WMSG pager/);
     const inject = noComments(c).match(/static void inject_waterballs\(void\)\n\{([\s\S]*?)\n\}/);
     expect(inject).not.toBeNull();
     // 投遞前切 non-modal、之後還原：不當場彈出等鍵（那會吃掉場景的第一個鍵）
-    expect(inject[1]).toMatch(/bool prev = chat_set_nonmodal\(true\);\s*chat_on_write_deliver\(&w\);\s*chat_set_nonmodal\(prev\);/);
+    expect(inject[1]).toMatch(/bool prev = chat_set_nonmodal\(true\);\s*WMSG_DELIVER\(&w\);\s*chat_set_nonmodal\(prev\);/);
     const rest = noComments(c).replace(/#if WMSG_KIND == 2\n[\s\S]*?#endif/, "");
-    expect(rest).not.toMatch(/->(pager|wmsg)\b|\bPAGER_ON\b|\bWMSG_ON\b|\bUF_(PAGER|WMSG)_OFO\b/);
+    expect(rest).not.toMatch(
+      /->(pager|wmsg|chatmsg)\b|\bPAGER_ON\b|\bWMSG_ON\b|\bCHATMSG_ON\b|\bUF_(PAGER|WMSG|CHAT)_OFO\b|\bchat_on_(write|msg)_deliver\b|\bipc_(wmsg|chatmsg)_t\b/,
+    );
   });
 
   // upstream 改簽名時，舊的 __wrap_ 照樣編得過、連得起來，跑起來才參數錯位。每個假服務都要核對簽名。

@@ -53,11 +53,13 @@ import boardNoteFx from "./fixtures/ptt_src_screens/board_note.json";
 import boardSwitchFx from "./fixtures/ptt_src_screens/board_switch.json";
 import boardListFx from "./fixtures/ptt_src_screens/board_list.json";
 import mainMenuFx from "./fixtures/ptt_src_screens/main_menu.json";
-import waterballDefaultFx from "./fixtures/ptt_src_screens/waterball_default.json";
-import waterballOfoFx from "./fixtures/ptt_src_screens/waterball_ofo.json";
+import waterballChatFx from "./fixtures/ptt_src_screens/waterball_default.json";
+import waterballChatOfoFx from "./fixtures/ptt_src_screens/waterball_ofo.json";
+import waterballDefaultFx from "./fixtures/ptt_src_screens_legacy/waterball_default_c161c6c.json";
+import waterballOfoFx from "./fixtures/ptt_src_screens_legacy/waterball_ofo_c161c6c.json";
 import mainMenuNewMailFx from "./fixtures/ptt_src_screens/main_menu_newmail.json";
 import pushFx from "./fixtures/ptt_src_screens/push.json";
-import { classifyReplyScreen, nextReplyStep } from "../../src/js/waterball_reply";
+import { classifyReplyScreen, nextReplyStep, switchKey } from "../../src/js/waterball_reply";
 import { newMailOnScreen } from "../../src/js/message_inbox";
 import { hasNewMail } from "../../src/js/home_dashboard";
 import { appBarFromFacts } from "../../src/js/mobile_app_bar";
@@ -1627,6 +1629,34 @@ describe("upstream pttbbs 產的搜尋 prompt（read.c#ask_filter_predicate、do
 // seed.tsv 的 W 列：依序收 alice、bob、carol ⇒ 最新一位是 carol（swater_get_slot 把最新的
 // 寄件人提到 swater[0]）。收件匣的解析不在這裡測：pfterm 只在等鍵前送出最後的畫面，一次收三顆
 // 時前兩顆的底列早被蓋掉，跟真的連線上一顆一包不同。
+
+// d5d1a74 起 ^R 開 chat.c 的全螢幕訊息視窗：一般模式停在第一位有未讀的對象（carol），換人送 Tab；
+// 一對一（UF_CHAT_OFO）每按一下 ^R 換下一位。舊版 wmsg.c 畫面（下面兩組）留在 legacy *_c161c6c。
+describe("upstream pttbbs 產的回水球畫面（chat.c 訊息視窗）", () => {
+  const chat = (name) => classifyReplyScreen(screenAt(waterballChatFx, name).rowTexts);
+  const ofo = (name) => classifyReplyScreen(screenAt(waterballChatOfoFx, name).rowTexts);
+
+  test("一般模式：^R 打開停在 carol；不是 carol 就送 Tab 換（在對象分頁上 ^R 沒反應）", () => {
+    const s = chat("chat");
+    expect(s).toEqual({ mode: "chat", selected: "carol", panel: false, ofo: false });
+    expect(nextReplyStep(s, "carol", "carol", 1)).toBe("done");
+    expect(nextReplyStep(s, "alice", "carol", 1)).toBe("next");
+    expect(switchKey(s)).toEqual({ key: "Tab", mods: {} });
+  });
+
+  test("一對一模式：每按一下 ^R 換下一位（carol → bob → alice）", () => {
+    expect(ofo("ofo-1")).toEqual({ mode: "chat", selected: "carol", panel: false, ofo: true });
+    expect(ofo("ofo-2")).toEqual({ mode: "chat", selected: "bob", panel: false, ofo: true });
+    expect(ofo("ofo-3")).toEqual({ mode: "chat", selected: "alice", panel: false, ofo: true });
+    expect(nextReplyStep(ofo("ofo-2"), "bob", "carol", 2)).toBe("done");
+    expect(switchKey(ofo("ofo-1"))).toEqual({ key: "r", mods: { ctrlKey: true } });
+  });
+
+  test("主功能表那一幀不是回覆畫面", () => {
+    expect(chat("menu")).toBe(null);
+    expect(ofo("menu")).toBe(null);
+  });
+});
 
 describe("upstream pttbbs 產的回水球畫面（一般模式）", () => {
   const step = (name) => classifyReplyScreen(screenAt(waterballDefaultFx, name).rowTexts);

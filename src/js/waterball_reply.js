@@ -12,6 +12,13 @@
 //     畫「訊息回顧」面板（wmsg_show_panel_new），row 3 起是最近 MAX_REVIEW=7 則水球，選中那則
 //     行首是 `>`＋寄件人；每按一下 ^R 往舊的選一則，送出時對象就是選中那則的寄件人
 //     （my_write_get_input 的 watermode > 0 分支）。
+// upstream d5d1a74 起（PTT 實跑哪一版不一定 ⇒ 新舊都認）^R 開的是 chat.c 的全螢幕訊息視窗
+// （chat_ui_message）：row 0 標題「聊天訊息」、row 1 分頁列（` 全部 `／`[全部]`，之後每位對象一格，
+// 選中的是 `[id]`、有未讀加 `*`），底列 footer 也是「聊天訊息」。打開時停在第一位有未讀的對象：
+//   - 一般模式：換人是 Tab（msg_ui_switch_tab）；視窗裡再按 ^R 只在「全部」分頁換選取，已經在
+//     最新來訊對象的分頁就什麼都不做 ⇒ 換人不能送 ^R。
+//   - 一對一模式（4c674d3 起 UF_CHAT_OFO）：先選對象，footer「(^R/↓)下一位」，^R 換下一位
+//     （msg_ui_ofo_peek_key）。
 // 每按一下都等畫面停下來、認出是哪一種、讀出目前選中的人，對上了就停手交給使用者打字。
 // **認不出 ⇒ 停手**：不再送任何鍵，使用者留在 PTT 原生的回覆畫面（可以自己換人或 ← 取消），
 // 不會被多送的鍵帶去別處。回覆畫面是 scr_dump／scr_restore 包起來的，回完原畫面原樣回來
@@ -29,6 +36,12 @@ const PANEL_FIRST_ROW = 3;
 const PANEL_END_RE = /^─{8,}\s*$/;
 // 一般模式第一下的 outmsg（底列）：「★%s %s」，對象 id 緊接在 ★ 後。
 const FIRST_TARGET_RE = /^★(\S+)/;
+// chat.c 訊息視窗：CHAT_CAP_MESSAGE（標題列、footer 都以它開頭）、row 1 分頁列的「全部」分頁
+// （msg_ui_top_bar：選中 `[全部]`、沒選中 ` 全部 `）、選中的對象分頁 `[id]`／`[id*]`、一對一選人的 footer。
+const CHAT_CAPTION = '聊天訊息';
+const CHAT_TABS_RE = /^\s?(?:\[全部\]| 全部 )/;
+const CHAT_SELECTED_TAB_RE = /\[([^\]\s*]+)\*?\]/g;
+const CHAT_OFO_FOOTER = '(^R/↓)下一位';
 // 一對一模式名單最多 5 人、一般模式回顧最多 7 則；多給一輪就收手。
 export const MAX_SWITCH_STEPS = 8;
 export const STEP_TIMEOUT_MS = 3000;
@@ -48,6 +61,8 @@ export function isOfoReplyScreen(row0, row1) {
 export function classifyReplyScreen(rows) {
   const r0 = (rows && rows[0]) || '';
   const r1 = (rows && rows[1]) || '';
+  const chat = classifyChatWindow(rows, r0, r1);
+  if (chat !== undefined) return chat;
   const ofo = OFO_PROMPT_RE.exec(r0);
   if (ofo && r1.indexOf(OFO_LIST_MARK) >= 0) return { mode: 'ofo', selected: ofo[1], panel: false };
   if (r0.indexOf(DEFAULT_PROMPT) !== 0) return null;
@@ -69,13 +84,35 @@ export function classifyReplyScreen(rows) {
   return selected ? { mode: 'default', selected, panel: true } : null;
 }
 
+// chat.c 訊息視窗。不是它 ⇒ undefined（交給舊版判斷）；是它但讀不懂 ⇒ null（認不出）。
+//   { mode: 'chat', selected: id|null, ofo }   selected null＝停在「全部」分頁；ofo＝一對一選人中（換人送 ^R）
+function classifyChatWindow(rows, r0, r1) {
+  const last = (rows && rows[rows.length - 1]) || '';
+  if (r0.trim().indexOf(CHAT_CAPTION) !== 0 || !CHAT_TABS_RE.test(r1) || last.trim().indexOf(CHAT_CAPTION) !== 0)
+    return undefined;
+  let selected = null;
+  for (const m of r1.matchAll(CHAT_SELECTED_TAB_RE)) {
+    if (m[1] === '全部') continue;
+    if (selected) return null; // 兩格都像選中 ⇒ 讀不懂
+    selected = m[1];
+  }
+  if (selected && r1.indexOf('[全部]') >= 0) return null;
+  return { mode: 'chat', selected, panel: false, ofo: last.indexOf(CHAT_OFO_FOOTER) >= 0 };
+}
+
+// 換到下一位要送的鍵（sendKeyAsUser 的參數）：chat.c 一般模式是 Tab，其餘都是 ^R。
+export function switchKey(screen) {
+  if (screen && screen.mode === 'chat' && !screen.ofo) return { key: 'Tab', mods: {} };
+  return { key: 'r', mods: { ctrlKey: true } };
+}
+
 // 下一步。screen＝classifyReplyScreen 的結果。回傳 'done'（對上了，交給使用者）、
 // 'next'（再按一下 ^R）、'stop'（換一輪還找不到，停手）、'wait'（認不出 ⇒ 不送鍵，等下一次
 // 畫面停下；一直認不出就由逾時收手）。認不出不立刻收手：按下第一下時好讀切原生鏡像會先停
 // 一次舊畫面，那不是 PTT 的回應。
 export function nextReplyStep(screen, target, latest, steps) {
   if (!screen) return 'wait';
-  if (screen.mode === 'ofo' || screen.panel || screen.selected) {
+  if (screen.mode === 'ofo' || screen.mode === 'chat' || screen.panel || screen.selected) {
     if (screen.selected === target) return 'done';
   } else if (target === latest) {
     // 一般模式第一下、底列讀不出對象：退回「第一下＝最新一位寄件人」的假設（使用者沒丟過別人時成立）。
@@ -103,10 +140,12 @@ export function startWaterballReply(core, target, latest, opts) {
     buf.removeEventListener('screenSettled', onSettled);
     onEnd(outcome);
   };
-  const press = () => {
+  // 第一下一律 ^R（開回覆畫面）；之後依認出的畫面送換人的鍵（switchKey）。
+  const press = (screen) => {
     if (timer) clearTimer(timer);
     timer = setTimer(() => finish('timeout'), STEP_TIMEOUT_MS);
-    view.sendKeyAsUser('r', { ctrlKey: true });
+    const k = switchKey(screen);
+    view.sendKeyAsUser(k.key, k.mods);
   };
   function onSettled() {
     // 同一次派發裡排在前面的監聽者可能已經收掉這趟（收件匣故障停用、斷線 reset 呼叫 cancel）：
@@ -114,11 +153,12 @@ export function startWaterballReply(core, target, latest, opts) {
     if (ended) return;
     const rows = [];
     for (let i = 0; i < buf.rows; i++) rows.push(buf.getRowText(i));
-    const step = nextReplyStep(classifyReplyScreen(rows), target, latest, steps);
+    const screen = classifyReplyScreen(rows);
+    const step = nextReplyStep(screen, target, latest, steps);
     if (step === 'wait') return;
     if (step === 'next') {
       steps++;
-      press();
+      press(screen);
     } else {
       finish(step);
     }
