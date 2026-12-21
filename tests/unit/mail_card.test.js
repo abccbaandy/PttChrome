@@ -48,6 +48,9 @@ describe("isMailKeyHintRow", () => {
   test("upstream 產的信件列表：只有第 1 列是", () => {
     expect(MAIL_LIST_ROWS.map((t, y) => isMailKeyHintRow(t, y))).toEqual(MAIL_LIST_ROWS.map((t, y) => y === 1));
   });
+  test("舊版說明列（水球改名「傳送訊息」、補上 [#]找AID 之前）照樣認得", () => {
+    expect(isMailKeyHintRow("[→]讀信 [z]信件夾 [~]資源回收筒 [/]搜尋 [a]找作者 []]主題 [O]站外信 [w]丟水球  ", 1)).toBe(true);
+  });
   test("列號超出範圍、項目太少、夾了別的字 ⇒ 不是", () => {
     expect(isMailKeyHintRow(MAIL_LIST_ROWS[1], 0)).toBe(false);
     expect(isMailKeyHintRow(MAIL_LIST_ROWS[1], 4)).toBe(false);

@@ -60,8 +60,8 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | `read:<板名>` | `enter_board`＋`Read()` | 文章列表；看板有 notes 就先畫進板畫面（`bbs.c#Read` 的 `board_note_time`＝`bupdate`） |
 | `fav` | `fav_load`＋`fav_add_board`（seed 的 F 列）＋`Favorite()` | 看板列表（我的最愛） |
 | `menu` | `main_menu()` | 主功能表 |
-| `menu:newmail` | `currutmp->alerts \|= ALERT_NEW_MAIL`＋`main_menu()` | 有新信的主功能表 |
-| `wmsg:default`／`wmsg:ofo` | 收下 seed 的 W 列水球（`write_request`）＋`main_menu()`；ofo 加 `UF_PAGER_OFO` | 回水球畫面（之後送 ^R）。寄件人各佔一個在線的 `SHM->uinfo`，訊息照 `write_message_full` 的欄位直接填進 `currutmp->msgs`（呼叫它會對自己送 SIGUSR2） |
+| `menu:newmail` | `alerts_add(ALERT_NEW_MAIL)`（96c708f 前 `currutmp->alerts \|=`）＋`main_menu()` | 有新信的主功能表。其他入口先 `alerts_clear`：alerts 第一次讀時看信箱，seed 的 L 信是未讀的 |
+| `wmsg:default`／`wmsg:ofo` | 收下 seed 的 W 列水球（`write_request`）＋`main_menu()`；ofo 加 `UF_PAGER_OFO` | 回水球畫面（之後送 ^R）。寄件人各佔一個在線的 `UINFO`（`UTMP->uinfo`，78c16c9 前 `SHM->uinfo`），訊息照 `write_message_full` 的欄位直接填進 `currutmp->msgs`（呼叫它會對自己送 SIGUSR2） |
 
 第 4 個參數是列數（欄數恆 80，見下「寬終端」）。
 
@@ -166,10 +166,15 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   同名會走捷徑不設 `currbid`）、建 `tmp/`（bof 起發文草稿 `tmp/post.<pid>.<n>`，沒有它 `editor*` 場景只剩
   「系統錯誤，無法準備編輯檔案」）、設 `is_login_ready = 1`（沒有它 Ctrl+Z／Ctrl+U 等全域鍵一律不理）。
 - 相容點一覽（FEATURES；細節看 driver.c）：`FH_RATING_KIND`（推文數欄位 recommend→rating b500faf→score 8d5a7928→
-  upvote 5c1cd6bb）、`BH_MODERATORS`（BM→moderators[] 653523c，配 `--wrap=passwd_query`）、`HAS_BRT`（0805e2e7）、
-  `HAS_BNOTE`（daaa9285）、`HAS_DEPRECATED_TOUCH`（5b0a994c）、`WMSG_KIND`（pager→wmsg c4a7085f；之後水球改走 IPC
+  upvote 5c1cd6bb）、`BH_MODERATORS`（BM→moderators[] 653523c，配 `--wrap=passwd_query`；a99d018 起帳號在 person.svc、
+  板主是 person ID ⇒ 2＝`user_set_person`＋`--wrap=user_name,person_userid` 查 driver 自己的表）、`HAS_BRT`（0805e2e7）、
+  `HAS_BNOTE`（daaa9285）、`HAS_DEPRECATED_TOUCH`（5b0a994c 改名；之後拿掉＝2，排候選值最後）、
+  `UTMP_KIND`（78c16c9：線上使用者表搬進 utmp.svc 的 SHM `UTMP`，假的照樣 calloc、`ready=1`）、
+  `NEWMAIL_KIND`（96c708f：alerts 改成 session 自己記，`alerts_add`）、認證權限位元（e346385 `PERM_LOGINOK`→`PERM_ACCEPTED`，
+  巨集 ⇒ driver.c 直接 `#ifdef`，不是 FEATURES）、`WMSG_KIND`（pager→wmsg c4a7085f；之後水球改走 IPC
   `chat_on_write_deliver`、`userinfo_t.msgs` 與 `UF_WMSG_OFO` 拿掉 ⇒ 2）、`HAS_IPC_FD`（acee9aa：等鍵也等 IPC fd，沒連上
   是有逾時的等待 ⇒ 掛永不可讀的 pipe）、`HAS_IPC_SYNC`（f5bb8f5：`--wrap=ipc_get_fd`）、`IPC_HANDLER_KIND`／`LIVE_FMT`／
+  `LIVE_DATE_KIND`（`Cdate_mdHM` 改吃 time_t 後推文日期用 `Cdate_mdHM4`；認不得時 `HAS_LIVE` 跟著關、實況場景全滅）／
   `HAS_LIVE`（實況推文，見下）、`HAS_READMARK_SVC`（見下）、`HAS_CONTENT`（254a21b）、`ACTIVITY_KIND`（368f91f5 帶 msg、
   f369626a 帶 on_delay）、`HAS_COMMENT_THEME`（01dc2b11：`pwcuSetCommentTheme` 走 PWCU 要 `.PASSWDS` ⇒ assert SIGABRT，
   wrap 成只寫 `pwcuser`）、`HAS_GEM_SVC`／`HAS_GEM_DIGEST`（見下）。

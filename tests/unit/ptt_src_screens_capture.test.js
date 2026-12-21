@@ -101,8 +101,11 @@ describe("相容點：driver.c 的功能旗標 × generate.sh 的 FEATURES", () 
   test("看板／SHM 欄位搬家：nuser 進 brt、bupdate→bnote、touchtime 改名，舊名只在 == 0 分支", () => {
     const c = driverC();
     const f = features();
-    for (const n of ["BH_MODERATORS", "HAS_BRT", "HAS_BNOTE", "HAS_DEPRECATED_TOUCH"])
-      expect(f.get(n), n).toEqual({ cands: ["1", "0"], need: "!" });
+    for (const n of ["HAS_BRT", "HAS_BNOTE"]) expect(f.get(n), n).toEqual({ cands: ["1", "0"], need: "!" });
+    expect(f.get("BH_MODERATORS")).toEqual({ cands: ["2", "1", "0"], need: "!" });
+    // 2＝兩個 deprecated_* 都拿掉了：排最後，1／0 都編不過才算（不是降級）
+    expect(f.get("HAS_DEPRECATED_TOUCH")).toEqual({ cands: ["1", "0", "2"], need: "!" });
+    expect(branch(c, "HAS_DEPRECATED_TOUCH", 2).trim()).toBe("SHM->Ptouchtime = 1;");
     expect(branch(c, "HAS_BRT", 1)).toMatch(/SHM->brt\[bid\]\.nuser = /);
     expect(branch(c, "HAS_BRT", 0)).toMatch(/bh->nuser = /);
     expect(branch(c, "HAS_BNOTE", 1)).toMatch(/\.bnote = 1;/);
@@ -112,6 +115,48 @@ describe("相容點：driver.c 的功能旗標 × generate.sh 的 FEATURES", () 
     expect(branch(c, "BH_MODERATORS", 0)).toMatch(/STRLCPY\(bh->BM, bms\);/);
     const rest = noComments(c).replace(/#elif (HAS_BRT|HAS_BNOTE|HAS_DEPRECATED_TOUCH|BH_MODERATORS) == 0\n[\s\S]*?\n#(elif|else|endif)/g, "");
     expect(rest).not.toMatch(/->nuser\b(?! = 42;\n#elif)|\.bupdate\b|\bBtouchtime\b|\bFtouchtime\b|->BM\b/);
+  });
+
+  // upstream a99d018／78c16c9／96c708f／e346385：帳號搬進 person.svc、線上使用者表搬進 utmp.svc 的 SHM（UTMP）、
+  // alerts 改成每個 session 自己記、PERM_LOGINOK 改名 PERM_ACCEPTED。舊寫法在全關時編不過 ⇒ generate 整個紅。
+  test("帳號／線上使用者表／新信／認證權限搬家：新舊寫法都只在各自分支，全關時不碰搬走的欄位", () => {
+    const c = driverC();
+    const f = features();
+    // 板主：2＝person ID（user_set_person），名字由 driver 自己的表回（--wrap user_name／person_userid）
+    expect(c).toMatch(
+      /static void set_moderators\([^)]*\)\n\{\n#if BH_MODERATORS == 2\n[\s\S]*?user_set_person\(&bh->moderators\[m\+\+\], driver_person\(id\)\);\n#elif BH_MODERATORS == 1\n/,
+    );
+    expect(c).toMatch(/int __wrap_person_userid\(uint32_t person_id, char \*buf, size_t sz\)/);
+    expect(c).toMatch(/int __wrap_user_name\(const user_t \*u, char \*buf, size_t sz\)/);
+    expect(noComments(c).replace(/#elif BH_MODERATORS == 1\n[\s\S]*?\n#elif/, "")).not.toMatch(/SHM->userid\b/);
+    // 線上使用者表：UINFO 是唯一入口；UTMP 1 的假 SHM 要 ready（utmp_shm_ready 只看 UTMP 在不在、retired）
+    expect(f.get("UTMP_KIND")).toEqual({ cands: ["1", "0"], need: "!" });
+    expect(branch(c, "UTMP_KIND", 1)).toBe("#define UINFO (UTMP->uinfo)");
+    expect(branch(c, "UTMP_KIND", 0)).toBe("#define UINFO (SHM->uinfo)");
+    expect(noComments(c).replace(/#define UINFO \((UTMP|SHM)->uinfo\)/g, "")).not.toMatch(/->uinfo\b/);
+    expect(c).toMatch(/UTMP = calloc\(1, sizeof\(utmp_shm_t\)\);[\s\S]*?UTMP->ready = 1;/);
+    expect(c).toMatch(/#ifdef UINFO\n {4}currutmp = &UINFO\[0\];\n#else\n {4}currutmp = calloc\(1, sizeof\(userinfo_t\)\);/);
+    // 新信：1＝alerts_add、0＝currutmp->alerts；1 時其他場景先把信箱載入的新信旗標清掉（seed 的 L 信是未讀的）
+    expect(f.get("NEWMAIL_KIND")).toEqual({ cands: ["1", "0"], need: "!" });
+    expect(c).toMatch(/#if NEWMAIL_KIND == 1\n {8}alerts_add\(ALERT_NEW_MAIL\);\n#elif NEWMAIL_KIND == 0\n {8}currutmp->alerts \|= ALERT_NEW_MAIL;/);
+    expect(c).toMatch(/#if NEWMAIL_KIND == 1\n(?: {4}\/\/.*\n)* {4}alerts_clear\(ALERT_NEW_MAIL\);\n#endif\n {4}const char \*entry = argv\[3\];/);
+    expect(noComments(c).replace(/currutmp->alerts \|= ALERT_NEW_MAIL;\n#else/, "")).not.toMatch(/->alerts\b/);
+    // 認證權限：巨集 ⇒ #ifdef 挑名字，其他地方只用 DRIVER_PERM_ACCEPTED
+    expect(c).toMatch(/#if defined\(PERM_ACCEPTED\)\n#define DRIVER_PERM_ACCEPTED PERM_ACCEPTED\n#elif defined\(PERM_LOGINOK\)\n#define DRIVER_PERM_ACCEPTED PERM_LOGINOK\n/);
+    expect(noComments(c).replace(/#elif defined\(PERM_LOGINOK\)\n#define DRIVER_PERM_ACCEPTED PERM_LOGINOK\n/, "")).not.toMatch(/\bPERM_LOGINOK\b/);
+  });
+
+  // Cdate_mdHM 改成吃 time_t（傳值）後，舊寫法 Cdate_mdHM(&now) 是 int-conversion 錯 ⇒ HAS_LIVE 整個關掉、
+  // 實況場景全部產不出來，live_repeat_yes 還會換成「沒有提問」的畫面讓 check 紅。
+  test("實況推文的日期：只經 LIVE_DATE() 取，HAS_LIVE 要它在", () => {
+    const c = driverC();
+    expect(features().get("LIVE_DATE_KIND")).toEqual({ cands: ["1", "0"], need: "?" });
+    expect(branch(c, "LIVE_DATE_KIND", 1)).toBe("#define LIVE_DATE() Cdate_mdHM4(&now)");
+    expect(branch(c, "LIVE_DATE_KIND", 0)).toBe("#define LIVE_DATE() Cdate_mdHM(&now)");
+    expect(noComments(c).replace(/#define LIVE_DATE\(\) Cdate_mdHM4?\(&now\)/g, "")).not.toMatch(/\bCdate_mdHM4?\(/);
+    expect(c).toMatch(/#if HAS_LIVE == 1 && \([^)]*LIVE_DATE_KIND < 0/);
+    const order = [...features().keys()];
+    expect(order.indexOf("LIVE_DATE_KIND")).toBeLessThan(order.indexOf("HAS_LIVE"));
   });
 
   test("水球：WMSG_KIND 2＝IPC 投遞（chat_on_write_deliver，non-modal）、1／0＝舊 msgs；呼叫器欄位只經 UT_WMSG 寫", () => {

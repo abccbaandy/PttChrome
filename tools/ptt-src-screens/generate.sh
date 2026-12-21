@@ -105,15 +105,18 @@ declared() {
 # 值的意義寫在 driver.c 用到的地方。新增相容寫法＝driver.c 加分支＋這裡補候選值。
 FEATURES='
 FH_RATING_KIND 3,2,1,0 !
-BH_MODERATORS 1,0 !
+BH_MODERATORS 2,1,0 !
 HAS_BRT 1,0 !
 HAS_BNOTE 1,0 !
-HAS_DEPRECATED_TOUCH 1,0 !
+HAS_DEPRECATED_TOUCH 1,0,2 !
+UTMP_KIND 1,0 !
+NEWMAIL_KIND 1,0 !
 WMSG_KIND 2,1,0 !
 HAS_IPC_FD 1 vkey_attach_ipc
 HAS_IPC_SYNC 1 ipc_get_fd
 IPC_HANDLER_KIND 1,0 ?
 LIVE_FMT 1,0 ?
+LIVE_DATE_KIND 1,0 ?
 HAS_LIVE 1 ipc_sub
 HAS_READMARK_SVC 1 bof_bbs_read_marks_unavailable
 HAS_CONTENT 1 content_filter

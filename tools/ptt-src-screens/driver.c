@@ -82,6 +82,34 @@
     _Static_assert(__builtin_types_compatible_p(__typeof__(name), __typeof__(__wrap_##name)), \
                    #name " 的簽名跟 driver 的 __wrap_" #name " 不同")
 
+// 線上使用者表：upstream 78c16c9 把 uinfo 搬出 SHM，改放 utmp.svc 建的 POSIX SHM（`UTMP`，utmp_shm.h）。
+// 假的一樣是 calloc：UTMP 不是 NULL，utmp_shm_ready() 就成立（retired 是 0）。
+// UTMP_KIND 1＝UTMP->uinfo、0＝SHM->uinfo、-1＝都不認得（currutmp 自己 calloc 一個；水球寄件人沒地方放
+// ⇒ wmsg 入口不能用，WMSG_KIND 跟著關）。
+#ifndef UTMP_KIND
+#define UTMP_KIND -1
+#endif
+#if UTMP_KIND == 1
+#define UINFO (UTMP->uinfo)
+#elif UTMP_KIND == 0
+#define UINFO (SHM->uinfo)
+#endif
+
+// 新信：upstream 96c708f 起 alerts 不在 userinfo_t，改成每個 session 自己記（mail.c#alerts_get／alerts_add，
+// 由 ipc.svc 送來）。NEWMAIL_KIND 1＝alerts_add、0＝currutmp->alerts、-1＝都不認得（menu:newmail 入口不能用）。
+#ifndef NEWMAIL_KIND
+#define NEWMAIL_KIND -1
+#endif
+
+// 已認證的權限位元：upstream e346385 把 PERM_LOGINOK 改名 PERM_ACCEPTED（同一個位元）。是巨集 ⇒ 直接 #ifdef。
+#if defined(PERM_ACCEPTED)
+#define DRIVER_PERM_ACCEPTED PERM_ACCEPTED
+#elif defined(PERM_LOGINOK)
+#define DRIVER_PERM_ACCEPTED PERM_LOGINOK
+#else
+#error "已認證的權限位元認不得（新舊兩個名字都沒有）"
+#endif
+
 // 水球呼叫器：upstream c4a7085f 把 PAGER_* 改名成 WMSG_*（userinfo_t.pager→wmsg、UF_PAGER_OFO→UF_WMSG_OFO，
 // 畫面不變）。之後水球改走 IPC（ipc_wmsg_t ⇒ chat.c#chat_on_write_deliver 記進 chat store），^R 開
 // 全螢幕的 chat.c#chat_ui_write；userinfo_t.msgs 與一對一模式（UF_WMSG_OFO）都拿掉了。
@@ -127,12 +155,22 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(FormatCommentString),
 _Static_assert(__builtin_types_compatible_p(__typeof__(IPC_HANDLER), int(const ipc_hdr_t *, const void *)),
                "IPC handler 簽名變了");
 #endif
-// 實況模式（HAS_LIVE 1＝接）要上面兩個加上 IPC fd 都接得上。
+// 推文列的「月/日 時:分」：upstream 6dca4b5 前後把 Cdate_mdHM 改成吃 time_t（傳值），吃 time4_t 指標的
+// 另名 Cdate_mdHM4（bbs.c#recommend 用它）。LIVE_DATE_KIND 1＝Cdate_mdHM4(&now)、0＝舊的 Cdate_mdHM(&now)。
+#ifndef LIVE_DATE_KIND
+#define LIVE_DATE_KIND -1
+#endif
+#if LIVE_DATE_KIND == 1
+#define LIVE_DATE() Cdate_mdHM4(&now)
+#elif LIVE_DATE_KIND == 0
+#define LIVE_DATE() Cdate_mdHM(&now)
+#endif
+// 實況模式（HAS_LIVE 1＝接）要上面幾個加上 IPC fd 都接得上。
 #ifndef HAS_LIVE
 #define HAS_LIVE -1
 #endif
-#if HAS_LIVE == 1 && (LIVE_FMT < 0 || IPC_HANDLER_KIND < 0 || HAS_IPC_FD != 1)
-#error "HAS_LIVE needs LIVE_FMT, IPC_HANDLER_KIND and HAS_IPC_FD"
+#if HAS_LIVE == 1 && (LIVE_FMT < 0 || LIVE_DATE_KIND < 0 || IPC_HANDLER_KIND < 0 || HAS_IPC_FD != 1)
+#error "HAS_LIVE needs LIVE_FMT, LIVE_DATE_KIND, IPC_HANDLER_KIND and HAS_IPC_FD"
 #endif
 
 static void die(const char *m) { fprintf(stderr, "driver: %s\n", m); exit(2); }
@@ -204,7 +242,40 @@ int __wrap_poll(struct pollfd *fds, nfds_t n, int timeout)
 // cache.c#board_format_moderators 換回 id：先 passwd_query（沒有 .PASSWDS 就 exit(1)），
 // 查不到且 firstlogin＝0 才退回 getuserid（SHM->userid）。driver 不造 .PASSWDS ⇒ 以
 // --wrap=passwd_query 一律回「查不到」，id 寫在 SHM->userid。
-// BH_MODERATORS 1＝moderators[]、0＝舊的 char BM[]、-1＝都不認得（板主欄留空）。
+// a99d018 起帳號在 person.svc（SHM->userid 拿掉）：user_t.unum 是 PERSON_TAG|person ID
+// （person_shm.c#user_set_person），名字經 user_name／person_userid 問 person SHM 或 person.svc。
+// driver 沒有 person SHM ⇒ --wrap 這兩個，從 driver 自己的表查（person ID＝表的 index＋1）。
+// BH_MODERATORS 2＝person ID、1＝moderators[]＋SHM->userid、0＝舊的 char BM[]、-1＝都不認得（板主欄留空）。
+#if BH_MODERATORS == 2
+#define MAX_PERSONS 32
+static char driver_persons[MAX_PERSONS][IDLEN + 1];
+static int driver_person_count = 0;
+
+static uint32_t driver_person(const char *id)
+{
+    for (int i = 0; i < driver_person_count; i++)
+        if (!strcasecmp(driver_persons[i], id)) return (uint32_t)i + 1;
+    if (driver_person_count == MAX_PERSONS) die("persons full");
+    STRLCPY(driver_persons[driver_person_count], id);
+    return (uint32_t)++driver_person_count;
+}
+
+int __wrap_person_userid(uint32_t person_id, char *buf, size_t sz)
+{
+    if (person_id < 1 || person_id > (uint32_t)driver_person_count) return -1;
+    strlcpy(buf, driver_persons[person_id - 1], sz);
+    return 0;
+}
+WRAP_SIG(person_userid);
+
+// user_name 跟 person_userid 在同一個 .o：--wrap 攔不到檔內呼叫 ⇒ 兩個都包。
+int __wrap_user_name(const user_t *u, char *buf, size_t sz)
+{
+    uint32_t person = user_person(u);
+    return person ? __wrap_person_userid(person, buf, sz) : -1;
+}
+WRAP_SIG(user_name);
+#endif
 #if BH_MODERATORS == 1
 int __wrap_passwd_query(int num, userec_t *buf)
 {
@@ -230,7 +301,14 @@ WRAP_SIG(pwcuSetCommentTheme);
 
 static void set_moderators(boardheader_t *bh, const char *bms)
 {
-#if BH_MODERATORS == 1
+#if BH_MODERATORS == 2
+    char tmp[IDLEN * 3 + 3];
+    STRLCPY(tmp, bms);
+    int m = 0;
+    for (char *save = NULL, *id = strtok_r(tmp, "/", &save); id && m < MAX_BMs;
+         id = strtok_r(NULL, "/", &save))
+        user_set_person(&bh->moderators[m++], driver_person(id));
+#elif BH_MODERATORS == 1
     char tmp[IDLEN * 3 + 3];
     STRLCPY(tmp, bms);
     int m = 0;
@@ -333,7 +411,7 @@ int __wrap_ipc_read_packet(int fd, ipc_hdr_t *hdr, void *payload_buf, size_t buf
     const char *myid = "bob";
     int maxlength = 78 - 3 - 6 - 1 - 6 - (int)strlen(myid);
     char tail[STRLEN];
-    SNPRINTF(tail, " %s", Cdate_mdHM(&now));
+    SNPRINTF(tail, " %s", LIVE_DATE());
     char formatted[STRLEN * 2];
     FormatCommentString(formatted, sizeof(formatted), 0, myid, maxlength, msg, tail);
     // post.c 送出前去掉行尾換行（ipc_pub 那段）。
@@ -532,22 +610,22 @@ static char wb_from[MAX_WB][IDLEN + 1];
 static char wb_text[MAX_WB][76];
 static int wb_count = 0;
 
-// 寄件人各佔一個 SHM->uinfo（在線）。WMSG_KIND 2：照 ipc.svc 投遞的樣子交給 chat_on_write_deliver，
+// 寄件人各佔一個 UINFO（線上使用者表）。WMSG_KIND 2：照 ipc.svc 投遞的樣子交給 chat_on_write_deliver，
 // 以 non-modal 收（同 livepost.c 的實況模式：只記進 chat store、不當場彈出等鍵）。
 // WMSG_KIND 1／0：訊息照 common/bbs/message.c#write_message_full 填進 currutmp->msgs ——
 // 不直接呼叫它：它會對收件人（＝自己）送 SIGUSR2。
-#if WMSG_KIND >= 0
+#if WMSG_KIND >= 0 && defined(UINFO)
 static void inject_waterballs(void)
 {
     int users = 0;
     for (int i = 0; i < wb_count; i++) {
         int slot = 0;
         for (int u = 1; u <= users; u++)
-            if (strcmp(SHM->uinfo[u].userid, wb_from[i]) == 0)
+            if (strcmp(UINFO[u].userid, wb_from[i]) == 0)
                 slot = u;
         if (!slot) {
             slot = ++users;
-            userinfo_t *u = &SHM->uinfo[slot];
+            userinfo_t *u = &UINFO[slot];
             STRLCPY(u->userid, wb_from[i]);
             u->pid = 10000 + slot;
             u->UT_WMSG = UT_WMSG_ON;
@@ -557,7 +635,7 @@ static void inject_waterballs(void)
         memset(&w, 0, sizeof(w));
         STRLCPY(w.from_userid, wb_from[i]);
         STRLCPY(w.to_userid, currutmp->userid);
-        w.from_pid = (uint32_t)SHM->uinfo[slot].pid;
+        w.from_pid = (uint32_t)UINFO[slot].pid;
         w.from_uslot = slot;
         w.msgmode = MSGMODE_WRITE;
         w.timestamp = (uint32_t)now;
@@ -567,7 +645,7 @@ static void inject_waterballs(void)
         chat_set_nonmodal(prev);
 #else
         msgque_t *m = &currutmp->msgs[i];
-        m->pid = SHM->uinfo[slot].pid;
+        m->pid = UINFO[slot].pid;
         STRLCPY(m->userid, wb_from[i]);
         m->msgmode = MSGMODE_WRITE;
         STRLCPY(m->last_call_in, wb_text[i]);
@@ -973,20 +1051,36 @@ int __wrap_main(int argc, char *argv[])
     SHM->size = sizeof(SHM_t);
     SHM->loaded = 1;
     // upstream 5b0a994c 把 Btouchtime／Ftouchtime 改名 deprecated_*（行為不變），ee77f6c3 起沒人讀。
-    // HAS_DEPRECATED_TOUCH 1＝新名、0＝舊名、-1＝都不認得（只寫 Ptouchtime）。
+    // a99d018 起 SHM 只剩 Ptouchtime（兩個 deprecated_* 拿掉了）。
+    // HAS_DEPRECATED_TOUCH 1＝新名、0＝舊名、2＝都拿掉了、-1＝認不得（2 跟 -1 寫的一樣，只寫 Ptouchtime；
+    // 2 排在候選值最後：前兩個都編不過才是「拿掉了」，不算降級）。
 #if HAS_DEPRECATED_TOUCH == 1
     SHM->deprecated_Btouchtime = SHM->Ptouchtime = SHM->deprecated_Ftouchtime = 1;
 #elif HAS_DEPRECATED_TOUCH == 0
     SHM->Btouchtime = SHM->Ptouchtime = SHM->Ftouchtime = 1;
+#elif HAS_DEPRECATED_TOUCH == 2
+    SHM->Ptouchtime = 1;
 #else
     SHM->Ptouchtime = 1;
 #endif
     bcache = SHM->bcache;
 
-    currutmp = &SHM->uinfo[0];
+#if UTMP_KIND == 1
+    UTMP = calloc(1, sizeof(utmp_shm_t));
+    if (!UTMP) die("calloc utmp");
+    UTMP->version = UTMP_SHM_VERSION;
+    UTMP->size = sizeof(utmp_shm_t);
+    UTMP->ready = 1;
+#endif
+#ifdef UINFO
+    currutmp = &UINFO[0];
+#else
+    currutmp = calloc(1, sizeof(userinfo_t));
+    if (!currutmp) die("calloc currutmp");
+#endif
     STRLCPY(pwcuser.userid, "tester");
     STRLCPY(currutmp->userid, "tester");
-    pwcuser.userlevel = PERM_BASIC | PERM_CHAT | PERM_PAGE | PERM_POST | PERM_LOGINOK | PERM_READMAIL;
+    pwcuser.userlevel = PERM_BASIC | PERM_CHAT | PERM_PAGE | PERM_POST | DRIVER_PERM_ACCEPTED | PERM_READMAIL;
     // 登入流程走完的旗標（mbbsd.c#user_login 最後才設）：Ctrl+Z 快速切換（menu.c#ZA_Select）、
     // Ctrl+U 等全域鍵沒有它一律不理。
     is_login_ready = 1;
@@ -1033,6 +1127,12 @@ int __wrap_main(int argc, char *argv[])
     term_set_size(80, rows);
     initscr();
 
+#if NEWMAIL_KIND == 1
+    // alerts_get 第一次被叫才看信箱（mail.c#load_mailalert，登入時的那一次 driver 沒走）：seed 的 L 信是未讀的
+    // ⇒ 每個場景的標題列都會變成「你有新信件」、主功能表游標停在 Mail。照 NEWMAIL_KIND 0 的樣子（alerts
+    // 只有 menu:newmail 會設）先載入再清掉。
+    alerts_clear(ALERT_NEW_MAIL);
+#endif
     const char *entry = argv[3];
     if (strncmp(entry, "read:", 5) == 0) {
         // currboard 先清空：brc_initial_board 看到同名會走捷徑、不設 currbid。
@@ -1051,7 +1151,13 @@ int __wrap_main(int argc, char *argv[])
         main_menu();
     } else if (strcmp(entry, "menu:newmail") == 0) {
         // 有新信：menu.c#redraw_title 看 ISNEWMAIL 把標題列中段換成「你有新信件」。
+#if NEWMAIL_KIND == 1
+        alerts_add(ALERT_NEW_MAIL);
+#elif NEWMAIL_KIND == 0
         currutmp->alerts |= ALERT_NEW_MAIL;
+#else
+        die("menu:newmail: 新信旗標認不得（NEWMAIL_KIND）");
+#endif
         main_menu();
     } else if (strncmp(entry, "wmsg:", 5) == 0) {
 #if WMSG_KIND < 0

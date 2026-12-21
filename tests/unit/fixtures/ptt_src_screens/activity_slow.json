@@ -6,7 +6,7 @@
   {
    "name": "board-slow",
    "keys": "",
-   "bytes": "\u001b[?7l\u001b[?2026h\u001b[H\u001b[2J\u001b[H\u001b[2J\u001b[H\u001b[2J\u001b[1;37;46m  ¨Ï¥Î­­¨î  \u001b[0;30;47m  ­­³t¤¤                                                           \u001b[3;3H\u001b[0;1;31mplaceholder slow reason from activity.svc\r\u001b[24;1H\u001b[34;44m ¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e\u001b[0;1;37;44m ½Ð«ö¥ô·NÁäÄ~Äò \u001b[34m¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e  \u001b[m\u001b[?2026l"
+   "bytes": "\u001b[?7l\u001b[H\u001b]8;;\u001b\\\u001b[6n\r\u001b[K\u001b[?2026h\u001b[H\u001b[2J\u001b[H\u001b[2J\u001b[H\u001b[2J\u001b[1;37;46m  ¨Ï¥Î­­¨î  \u001b[0;30;47m  ­­³t¤¤                                                           \u001b[3;3H\u001b[0;1;31mplaceholder slow reason from activity.svc\r\u001b[24;1H\u001b[34;44m ¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e\u001b[0;1;37;44m ½Ð«ö¥ô·NÁäÄ~Äò \u001b[34m¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e¢e  \u001b[m\u001b[?2026l"
   },
   {
    "name": "list",
