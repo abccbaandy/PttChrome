@@ -46,7 +46,8 @@ describe("root：@grpc/grpc-js（經 @firebase/firestore）", () => {
   });
 });
 
-describe.each(["proxy/imgur-worker", "proxy/ptt-announcements-worker"])(
+// proxy/imgur-worker 已升到 miniflare 改 pin undici 8.x（≥ 修補版）的 wrangler，pin 已拆，不在此列。
+describe.each(["proxy/ptt-announcements-worker"])(
   "%s：undici（經 wrangler → miniflare）",
   (dir) => {
     const PATCHED = "7.30.1"; // GHSA-xjj6-f33q-929c、GHSA-4qv8-2p9j-2685、GHSA-f72v-6w45-q472

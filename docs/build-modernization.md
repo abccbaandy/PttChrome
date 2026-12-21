@@ -30,7 +30,7 @@
 | base58 | 已內聯成 `image_url_detect.js#flickrBase58Decode` | 2014 年後無維護。**不可換 bs58**：Bitcoin 字母表順序不同會解錯（回歸 test 鎖字母表） |
 | `resolutions`／`overrides` | **只准為安全性 pin 而加**，每條都要在 `tests/unit/dependency_security_pins.test.js` 記上游範圍快照 | 舊的 `resolutions` 整塊是舊鏈 transitive dep 殘渣（`yarn why` 零 consumer）而刪；安全性 pin 用守護擋同樣的下場：上游一改範圍就紅，涵蓋修補版就拆 |
 | `@grpc/grpc-js`（firestore transitive，`~1.9.0`） | root `resolutions` pin `^1.13.6` | firestore 最新版仍宣告 `~1.9.0`，修補版只有 ≥1.13.6（1.9 線無 backport）；Dependabot alert 掛著不關，dismiss 又要人手去點。只影響 firestore 的 Node entry（`index.node.mjs`，integration 當 client 用）；瀏覽器 entry `index.esm.js` 不含 grpc。firebase 放寬範圍就拆 |
-| `undici`（proxy/*-worker 經 wrangler→miniflare，**精確 pin** `7.29.1`） | 兩個 worker 的 `overrides` pin `^7.30.1` | miniflare 精確 pin，最新 wrangler 也一樣；`npm audit fix` 只會給出降版 wrangler 的錯答案。只在本機 `wrangler dev`／deploy 工具鏈（Worker 執行時不含）。miniflare 升上去就拆。root 的 undici（node-gyp 的 `^6.25.0`）在範圍內，`yarn up -R undici` 就修得掉 |
+| `undici`（proxy/ptt-announcements-worker 經 wrangler→miniflare，**精確 pin** `7.29.1`） | 該 worker 的 `overrides` pin `^7.30.1` | 舊版 miniflare 精確 pin 有 CVE 的 undici 7.29.1；`npm audit fix` 只會給出降版 wrangler 的錯答案。只在本機 `wrangler dev`／deploy 工具鏈（Worker 執行時不含）。wrangler 4.176.0 帶的 miniflare 改 pin undici 8.13.1（≥ 修補版），所以 proxy/imgur-worker 升 wrangler 後已拆 pin；ptt-announcements-worker 升到同版 wrangler 時同樣拆掉。root 的 undici（node-gyp 的 `^6.25.0`）在範圍內，`yarn up -R undici` 就修得掉 |
 | classnames | 保留 | 仍維護、React 生態常青；clsx 更小但收益微小，不值得動 |
 | firebase／`@mantine/*`／react／react-dom | 保留 | 皆現行主流大版本 |
 | `@playwright/test`、`@testing-library/*`、husky、lint-staged、prettier、postcss 系 | 保留 | 現代且活躍；postcss-preset-mantine + postcss-simple-vars 是 Mantine 官方建議鏈 |
