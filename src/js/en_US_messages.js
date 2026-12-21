@@ -460,6 +460,9 @@ export const en_US = {
   "commentBar_arrow": {
     "message": "→"
   },
+  "commentBar_modernNotice": {
+    "message": "New comment system: comments carry no push/boo"
+  },
   "commentBar_placeholder": {
     "message": "Write a comment, Enter to post"
   },

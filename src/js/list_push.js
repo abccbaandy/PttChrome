@@ -15,13 +15,15 @@
 import { parseBoardKey, TITLE_ROW_UNICOLOR_COLS } from './screen_titles';
 import { listRowIdentity } from './long_push_anchor';
 import { parseListDate, pageArticleNums } from './comment_parse';
+import { parseModernCommentInput, modernPromptRowCount } from './push_screen';
 
 // CONFIRMED（pttbbs mbbsd/bbs.c#recommend）：
 //   outs("您覺得這篇文章 ");
 //   for i in RECTYPE_SIZE: (BRD_NO_DOWNVOTE 跳過 RECTYPE_BAD) prints("%d.", i+1); outs(ctype_long[i]); outc(' ');
 //   prints("[%d]? ", RECTYPE_DEFAULT+1);
 // ctype_long ＝ 值得推薦／給它噓聲／只加→註解，RECTYPE_DEFAULT＝0。
-const MENU_RE = /^您覺得這篇文章 1\.值得推薦 (2\.給它噓聲 )?3\.只加→註解 \[1\]\? *$/;
+// 新留言系統（CONFIG_RATING）的傳統推文模式另印一份，第 3 項是「只留言」（1／2 是留言之後另外評分）。
+const MENU_RE = /^您覺得這篇文章 1\.值得推薦 (2\.給它噓聲 )?3\.(?:只加→註解|只留言) \[1\]\? *$/;
 
 export function parseListPushMenu(lastRowText) {
   const m = MENU_RE.exec(String(lastRowText || ''));
@@ -36,6 +38,16 @@ export function parseListPushMenu(lastRowText) {
 //（推文列出現前），再接手會把兩段字接在一起送出去。
 const ARROW_NOTICE_RE = /^(作者本人|時間太近), 使用 → 加註方式/;
 const ARROW_PROMPT_RE = /^→ [A-Za-z][0-9A-Za-z]{1,11} *: *$/;
+
+// 新留言系統（CONFIG_NEST，push_screen.js 檔頭）：沒有型別選單是常態，按 X 直接進單行輸入列——
+// 底列 "<id>: "＋反白欄、上面幾列是 line prompt（最後一列「請輸入留言 (Tab/Ctrl-I 改為多行)」）。
+// 留言不帶推噓 ⇒ 跟只有 → 走同一條路（arrowOnly：不送類型鍵、內容從這一幀開始）。
+// 一樣只接**欄位還是空的**。coverRows ＝ line prompt 佔了底列之上幾列（推文列要一起蓋住）。
+export function parseListPushModernInput(rowTexts, rows) {
+  const input = parseModernCommentInput(rowTexts, rows);
+  if (!input || input.typed) return null;
+  return { coverRows: modernPromptRowCount(rowTexts, rows) };
+}
 
 export function parseListPushArrowOnly(noticeRowText, lastRowText) {
   const notice = String(noticeRowText || '');
@@ -68,12 +80,14 @@ export function listPushTarget(facts) {
   const rows = facts.rows || rowTexts.length;
   const menu = parseListPushMenu(rowTexts[rows - 1]);
   const arrow = menu ? null : parseListPushArrowOnly(rowTexts[rows - 2], rowTexts[rows - 1]);
-  if (!menu && !arrow) return null;
+  const modern = menu || arrow ? null : parseListPushModernInput(rowTexts, rows);
+  if (!menu && !arrow && !modern) return null;
   // 列表的頭兩件：row 0 看板標題（反白＋板名）、row 2 欄位表頭（反白＋「編號」）。
   if (!facts.row0Reversed || parseBoardKey(rowTexts[0]) == null) return null;
   if (!facts.row2Reversed || (rowTexts[2] || '').indexOf('編號') < 0) return null;
-  // 只有 → 時倒數第二列是 PTT 的說明，entry 區少一列。
-  const row = cursorMarkRow(rowTexts, arrow ? rows - 1 : rows);
+  // 只有 → 時倒數第二列是 PTT 的說明，entry 區少一列；新留言系統少 line prompt 那幾列。
+  // （游標列被 line prompt 蓋掉時找不到記號 ⇒ 認不出 ⇒ 原生。）
+  const row = cursorMarkRow(rowTexts, modern ? rows - modern.coverRows : arrow ? rows - 1 : rows);
   if (row == null) return null;
   const id = listRowIdentity(rowTexts[row]);
   const date = parseListDate(rowTexts[row]);
@@ -88,7 +102,11 @@ export function listPushTarget(facts) {
     board: parseBoardKey(rowTexts[0]),
     booAllowed: menu ? menu.booAllowed : false,
     // P91：PTT 已經直接進 → 輸入列（不送類型鍵）；notice 是 PTT 那一行原話。
-    arrowOnly: !!arrow,
+    // 新留言系統的直接輸入列也是 arrowOnly（留言本來就不帶推噓），notice 由推文列自己給。
+    arrowOnly: !!arrow || !!modern,
+    modern: !!modern,
+    // 推文列要往上多蓋幾列 PTT 的字（只有 → 的說明列、新留言系統的 line prompt）。
+    coverRows: modern ? modern.coverRows : arrow ? 1 : 0,
     notice: arrow ? arrow.notice : null
   };
 }
@@ -101,7 +119,8 @@ export function sameListPushTarget(a, b) {
     a.date === b.date &&
     a.row === b.row &&
     a.board === b.board &&
-    !!a.arrowOnly === !!b.arrowOnly);
+    !!a.arrowOnly === !!b.arrowOnly &&
+    !!a.modern === !!b.modern);
 }
 
 // TermBuf → listPushTarget 要的 facts（讀 buf 不讀 DOM：DOM 慢一幀）。

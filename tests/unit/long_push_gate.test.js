@@ -11,6 +11,7 @@ import {
   atPagerStatusRow,
   shouldInterceptPushKey,
   pushGateFacts,
+  isRatingFooter,
 } from "../../src/js/long_push_gate";
 
 // 真實底列（pmore 狀態列 ＋ part3 footer），取自 aid_navigation.test.js。
@@ -229,5 +230,20 @@ describe("pushGateFacts", () => {
     expect(pushGateFacts(undefined)).toBe(null);
     expect(pushGateFacts({})).toBe(null);
     expect(pushGateFacts({ buf: { pageState: 3 } })).toBe(null);
+  });
+});
+
+// issue 578：新留言系統（CONFIG_RATING）的 % 是評分（bbs.c#read_post_cmds 標「評分」）。
+describe("新留言系統的 % 是評分（issue 578）", () => {
+  const RATING_ROW =
+    "  瀏覽 第 1/2 頁 ( 45%)  目前顯示: 第 1~23 行 (y)回應(X)留言(%)評分(←)離開(h)說明 ";
+  test("狀態列寫著「評分」⇒ 不攔 %，X 照攔", () => {
+    expect(shouldInterceptPushKey(base({ key: "%", lastRowText: RATING_ROW }))).toBe(false);
+    expect(shouldInterceptPushKey(base({ key: "X", lastRowText: RATING_ROW }))).toBe(true);
+  });
+  test("舊系統（X% 都是推文）照舊攔 %", () => {
+    expect(shouldInterceptPushKey(base({ key: "%" }))).toBe(true);
+    expect(isRatingFooter(READ_ROW)).toBe(false);
+    expect(isRatingFooter(RATING_ROW)).toBe(true);
   });
 });

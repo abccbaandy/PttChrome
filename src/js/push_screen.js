@@ -38,6 +38,28 @@
 //      游標所在文章，recommend 不移動游標），所以狀態機對兩種落地都免疫。
 //
 // 詳見 docs/long-push.md 與 docs/pttbbs-screen-protocol.md §11.3。
+//
+// ---- 新留言系統（CONFIG_NEST，issue 578；PTT2 2026-11-28 上線、PTT1 預訂 2027-01-09）----
+// 同一個 bbs.c#comment 的 CONFIG_NEST 分支（CONFIG_RATING 跟著開 ⇒ COMMENT_STR＝「留言」，
+// 所有訊息裡的「推文」都換成「留言」）。新舊並存是常態 ⇒ 兩套字串都認：
+//
+//   1a' 型別選單  只有「傳統推文模式」(UF_LEGACY_RECOMMEND) ＋開放評分的看板才有，
+//                 "您覺得這篇文章 1.值得推薦 2.給它噓聲 3.只留言 [1]? "（1/2 是留言後另外評分）；
+//                 評過分之後不再問，line prompt 前面多一列「已評分過，使用留言方式」。
+//                 其餘一律**沒有型別選單**，按 X 直接進下面的 3'。沒有「作者本人／時間太近」。
+//   3' 內容輸入   vtuikit.c#vtextarea 的單行模式（vta_line）：line prompt 由上往下畫到底列之上
+//                 （可選「已評分過…」、第一則才有的 3 列「◆若要回覆前面留言…」說明、最後一列
+//                 "請輸入留言 (Tab/Ctrl-I 改為多行)"），底列是 "<id>:" ＋一格空白＋vgetstring 的
+//                 反白欄（len＝寬度＋1 ⇒ 反白欄寬－1＝可打的欄數，跟舊的 getdata 同一個算法）。
+//                 打超過一行或按 Tab ⇒ 轉進多行文字區（見 textArea），Enter 在那裡是換行不是送出。
+//   4' 確認       vta_ask 畫在**底列的上一列**（蓋掉 line prompt）："確定要送出嗎？[y/N]: "，
+//                 vgets 收 y＋Enter。底列還是 "<id>: 內容"。
+//   多行文字區    提示 "請輸入留言 (Enter換行, ^Y刪行, ^X送出, ^C取消)"；^X 之後 vans 在底列問
+//                 "確定要送出嗎? (Y/S)送出 [N/E]繼續編輯 (Q/A)放棄: "；有字時 ^C 先問
+//                 "確定要放棄嗎？[y/N]: "。
+//   評分選單      % 在開放評分的看板（bbs.c#vote_post_prompt）：
+//                 "您覺得這篇文章 1.值得推薦(推) 2.不喜歡(噓) 0.取消評分 V.評分明細 [1]? "
+//                 開頭跟型別選單一樣，**不是**推文流程（送 1 是評分，不會進輸入列）。
 
 import { COMMENT_TIME_RE } from './string_util';
 
@@ -51,16 +73,17 @@ const VMSG_FLOAT = '[按任意鍵繼續]';
 // 後兩條（與下面的「您被設退文」）是 check_cooldown 的訊息，上游 92228430（2026-09-25）
 // 已整段移除；PTT 實跑的是私有 commit，舊 server 仍可能送 ⇒ 保留做新舊相容，認得到
 // 也只是多一種「可以等」的分類，不會誤判。
+// 「推文」在新留言系統（CONFIG_RATING）一律是「留言」（config.h#COMMENT_STR），兩種都認。
 const COOLDOWN_RE = [
-  /本板禁止快速連續推文/, // bbs.c#comment  板主可設 5-240 秒
-  /本文已過長, ?禁止快速連續推文/, // bbs.c#comment  >100KiB 文章固定 10 秒
+  /本板禁止快速連續(?:推文|留言)/, // bbs.c#comment  板主可設 5-240 秒
+  /本文已過長, ?禁止快速連續(?:推文|留言)/, // bbs.c#comment  >100KiB 文章固定 10 秒
   /冷靜一下吧/, // 舊 bbs.c#check_cooldown BRD_COOLDOWN
   /間隔太近囉/ // 舊 bbs.c#check_cooldown REJECT_FLOOD_POST
 ];
 
 // 有秒數但**等完照樣擋**（舊 check_cooldown 的 posttimesof == 0xf 懲罰狀態，見上），
 // 以及使用者定案要中止的「同一分鐘 >60 則」（bbs.c#comment）。
-const FATAL_WITH_TIME_RE = [/您被設退文/, /系統禁止短時間內大量推文/];
+const FATAL_WITH_TIME_RE = [/您被設退文/, /系統禁止短時間內大量(?:推文|留言)/];
 
 // 內容輸入列／確認列的共同前綴：型別符 ＋ 空白 ＋ id ＋（可選補空白）＋ ':'。
 // id 規則同 comment_parse.js 的 COMMENT_RE（common/bbs/names.c#is_validuserid：
@@ -74,7 +97,9 @@ const CONFIRM_TEXT = ' 確定[y/N]:';
 // 而是 vans("此板目前禁推，要以管理身份強制推文嗎？ [y/N]: ")。強制推文會寫進看板的 modlog
 // ⇒ 一定要使用者自己決定，我們不答 y；Ctrl-C 收掉（vans 回 0 ⇒ FULLUPDATE 回原畫面）。
 // 不認的話這一幀是 'other' ⇒ 按 X 那一步逾時，prompt 留在畫面上、錯誤訊息寫「沒有回應」。
-const FORCE_COMMENT_TEXT = '此板目前禁推，要以管理身份強制推文嗎？';
+// 之後 upstream 改成 "此板目前禁止" COMMENT_STR "，要以管理身份強制" COMMENT_STR "嗎？"（COMMENT_STR＝
+// 推文／新留言系統的留言）⇒ 三種寫法都認。
+const FORCE_COMMENT_RE = /^此板目前禁(?:推|止(?:推文|留言))，要以管理身份強制(?:推文|留言)嗎？/;
 export const FORCE_COMMENT_MESSAGE = '此板目前禁推。要以板主身份強制推文，請在原生畫面按 X 自己回答。';
 
 // 已完成的推文列（判 IP 記錄板用）。時間戳前若有一個獨立的 IPv4 token，
@@ -170,19 +195,92 @@ export function parseContentDenied(rowTexts, rows) {
   return reason.length ? '內容檢查未送出：' + reason.join(' ') : '內容檢查未送出';
 }
 
+// ---------------------------------------------------------------------------
+// 新留言系統（CONFIG_NEST）的輸入畫面（bbs.c#comment → vtuikit.c#vtextarea）
+// ---------------------------------------------------------------------------
+
+// 單行模式的 line prompt 最後一列（bbs.c#comment 的 line_prompt：請輸入 COMMENT_STR＋說明）。
+const MODERN_LINE_PROMPT_RE = /^請輸入(?:留言|推文) \(Tab\/Ctrl-I 改為多行\)\s*$/;
+// 多行文字區的提示（bbs.c#comment 的 prompt）。畫在文字區上方，列號隨行數變。
+const MODERN_AREA_PROMPT_RE = /^請輸入(?:留言|推文) \(Enter換行, \^Y刪行, \^X送出, \^C取消\)\s*$/;
+// vta_ask（單行模式按 Enter 之後，畫在底列的上一列）。
+const MODERN_CONFIRM_TEXT = '確定要送出嗎？[y/N]:';
+// 多行文字區 ^X 之後的 vans（底列）。
+const MODERN_AREA_CONFIRM_TEXT = '確定要送出嗎? (Y/S)送出 [N/E]繼續編輯 (Q/A)放棄:';
+// 多行文字區有字時 ^C 的 vans（底列）。
+const MODERN_GIVE_UP_TEXT = '確定要放棄嗎？[y/N]:';
+// 底列：line_prefix "%.*s:"（id，對齊板補的空白已經去掉）＋ 一格空白 ＋ 反白欄。
+// 小天使匿名時是小天使暱稱（不是合法 id）⇒ 冒號前收任何不含空白的字，帳號另外驗。
+const MODERN_INPUT_RE = /^(\S{1,40}?): /;
+const USER_ID_RE = /^[A-Za-z][0-9A-Za-z]{1,11}$/;
+// 評分選單（bbs.c#vote_post_prompt）：跟型別選單同樣以「您覺得這篇文章 」開頭，靠「0.取消評分」分開。
+const RATING_MENU_TEXT = '0.取消評分';
+// 傳統推文模式的型別選單第 3 項（bbs.c#comment 的 CONFIG_RATING 分支）。
+const COMMENT_ONLY_TEXT = '3.只留言';
+
+// 新留言系統的單行輸入列 → { userId, typed }；認不出回 null。
+// 兩要素：底列的上一列是 line prompt 的最後一列、底列是 "<名字>: "。
+// userId：名字是合法帳號才給（小天使暱稱給 null）；typed：反白欄裡已經打的字（去掉尾端空白）。
+export function parseModernCommentInput(rowTexts, rows) {
+  const n = rows == null ? (rowTexts ? rowTexts.length : 0) : rows;
+  if (!rowTexts || n < 2) return null;
+  if (!MODERN_LINE_PROMPT_RE.test(String(rowTexts[n - 2] || ''))) return null;
+  const last = String(rowTexts[n - 1] || '');
+  const m = MODERN_INPUT_RE.exec(last);
+  if (!m) return null;
+  return {
+    userId: USER_ID_RE.test(m[1]) ? m[1] : null,
+    typed: last.slice(m[0].length).replace(/\s+$/, '')
+  };
+}
+
+// 新留言系統的 line prompt 佔了底列之上幾列（含「請輸入留言」那一列）——列表推文列要蓋住它們。
+// 往上收「已評分過，使用留言方式」與第一則才有的「◆若要回覆前面留言…」三列說明；
+// 認不出的列就停（最少 1 列）。不是新留言系統的輸入列回 0。
+const MODERN_HINT_ROW_RES = [
+  /^已評分過，使用留言方式\s*$/,
+  /^◆若要回覆前面(?:留言|推文)，/,
+  /^ {2}如 >>5 或 >>5-8 /,
+  /^ {2}此類標註在網頁上會變成連結。\s*$/
+];
+export function modernPromptRowCount(rowTexts, rows) {
+  const n = rows == null ? (rowTexts ? rowTexts.length : 0) : rows;
+  if (!parseModernCommentInput(rowTexts, n)) return 0;
+  let count = 1;
+  for (let y = n - 3; y >= 0; --y) {
+    const t = String(rowTexts[y] || '');
+    if (!MODERN_HINT_ROW_RES.some((re) => re.test(t))) break;
+    ++count;
+  }
+  return count;
+}
+
+function hasModernAreaPrompt(rowTexts, n) {
+  for (let y = 0; y < n - 1; ++y) if (MODERN_AREA_PROMPT_RE.test(String(rowTexts[y] || ''))) return true;
+  return false;
+}
+
 // server 這一幀在等我們做什麼？rowTexts ＝ 原生 24 列的純文字（facts.rowTexts）。
 // 回 { kind, ... }：
-//   'typeMenu'    型別選單（booAllowed ＝ 這塊板讓不讓噓）
-//   'inputPrompt' 內容輸入列（userId ＝ 從 prompt 讀到的自己的帳號）
-//   'confirm'     確定[y/N]
+//   'typeMenu'    型別選單（booAllowed ＝ 這塊板讓不讓噓；commentOnly ＝ 新留言系統的傳統推文模式，
+//                 第 3 項是「只留言」）
+//   'inputPrompt' 內容輸入列（userId ＝ 從 prompt 讀到的自己的帳號；modern ＝ 新留言系統的單行
+//                 輸入列，type 是 null）
+//   'confirm'     確定[y/N]／新留言系統的「確定要送出嗎？[y/N]」（modern）
 //   'angel'       小天使匿名詢問
 //   'forceComment' 禁推板問板主要不要強制推文（message；不能替使用者答，Ctrl-C 收掉）
 //   'cooldown'    可以等的冷卻（waitSec / message）
 //   'fatal'       等了也沒用的擋人訊息（message）
+//   'ratingMenu'  % 的評分選單（不是推文流程；Ctrl-C 收掉）
+//   'textArea'    新留言系統的多行文字區（Ctrl-C 離開）
+//   'areaConfirm' 多行文字區 ^X 之後的「確定要送出嗎? (Y/S)…」
+//   'giveUp'      多行文字區有字時 ^C 的「確定要放棄嗎？[y/N]」
 //   'other'       都不是（呼叫端自行判斷是不是已經回到文章／列表）
+// 新留言系統的確認列與輸入列要看底列的上一列 ⇒ 呼叫端要給整個畫面（至少最後兩列）。
 export function classifyPushScreen(rowTexts, rows) {
   const n = rows == null ? (rowTexts ? rowTexts.length : 0) : rows;
   const last = String((rowTexts && rowTexts[n - 1]) || '');
+  const above = String((rowTexts && n >= 2 && rowTexts[n - 2]) || '');
 
   const denied = parseContentDenied(rowTexts, n);
   if (denied !== null) return { kind: 'fatal', message: denied };
@@ -201,15 +299,28 @@ export function classifyPushScreen(rowTexts, rows) {
     return { kind: 'fatal', message: vmsg };
   }
 
-  if (last.indexOf('您覺得這篇文章 ') === 0)
-    return { kind: 'typeMenu', booAllowed: last.indexOf('2.') >= 0 };
+  if (last.indexOf('您覺得這篇文章 ') === 0) {
+    if (last.indexOf(RATING_MENU_TEXT) >= 0) return { kind: 'ratingMenu' };
+    const menu = { kind: 'typeMenu', booAllowed: last.indexOf('2.') >= 0 };
+    if (last.indexOf(COMMENT_ONLY_TEXT) >= 0) menu.commentOnly = true;
+    return menu;
+  }
 
-  if (last.indexOf('要使用小天使匿名推文嗎？') >= 0) return { kind: 'angel' };
+  if (/要使用小天使匿名(?:推文|留言)嗎？/.test(last)) return { kind: 'angel' };
 
-  if (last.indexOf(FORCE_COMMENT_TEXT) === 0 && last.indexOf('[y/N]') > 0)
+  if (FORCE_COMMENT_RE.test(last) && last.indexOf('[y/N]') > 0)
     return { kind: 'forceComment', message: FORCE_COMMENT_MESSAGE };
 
   if (last.indexOf(CONFIRM_TEXT) >= 0) return { kind: 'confirm' };
+
+  // 新留言系統（vtuikit.c#vtextarea）。vans 的兩種都在底列；vta_ask 在底列的上一列。
+  if (last.indexOf(MODERN_AREA_CONFIRM_TEXT) === 0) return { kind: 'areaConfirm' };
+  if (last.indexOf(MODERN_GIVE_UP_TEXT) === 0) return { kind: 'giveUp' };
+  if (above.indexOf(MODERN_CONFIRM_TEXT) === 0 && MODERN_INPUT_RE.test(last))
+    return { kind: 'confirm', modern: true };
+  const modern = parseModernCommentInput(rowTexts, n);
+  if (modern) return { kind: 'inputPrompt', type: null, modern: true, userId: modern.userId, typed: modern.typed };
+  if (rowTexts && hasModernAreaPrompt(rowTexts, n)) return { kind: 'textArea' };
 
   // 內容輸入列：型別符 + id + ':' 且**沒有行尾時間戳**（有時間戳的是已完成的推文
   // 列，不是可以打字的地方——舊的 parsePushInitText（已移除）當年漏了這條，把第一則 → 推文

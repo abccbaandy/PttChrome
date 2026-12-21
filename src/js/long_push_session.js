@@ -84,6 +84,18 @@ const COOLDOWN_SLACK_MS = 1000;
 // 4 步是最壞情況的預算：小天使板（BRD_ANGELANONYMOUS）上 Ctrl-C 會被 vans 當成
 // 「非 n」＝匿名 YES ⇒ 匿名詢問 → 輸入列 → 取消，比一般情況多一步。
 const MAX_ABORT_STEPS = 4;
+
+// 收尾時每一種畫面要送什麼鍵（vtuikit.c 的兩個 vans 要回答，不是按 Ctrl-C）：
+//   橫幅（cooldown／fatal）    任意鍵
+//   giveUp「確定要放棄嗎？[y/N]」 y＋Enter（我們就是要放棄）
+//   areaConfirm「確定要送出嗎? (Y/S)… (Q/A)放棄」 q＋Enter
+//   其餘（輸入列、確認列、型別／評分選單、多行文字區） Ctrl-C
+export function abortKeyFor(c) {
+  if (c.kind === 'cooldown' || c.kind === 'fatal') return KEY_DISMISS;
+  if (c.kind === 'giveUp') return 'y\r';
+  if (c.kind === 'areaConfirm') return 'q\r';
+  return KEY_ABORT;
+}
 // 每一則最多重新定位一次。定位完還對不上就是我們迷路了 —— 這種時候再送 X 等於
 // 亂推，寧可停手把剩下的內容還給使用者。
 const MAX_RELOCATIONS = 1;
@@ -100,6 +112,8 @@ const MSG = {
   cursorUnreadable: '讀不出游標所在的文章',
   aidUnreadable: '讀不到文章代碼',
   unknownScreen: '看不出現在的畫面',
+  // 按 X 出現評分選單或多行文字區（新留言系統的畫面，但不是我們按 X 該到的那一格）。
+  unexpectedScreen: '按 X 之後出現沒預期的畫面，已收掉；請在原生畫面按 X 自己留言',
   noResponse: 'PTT 沒有回應'
 };
 
@@ -159,6 +173,9 @@ LongPushSession.prototype = {
     this._ipLogged = null;
     // 推文輸入列的反白欄寬（term_buf.inputFieldWidth）＝maxlength，量到過就以它為準。
     this._fieldWidth = null;
+    // 新留言系統（CONFIG_NEST，push_screen.js 檔頭）：看過它的輸入列／傳統推文模式選單就是 true。
+    // 單則上限改用 vtextarea 的寬度（量不到欄寬時 pushMaxBytes 的 modern 分支）。
+    this._modern = false;
     this._maxBytes = pushMaxBytes({});
     this._cancelling = false;
     this._abortSteps = 0;
@@ -462,6 +479,7 @@ LongPushSession.prototype = {
           ? armed.screen.ipLogged
           : null;
       this._fieldWidth = (armed.screen && armed.screen.fieldWidth) || null;
+      this._modern = !!(armed.screen && armed.screen.modern);
       const landed = armed.landedInArticle;
       this.disarm();
       this._prologue();
@@ -506,13 +524,15 @@ LongPushSession.prototype = {
       const rowTexts = [];
       for (let r = 0; r < rows; ++r) rowTexts.push(this._termBuf.getRowText(r, 0, this._termBuf.cols));
       const screen = classifyPushScreen(rowTexts, rows);
-      if (screen.kind !== 'inputPrompt' || screen.type !== '→') return false;
+      // 新留言系統（now.modern）是直接進單行輸入列；舊系統是 → 輸入列。
+      if (screen.kind !== 'inputPrompt' || (now.modern ? !screen.modern : screen.type !== '→')) return false;
       arrowScreen = { screen: screen, result: { fieldWidth: this._measureField(), rowTexts: rowTexts } };
     }
     const text = String(o.text || '');
     this._reset();
     this._text = text;
-    this._maxBytes = o.maxBytes || pushMaxBytes({});
+    this._modern = !!now.modern;
+    this._maxBytes = o.maxBytes || pushMaxBytes({ modern: this._modern });
     this._recount();
     if (!this._total) return false;
     // 只有 → 時之後的分段也是 →（過了 90 秒 PTT 改給類型選單，也要選 →，不可以變成推）。
@@ -798,7 +818,7 @@ LongPushSession.prototype = {
     const screen = {};
     // forceComment（禁推板問板主要不要強制推）：不替使用者答 ⇒ 跟擋人橫幅一樣算不能推，
     // 收尾的 Ctrl-C 收掉 prompt，訊息帶回去叫他自己在原生畫面按。
-    const blocked = c.kind === 'fatal' || c.kind === 'forceComment';
+    const blocked = c.kind === 'fatal' || c.kind === 'forceComment' || c.kind === 'ratingMenu' || c.kind === 'textArea';
     if (blocked) {
       this._preflightScreen = null;
     } else if (c.kind === 'cooldown') {
@@ -806,6 +826,12 @@ LongPushSession.prototype = {
       screen.cooldownMessage = c.message;
     } else if (c.kind === 'typeMenu') {
       screen.booAllowed = !!c.booAllowed;
+      // 新留言系統的傳統推文模式（第 3 項「只留言」）：1／2 是留言之後另外評分。
+      if (c.commentOnly) this._modern = screen.modern = true;
+    } else if (c.kind === 'inputPrompt' && c.modern) {
+      // 新留言系統：沒有型別選單是常態，不是被降級成 →（留言本來就不帶推噓）。
+      this._modern = screen.modern = true;
+      if (c.userId) screen.userId = c.userId;
     } else {
       // inputPrompt / angel：型別選單被跳過 ⇒ 這次一定是 →（bbs.c#comment 作者本人／時間太近分支）。
       screen.degraded = true;
@@ -822,7 +848,7 @@ LongPushSession.prototype = {
       this._preflightScreen = screen;
     }
 
-    const message = c.message;
+    const message = c.message || (blocked ? MSG.unexpectedScreen : null);
     this._abortSteps = 0;
     this._enqueueAbort(
       function() {
@@ -904,8 +930,19 @@ LongPushSession.prototype = {
         self._fail(c.message, 'ptt');
       });
     }
+    if (c.kind === 'ratingMenu' || c.kind === 'textArea') {
+      // 按 X 不該出現的畫面（評分選單、多行文字區）：不猜著送內容，Ctrl-C 收掉再停手。
+      const self = this;
+      this._abortSteps = 0;
+      return this._enqueueAbort(function() {
+        self._fail(MSG.unexpectedScreen);
+      });
+    }
     if (c.kind === 'cooldown') return this._enqueueDismissAndWait(c);
-    if (c.kind === 'typeMenu') return this._enqueueType();
+    if (c.kind === 'typeMenu') {
+      if (c.commentOnly) this._modern = true;
+      return this._enqueueType();
+    }
     if (c.kind === 'angel') return this._enqueueAngel();
     // inputPrompt：作者本人／90 秒內連推的降級分支，沒有型別選單可選。
     this._enqueueContent(c, result);
@@ -955,6 +992,7 @@ LongPushSession.prototype = {
   _enqueueContent: function(screen, result) {
     // 這一幀的反白欄寬就是 maxlength（權威）；量不到才退回公式：prompt 上的帳號
     // ＋畫面上已完成的推文列有沒有 IP 欄（判不出來時取較短的那個＝安全方向）。
+    if (screen.modern) this._modern = true;
     this._calibrate(screen.userId, result && result.fieldWidth, result && result.rowTexts);
     this._recount();
 
@@ -1273,6 +1311,7 @@ LongPushSession.prototype = {
     const aligned = detectAlignedComments(rowTexts || null);
     if (aligned !== null) this._alignedCmt = aligned;
     this._maxBytes = pushMaxBytes({
+      modern: this._modern,
       fieldWidth: this._fieldWidth,
       userId: this._userId,
       ipLogged: this._ipLogged,
@@ -1307,16 +1346,17 @@ LongPushSession.prototype = {
         });
       };
     const lost = onLost || settled;
+    // 整個畫面都要：新留言系統的輸入列／確認列要看底列的上一列（push_screen.js 檔頭）。
     const rows = this._termBuf.rows;
-    const last = this._termBuf.getRowText(rows - 1, 0, this._termBuf.cols);
-    const c = classifyPushScreen([last], 1);
+    const rowTexts = [];
+    for (let r = 0; r < rows; ++r) rowTexts.push(this._termBuf.getRowText(r, 0, this._termBuf.cols));
+    const c = classifyPushScreen(rowTexts, rows);
     if (c.kind === 'other' || this._abortSteps >= MAX_ABORT_STEPS) {
       settled();
       return;
     }
     this._abortSteps++;
-    const keys =
-      c.kind === 'cooldown' || c.kind === 'fatal' ? KEY_DISMISS : KEY_ABORT;
+    const keys = abortKeyFor(c);
     this._queue.enqueue({
       kind: 'longpush-abort',
       keys: keys,

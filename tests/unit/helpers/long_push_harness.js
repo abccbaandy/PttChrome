@@ -16,6 +16,19 @@ export const PROMPT = "推 testuser: ";
 export const ARROW_PROMPT = "→ testuser: ";
 export const TYPE_MENU = "您覺得這篇文章 1.值得推薦 2.給它噓聲 3.只加→註解 [1]? ";
 export const CONFIRM = "推 testuser: 內容                        確定[y/N]:";
+// 新留言系統（CONFIG_NEST，push_screen.js 檔頭；bbs.c#comment → vtuikit.c#vtextarea）。
+// 單行輸入：底列 "<id>: "＋反白欄（len＝60＋1），上一列是 line prompt 的最後一列。
+export const MODERN_LINE_PROMPT = "請輸入留言 (Tab/Ctrl-I 改為多行)";
+export const MODERN_INPUT = "testuser: ";
+export const MODERN_FIELD_WIDTH = 61;
+// Enter 之後 vta_ask 蓋在底列的上一列，底列還是打好的內容。
+export const MODERN_CONFIRM = "確定要送出嗎？[y/N]: ";
+// 傳統推文模式＋開放評分的看板（bbs.c#comment 的 CONFIG_RATING 分支）。
+export const LEGACY_RATING_MENU = "您覺得這篇文章 1.值得推薦 2.給它噓聲 3.只留言 [1]? ";
+// 新留言系統的一幀輸入列／確認列（settle 的第二個參數）。
+export const modernInputRows = (extra) =>
+  Object.assign({ rows: { [ROWS - 2]: MODERN_LINE_PROMPT }, fieldWidth: MODERN_FIELD_WIDTH }, extra || {});
+export const modernConfirmRows = () => ({ rows: { [ROWS - 2]: MODERN_CONFIRM } });
 export const ARTICLE_FOOTER =
   "  瀏覽 第 1/2 頁 ( 50%)  目前顯示: 第 01~23 行  (y)回應(X%)推文(h)說明(←)離開 ";
 export const vmsg = (msg) => " ◆ " + msg + "          [按任意鍵繼續]";

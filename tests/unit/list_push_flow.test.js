@@ -19,6 +19,11 @@ import {
   ANCHOR_ROW,
   OTHER_ROW,
   TYPE_MENU,
+  MODERN_INPUT,
+  MODERN_LINE_PROMPT,
+  LEGACY_RATING_MENU,
+  modernInputRows,
+  modernConfirmRows,
 } from "./helpers/long_push_harness";
 import { listPushTarget, listPushFactsOf, parseListPushMenu } from "../../src/js/list_push";
 import { recordFor } from "../../src/js/reading_record";
@@ -261,5 +266,66 @@ describe("從列表上只有 → 的輸入列接手（P91）", () => {
     const { h } = setupArrow();
     expect(h.session.dismissListMenu()).toBe(true);
     expect(h.sent).toHaveLength(1);
+  });
+});
+
+// issue 578：新留言系統（CONFIG_NEST）在列表上按 X ⇒ 沒有類型選單，直接是單行輸入列
+// （底列「id: 」＋上面幾列 line prompt）。留言不帶推噓 ⇒ 跟只有 → 同一條路。
+describe("從列表上新留言系統的輸入列接手（issue 578）", () => {
+  function setupModern(lastRow = MODERN_INPUT) {
+    const h = harness({ pageState: 2, articleRows: [] });
+    h.paintListMenu(PAGE(), lastRow, MODERN_LINE_PROMPT);
+    const target = listPushTarget(listPushFactsOf(h.session._termBuf));
+    return { h, target };
+  }
+
+  test("認得出：arrowOnly＋modern，蓋住 line prompt 那一列，沒有 PTT 原話", () => {
+    const { target } = setupModern();
+    expect(target).toMatchObject({ author: "abcuser", num: 101, arrowOnly: true, modern: true, coverRows: 1, notice: null });
+  });
+
+  test("不送類型鍵：第一個鍵就是內容 → 確定要送出嗎 y，送完停在列表", () => {
+    const { h, target } = setupModern();
+    expect(h.session.startFromList({ text: "hello", type: "arrow", target })).toBe(true);
+    expect(h.sent).toEqual([u2b("hello") + "\r"]);
+    h.settle(MODERN_INPUT + "hello", modernConfirmRows());
+    expect(h.sent).toEqual([u2b("hello") + "\r", "y\r"]);
+    h.settleList(PAGE(), 1);
+    expect(h.session.active).toBe(false);
+    expect(h.results).toEqual([]);
+  });
+
+  test("第二則：重按 X 又是單行輸入列 ⇒ 直接送內容；上限用 vtextarea 的 60", () => {
+    const { h, target } = setupModern();
+    const text = "一二三四五六七八九十".repeat(4);
+    h.session.startFromList({ text, type: "arrow", target });
+    expect(h.sent[0].length - 1).toBeLessThanOrEqual(60);
+    h.settle(MODERN_INPUT, modernConfirmRows());
+    h.settleList(PAGE(), 1);
+    expect(h.sent[h.sent.length - 1]).toBe("X");
+    h.settle(MODERN_INPUT, modernInputRows());
+    expect(h.sent[h.sent.length - 1]).toMatch(/\r$/);
+    expect(h.sent).not.toContain("3");
+  });
+
+  test("輸入列已經有字、或上一列不是 line prompt ⇒ 認不出（照原生）", () => {
+    expect(setupModern(MODERN_INPUT + "abc").target).toBeNull();
+    const h = harness({ pageState: 2, articleRows: [] });
+    h.paintListMenu(PAGE(), MODERN_INPUT, "隨便一列");
+    expect(listPushTarget(listPushFactsOf(h.session._termBuf))).toBeNull();
+  });
+
+  test("傳統推文模式的類型選單（3.只留言）也接手，類型鍵照送", () => {
+    const { h, target } = setup({ menu: LEGACY_RATING_MENU });
+    expect(target).toMatchObject({ booAllowed: true, arrowOnly: false });
+    expect(parseListPushMenu(LEGACY_RATING_MENU)).toEqual({ booAllowed: true });
+    expect(h.session.startFromList({ text: "x", type: "push", target })).toBe(true);
+    expect(h.sent).toEqual(["1"]);
+  });
+
+  test("收起 ⇒ dismissListMenu 送 Ctrl-C 取消", () => {
+    const { h } = setupModern();
+    expect(h.session.dismissListMenu()).toBe(true);
+    expect(h.sent).toEqual(["\x03"]);
   });
 });

@@ -58,6 +58,12 @@ export function atPagerStatusRow(lastRowText) {
   return !!parseStatusRow(lastRowText || '');
 }
 
+// 文章的狀態列有沒有新留言系統的「(%)評分」（bbs.c#read_post_cmds：CONFIG_RATING 時 '%' 的標籤）。
+// 寬度不夠時 cmd bar 會丟掉低優先的按鍵、連「評分」一起不見 ⇒ 那時照舊攔（X 跟 % 舊系統同義）。
+export function isRatingFooter(lastRowText) {
+  return String(lastRowText || '').indexOf('評分') >= 0;
+}
+
 // key：鍵盤傳 e.key，功能鍵按鈕傳 keyBytes，IME 傳上字的文字——三條入口同一個判準。
 //
 // **shiftKey 刻意不看**：X 與 % 本來就要按 Shift，把它列入排除條件等於整個功能失效。
@@ -65,6 +71,9 @@ export function shouldInterceptPushKey(opts) {
   const o = opts || {};
   if (!isPushKey(o.key)) return false;
   if (o.ctrlKey || o.altKey || o.metaKey) return false;
+  // 新留言系統（CONFIG_RATING）的 % 是**評分**，不是推文（bbs.c#read_post_cmds 的 '%' 標「評分」，
+  // 開放評分的看板走 vote_post_prompt）⇒ 狀態列寫著「評分」時不攔 %，照原生送出。
+  if (o.key === '%' && isRatingFooter(o.lastRowText)) return false;
   const prefs = o.prefs || {};
   // 新開關從屬於 enableLongPush：longPushAvailable 第一項就是總開關，關掉總開關時
   // 攔截必定失效，不靠兩處各記一次。

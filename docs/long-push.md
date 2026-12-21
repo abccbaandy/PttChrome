@@ -100,6 +100,31 @@ session 存的是**使用者打的原文**與「已送出到哪個 index」，�
 | `fatal`（內容檢查） | row 0「內容檢查 未送出」＋底列 pressanykey（`parseContentDenied`，upstream 254a21b `contentcheck.c#content_alert`；按 X 時的 precheck 與確定之後都可能出現） | 同上：這則**不算送出**，被擋的那段留在剩餘內容 | 同上 |
 | `other` | 都不是 | 步驟 1 視為沒回應；`confirm` 之後視為「已離開推文流程」＝該則送出成功 | （`accept` 擋掉，不會進 done） |
 
+### 新留言系統（issue 578，CONFIG_NEST）
+
+PTT 換新資料庫後推文改成「留言」＋獨立的「評分」（PTT2 2026-11-28 上線、PTT1 預訂 2027-01-09）。字串與流程照
+upstream `bbs.c#comment` 的 CONFIG_NEST 分支與 `vtuikit.c#vtextarea`（畫面序列寫在 `push_screen.js` 檔頭）；
+新舊並存，兩套都認。upstream 的畫面產生器沒開 CONFIG_NEST，這一節的畫面都是照原始碼手建的，**沒有跟真 PTT 對過**。
+
+| kind | 判準 | 動作 | preflight |
+|---|---|---|---|
+| `inputPrompt`（`modern`） | 底列 `<id>: `＋**上一列**是 line prompt「請輸入留言 (Tab/Ctrl-I 改為多行)」（`parseModernCommentInput`；上面可能還有「已評分過」與第一則才有的三列 `>>No` 說明） | 同舊的輸入列：送 `u2b(內容)+'\r'`；沒有型別選單是常態 | Ctrl-C ×1 → 可以推，回報 `modern`（**不是** `degraded`） |
+| `confirm`（`modern`） | `vta_ask` 蓋在**底列的上一列**：「確定要送出嗎？[y/N]:」 | 送 `y\r` | — |
+| `typeMenu`（`commentOnly`） | 傳統推文模式＋開放評分的看板才有，第 3 項是「只留言」（1／2＝留言之後另外評分） | 照舊送單一 byte 型別鍵 | Ctrl-C ×1 直接離開（CONFIG_RATING 分支不落到輸入列），回報 `modern` |
+| `ratingMenu` | `您覺得這篇文章 ` 開頭但含「0.取消評分」（`%` 的 `vote_post_prompt`） | 按 X 不該出現 ⇒ Ctrl-C 收掉、停手 | 收掉、算不能推 |
+| `textArea`／`areaConfirm`／`giveUp` | 多行文字區的提示列「(Enter換行, ^Y刪行, ^X送出, ^C取消)」、^X 的「確定要送出嗎? (Y/S)…」、^C 的「確定要放棄嗎？[y/N]」 | 第 1 批只用在收尾：Ctrl-C／`q\r`／`y\r`（`abortKeyFor`） | 同左 |
+
+- **單則上限 60**：vtextarea 的寬度是 `COMMENT_LINE_LEN`（60），反白欄寬－1 的算法照樣成立；量不到欄寬時
+  `pushMaxBytes({ modern: true })` 直接給 60，量到的再大也不超過 60。**多打一個字 PTT 就把輸入切進多行文字區**，
+  那裡 Enter 是換行 ⇒ 每則絕對不能超過。
+- 「推文」字樣一律換成 COMMENT_STR（留言）：冷卻、致命、小天使、強制留言都兩種都認。
+- 收尾（`_enqueueAbort`）改看整個畫面：新的輸入列／確認列要看底列的上一列。
+- 列表上（P90）：按 X 直接是空的單行輸入列 ⇒ `listPushTarget` 回 `arrowOnly`＋`modern`（留言不帶推噓，跟只有 → 同一條路），
+  `coverRows`＝line prompt 佔的列數，推文列整塊蓋住；說明由推文列自己寫（i18n `commentBar_modernNotice`）。
+- `%`：狀態列寫著「評分」（`read_post_cmds` 的 `(%)評分`）⇒ `shouldInterceptPushKey` 不攔 %，照原生評分。
+- 還沒做（issue 578 第 2、3 批）：一則多行（Tab 進文字區、^X 送出）、推／噓改走評分、輸入框與推文列的類型選擇、
+  列表數字＝留言數、+N／新推文標記／剛推的／推文統計認新格式。
+
 ## 游標錨定（為什麼每次按 X 之前都要先驗）
 
 **CONFIRMED（pttbbs source）**：`read_post` 在文章內按 `X` → pmore 回
@@ -547,7 +572,7 @@ offline e2e 各有數處）會一起靜默失效。輔助技術那份改由 `ari
 | 取消 | ✕／Esc／系統返回 ⇒ `dismissListMenu`：類型選單沒有取消鍵，Ctrl-C（被當成推）進內容列、再 Ctrl-C 放棄 | PTT 原生的取消；不開錯誤框 |
 | 錯誤框 | `fromList` 時不給「改成只送剩下的」（那條走文章裡的探路，列表上開不起來）；成功不清草稿（列表模式沒寫草稿） | — |
 
-守護：`list_push_flow.test.js`、`comment_bar.test.js`「列表模式」、`ptt_src_screens.test.js`（upstream 產的推文流程）、`parse_failure_degrade.test.js`、offline e2e `list_push_bar`／`mobile_list_push_bar`／`list_push_arrow`。
+守護：`list_push_flow.test.js`（含新留言系統）、`comment_bar.test.js`「列表模式」、`ptt_src_screens.test.js`（upstream 產的推文流程）、`parse_failure_degrade.test.js`、offline e2e `list_push_bar`／`mobile_list_push_bar`／`list_push_arrow`。
 
 ## 剛推的那幾則（P42，`just_pushed.js`，pref `markJustPushed` 預設開）
 
