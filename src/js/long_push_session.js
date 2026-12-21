@@ -43,7 +43,7 @@
 // 詳見 docs/long-push.md。
 
 import { u2b, ansiHalfColorConv } from './string_util';
-import { PUSH_TYPE_KEY, pushMaxBytes, splitPushSpans } from './long_push';
+import { PUSH_TYPE_KEY, pushMaxBytes, splitPushSpans, splitModernCommentSpans, fitsModernLine } from './long_push';
 import { classifyPushScreen, detectIpLogged, detectAlignedComments } from './push_screen';
 import {
   articleAnchor,
@@ -260,8 +260,11 @@ LongPushSession.prototype = {
     return this._text.slice(this._offset).replace(/^\s+/, '');
   },
 
+  // 新留言系統一則可以多行（long_push.js#splitModernCommentSpans，寬度＝單則上限）。
   _pendingSpans: function() {
-    return splitPushSpans(this._text.slice(this._offset), this._maxBytes);
+    const rest = this._text.slice(this._offset);
+    if (this._modern) return splitModernCommentSpans(rest, this._maxBytes);
+    return splitPushSpans(rest, this._maxBytes);
   },
 
   _recount: function() {
@@ -827,7 +830,7 @@ LongPushSession.prototype = {
     } else if (c.kind === 'typeMenu') {
       screen.booAllowed = !!c.booAllowed;
       // 新留言系統的傳統推文模式（第 3 項「只留言」）：1／2 是留言之後另外評分。
-      if (c.commentOnly) this._modern = screen.modern = true;
+      if (c.commentOnly) this._modern = screen.modern = screen.commentOnly = true;
     } else if (c.kind === 'inputPrompt' && c.modern) {
       // 新留言系統：沒有型別選單是常態，不是被降級成 →（留言本來就不帶推噓）。
       this._modern = screen.modern = true;
@@ -992,7 +995,8 @@ LongPushSession.prototype = {
   _enqueueContent: function(screen, result) {
     // 這一幀的反白欄寬就是 maxlength（權威）；量不到才退回公式：prompt 上的帳號
     // ＋畫面上已完成的推文列有沒有 IP 欄（判不出來時取較短的那個＝安全方向）。
-    if (screen.modern) this._modern = true;
+    // 這一則走哪一套由**這一幀**的輸入列決定（新留言系統的單行輸入列才有多行文字區可以切）。
+    this._modern = !!screen.modern;
     this._calibrate(screen.userId, result && result.fieldWidth, result && result.rowTexts);
     this._recount();
 
@@ -1000,6 +1004,9 @@ LongPushSession.prototype = {
     if (!spans.length) return this._finish({ kind: 'done', message: '長推文完成' });
     this._span = spans[0];
     this._emit({});
+
+    // 新留言系統：多行或一列放不下的一則走多行文字區（Tab → 內容 → ^X → y）。
+    if (this._modern && !fitsModernLine(this._span.text, this._maxBytes)) return this._enqueueAreaOpen();
 
     const self = this;
     this._step({
@@ -1012,6 +1019,61 @@ LongPushSession.prototype = {
       done: function(c) {
         if (c.kind === 'fatal') return self._fail(c.message, 'ptt');
         self._enqueueConfirm();
+      }
+    });
+  },
+
+  // 新留言系統的一則多行留言（vtuikit.c#vtextarea，push_screen.js 檔頭）：
+  //   單行輸入列按 Tab ⇒ 切進多行文字區（vta_line_peek）。**不能把 Tab 跟內容同一包送**：先看到文字區
+  //   才打字，認不出就停手（內容裡的 Enter 在單行輸入列是送出）。
+  _enqueueAreaOpen: function() {
+    const self = this;
+    this._step({
+      kind: 'longpush-area-open',
+      keys: '\t',
+      failMsg: '留言沒有切到多行模式',
+      accept: function(c) {
+        return c.kind === 'textArea' || c.kind === 'fatal';
+      },
+      done: function(c) {
+        if (c.kind === 'fatal') return self._fail(c.message, 'ptt');
+        self._enqueueAreaContent();
+      }
+    });
+  },
+
+  // 文字區裡 Enter＝換行（段落），^X＝送出 ⇒ vans 問「確定要送出嗎? (Y/S)…」。
+  // 文字區不認控制字元以外的轉換（vta_sanitize 會濾掉 ESC 等），所以不套 ansiHalfColorConv。
+  _enqueueAreaContent: function() {
+    const self = this;
+    const keys = this._span.text.split('\n').map((p) => u2b(p)).join('\r') + '\x18';
+    this._step({
+      kind: 'longpush-area-content',
+      keys: keys,
+      failMsg: '留言內容沒有送出',
+      accept: function(c) {
+        return c.kind === 'areaConfirm' || c.kind === 'fatal';
+      },
+      done: function(c) {
+        if (c.kind === 'fatal') return self._fail(c.message, 'ptt');
+        self._enqueueAreaConfirm();
+      }
+    });
+  },
+
+  // vans ⇒ 一個字元＋Enter。y 之後 vtextarea 收掉、comment() 寫進去再 FULLUPDATE。
+  _enqueueAreaConfirm: function() {
+    const self = this;
+    this._step({
+      kind: 'longpush-area-confirm',
+      keys: 'y\r',
+      failMsg: '留言沒有存檔',
+      accept: function(c) {
+        return c.kind !== 'areaConfirm';
+      },
+      done: function(c, result) {
+        if (c.kind === 'fatal') return self._fail(c.message, 'ptt');
+        self._onSegmentSent(result);
       }
     });
   },

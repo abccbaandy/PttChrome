@@ -613,3 +613,27 @@ describe("手機版：鍵盤不擋送出鍵", () => {
     expect(onHide).toHaveBeenCalled();
   });
 });
+
+// issue 578 第 2 批：探路回報新留言系統（modern）。沒有型別選單、一則可以多行。
+describe("新留言系統（探路回報 modern）", () => {
+  test("沒有型別選單 ⇒ 不畫推／噓／→，改寫新系統的說明；送出記成 →", () => {
+    const { onConfirm } = renderModal({ maxBytes: 60, preflight: { blocked: false, modern: true } });
+    expect(document.querySelector('input[name="longPushType"]')).toBeNull();
+    expect(screen.getByTestId("longPushModernNote")).toBeTruthy();
+    expect(screen.queryByText(i18n("longPushModal_typeNote"))).toBeNull();
+    type("安安");
+    submit();
+    expect(onConfirm).toHaveBeenCalledWith({ text: "安安", type: "arrow" });
+  });
+
+  test("則數照一則多行算（100 個全形字是一則，不是 4 則）", () => {
+    renderModal({ maxBytes: 60, preflight: { blocked: false, modern: true } });
+    type("中".repeat(100));
+    expect(segmentsText()).toMatch(/分成 1 則/);
+  });
+
+  test("傳統推文模式的選單（commentOnly）⇒ 型別照樣可選", () => {
+    renderModal({ maxBytes: 60, preflight: { blocked: false, modern: true, commentOnly: true, booAllowed: true } });
+    expect(document.querySelector('input[name="longPushType"][value="boo"]')).toBeTruthy();
+  });
+});

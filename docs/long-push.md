@@ -112,7 +112,7 @@ upstream `bbs.c#comment` 的 CONFIG_NEST 分支與 `vtuikit.c#vtextarea`（畫�
 | `confirm`（`modern`） | `vta_ask` 蓋在**底列的上一列**：「確定要送出嗎？[y/N]:」 | 送 `y\r` | — |
 | `typeMenu`（`commentOnly`） | 傳統推文模式＋開放評分的看板才有，第 3 項是「只留言」（1／2＝留言之後另外評分） | 照舊送單一 byte 型別鍵 | Ctrl-C ×1 直接離開（CONFIG_RATING 分支不落到輸入列），回報 `modern` |
 | `ratingMenu` | `您覺得這篇文章 ` 開頭但含「0.取消評分」（`%` 的 `vote_post_prompt`） | 按 X 不該出現 ⇒ Ctrl-C 收掉、停手 | 收掉、算不能推 |
-| `textArea`／`areaConfirm`／`giveUp` | 多行文字區的提示列「(Enter換行, ^Y刪行, ^X送出, ^C取消)」、^X 的「確定要送出嗎? (Y/S)…」、^C 的「確定要放棄嗎？[y/N]」 | 第 1 批只用在收尾：Ctrl-C／`q\r`／`y\r`（`abortKeyFor`） | 同左 |
+| `textArea`／`areaConfirm`／`giveUp` | 多行文字區的提示列「(Enter換行, ^Y刪行, ^X送出, ^C取消)」、^X 的「確定要送出嗎? (Y/S)…」、^C 的「確定要放棄嗎？[y/N]」 | 一則多行（下面）；收尾時 Ctrl-C／`q\r`／`y\r`（`abortKeyFor`） | 同左 |
 
 - **單則上限 60**：vtextarea 的寬度是 `COMMENT_LINE_LEN`（60），反白欄寬－1 的算法照樣成立；量不到欄寬時
   `pushMaxBytes({ modern: true })` 直接給 60，量到的再大也不超過 60。**多打一個字 PTT 就把輸入切進多行文字區**，
@@ -122,8 +122,17 @@ upstream `bbs.c#comment` 的 CONFIG_NEST 分支與 `vtuikit.c#vtextarea`（畫�
 - 列表上（P90）：按 X 直接是空的單行輸入列 ⇒ `listPushTarget` 回 `arrowOnly`＋`modern`（留言不帶推噓，跟只有 → 同一條路），
   `coverRows`＝line prompt 佔的列數，推文列整塊蓋住；說明由推文列自己寫（i18n `commentBar_modernNotice`）。
 - `%`：狀態列寫著「評分」（`read_post_cmds` 的 `(%)評分`）⇒ `shouldInterceptPushKey` 不攔 %，照原生評分。
-- 還沒做（issue 578 第 2、3 批）：一則多行（Tab 進文字區、^X 送出）、推／噓改走評分、輸入框與推文列的類型選擇、
-  列表數字＝留言數、+N／新推文標記／剛推的／推文統計認新格式。
+- **一則多行**（第 2 批）：分則改用 `splitModernCommentSpans`（段落整段放進一則，`mbs_wrap_row` 的折法算列數，
+  每則 ≤ 15 列；一段本身超過 15 列才依 (60－1)×15 bytes 切，網址／標點規則同 `splitPushSpans`）。一列放得下
+  （`fitsModernLine`：沒換行、≤ 60 欄，塞滿又以全形結尾的不算）走單行模式；其餘 **Tab → 看到文字區才打字**
+  （`_enqueueAreaOpen`）→ 段落以 `\r` 接、尾巴 `^X`（`_enqueueAreaContent`，不套 `ansiHalfColorConv`：文字區會濾掉控制字元）
+  → vans 答 `y\r`（`_enqueueAreaConfirm`）。這一則走哪套由**這一幀**的輸入列決定（`_enqueueContent` 每次重設 `_modern`）。
+- 長推文輸入框：探路回報 `modern` 且不是傳統推文模式選單（`commentOnly`）⇒ 不畫型別選擇、送出記成 →，改顯示
+  `longPushModal_modernNote`；則數、網址過長警告照一則多行算。推文列的「剩 N 字／會分成 N 則」、`quickPushPlan`、
+  `listPushPlan` 知道是新系統時（探路結果、列表的 `modern`）也照多行算。
+- **評分不自動化**：開放評分的看板按 % 才是評分選單，其餘看板 % 等同留言（`bbs.c#vote_post`）⇒ 替使用者送 % 再答 1／2
+  在沒開評分的板上會變成把「1」打進留言；推／噓請使用者自己在文章裡按 %（原生）。
+- 還沒做（issue 578 第 3 批）：列表數字＝留言數、+N／新推文標記／剛推的／推文統計認新格式。
 
 ## 游標錨定（為什麼每次按 X 之前都要先驗）
 

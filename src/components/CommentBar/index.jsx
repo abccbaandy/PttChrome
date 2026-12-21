@@ -81,7 +81,7 @@ export const CommentBar = ({ pttchrome }) => {
   const counter = useMemo(() => {
     if (!state || !state.counter || !bar || typeof bar.maxBytes !== "function")
       return null;
-    return commentBarCounter(text, bar.maxBytes());
+    return commentBarCounter(text, bar.maxBytes(), !!(state && state.modern));
   }, [state, bar, text]);
 
   useEffect(() => {

@@ -18,6 +18,7 @@ import {
   commentBarText,
   COMMENT_BAR_HEIGHT,
   quickPushPlan,
+  listPushPlan,
   QUICK_PUSH_MAX_SEGMENTS,
 } from "../../src/js/comment_bar";
 import { pushMaxBytes } from "../../src/js/long_push";
@@ -103,6 +104,21 @@ describe("commentBarGeometry", () => {
   test("量不到終端機 ⇒ null", () => {
     expect(commentBarGeometry({ mainRect: null, innerHeight: 1000 })).toBeNull();
     expect(commentBarGeometry({ mainRect: { left: 0, width: 0, bottom: 0 }, innerHeight: 1000 })).toBeNull();
+  });
+});
+
+// issue 578 第 2 批：新留言系統一則可以多行（15 列 × 60 欄）。
+describe("新留言系統（modern）的則數與剩餘字數", () => {
+  test("一則放得下 ⇒ 剩的是整則（15 列）的空間；超過才算成好幾則", () => {
+    expect(commentBarCounter("中".repeat(100), 60, true)).toEqual({ segments: 1, remaining: 350 });
+    expect(commentBarCounter("中".repeat(100), 60, false).segments).toBeGreaterThan(1);
+    expect(commentBarCounter("中".repeat(500), 60, true).segments).toBe(2);
+  });
+  test("探路回報 modern ⇒ quickPushPlan 照多行分則算（不會因為舊算法超過 20 則被退回）", () => {
+    const text = "中".repeat(700); // 舊算法 ≥ 24 則，多行 2 則
+    expect(quickPushPlan({ maxBytes: 60 }, { text, type: "push" }, 60)).toMatchObject({ direct: false, reason: "tooMany" });
+    expect(quickPushPlan({ maxBytes: 60, modern: true }, { text, type: "push" }, 60)).toMatchObject({ direct: true });
+    expect(listPushPlan({ text }, 60, true)).toMatchObject({ ok: true });
   });
 });
 

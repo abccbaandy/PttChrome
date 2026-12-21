@@ -24,6 +24,8 @@ import {
   LEGACY_RATING_MENU,
   modernInputRows,
   modernConfirmRows,
+  modernAreaRows,
+  MODERN_AREA_CONFIRM,
 } from "./helpers/long_push_harness";
 import { listPushTarget, listPushFactsOf, parseListPushMenu } from "../../src/js/list_push";
 import { recordFor } from "../../src/js/reading_record";
@@ -295,16 +297,20 @@ describe("從列表上新留言系統的輸入列接手（issue 578）", () => {
     expect(h.results).toEqual([]);
   });
 
-  test("第二則：重按 X 又是單行輸入列 ⇒ 直接送內容；上限用 vtextarea 的 60", () => {
+  // 第 2 批：一則多行（Tab → 內容 → ^X → y）；超過 15 列才分第二則，第二則在列表重按 X。
+  test("多行 ⇒ 從這一幀就 Tab 進文字區；超過 15 列的第二則重按 X", () => {
     const { h, target } = setupModern();
-    const text = "一二三四五六七八九十".repeat(4);
-    h.session.startFromList({ text, type: "arrow", target });
-    expect(h.sent[0].length - 1).toBeLessThanOrEqual(60);
-    h.settle(MODERN_INPUT, modernConfirmRows());
+    const lines = Array.from({ length: 16 }, (_, i) => "第" + (i + 1) + "行");
+    h.session.startFromList({ text: lines.join("\n"), type: "arrow", target });
+    expect(h.sent).toEqual(["\t"]);
+    h.settle(" 留言 ", modernAreaRows());
+    expect(h.sent[1]).toBe(lines.slice(0, 15).map((l) => u2b(l)).join("\r") + "\x18");
+    h.settle(MODERN_AREA_CONFIRM);
+    expect(h.sent[2]).toBe("y\r");
     h.settleList(PAGE(), 1);
-    expect(h.sent[h.sent.length - 1]).toBe("X");
+    expect(h.sent[3]).toBe("X");
     h.settle(MODERN_INPUT, modernInputRows());
-    expect(h.sent[h.sent.length - 1]).toMatch(/\r$/);
+    expect(h.sent[4]).toBe(u2b("第16行") + "\r");
     expect(h.sent).not.toContain("3");
   });
 

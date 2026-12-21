@@ -249,3 +249,130 @@ export function splitPushSegments(text, maxBytes) {
   return splitPushSpans(text, maxBytes).map((s) => s.text);
 }
 
+// ---------------------------------------------------------------------------
+// 新留言系統（CONFIG_NEST）：一則多行留言
+// ---------------------------------------------------------------------------
+//
+// vtuikit.c#vtextarea（bbs.c#comment 的 opts：max_rows＝COMMENT_MAX_LINES 15、width＝COMMENT_LINE_LEN 60、
+// paragraphs）：文字是一段一段（Enter 分段），每段照 common/sys/string.c#mbs_wrap_row 折成寬度 width 的列
+// ——像終端機一樣**任何地方都能折**（英文字中間也折），只有雙寬字不拆；空段也佔一列。總列數超過 max_rows
+// 時那個字打不進去（vta_splice 回 false ⇒ bell，字被吞掉）⇒ 每則一定要 ≤ 15 列。
+// 送出的是段落（不是折好的列），網頁版寬度夠時會接回去 ⇒ 一段裡的軟折行不會切斷網址。
+export const MODERN_COMMENT_MAX_ROWS = 15;
+
+// 一段文字（不含 \n）折成寬度 width 的列數（mbs_wrap_row 的算法；空段＝1）。
+export function modernWrapRows(line, width) {
+  const w = Math.max(2, width | 0);
+  if (!line) return 1;
+  let rows = 0;
+  let i = 0;
+  while (i < line.length) {
+    const start = i;
+    let cols = 0;
+    while (i < line.length) {
+      const cw = line.charAt(i) < '\x80' ? 1 : 2;
+      if (cols + cw > w) break;
+      cols += cw;
+      ++i;
+    }
+    if (i === start) ++i; // 至少一個字（mbs_wrap_row 的保底）
+    ++rows;
+  }
+  return rows;
+}
+
+// 一段文字折完之後最後一列用了幾欄（同 modernWrapRows 的折法）。
+function modernLastRowCols(line, width) {
+  const w = Math.max(2, width | 0);
+  let cols = 0;
+  for (let i = 0; i < line.length; ++i) {
+    const cw = line.charAt(i) < '\x80' ? 1 : 2;
+    if (cols + cw > w) cols = 0;
+    cols += cw;
+  }
+  return cols;
+}
+
+// 一則留言還能再打幾欄（打在最後一段的尾巴；不換行）：剩下的整列＋最後一列的空位。
+export function modernCommentRoom(text, width, maxRows) {
+  const w = Math.max(2, width | 0);
+  const limitRows = Math.max(1, (maxRows | 0) || MODERN_COMMENT_MAX_ROWS);
+  const t = String(text == null ? '' : text);
+  const rows = modernCommentRows(t, w);
+  if (rows > limitRows) return 0;
+  const paras = t.split('\n');
+  return (limitRows - rows) * w + (w - modernLastRowCols(paras[paras.length - 1], w));
+}
+
+// 一則留言（段落以 \n 分）在文字區裡佔幾列。
+export function modernCommentRows(text, width) {
+  return String(text == null ? '' : text)
+    .split('\n')
+    .reduce((n, p) => n + modernWrapRows(p, width), 0);
+}
+
+// 這一則可以用單行模式送（vta_line）嗎：沒有換行、而且一列放得下。剛好塞滿一列又以雙寬字結尾的
+// 改走文字區（同 splitPushSpans 的 DBCS 餘裕：舊版 vgetstring 的 vkey_purge 會把後面的 Enter 一起清掉）。
+export function fitsModernLine(text, width) {
+  const t = String(text == null ? '' : text);
+  if (t.indexOf('\n') >= 0) return false;
+  const bytes = big5ByteLength(t);
+  const w = Math.max(2, width | 0);
+  return bytes < w || (bytes === w && t.charAt(t.length - 1) < '\x80');
+}
+
+// 新留言系統的分則：整段文字切成幾則多行留言，每則 ≤ maxRows 列（寬度 width）。
+// 回 [{ text, end }]，text 的段落以 \n 分、end 是消費到原文的哪個 index（同 splitPushSpans 的位移模型）。
+// - 段落整段放進目前這則；放不下就另起一則。
+// - 一段本身就超過 maxRows 列 ⇒ 先用 splitPushSpans 依 (width－1)×maxRows bytes 切（每列至少裝得下 width－1 欄
+//   ⇒ 一定 ≤ maxRows 列），網址、標點斷點的規則照舊。
+// - 每段去掉行尾空白；一則開頭的空段丟掉、結尾的空段不送。
+export function splitModernCommentSpans(text, width, maxRows) {
+  const w = Math.max(2, (width | 0) || MODERN_COMMENT_LINE_LEN);
+  const limitRows = Math.max(1, (maxRows | 0) || MODERN_COMMENT_MAX_ROWS);
+  const src = String(text == null ? '' : text);
+  const out = [];
+  let cur = null;
+  const flush = () => {
+    if (!cur) return;
+    const lines = cur.lines.slice();
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    if (lines.length) out.push({ text: lines.join('\n'), end: cur.end });
+    cur = null;
+  };
+  const add = (piece, end) => {
+    const rows = modernWrapRows(piece, w);
+    if (cur && cur.rows + rows > limitRows) flush();
+    if (!cur) {
+      if (!piece) return; // 一則不以空段開頭
+      cur = { lines: [], rows: 0, end: end };
+    }
+    cur.lines.push(piece);
+    cur.rows += rows;
+    cur.end = end;
+  };
+  let pos = 0;
+  for (;;) {
+    const nl = src.indexOf('\n', pos);
+    const lineEnd = nl < 0 ? src.length : nl;
+    const consumed = nl < 0 ? src.length : nl + 1;
+    const para = src.slice(pos, lineEnd).replace(/\s+$/, '');
+    if (modernWrapRows(para, w) <= limitRows) add(para, consumed);
+    else {
+      const spans = splitPushSpans(para, (w - 1) * limitRows);
+      for (let k = 0; k < spans.length; ++k)
+        add(spans[k].text, k === spans.length - 1 ? consumed : pos + spans[k].end);
+    }
+    if (nl < 0) break;
+    pos = consumed;
+  }
+  flush();
+  return out;
+}
+
+// 長推文輸入框／推文列算則數用：新留言系統（modern）一則可以多行，其餘同 splitPushSegments。
+export function splitCommentSegments(text, maxBytes, modern) {
+  if (modern) return splitModernCommentSpans(text, Math.min(maxBytes || MODERN_COMMENT_LINE_LEN, MODERN_COMMENT_LINE_LEN)).map((s) => s.text);
+  return splitPushSegments(text, maxBytes);
+}
+
