@@ -17,6 +17,7 @@ import {
   listNewPush,
   listRecommendValue,
   postDateOfAid,
+  isModernListFooter,
 } from "../../src/js/new_comments";
 import { annotationsKey } from "../../src/js/screen_annotate_cache";
 
@@ -222,5 +223,30 @@ describe("listBadge：term_view 畫文章列表時問", () => {
   test("預設開、不送鍵 ⇒ 不在安全模式名單內", () => {
     expect(DEFAULT_PREFS.listNewPushCount).toBe(true);
     expect(NATIVE_SAFE_MODE_KEYS).not.toContain("listNewPushCount");
+  });
+});
+
+// issue 578 第 3 批：新留言系統的列表數字在沒開評分的板是留言數、開了的是評分（分不出是哪一種），
+// 舊紀錄的推噓分也對不上 ⇒ 「+N」整個不畫。
+describe("listBadge：新留言系統不畫 +N（issue 578）", () => {
+  const record = (st) => saveSeen(st, "test/AAA", 4, 1, null, { score: 2, author: "alice", subject: "[閒聊] 測試" });
+  test("列表底列是「(X)留言」⇒ null；「(X)推文」照畫", () => {
+    const st = memStorage();
+    record(st);
+    let last = " 文章列表  (^P)發表 (y)回應 (X)留言 (d)刪除 (→)閱讀 (b)進板  (←)離開 (h)說明  ";
+    const core = { buf: { rows: 24, cols: 80, addEventListener: () => {}, getRowText: (r) => (r === 23 ? last : "") } };
+    const nc = new NewComments(core, st);
+    expect(nc.listBadge("Test")).toBeNull();
+    last = " 文章列表  (^P)發表 (y)回應 (X)推文 (d)刪除 (→)閱讀 (b)進板  (←)離開 (h)說明  ";
+    expect(nc.listBadge("Test")).not.toBeNull();
+    expect(isModernListFooter(" (y)回應 (X)留言 ")).toBe(true);
+  });
+  test("這次看過新留言系統的文章 ⇒ 底列認不出也不畫", () => {
+    const st = memStorage();
+    record(st);
+    const nc = new NewComments({ buf: { addEventListener: () => {} } }, st);
+    expect(nc.listBadge("Test")).not.toBeNull();
+    nc._modernSeen = true;
+    expect(nc.listBadge("Test")).toBeNull();
   });
 });

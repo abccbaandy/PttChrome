@@ -10,7 +10,7 @@
 
 - **一個 byte 都不送**：推文數取自好讀累積頁（`buf.pageLines`）；文章身分＝看板＋AID（`aid_navigation.findLocalPostAid`，只讀文末的網址列，不按 `Q`）。紀錄在 localStorage `pttchrome.newComments.v1`（`{ "<板小寫>/<AID>": [推文數, 時間] }`，最多 `NEW_COMMENTS_LIMIT` 篇，超過丟最久的），不寫 prefs、不上雲。
 - **只在好讀讀到文末才記**（`easyReadingReachedPageEnd`、非 functionMode、非反向讀取）：沒讀完不算看過。記下的是這一刻的推文數；這一次閱讀的標線照舊標在開文時讀到的位置（`_seen` 整段閱讀期間不變）。
-- **推文的數法＝樓層的數法**：`CommentScanner` 用 `comment_parse.FloorCounter`（BePTT 演算法），只算過了「※ 發信站／文章網址」那一列之後的推文 ⇒ 內文裡的假推文不算，記的與找的對得上。新格式推文（`│` 內容列）目前不算 ⇒ 那種文章不標（認不出 ⇒ 不動）。
+- **推文的數法＝樓層的數法**：`CommentScanner` 用 `comment_parse.FloorCounter`（BePTT 演算法），只算過了「※ 發信站／文章網址」那一列之後的推文 ⇒ 內文裡的假推文不算，記的與找的對得上。新留言系統（issue 578，CONFIG_NEST）的留言自帶樓號（`comment_parse.parseModernCommentHeader`）：數法改成 meta 列之後**看過的最大樓號**、第 k 樓＝樓號 k 的標頭列（續行不算；那一樓的標頭沒認出來就往後找第一個看得到的）。經典醒目主題的原PO 標頭列沒有 id，掃描時帶原PO（`view._articleAuthor`）才認得。
 - **反向讀取（End）**：新頁插在中間、列號會位移 ⇒ 掃描作廢、不標不記，接合完成後從頭重掃。
 - **標註層**：term_view 只在畫好讀累積頁（`stableRows` 且 `lines === buf.pageLines`）時呼叫 `newComments.rowFor(lines)`，結果放 `enhance.newCommentsRow`（進 `annotationsKey`，一篇文章從 null 翻成某一列最多一次 ⇒ 那一幀全量重算）。`applyNewCommentsMark` 只寫 `result[row]`：被合併進同作者推文塊的列標在塊的第一列；黑名單藏起來的列往後找第一則看得到的。之後前沿快路徑沿用的前綴是已經標好的物件，前沿之後每幀重標 ⇒ `annotationFrontier`／`annotationsAreRowIndependent` 不必改。
 - **渲染**：`row.js`／`comment_card.js` 在那一列加 class `newCommentsStart` 與 `data-new-comments`（小字，i18n `new_comments_divider`）；CSS 用列的 `margin-top` 留空、`::before` 畫線＋小字（不會被選取／複製）。golden 快照不受影響（沒有標的列輸出不變）。
@@ -19,6 +19,8 @@
 ## 列表的 +N（pref `listNewPushCount`，預設開）
 
 讀完過的文章，在文章列表上推文數旁多一個小框「+N」。一樣一個 byte 都不送，不在安全模式名單內。
+
+- **新留言系統不畫**（issue 578）：列表數字在沒開評分的板是留言數、開了的是評分（推－噓），從列表分不出是哪一種，換系統前記的推噓分也對不上 ⇒ 列表底列是「(X)留言」（cmd bar 的 COMMENT_STR，`isModernListFooter`）或這次執行看過新留言系統的文章（底列被擠掉時的退路）就不畫。新留言系統的文章讀完只記樓數（`[樓數, 時間]`，不帶身分與推噓分），`boardRecords` 本來就不收這種紀錄。
 
 - **列表的推文數不是推文則數**：pttbbs `post.c` 改 `.DIR` 的 recommend 是推 +1、噓 -1、→ 不變（上下限 ±100）；`bbs.c#readdoent` 只在 1～99 畫數字，100 以上「爆」，0 與 -1～-10 畫空白，更低是「X…」。所以讀完時另外記下這篇的**推噓分**（`CommentScanner.score`，跟樓層同一個數法，只算 meta 列之後的），N＝列表的數字 − 讀完時的分數，> 0 才顯示。列表上是爆／空白／X／鎖文 ⇒ 不顯示（不精確）。
 - **列表沒有 AID**：紀錄多存作者（檔頭，小寫）＋主題（`long_push_anchor.subjectKey`，去掉 Re:／Fw:），列表那一列用 `listRowIdentity` 比（標題被截成 … 也認），同一板裡對到**剛好一筆**才算；同作者同主題讀過好幾篇、轉錄文（檔頭是原作者）、改過標題的文章都對不上 ⇒ 不顯示。舊格式紀錄（只有推文數）不參與。

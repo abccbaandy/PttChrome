@@ -11,6 +11,7 @@
 // 同一種寫法：只寫 result[row]，key 進 annotationsKey（設定、到期各翻一次 ⇒ 那一幀全量重算）。
 
 import { COMMENT_TIME_RE } from './string_util';
+import { parseModernCommentHeader } from './comment_parse';
 
 // 標多久（ms）。CSS 動畫（main.css .justPushed）同長；到期後清掉狀態重畫一次。
 export const JUST_PUSHED_MS = 2000;
@@ -59,7 +60,16 @@ export function commentMinute(text) {
   return (m[1].length === 1 ? '0' + m[1] : m[1]) + '/' + m[2] + ' ' + m[3] + ':' + m[4];
 }
 
+// 新留言系統（issue 578）的標頭列時間 → 'MM/DD HH:mm'：右邊的 meta 是「[IP ]MM/DD[/YYYY] HH:MM」再接樓號
+// （comment_parse.parseModernCommentHeader 的 time）；塞不下只剩「HH:MM」時沒有日期 ⇒ null（不標）。
+export function modernCommentMinute(text) {
+  const h = typeof text === 'string' ? parseModernCommentHeader(text) : null;
+  const m = h && h.time && /^(\d{2})\/(\d{2})(?:\/\d{4})? (\d{2}):(\d{2})$/.exec(h.time);
+  return m ? m[1] + '/' + m[2] + ' ' + m[3] + ':' + m[4] : null;
+}
+
 // enhance.justPushed ＝ { key, userid, count, minutes }（term_view.justPushedEnhance）。
+// 一則新留言可以多行，只有標頭列帶時間 ⇒ 續行（modernBody）本來就不會被數到。
 export function applyJustPushedMark(result, texts, enhance) {
   const jp = enhance && enhance.justPushed;
   if (!jp || !jp.userid || !(jp.count > 0) || !jp.minutes || !jp.minutes.length) return;
@@ -67,7 +77,8 @@ export function applyJustPushedMark(result, texts, enhance) {
   for (let r = result.length - 1; r >= 0 && left > 0; --r) {
     const a = result[r];
     if (!a || a.userid !== jp.userid || a.hidden || a.type == null) continue;
-    const minute = commentMinute(texts && texts[r]);
+    const text = texts && texts[r];
+    const minute = a.modern ? modernCommentMinute(text) : commentMinute(text);
     if (!minute || jp.minutes.indexOf(minute) < 0) continue;
     --left;
     const row = a.mergedIntoComment != null ? a.mergedIntoComment : r;
