@@ -1199,10 +1199,10 @@
     "message": "密碼"
   },
   "options_autoLoginOtpSecret": {
-    "message": "兩階段驗證密鑰 (2FA / TOTP)"
+    "message": "兩步驟驗證密鑰 (2FA / TOTP)"
   },
   "tooltip_autoLoginOtpSecret": {
-    "message": "PTT 兩階段驗證的密鑰（16 碼 A-Z 2-7），也可以直接貼上整段 otpauth:// 網址。留空＝自動填完帳號密碼後停在驗證碼畫面，由你自己輸入 6 碼；沒開 2FA 也請留空。"
+    "message": "PTT 兩步驟驗證的密鑰（16 碼 A-Z 2-7），也可以直接貼上整段 otpauth:// 網址。留空＝自動填完帳號密碼後停在驗證碼畫面，由你自己輸入 6 碼；沒開 2FA 也請留空。"
   },
   "tooltip_autoLoginOtpSecretInvalid": {
     "message": "格式不正確：應為 16 碼以上的 Base32（只含 A-Z 與 2-7），或一整段 otpauth:// 網址。"

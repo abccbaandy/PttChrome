@@ -340,8 +340,8 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
 
 **不可以 `conn.close()`**：server 端 utmp 不會當下清掉，帳號卡在線上。走 PTT 正常流程，server 自己關線。
 - pttbbs：`menu.c:1354` Goodbye（level 0、主選單唯一 G）；`menu.c:566-581` 主選單上 ← 只移游標到 G；
-  `xyz.c:59-85` `getdata` 確認「您確定要離開…(Y/N)？[N]」（LCECHO，要 `y\r`）→ `vmsg` 停留時間（未註冊：
-  「尚未完成註冊程序。」）→ 任意鍵 → `u_exit`（`mbbsd.c:187-209`）close fd。
+  `xyz.c:59-85` `getdata` 確認「您確定要離開…(Y/N)？[N]」（LCECHO，要 `y\r`）→ `vmsg` 停留時間（未認證：
+  「帳號尚未通過認證。」，2026-12-20 前是「尚未完成註冊程序。」；流程只認 pressanykey、不比字串）→ 任意鍵 → `u_exit`（`mbbsd.c:187-209`）close fd。
 - 序列（CommandQueue，一次一鍵、內容確認）：逃回主選單（每步 `resolveDismiss`：輸入欄 ^C／pressanykey 空白，
   否則 ←；畫面沒變、超過 `MAX_ESCAPE_STEPS`，或底列是信箱超過上限的 vmsg（`mail_list.isMailboxOverLimitNotice`；
   `menu.c#menu_cmd_left` 超額時郵件選單的 ← 不離開，AID 跳文的退出同一條）就停手並說明）→ `G\r`（expect 確認列＋游標在輸入欄）→ `y\r`（expect

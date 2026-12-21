@@ -46,9 +46,11 @@ const LOGIN_STALL_BACKOFF_MS = 2000;
 // server 自己已容忍 ±30s，所以 step 0 就吃掉小偏差；偏差更大時只有換窗才救得回來。
 const OTP_SKEW_STEPS = [0, -1, 1];
 
-// 兩階段驗證 prompt 的 marker，同 src/js/auto_login.js（勿用 '2FA' 當 marker：
-// 成功訊息與「找不到 2FA 設定檔」自癒訊息都含它）。
-const OTP_PROMPT_MARKERS = ['請輸入兩階段', '位限時數字', '位救援碼'];
+// 兩步驟驗證（2FA）prompt 的 marker，同 src/js/auto_login.js（勿用 '2FA' 當 marker：
+// 成功訊息與「找不到 2FA 設定檔」自癒訊息都含它）。2026-12-20 起 PTT 把「兩階段」改叫
+// 「兩步驟驗證」（upstream pttbbs c3e9b59，issue 608），PTT1／PTT2 上線時間不同 ⇒ 新舊都吃。
+const OTP_PROMPT_MARKERS = ['請輸入兩步驟', '請輸入兩階段', '位限時數字', '位救援碼'];
+const OTP_LOCKED_MARKERS = ['兩步驟驗證失敗次數過多', '兩階段驗證失敗次數過多'];
 const otpPromptVisible = (screen) => OTP_PROMPT_MARKERS.some((m) => screen.includes(m));
 
 const MAIN_MENU_MARKERS = ['主功能表', '【主功能表】'];
@@ -65,7 +67,7 @@ function classifyLoginScreen(screen) {
   // PTT 站方自有的防濫用層（**不在 pttbbs 開源碼裡**，見 helpers/bot_block.js）。
   // 必須排在其他登入分支之前：它的畫面同時含「登入」字樣，會被後面的分支吃掉。
   if (isBotBlockScreen(s)) return 'bot-blocked';
-  if (s.includes('兩階段驗證失敗次數過多')) return 'tfa-locked';
+  if (has(s, OTP_LOCKED_MARKERS)) return 'tfa-locked';
   if (otpPromptVisible(s)) return 'tfa-prompt';
   if (s.includes('登入太頻繁') || s.includes('登入次數太頻繁')) return 'throttled';
   if (s.includes('您想刪除其他重複登入') || s.includes('重複登入')) return 'confirm-no';
@@ -146,7 +148,7 @@ function withScreen(msg, screen) {
 // action：
 //   done          登入完成
 //   wait          什麼都別做，睡一下再讀一次畫面
-//   send-otp      送兩階段驗證碼（otpSkew ＝這次要用的時鐘偏差格數）
+//   send-otp      送兩步驟驗證碼（otpSkew ＝這次要用的時鐘偏差格數）
 //   answer-no     送 'n' + Enter
 //   press-any-key 送空白
 //   reconnect     退避 backoffMs → 重新連線 → 重送帳密（節流專用）
@@ -213,14 +215,14 @@ function decideLoginAction(input) {
       return fail(state, describeBotBlock(screen));
 
     case 'tfa-locked':
-      return fail(state, withScreen('兩階段驗證失敗次數過多', screen));
+      return fail(state, withScreen('兩步驟驗證（2FA）失敗次數過多', screen));
 
     case 'tfa-prompt': {
       if (!state.hasOtpSecret) {
         return fail(
           state,
           withScreen(
-            `帳號 ${state.user} 需要兩階段驗證，但沒有可用的 PTT_OTP_SECRET。\n` +
+            `帳號 ${state.user} 需要兩步驟驗證（2FA），但沒有可用的 PTT_OTP_SECRET。\n` +
               '  $env:PTT_OTP_SECRET="你的 2FA 密鑰（Base32 或整段 otpauth:// 網址）"',
             screen
           )
@@ -231,7 +233,7 @@ function decideLoginAction(input) {
         return fail(
           state,
           withScreen(
-            `兩階段驗證碼連續 ${state.otpSent} 次未通過（試過時鐘偏差 ` +
+            `兩步驟驗證碼連續 ${state.otpSent} 次未通過（試過時鐘偏差 ` +
               `${OTP_SKEW_STEPS.join('/')} 窗都被拒 → 密鑰錯誤，或本機時鐘偏差超過 ±90 秒）`,
             screen
           )

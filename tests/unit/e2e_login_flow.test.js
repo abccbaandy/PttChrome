@@ -58,6 +58,9 @@ describe('classifyLoginScreen', () => {
     [' 抱歉，此帳號或服務已達上限。 ', 'quota-rejected'],
     ['請輸入兩階段(2FA)驗證碼(6位限時數字 或8位救援碼):', 'tfa-prompt'],
     ['兩階段驗證失敗次數過多。', 'tfa-locked'],
+    // 2026-12-20 用語統一（upstream pttbbs c3e9b59，issue 608）：新舊都要吃。
+    ['請輸入兩步驟驗證碼(6位限時數字 或8位救援碼):', 'tfa-prompt'],
+    ['兩步驟驗證失敗次數過多。', 'tfa-locked'],
     [PROMPT, 'unknown'],
     ['', 'unknown'],
   ])('%s → %s', (screen, phase) => {
@@ -66,6 +69,7 @@ describe('classifyLoginScreen', () => {
 
   test('2FA 成功訊息不可被當成 2FA prompt（marker 不能用 "2FA"）', () => {
     expect(classifyLoginScreen('2FA 兩階段驗證成功。')).not.toBe('tfa-prompt');
+    expect(classifyLoginScreen('兩步驟驗證成功。')).toBe('unknown');
     expect(classifyLoginScreen('[系統提示] 找不到 2FA 設定檔，已自動重設 2FA 狀態。')).not.toBe(
       'tfa-prompt'
     );
@@ -304,7 +308,7 @@ describe('既有分支的行為不變', () => {
   });
 });
 
-describe('兩階段驗證', () => {
+describe('兩步驟驗證（2FA）', () => {
   const TFA = '請輸入兩階段(2FA)驗證碼(6位限時數字 或8位救援碼):';
   const TFA_REJECTED = `${TFA}\n驗證碼錯誤！請確認後重新輸入。`;
 
@@ -352,13 +356,14 @@ describe('兩階段驗證', () => {
     expect(last.message).toContain('本機時鐘偏差');
   });
 
-  test('失敗次數過多 → 停手（別把 PTT 給的 5 次機會用光）', () => {
-    const { last } = drive([{ screen: '兩階段驗證失敗次數過多。', at: 1000 }], {
-      hasOtpSecret: true,
-    });
-    expect(last.action).toBe('fail');
-    expect(last.message).toContain('兩階段驗證失敗次數過多');
-  });
+  test.each(['兩步驟驗證失敗次數過多。', '兩階段驗證失敗次數過多。'])(
+    '失敗次數過多（%s）→ 停手（別把 PTT 給的 5 次機會用光）',
+    (screen) => {
+      const { last } = drive([{ screen, at: 1000 }], { hasOtpSecret: true });
+      expect(last.action).toBe('fail');
+      expect(last.message).toContain('失敗次數過多');
+    }
+  );
 });
 
 describe('describeLoginTimeout', () => {
