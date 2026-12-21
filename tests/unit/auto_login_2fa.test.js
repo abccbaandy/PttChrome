@@ -277,6 +277,64 @@ describe("screens that merely mention 2FA must not trigger a code", () => {
   });
 });
 
+// 2026-12-20 用語統一（PttCurrent 公告、upstream pttbbs c3e9b59「feat(ui): Name signing up,
+// verifying, approving」）：「兩階段(2FA)驗證碼」改成「兩步驟驗證碼」、鎖定訊息改成
+// 「兩步驟驗證失敗次數過多。」。PTT1／PTT2 上線時間不同、站方實跑私有 commit ⇒ 新舊兩版都要吃
+// （issue 608）。字串逐字取自 upstream mbbsd/mbbsd.c#checkuser_2fa 與 daemon/logind/logind.c。
+const OTP_PROMPT_NEW =
+  "此帳號已開啟兩步驟驗證。\n請輸入兩步驟驗證碼(6位限時數字 或 8位救援碼):";
+const LOGIND_PROMPT_NEW = "請輸入兩步驟驗證碼(6位限時數字 或8位救援碼):";
+
+describe("2026-12-20 wording (兩步驟驗證) is recognised as well as the old one", () => {
+  test.each([
+    ["mbbsd prompt", OTP_PROMPT_NEW],
+    ["logind prompt", LOGIND_PROMPT_NEW]
+  ])("%s → sends the current TOTP", async (_name, screen) => {
+    const al = makeLogin({ __screen: screen });
+    await tick(al);
+    expect(al.__sent).toEqual([
+      (await totpCode(SECRET, { atMs: STEP_START })) + "\r"
+    ]);
+  });
+
+  // The prompt can wrap anywhere on a narrow screen; one wrap must never hide
+  // it, whichever wording the server uses.
+  test.each([
+    ["old mbbsd", "請輸入兩階段(2FA)驗證碼(6位限時數字 或 8位救援碼):"],
+    ["old logind", LOGIND_PROMPT],
+    ["new mbbsd", "請輸入兩步驟驗證碼(6位限時數字 或 8位救援碼):"],
+    ["new logind", LOGIND_PROMPT_NEW]
+  ])("%s prompt survives a single wrap at any column", async (_name, line) => {
+    const chars = [...line];
+    for (let i = 1; i < chars.length; i++) {
+      vi.setSystemTime(STEP_START);
+      const al = makeLogin({
+        __screen: chars.slice(0, i).join("") + "\n" + chars.slice(i).join("")
+      });
+      await tick(al);
+      expect(al.__sent, `wrapped after column ${i}`).toHaveLength(1);
+    }
+  });
+
+  test("stops on the new lockout message without sending", async () => {
+    const al = makeLogin({ __screen: "兩步驟驗證失敗次數過多。" });
+    await tick(al);
+    expect(al.__sent).toEqual([]);
+    expect(al.__stopped).toBe(true);
+  });
+
+  test.each([
+    ["new success line", "兩步驟驗證成功。"],
+    ["new header alone", "此帳號已開啟兩步驟驗證。"],
+    ["new logind failure", "兩步驟驗證 (2FA) 失敗。"]
+  ])("%s does not trigger a code", async (_name, screen) => {
+    const al = makeLogin({ __screen: screen });
+    await tick(al);
+    expect(al.__sent).toEqual([]);
+    expect(al.__stopped).toBe(false);
+  });
+});
+
 describe("accounts that are never asked for a code (U_2FA_NEWIP)", () => {
   // The server skips 2FA when the source IP matches lasthost, so the rest of
   // the flow must not wait for an OTP that never comes.

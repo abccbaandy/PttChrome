@@ -114,6 +114,8 @@ describe("menuLabelParts", () => {
     ["My Files      【個人檔案】 (名片,簽名檔...)", "個人檔案 (名片,簽名檔...)", "My Files"],
     ["Week          《本週五十大熱門話題》", "《本週五十大熱門話題》", "Week"],
     ["2FA           設定兩階段認證", "設定兩階段認證", "2FA"],
+    ["2FA           設定兩步驟驗證", "設定兩步驟驗證", "2FA"],
+    ["Register      帳號認證", "帳號認證", "Register"],
     ["1CChessFight    象棋邀局 ", "象棋邀局", "1CChessFight"],
     ["0Give        給其他人Ptt幣", "給其他人Ptt幣", "0Give"],
   ])("%s", (raw, name, en) => {

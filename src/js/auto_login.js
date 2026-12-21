@@ -54,19 +54,26 @@ const ACTION_COOLDOWN_MS = 900;
 const MAX_DURATION_MS = 90000;
 
 // 2FA screens, from the official mbbsd/mbbsd.c#checkuser_2fa:
-//   prompt  「請輸入兩階段(2FA)驗證碼(6位限時數字 或 8位救援碼):」
+//   prompt  「請輸入兩步驟驗證碼(6位限時數字 或 8位救援碼):」
+//           (before 2026-12-20:「請輸入兩階段(2FA)驗證碼(…)」)
 //   error   「驗證碼錯誤。請確定在時限前輸入完畢。」(mbbsd: 5 attempts, then locked;
 //           logind prints「驗證碼錯誤！…」and disconnects at 3 — see OTP_SKEW_STEPS)
-//   locked  「兩階段驗證失敗次數過多。」→ back to the account prompt
-// The marker must NOT be '2FA': both the success line「2FA 兩階段驗證成功。」and
-// the self-heal notice「[系統提示] 找不到 2FA 設定檔…」contain it, and matching
-// those would type digits into screens that never asked for a code. The three
-// anchors below sit at the head/middle/tail of the prompt, so the one place the
-// line can wrap on an 80-column screen still leaves two of them intact
+//   locked  「兩步驟驗證失敗次數過多。」(before:「兩階段驗證失敗次數過多。」)
+//           → back to the account prompt
+// PTT renamed 2FA from「兩階段」to「兩步驟驗證」on 2026-12-20 (PttCurrent notice,
+// upstream pttbbs c3e9b59, issue 608). PTT1/PTT2 switch at different times and
+// the site runs private commits, so both wordings stay accepted.
+// The marker must NOT be '2FA': the success line (old「2FA 兩階段驗證成功。」),
+// logind's ERR_2FA「兩步驟驗證 (2FA) 失敗。」and the self-heal notice
+//「[系統提示] 找不到 2FA 設定檔…」all contain it, and matching those would type
+// digits into screens that never asked for a code. Nor may it be「兩步驟驗證」
+// alone: the new success line「兩步驟驗證成功。」and header「此帳號已開啟兩步驟驗證。」
+// carry it. The anchors sit at the head/middle/tail of the prompt, so the one
+// place the line can wrap on an 80-column screen still leaves one intact
 // (_readScreen joins rows with '\n', which breaks substring matches).
-const OTP_PROMPT_MARKERS = ['請輸入兩階段', '位限時數字', '位救援碼'];
+const OTP_PROMPT_MARKERS = ['請輸入兩步驟', '請輸入兩階段', '位限時數字', '位救援碼'];
 const OTP_BAD_CODE = '驗證碼錯誤';
-const OTP_LOCKED = '兩階段驗證失敗次數過多';
+const OTP_LOCKED = ['兩步驟驗證失敗次數過多', '兩階段驗證失敗次數過多'];
 // Clock-skew ladder, in 30s steps, applied in order as the server rejects each
 // code. The server already verifies with time_window=1 (±30s, see totp.js), so
 // step 0 covers a small skew on its own; a machine whose clock is off by more
@@ -296,7 +303,7 @@ AutoLogin.prototype._send = function(str) {
 AutoLogin.prototype._handleOtp = function(screen) {
   // Out of tries: the server has dropped us back to the account prompt, so any
   // further key would be typed into the account field.
-  if (screen.includes(OTP_LOCKED)) {
+  if (OTP_LOCKED.some(m => screen.includes(m))) {
     console.warn('auto_login: 2FA locked out (too many failed codes)');
     this.stop();
     return true;

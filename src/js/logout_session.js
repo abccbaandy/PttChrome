@@ -9,8 +9,9 @@
 //    已在主選單就不可以再送 ←（沒害處，但會多一幀可比對的畫面變化）。
 // 2. xyz.c:59-85 Goodbye()：getdata(b_lines-1, "您確定要離開【 批踢踢實業坊 】嗎(Y/N)？[N] ",
 //    LCECHO) ⇒ 要送 `y\r`（只送 y 不會結束 getdata）；其他任何回答都回主選單。
-//    確認後 show_80x24_screen("etc/Logout") ＋ vmsg("此次停留時間: …")（未註冊是
-//    「尚未完成註冊程序。」）⇒ 一個 pressanykey。
+//    確認後 show_80x24_screen("etc/Logout") ＋ vmsg("此次停留時間: …")（未認證是
+//    「帳號尚未通過認證。」，2026-12-20 前是「尚未完成註冊程序。」；只認 pressanykey、不比字串）
+//    ⇒ 一個 pressanykey。
 // 3. 那個鍵之後 u_exit（mbbsd.c:187-209）→ term_uninit → close(0/1) ⇒ **連線由 server 關**，
 //    之後不會再有任何畫面。所以最後一步沒有 expect 可以等，完成與否看 App.onClose。
 // 4. 站方版本可能多出開源碼裡沒有的畫面 ⇒ 最後一段對「還是 pressanykey」照樣送空白

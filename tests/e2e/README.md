@@ -96,7 +96,7 @@ yarn test:e2e
 # 真實帳號（帳密只讀環境變數，不進 git）
 $env:PTT_USER="你的帳號"; $env:PTT_PASS="你的密碼"; yarn test:e2e
 
-# 帳號有開兩階段驗證（2FA）時**必須**再給密鑰，否則整包 live 會卡在驗證碼畫面
+# 帳號有開兩步驟驗證（2FA）時**必須**再給密鑰，否則整包 live 會卡在驗證碼畫面
 $env:PTT_OTP_SECRET="Base32 密鑰或整段 otpauth:// 網址"
 
 yarn test:e2e:headed   # 肉眼看登入過程

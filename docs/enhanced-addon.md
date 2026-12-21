@@ -684,7 +684,7 @@ polling**（setTimeout 每 500ms），每 tick 直接從 `buf.getRowText` 讀整
 空白/Y/N 同。到主功能表即 `stop()`；超額信箱登入後直接被帶進信件列表（`mbbsd.c#check_mailbox_quota`，不經主功能表）也算登入完成、`stop()`，之後的「請整理」提醒由使用者自己按；逾時 90s 自停；reconnect 時 `start()` 重置（`_seq` 防 async 重入）。
 守護：`tests/unit/auto_login_logic.test.js`（假 app 驅動 `_tick`：帳號/密碼順序、dup/err one-shot、loose「重複登入」需 `[Y/n]`/`(Y/N)`、主選單 stop、密碼錯誤 stop）；e2e shared 登入 fixture 亦間接走此路徑（需 env PTT_USER/PTT_PASS）。
 
-### 兩階段驗證 2FA / TOTP（`_handleOtp`）
+### 兩步驟驗證 2FA / TOTP（`_handleOtp`）
 server 端行為以 `3rd_script/pttbbs` 為準（**勿從畫面反推**）。**WebSocket 連線的登入走 `daemon/logind`**
 （`daemon/wsproxy/wsproxy.lua` 連 `bbs_logind_addr`），不是 `mbbsd.c#checkuser_2fa`：logind 錯一次 `ctx.retry++`，
 **達 `LOGINATTEMPTS`(3) 就斷線**（mbbsd 那條是 5 次後鎖）。密碼正確後才問；`U_2FA_NEWIP` 模式下 `lasthost`
@@ -695,9 +695,14 @@ Base32（PTT 給 10 bytes＝16 字元），server 驗證 `time_window=1`（±30s
   「格式看似正確、code 永遠錯」）、`normalizeOtpSecret`（吃純 base32／含空白破折號／整段
   `otpauth://`；用 regex 不用 `new URL()`，otpauth 是 non-special scheme）、`totpCode`（WebCrypto，
   async）、`totpCounter`/`totpRemainingMs`。守 RFC 6238 官方向量。
-- **偵測 marker 是 `請輸入兩階段`/`位限時數字`/`位救援碼`，絕不可用 `2FA`**：成功訊息與
-  「找不到 2FA 設定檔」自癒訊息都含 `2FA`，會在不需驗證的畫面亂送數字。三個 anchor 分散在
-  prompt 頭中尾 ⇒ 80 欄下單處折行仍至少兩個存活（`_readScreen` 以 `\n` 串列會切斷子字串）。
+- **偵測 marker 是 `請輸入兩步驟`/`請輸入兩階段`/`位限時數字`/`位救援碼`，絕不可用 `2FA`，也不可只用 `兩步驟驗證`**：
+  舊成功訊息、logind 的 `ERR_2FA`「兩步驟驗證 (2FA) 失敗。」與「找不到 2FA 設定檔」自癒訊息都含 `2FA`；
+  新成功訊息「兩步驟驗證成功。」與標頭「此帳號已開啟兩步驟驗證。」都含 `兩步驟驗證` ⇒ 會在不需驗證的畫面亂送數字。
+  anchor 分散在 prompt 頭中尾 ⇒ 80 欄下單處折行仍至少一個存活（`_readScreen` 以 `\n` 串列會切斷子字串；
+  unit 逐欄折行守護新舊四種 prompt）。
+- **2026-12-20 用語統一（issue 608，upstream pttbbs `c3e9b59`）**：「兩階段(2FA)驗證碼」→「兩步驟驗證碼」、
+  鎖定訊息「兩階段驗證失敗次數過多。」→「兩步驟驗證失敗次數過多。」。PTT1／PTT2 上線時間不同 ⇒
+  prompt marker 與鎖定訊息（`OTP_LOCKED`）**新舊都吃**，舊字串保留做相容。`驗證碼錯誤` 不變。
 - **後續步驟（dup／err／歡迎畫面／主選單）一律只 gate `_sentPass`，禁止加 `_sentOtp`**，
   否則 NEWIP 直接放行時整條流程卡死。
 - **沒有可用密鑰 → `stop()` 且一個鍵都不送**：這是刻意支援的降級用法（不想把密鑰交給密碼
