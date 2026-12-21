@@ -46,7 +46,9 @@ function exportFiles() {
   return map;
 }
 
-// 從這些 export 沿相對 import 走完，收集 *.module.mjs 裡的 class 名。
+// 從這些 export 沿相對 import 走完，收集 CSS module 檔裡的 class 名。
+// 檔名 9.8 以前是 Button.module.mjs，9.9 起改 Button.module.css.mjs，兩種都吃。
+const CSS_MODULE_FILE = /\.module(\.css)?\.mjs$/;
 function reachableClasses(names) {
   const files = exportFiles();
   const stack = [];
@@ -61,7 +63,7 @@ function reachableClasses(names) {
     if (seen.has(f)) continue;
     seen.add(f);
     const s = fs.readFileSync(f, "utf8");
-    if (f.endsWith(".module.mjs"))
+    if (CSS_MODULE_FILE.test(f))
       for (const m of s.matchAll(/"(m_[0-9a-f]+)"/g)) classes.set(m[1], path.relative(CORE, f));
     for (const m of s.matchAll(/(?:import|export)[^"]*?from\s*"(\.[^"]+)"/g))
       stack.push(path.resolve(path.dirname(f), m[1]));
