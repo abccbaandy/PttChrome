@@ -37,7 +37,7 @@
 
 兩步，第二步只在第一步 `expect`（prompt 幀）成立後才排；prompt 沒出現 ⇒ `onFail`，關鍵字**絕不送**（字母會落回列表按鍵）。
 - **PTT 正等著 prompt 時不出發**：`submitSearch`／`submitSerializedSteps`（F5 重整、找未讀、全部已讀、首頁抓我的最愛也走它）
-  先問本幀 `buf.isPromptPending()`（輸入欄、推文型別選單），開著 ⇒ 回 false、一個 byte 都不送。看板分頁、首頁看板卡片這類浮在
+  先問本幀 `buf.isPromptPending()`（輸入欄、推文型別選單、chat.c 的聊天畫面），開著 ⇒ 回 false、一個 byte 都不送。看板分頁、首頁看板卡片這類浮在
   畫面上的入口在使用者自己按出「跳至第幾項」「搜尋標題」之後還按得到，第一個鍵會被打進輸入欄或被一鍵 prompt 當答案。
   呼叫端的提示一律 `submitBlockedHint(core, fallback)`（prompt 開著＝「請先完成或取消目前的輸入」，否則 serializedOpHint／fallback）。
   守護 `ptt_src_screens.test.js`（upstream 的 search_prompts／push 畫面）。

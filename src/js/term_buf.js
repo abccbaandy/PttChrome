@@ -20,7 +20,7 @@ import {
 import { MouseReportState } from './mouse_report';
 import { resolveDismiss } from './screen_dismiss';
 import { classifyPushScreen } from './push_screen';
-import { isOfoReplyScreen } from './waterball_reply';
+import { isChatWindowScreen, isOfoReplyScreen } from './waterball_reply';
 import { parseMenuItemRow, isMenuScreen } from './menu_items';
 import { isMailListFooter, isMailListRows, mailHeaderRow, MAIL_HEADER_SCAN_ROWS } from './mail_list';
 import { isEssenceListFooter, isEssenceListRows, ESSENCE_HEADER_SCAN_ROWS } from './essence_list';
@@ -1634,13 +1634,23 @@ TermBuf.prototype = {
     return true;
   },
 
+  // chat.c 的訊息視窗／聊天室（輸入欄沒有反白，見 waterball_reply.isChatWindowScreen）。
+  // 每幀、每次滑鼠移動都會問 ⇒ 先看 row 0，不像才不讀其他列。
+  isChatWindowNow: function() {
+    if (!/^ 聊天/.test(this.getRowText(0, 0, this.cols))) return false;
+    var rows = [];
+    for (var y = 0; y < this.rows; ++y) rows.push(this.getRowText(y, 0, this.cols));
+    return isChatWindowScreen(rows);
+  },
+
   // PTT 正在等使用者回答底列的 prompt：vgetstring 輸入欄，或推文型別選單
-  // （bbs.c#recommend 的 vkey：不是輸入欄，數字以外的鍵一律當「推」前進到內容列）。
+  // （bbs.c#recommend 的 vkey：不是輸入欄，數字以外的鍵一律當「推」前進到內容列），
+  // 或 chat.c 的聊天畫面（輸入欄沒有反白；點列送的 ↑⏎ 會把輸入歷史送給對方）。
   // 兩者畫面上方都是殘影、pageState 也黏在原畫面 ⇒ 滑鼠點列／游標底色／功能鍵都不該
   // 生效（resolveMouseRegion、resolveHighlightRow 的 inputPrompt）。nav_key_gate 另外
   // 分兩個 reason 回報，判準相同。
   isPromptPending: function() {
-    if (this.isCursorOnInputField()) return true;
+    if (this.isCursorOnInputField() || this.isChatWindowNow()) return true;
     return classifyPushScreen(
       [this.getRowText(this.rows - 1, 0, this.cols)], 1).kind === 'typeMenu';
   },

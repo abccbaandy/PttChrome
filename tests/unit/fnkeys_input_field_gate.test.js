@@ -39,6 +39,8 @@ describe("輸入欄開著時不得產生功能鍵按鈕", () => {
     expect(block).toContain("mouseFunctionKeys");
     expect(block).toContain("useMouseBrowsing");
     expect(block).toContain("isCursorOnInputField()");
+    // chat.c 訊息視窗的輸入欄沒有反白，要另外問（事實本身由 ptt_src_screens.test.js 守）。
+    expect(block).toContain("isChatWindowNow()");
   });
 
   test("選單的 row 1（動態看板）不掃：functionKeyRows 帶 buf.isMenuScreen()", () => {

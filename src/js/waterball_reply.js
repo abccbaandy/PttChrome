@@ -24,6 +24,9 @@
 // 不會被多送的鍵帶去別處。回覆畫面是 scr_dump／scr_restore 包起來的，回完原畫面原樣回來
 // ⇒ 不經閱讀紀錄（同第一下 ^R）。
 
+import { footerCaption } from './screen_captions';
+import { parseStatusRow } from './string_util';
+
 // wmsg.c#PROMPT_OFO "丟%s:"；PROMPT_TO "訊息傳過去: "。
 const OFO_PROMPT_RE = /^丟(\S+?):/;
 const DEFAULT_PROMPT = '訊息傳過去: ';
@@ -51,6 +54,30 @@ export const STEP_TIMEOUT_MS = 3000;
 // 選單／列表看起來能點，點下去送的 ↑↓⏎ 卻是在名單裡換人、開始回覆。滑鼠可點區用它整幀關掉。
 export function isOfoReplyScreen(row0, row1) {
   return OFO_PROMPT_RE.test(row0 || '') && (row1 || '').indexOf(OFO_LIST_MARK) >= 0;
+}
+
+// chat.c 的全螢幕聊天畫面：訊息視窗（chat_ui_message_run，^R 與「和對方聊天」chat_ui_talk 都開它）
+// 與聊天室（chat_ui_chatroom）。兩者的輸入欄都是 VGET_TRANSPARENT（vtuikit.c#vgetstring_sz 不畫反白）
+// ⇒ isCursorOnInputField 認不出「PTT 在等人打字」。這時替使用者送的 ↑ 是叫回輸入歷史（一對一選人時是
+// 換人）、⏎ 是送出、字母會混進訊息 ⇒ term_buf.isPromptPending 用它把滑鼠與機器代送鍵一起關掉。
+// 要素（chat_ui_reset_scr 每次整頁重畫都有）：
+//   row 0          vs_draw_hdr2 的左段「 聊天訊息 」／「 聊天室 [房名] 」
+//   row 1          訊息視窗是分頁列（msg_ui_top_bar）、聊天室是分隔線（chat_ui_separators）
+//   row t_lines-3  輸入列上方的分隔線（CCW_STOP_LINE；尾端的字會換成「回顧模式」）
+// 底列**不當要素**：別的對象來訊會用 outmsg 蓋掉 footer，輸入欄還在。但底列是 pmore 狀態列或
+// 已知的列表／編輯器 caption ⇒ 是有人把這個畫面貼進文章，不算。
+const CHAT_WINDOW_TITLE_RE = /^ 聊天訊息(?: |$)/;
+const CHAT_ROOM_TITLE_RE = /^ 聊天室 \[/;
+const CHAT_RULE_RE = /^─{8,}/;
+export function isChatWindowScreen(rows) {
+  const n = (rows && rows.length) || 0;
+  const r0 = (n && rows[0]) || '';
+  const room = CHAT_ROOM_TITLE_RE.test(r0);
+  if (!room && !CHAT_WINDOW_TITLE_RE.test(r0)) return false;
+  if (!(room ? CHAT_RULE_RE : CHAT_TABS_RE).test(rows[1] || '')) return false;
+  if (!CHAT_RULE_RE.test(rows[n - 3] || '')) return false;
+  const last = rows[n - 1] || '';
+  return !parseStatusRow(last) && footerCaption(last) == null;
 }
 
 // 認畫面。rows＝整頁每列文字。回傳：

@@ -50,6 +50,8 @@ import { isMenuScreen } from "../../src/js/menu_items";
 import { MAIN_MENU_ROWS, MAIN_MENU_STATUS, SUBMENU_ROWS } from "./fixtures/main_menu_rows";
 import { isMailListRows, parseMailRow, isMailboxOverLimitNotice, isMailKeyHintRow } from "../../src/js/mail_list";
 import { classifyPushScreen, parseContentDenied } from "../../src/js/push_screen";
+import { isChatWindowScreen } from "../../src/js/waterball_reply";
+import { chatWindowRows, chatRoomRows } from "./fixtures/chat_window_rows";
 import { MAIL_LIST_ROWS, MAIL_HEADER_ROW, MAIL_ITEM_ROWS } from "./fixtures/mail_list_rows";
 import { isEssenceListRows, parseEssenceRow } from "../../src/js/essence_list";
 import { ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
@@ -608,6 +610,39 @@ describe("等檔案鎖的等待列：不是這一列就不當成等待", () => {
     ["結果橫幅", " ◆ 錯誤: 檔案正被它人編輯中，無法寫入。   [按任意鍵繼續]"],
   ])("%s → 不認", (_n, last, above) => {
     expect(kindOf(last, above)).not.toBe("busy");
+  });
+});
+
+// chat.c 的訊息視窗／聊天室（透明輸入欄）。認得 ⇒ 滑鼠整幀不可點、替使用者送鍵的入口停手；
+// 缺一個要素就不認 ⇒ 滑鼠照原本的規則（認錯會讓一般畫面整個點不動）。
+describe("聊天訊息視窗／聊天室：要素缺一就不認", () => {
+  const with_ = (rows, y, text) => {
+    const r = rows.slice();
+    r[y] = text;
+    return r;
+  };
+  test("對照組：兩種都認得", () => {
+    expect(isChatWindowScreen(chatWindowRows())).toBe(true);
+    expect(isChatWindowScreen(chatRoomRows())).toBe(true);
+  });
+  const M = chatWindowRows();
+  const R = chatRoomRows();
+  test.each([
+    ["訊息視窗：標題改名", with_(M, 0, M[0].replace("聊天訊息", "即時訊息"))],
+    ["訊息視窗：標題只是開頭相同", with_(M, 0, " 聊天訊息區的公告")],
+    ["訊息視窗：標題不在頂列", ["", ...M.slice(0, 23)]],
+    ["訊息視窗：沒有分頁列", with_(M, 1, "")],
+    ["訊息視窗：分頁列沒有「全部」", with_(M, 1, " [carol]  bob*   alice* ")],
+    ["訊息視窗：輸入列上方沒有分隔線", with_(M, 21, "")],
+    ["訊息視窗：分隔線換位置", with_(with_(M, 21, ""), 20, M[21])],
+    ["聊天室：標題沒有房名", with_(R, 0, " 聊天室  話題: 閒聊")],
+    ["聊天室：row 1 不是分隔線", with_(R, 1, " 全部  [carol] ")],
+    ["聊天室：輸入列上方沒有分隔線", with_(R, 21, "")],
+    ["文章內文貼了一份（底列是 pmore 狀態列）", with_(M, 23, "  瀏覽 第 2/3 頁 ( 66%)  目前顯示: 第 23~44 行  (h)說明 (←)離開 ")],
+    ["編輯器裡貼了一份（底列是編輯文章）", with_(R, 23, " 編輯文章  (^Z/F1)說明 (^P/^G)插入符號/範本 (^X/^Q)離開║插入│aipr║  1:  1")],
+    ["空畫面", Array(24).fill("")],
+  ])("%s ⇒ 不認", (_n, rows) => {
+    expect(isChatWindowScreen(rows)).toBe(false);
   });
 });
 

@@ -1719,6 +1719,71 @@ describe("upstream pttbbs 產的回水球畫面（chat.c 訊息視窗）", () =>
     expect(chat("menu")).toBe(null);
     expect(ofo("menu")).toBe(null);
   });
+
+  // chat.c 的輸入欄是 VGET_TRANSPARENT（vtuikit.c#vgetstring_sz 不畫反白）⇒ isCursorOnInputField
+  // 不成立，pageState 又從前一個畫面黏著。點列送的 ↑ 是叫回輸入歷史（一對一選人時是換人）、⏎ 是
+  // 送出 ⇒ 會把話送給對方。整幀不可點，翻頁、退出帶也不送。
+  const CHAT_FRAMES = [
+    ["一般", waterballChatFx, "chat"],
+    ["一對一 1", waterballChatOfoFx, "ofo-1"],
+    ["一對一 2", waterballChatOfoFx, "ofo-2"],
+    ["一對一 3", waterballChatOfoFx, "ofo-3"],
+  ];
+  const chatBuf = (fx, name, pageState) => {
+    const { buf } = screenAt(fx, name, { perFrame: true });
+    buf.useMouseBrowsing = true;
+    buf.view.mouseEdgePaging = true;
+    if (pageState) buf.pageState = pageState;
+    return buf;
+  };
+
+  test.each(CHAT_FRAMES)("滑鼠：訊息視窗（%s）整幀點不下去，不管從哪種畫面進來", (_n, fx, name) => {
+    expect(chatBuf(fx, name).pageState).toBe(1); // 從主功能表黏著
+    for (const pageState of [1, 2, 3, 4]) {
+      const buf = chatBuf(fx, name, pageState);
+      for (let y = 0; y < buf.rows; ++y)
+        for (const x of [0, 3, 40, 79])
+          expect(buf._resolveMouseRegionAt(x, y).action, `pageState ${pageState} (${x},${y})`).toBe("none");
+    }
+  });
+
+  test.each(CHAT_FRAMES)("訊息視窗（%s）：滾輪、中鍵 ← 不送；底列不畫功能鍵按鈕", (_n, fx, name) => {
+    const wheel = { deltaX: 0, deltaY: 120, buttons: 0, preventDefault() {}, stopPropagation() {} };
+    const sentAt = (frame) => {
+      const sent = [];
+      const app = Object.create(App.prototype);
+      app.modalShown = false;
+      app.mouseButtons = { syncFromButtons() {}, right: false, left: false };
+      app.aidNavigation = { active: false };
+      app._onUploadLayer = () => false;
+      app.mouseGates = () => ({ wheel: true, wheelSmoothScroll: false, middleClick: 2 });
+      app.buf = chatBuf(fx, frame);
+      app.view = { useEasyReadingMode: false, _send: (d) => sent.push(d) };
+      app.CmdHandler = { setAttribute() {} };
+      app.setBBSCmd = (c) => sent.push(c);
+      app.mouse_scroll(wheel);
+      app.middleMouse_down({ button: 1, target: null });
+      return sent;
+    };
+    expect(sentAt("menu")).toEqual(["doPageDown", "\x1b[D"]); // 對照組
+    expect(sentAt(name)).toEqual([]);
+    // term_view 算功能鍵列時問的事實（接線由 fnkeys_input_field_gate.test.js 守）。
+    expect(chatBuf(fx, name).isChatWindowNow()).toBe(true);
+    expect(chatBuf(fx, "menu").isChatWindowNow()).toBe(false);
+  });
+
+  // 別的對象來訊（msg_ui_handle_incoming 的 outmsg）與 vmsg 會蓋掉底列 footer，輸入欄還在。
+  test("底列 footer 被「★bob …」來訊通知蓋掉時一樣不可點", () => {
+    const { buf } = screenAt(waterballChatFx, "chat", { perFrame: true });
+    new AnsiParser(buf).feed("\x1b[24;1H\x1b[1;33;46m\xa1\xb9bob\x1b[0;1;33;45m hello \x1b[m\x1b[K\x1b[23;12H");
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    clearTimeout(buf._settleTimer);
+    buf.useMouseBrowsing = true;
+    expect(buf.getRowText(23, 0, 80)).toMatch(/^★bob hello/);
+    expect(buf._resolveMouseRegionAt(40, 22).action).toBe("none");
+    expect(buf._resolveMouseRegionAt(40, 10).action).toBe("none");
+  });
 });
 
 describe("upstream pttbbs 產的回水球畫面（一般模式）", () => {
@@ -2229,6 +2294,9 @@ describe("upstream pttbbs 產的 prompt 開著時，替使用者送的多步序�
     [searchPromptsFx, "author"],
     [searchPromptsFx, "push"],
     [pushFx, "push-1"],
+    // chat.c 訊息視窗：第一個鍵會打進要送給對方的訊息裡。
+    [waterballChatFx, "chat"],
+    [waterballChatOfoFx, "ofo-1"],
   ];
 
   test("列表上沒有 prompt：照常出發（對照組）", () => {
@@ -2270,6 +2338,7 @@ describe("upstream pttbbs 產的文章 prompt 開著時，AID 跳文不出發", 
     [articlePromptsFx, "search"],
     [articlePromptsFx, "search-typed"],
     [pushFx, "push-1"],
+    [waterballChatFx, "chat"], // 訊息內容裡的 #AID
   ];
 
   test.each(PROMPTS.map(([fx, name]) => [name, fx]))("%s：點 #AID ⇒ 不送鍵、提示先完成輸入", (name, fx) => {

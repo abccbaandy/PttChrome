@@ -5,11 +5,17 @@
 //   row 3 起最近的水球（選中那則行首 `>`）。
 import {
   classifyReplyScreen,
+  isChatWindowScreen,
   nextReplyStep,
   startWaterballReply,
   MAX_SWITCH_STEPS,
   STEP_TIMEOUT_MS,
 } from "../../src/js/waterball_reply";
+import { TermBuf } from "../../src/js/term_buf";
+import { AnsiParser } from "../../src/js/ansi_parser";
+import { u2b } from "../../src/js/string_util";
+import { loadBig5Tables } from "./helpers/load_big5_tables";
+import { chatWindowRows, chatRoomRows } from "./fixtures/chat_window_rows";
 
 const OFO_LIST = "                             ↑反擊對象↓ ";
 const ofo = (id) => [`丟${id}:`, OFO_LIST, "                            > aaa", "                              bbb"];
@@ -266,5 +272,57 @@ describe("chat.c 訊息視窗（d5d1a74 起）", () => {
     }
     expect(sent).toEqual(["r^", "r^"]);
     expect(ends).toEqual(["done"]);
+  });
+});
+
+// 滑鼠與機器代送鍵的守門（term_buf.isPromptPending）用的認法。
+describe("isChatWindowScreen：chat.c 的透明輸入欄畫面", () => {
+  beforeAll(() => loadBig5Tables());
+
+  test("訊息視窗（一般／一對一／全部分頁／回顧模式）與聊天室都認得", () => {
+    expect(isChatWindowScreen(chatWindowRows())).toBe(true);
+    expect(isChatWindowScreen(chatWin(["carol", "bob"], 1, true))).toBe(true);
+    expect(isChatWindowScreen(chatWin(["carol", "bob"], -1, false))).toBe(true);
+    const scrolled = chatWindowRows();
+    scrolled[21] = "─".repeat(20) + " [回顧模式: 往上 9 筆，PgDn 回最新] ";
+    expect(isChatWindowScreen(scrolled)).toBe(true);
+    expect(isChatWindowScreen(chatRoomRows())).toBe(true);
+  });
+
+  test("底列被來訊通知／vmsg 蓋掉也認得（輸入欄還在）", () => {
+    for (const last of ["★bob 你好", " ◆ 對方不接受訊息。                [按任意鍵繼續]", ""]) {
+      const rows = chatWindowRows();
+      rows[23] = last;
+      expect(isChatWindowScreen(rows), last).toBe(true);
+    }
+  });
+
+  // chat.c#chat_ui_chatroom 同樣是 VGET_TRANSPARENT；exit_on_empty 為 false，但 ↑ 叫回輸入歷史後 ⏎
+  // 就把以前打過的字講給整個聊天室聽。從選單進來 pageState 黏著 1。
+  test("聊天室：整幀點不下去", () => {
+    const buf = new TermBuf(80, 24);
+    buf.setView({
+      update() {},
+      updateCursorPos() {},
+      refreshCursorVisibility() {},
+      applyCursorHighlight() {},
+      blinkOn: false,
+      mouseEdgePaging: true,
+    });
+    const body = chatRoomRows()
+      .map((t, y) => `\x1b[${y + 1};1H${t}`)
+      .join("");
+    new AnsiParser(buf).feed(u2b(body + "\x1b[23;11H"));
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    clearTimeout(buf._settleTimer);
+    buf.useMouseBrowsing = true;
+    for (const pageState of [1, 2]) {
+      buf.pageState = pageState;
+      for (let y = 0; y < buf.rows; ++y)
+        expect(buf._resolveMouseRegionAt(40, y).action, `pageState ${pageState} row ${y}`).toBe("none");
+    }
+    expect(buf.isPromptPending()).toBe(true);
+    expect(buf.isCursorOnInputField()).toBe(false); // 輸入小幫手、貼上、功能鍵的判準不變
   });
 });

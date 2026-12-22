@@ -1509,13 +1509,15 @@ TermView.prototype = {
     // 這與 resolveMouseRegion 的 inputPrompt 早退、cursor_highlight 的
     // inputPrompt、nav_key_gate 的同一條判斷**是同一個事實**，四處一致才守得住。
     // （fnRows 進了 annotationsKey，所以這個布林翻轉時節點會正確重建。）
+    // chat.c 的訊息視窗／聊天室同理，只是輸入欄沒有反白，要另外問 isChatWindowNow。
     const ov = enhanceOverrides || {};
     let fnRows = null;
     if (
       !ov.stableRows &&
       this.mouseFunctionKeys &&
       this.buf.useMouseBrowsing &&
-      !this.buf.isCursorOnInputField()
+      !this.buf.isCursorOnInputField() &&
+      !(this.buf.isChatWindowNow && this.buf.isChatWindowNow())
     ) {
       // 選單的 row 1 是動態看板不是提示列（見 functionKeyRows）。override 把看板列表 pin 成 1
       // 時 buf.pageState 仍是 2 ⇒ isMenuScreen 不成立，照舊掃 row 1。

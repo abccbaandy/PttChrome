@@ -98,7 +98,13 @@ PTT server 時整張表都不作數，一律回 `NONE`。一條早退同時關�
 
 **`inputPrompt` ＝ `term_buf.isPromptPending()`**：`isCursorOnInputField()`，或底列是推文型別選單
 （`push_screen.classifyPushScreen` 的 `typeMenu`；`bbs.c` 的 `vkey`，數字以外的鍵一律當「推」
-前進到內容列，所以點列送的方向鍵＋⏎ 會變成選了推）。
+前進到內容列，所以點列送的方向鍵＋⏎ 會變成選了推），或 chat.c 的聊天畫面（`isChatWindowNow()`，下一段）。
+**`isChatWindowNow()`**（`waterball_reply.isChatWindowScreen`）：水球訊息視窗（^R、「和對方聊天」）與聊天室的輸入欄是
+`VGET_TRANSPARENT`，沒有反白 ⇒ 下面那條顏色判準認不出來，`pageState` 又從前一個畫面黏著。點列送的 ↑ 是叫回輸入歷史
+（一對一選人時是換人）、⏎ 是送出 ⇒ 會把以前打過的字送給對方。認 row 0 標題＋row 1（分頁列／分隔線）＋輸入列上方的
+分隔線；底列不當要素（別人來訊會用 `outmsg` 蓋掉 footer）。成立時整幀不可點，滾輪、中鍵 ← 不送，底列的
+`(PgUp/PgDn)` 等也不畫成按鈕；回顧請按鍵盤 PgUp／PgDn。守護：`ptt_src_screens.test.js`、`waterball_reply.test.js`，
+突變在 `parse_failure_degrade.test.js`。
 **`isCursorOnInputField()`**（游標所在格是**白底黑字**，且該列不是從 col 0 就反白的狀態列）：PTT 的輸入框
 一律由 `mbbsd/vtuikit.c#vgetstring` 以 `VCLR_INPUT_FIELD`（`ESC[0;7m`）畫成反白欄，
 並把游標 `move` 進欄內（見 `docs/pttbbs-screen-protocol.md` §5）。這種畫面只重畫最上面
@@ -338,7 +344,7 @@ debug 錄製，`render/merge_buttons.js` 的純 `button`）在點擊優先權表
 滾輪關閉時 `mouse_scroll` **直接 return，不 preventDefault**（語意＝我們完全不碰）。
 
 原生畫面的滾輪翻頁（PgUp／PgDn）與中鍵「左方向鍵」在 `inputPrompt`（`isPromptPending()`）時**不送**：
-推文型別選單的 `vkey` 收到它們一樣當成「推」（同點列），輸入欄則白送。事件照樣吞掉（翻頁沒有意義）。
+推文型別選單的 `vkey` 收到它們一樣當成「推」（同點列），輸入欄則白送，聊天畫面整幀不收滑鼠。事件照樣吞掉（翻頁沒有意義）。
 守護：`tests/unit/ptt_src_screens.test.js`（upstream 推文畫面）。
 
 ### 重畫之後的重算（`term_buf.refreshMouseAction`）
