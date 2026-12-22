@@ -1747,7 +1747,7 @@ describe("upstream pttbbs 產的回水球畫面（chat.c 訊息視窗）", () =>
     }
   });
 
-  test.each(CHAT_FRAMES)("訊息視窗（%s）：滾輪、中鍵 ← 不送；底列不畫功能鍵按鈕", (_n, fx, name) => {
+  test.each(CHAT_FRAMES)("訊息視窗（%s）：滾輪照送 PgUp／PgDn（只捲歷史），中鍵 ← 不送；底列不畫功能鍵按鈕", (_n, fx, name) => {
     const wheel = { deltaX: 0, deltaY: 120, buttons: 0, preventDefault() {}, stopPropagation() {} };
     const sentAt = (frame) => {
       const sent = [];
@@ -1766,7 +1766,7 @@ describe("upstream pttbbs 產的回水球畫面（chat.c 訊息視窗）", () =>
       return sent;
     };
     expect(sentAt("menu")).toEqual(["doPageDown", "\x1b[D"]); // 對照組
-    expect(sentAt(name)).toEqual([]);
+    expect(sentAt(name)).toEqual(["doPageDown"]);
     // term_view 算功能鍵列時問的事實（接線由 fnkeys_input_field_gate.test.js 守）。
     expect(chatBuf(fx, name).isChatWindowNow()).toBe(true);
     expect(chatBuf(fx, "menu").isChatWindowNow()).toBe(false);
