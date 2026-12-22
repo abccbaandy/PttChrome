@@ -2722,15 +2722,6 @@ TermView.prototype = {
     }, ms || 1800);
   },
 
-  // 提早收掉某一句提示（它說的事已經過去了）。畫面上已經換成別句就不動。
-  hideListHint: function(msg) {
-    var el = this._listHintEl;
-    if (!el || el.textContent !== msg) return;
-    if (this._listHintTimer) clearTimeout(this._listHintTimer);
-    this._listHintTimer = null;
-    el.style.opacity = '0';
-  },
-
   // 提示放上面還是下面（status_hint.hintPlacement）：PTT 正在問問題或等按任意鍵（bottomPromptShown）時
   // 提問就在畫面最底下幾列（手機還浮著回答面板），
   // 底部提示會蓋住它 ⇒ 改到上方。顯示時算一次，之後每次畫面 settle（App 的 screenSettled）
@@ -2749,8 +2740,9 @@ TermView.prototype = {
   },
 
   // 收掉目前的 flashListHint（淡出，同計時到期）。給「落地本身就是回應」的入口收進度提示用
-  // （aid_navigation._landHint）。
-  hideListHint: function() {
+  // （aid_navigation._landHint）。給了 onlyMsg ⇒ 畫面上還是那一句才收，已經換成別句就不動。
+  hideListHint: function(onlyMsg) {
+    if (onlyMsg != null && !(this._listHintEl && this._listHintEl.textContent === onlyMsg)) return;
     if (this._listHintTimer) clearTimeout(this._listHintTimer);
     this._listHintTimer = null;
     if (this._listHintEl) this._listHintEl.style.opacity = '0';
