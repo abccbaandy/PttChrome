@@ -85,8 +85,8 @@ async function gotoLatestThread(page) {
 test.describe.serial('核心功能（live）', () => {
   test('登入：開站即到主選單，主選單不跑版／不亂碼', async ({ shared }) => {
     const { page, boot } = shared;
-    // 有帳密時這一次開機就是產品的自動登入（完全不按鍵）；guest 時是手動 login()。
-    if (process.env.PTT_USER && process.env.PTT_PASS) expect(boot.auto).toBe(true);
+    // 這一次開機就是產品的自動登入（完全不按鍵）。
+    expect(boot.auto).toBe(true);
     expect(await pageState(page)).toBe(1);
     await checkScreen(page, 'main-menu');
   });

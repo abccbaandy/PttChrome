@@ -1,4 +1,4 @@
-// 一次性录制器（连真实 PTT，guest-only）：把一篇真实文章 / 一个看板列表录成永久素材。
+// 一次性录制器（连真实 PTT，必须用真实帐号，PTT 已没有 guest）：把一篇真实文章 / 一个看板列表录成永久素材。
 //   产出 1：tests/e2e/cassettes/<name>.json     —— 原始 recv 分页（Layer1 Playwright 离线重放）
 //   产出 2：tests/unit/fixtures/replay/<name>.page.json —— 每页文字快照 + golden 累积（Layer2 vitest 纯逻辑）
 //
@@ -7,10 +7,10 @@
 //   $env:RECORD_MODE="list";    $env:RECORD_BOARD="C_Chat"; $env:RECORD_NAME="cchat-list";    yarn record:cassette
 //
 // 隐私（CLAUDE.md，公开 fork 必守）：
-//  - 凭证优先读 tests/e2e/.ptt-creds.json（gitignored，密码不进聊天/命令列）；无则强制 guest。
+//  - 凭证优先读 tests/e2e/.ptt-creds.json（gitignored，密码不进聊天/命令列）；或 RECORD_ALLOW_LOGIN=1 + env；都没有则在连线前就报错。
 //  - capture 是 article-scoped（hook 装在登入后、Enter 前清空 buffer）→ 只含公开文章内容。
 //  - 即使用真实帐号登入：写档前对 recv + fixture 文字做「登入帐号等长 redact」+ assertNoLeak 把关，
-//    命中即抛错不写。素材里帐号一律遮成 xxxx；meta 不存真实帐号名（只记 guest/account）。
+//    命中即抛错不写。素材里帐号一律遮成 xxxx；meta 不存真实帐号名（只记 account）。
 //  - commit 前仍务必 git diff 复查产出档不含本机路径 / OS 使用者名 / PTT 帐号。
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
@@ -24,6 +24,7 @@ const {
   readScreen,
   attachConsole,
 } = require('../helpers/ptt');
+const { assertRecordCassetteCredentials } = require('../helpers/credentials');
 // 隐私遮蔽的唯一真相源（src/js/redact.js 是纯 ESM，Playwright 内建 transform 会转成
 // CJS —— 同 helpers/ptt.js require src/js/totp 的先例）。
 const { scrub } = require('../../../src/js/redact');
@@ -43,20 +44,6 @@ const COMMENT_RE = /^(推|噓|→)\s+([0-9A-Za-z]+)\s*:/;
 function writeJson(file, obj) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(obj, null, 0) + '\n', 'utf8');
-}
-
-// 凭证来源：tests/e2e/.ptt-creds.json（gitignored，密码不进聊天/命令列）> 既有 env > guest。
-function loadCreds() {
-  const f = path.join(__dirname, '..', '.ptt-creds.json');
-  if (fs.existsSync(f)) {
-    try {
-      const c = JSON.parse(fs.readFileSync(f, 'utf8'));
-      if (c.user) process.env.PTT_USER = c.user;
-      if (c.pass) process.env.PTT_PASS = c.pass;
-      return true;
-    } catch (e) {}
-  }
-  return !!process.env.RECORD_ALLOW_LOGIN;
 }
 
 // 额外要遮的 id（env RECORD_REDACT_EXTRA="id1,id2"）：用于「登入帐号 != 文章里出现的自己
@@ -119,17 +106,13 @@ test.describe('cassette 录制器', () => {
 
   test(`record ${MODE} ${BOARD} → ${NAME}`, async ({ page }) => {
     test.setTimeout(240000);
-    // 凭证：有 .ptt-creds.json / RECORD_ALLOW_LOGIN 用真实帐号；否则强制 guest（privacy）。
-    const allowLogin = loadCreds();
-    if (!allowLogin) {
-      delete process.env.PTT_USER;
-      delete process.env.PTT_PASS;
-    }
-    const loginUser = process.env.PTT_USER || 'guest'; // redact/scrub 目标
+    // 凭证：.ptt-creds.json 或 RECORD_ALLOW_LOGIN + env；没有明确允许就在连线前报错（privacy）。
+    assertRecordCassetteCredentials(process.env);
+    const loginUser = process.env.PTT_USER; // redact/scrub 目标
 
     const logs = attachConsole(page);
     await page.goto('/');
-    console.log(await login(page)); // guest 或真实帐号
+    console.log(await login(page));
     await gotoBoard(page, BOARD);
 
     if (MODE === 'list') {
@@ -270,7 +253,7 @@ test.describe('cassette 录制器', () => {
       const meta = {
         mode: 'list',
         board: BOARD,
-        recordedAs: loginUser === 'guest' ? 'guest' : 'account',
+        recordedAs: 'account',
         recordedAt: new Date().toISOString(),
       };
       if (scriptName) meta.script = scriptName;
@@ -416,7 +399,7 @@ test.describe('cassette 录制器', () => {
     const meta = {
       mode: 'article',
       board: BOARD,
-      recordedAs: loginUser === 'guest' ? 'guest' : 'account',
+      recordedAs: 'account',
       recordedAt: new Date().toISOString(),
       pages: rec.steps.length,
       commentCount: accComments.length,

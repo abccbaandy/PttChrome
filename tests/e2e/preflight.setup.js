@@ -15,8 +15,13 @@ const {
   describeConnectFailure,
   readScreen,
 } = require('./helpers/ptt');
+const { assertCredentials, assertRecordCassetteCredentials } = require('./helpers/credentials');
 
 test('preflight：PTT 連線可用', async ({ page }) => {
+  // 沒帳密一定登不進去：開站（＝連 PTT）之前就停，E2E_SKIP_PREFLIGHT 也不跳過這一項。
+  if (process.env.RECORD_CASSETTE) assertRecordCassetteCredentials(process.env);
+  else assertCredentials(process.env);
+
   test.skip(!!process.env.E2E_SKIP_PREFLIGHT, 'E2E_SKIP_PREFLIGHT=1，跳過連線健檢');
 
   const logs = attachConsole(page);

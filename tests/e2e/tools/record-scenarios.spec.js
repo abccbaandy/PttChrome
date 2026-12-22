@@ -17,14 +17,13 @@
 //   3. prefs 在開錄前套好，寫進 meta.prefs；offline spec 照抄。
 //
 // 用法：`yarn record:scenarios`（全部）或 `RECORD_SCENARIOS_ONLY=er-help,list-bracket yarn record:scenarios`。
-// 帳密：env PTT_USER/PTT_PASS（走產品自動登入）；沒有就 guest（需要帳號的 scenario 自動略過）。
+// 帳密：env PTT_USER/PTT_PASS 必填（走產品自動登入）。
 // 隱私：stop 時 redact（帳號等長遮蔽／IPv4／密碼／2FA 密鑰）＋ assertNoLeak，見 helpers/recording.js。
 // commit 前仍要 git diff 複查。
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const {
-  login,
   autoLoginBoot,
   gotoBoard,
   sendKey,
@@ -46,7 +45,6 @@ const {
 } = require('../helpers/recording');
 
 const CASSETTE_DIR = path.join(__dirname, '..', 'cassettes');
-const HAS_ACCOUNT = !!(process.env.PTT_USER && process.env.PTT_PASS);
 const AID_RE = /文章代碼\(AID\):\s*#([0-9A-Za-z_-]{8})/;
 const ONLY = (process.env.RECORD_SCENARIOS_ONLY || '')
   .split(',')
@@ -260,7 +258,6 @@ const SCENARIOS = {
 
   // 好讀按 r → 「回應至」（functionMode）→ q＋Enter 取消（不發文）。guest 不能回文。
   'er-reply': async (page) => {
-    if (!HAS_ACCOUNT) return console.log('[record] er-reply 需要帳號，略過');
     await resetSession(page);
     await applyPrefs(page, ER_PREFS);
     await gotoBoard(page, 'C_Chat');
@@ -396,7 +393,6 @@ const SCENARIOS = {
 
   // deep link（hashchange）：主功能表 → s<board> → 進板畫面 → #AID → 落地好讀；再 F2 複製連結。
   'deep-link': async (page) => {
-    if (!HAS_ACCOUNT) return console.log('[record] deep-link 需要帳號（等登入完成才跳），略過');
     await resetSession(page);
     await gotoBoard(page, 'Steam');
     const aid = await cursorAid(page);
@@ -478,11 +474,7 @@ test.describe('scenario 錄製器', () => {
   test('record scenarios', async ({ page }) => {
     test.setTimeout(30 * 60 * 1000);
     const logs = attachConsole(page);
-    if (HAS_ACCOUNT) await autoLoginBoot(page);
-    else {
-      await page.goto('/');
-      console.log(await login(page));
-    }
+    await autoLoginBoot(page);
     await installRecvCounter(page);
     const names = ONLY.length ? ONLY : Object.keys(SCENARIOS);
     const failed = [];

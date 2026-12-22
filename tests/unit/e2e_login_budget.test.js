@@ -80,9 +80,9 @@ describe("live e2e 登入預算", () => {
       path.join(E2E_DIR, "helpers", "fixtures.js"),
       "utf8"
     );
-    // 有帳密 → 產品自己的自動登入；沒有 → guest 手動登入。就這兩條路。
+    // 只有產品自己的自動登入這一條路（PTT 已沒有 guest，不准再退回手動登入）。
     expect(fixtures).toContain("await autoLoginBoot(page)");
-    expect(fixtures).toContain("await login(page)");
+    expect(fixtures).not.toMatch(/\blogin\(page/);
   });
 
   // 核心 spec 的登入測項斷言的是共用 session 開機留下的證據（shared.boot），而那份證據

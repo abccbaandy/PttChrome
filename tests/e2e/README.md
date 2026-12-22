@@ -10,7 +10,7 @@
 
 CLAUDE.md 只留每條一行；完整的理由與判準在這裡（下方各節是更細的背景）。
 
-- **E2E（連真 PTT）**：`yarn test:e2e`（Playwright）。帳密走 env `PTT_USER`/`PTT_PASS`，無則 guest（名額滿、或 PTT 已關閉 guest「請改用網頁版」都會 fast-fail）。
+- **E2E（連真 PTT）**：`yarn test:e2e`（Playwright）。帳密走 env `PTT_USER`/`PTT_PASS`，**必填**（PTT 已沒有 guest，畫面回「請改用網頁版」，沒給會在連線前就報錯）。
   失敗自動截圖/錄影 + console dump。helper：`tests/e2e/helpers/ptt.js`。
 - **live 只有核心**：`tests/e2e/core.spec.js` ＝登入／主選單・文章列表・文章不跑版不亂碼
   （`helpers/screen_sanity.js`：DOM＝buf、格線、Big5 可解、無水平溢出，**不比對畫面內容**）／開圖。
@@ -90,10 +90,7 @@ PTT 有登入額度（見「登入預算」）⇒ live 不能像 offline 一樣�
 ## 跑
 
 ```powershell
-# guest（PTT guest 名額常滿；upstream 285fd63f 起 guest 帳號拿掉、只顯示「請改用網頁版」。兩種都會 fast-fail 並提示改用帳號）
-yarn test:e2e
-
-# 真實帳號（帳密只讀環境變數，不進 git）
+# 必須用真實帳號：PTT 已沒有 guest（upstream 285fd63f 起拿掉），沒給帳密會在連線前就報錯。帳密只讀環境變數，不進 git
 $env:PTT_USER="你的帳號"; $env:PTT_PASS="你的密碼"; yarn test:e2e
 
 # 帳號有開兩步驟驗證（2FA）時**必須**再給密鑰，否則整包 live 會卡在驗證碼畫面
@@ -106,7 +103,7 @@ yarn test:e2e:ui       # Playwright UI 模式
 **2FA 帳號**：有帳密時整輪唯一那次登入走 `helpers/ptt.js#autoLoginBoot`，密鑰
 （`PTT_OTP_SECRET`）注入 prefs 交給產品的 `src/js/auto_login.js` 自己算；**沒給密鑰時
 app 端會刻意停在驗證碼畫面把鍵盤交還使用者**（該降級路徑守在
-`tests/unit/auto_login_2fa.test.js`）。沒有帳密時退回 guest，走 `helpers/ptt.js#login`
+`tests/unit/auto_login_2fa.test.js`）。`record:cassette` 走 `helpers/ptt.js#login`
 手動打字（它用 `src/js/totp.js` 即時算碼，最多送 2 次，重試前先等過 30 秒窗——同一窗
 重算是同一組碼）。
 
@@ -175,7 +172,7 @@ preflight 只管「連得到 PTT」；**帳密送出之後**卡住是另一回�
 一輪 live 只有 `helpers/fixtures.js` 的 `shared` 這 **1 次**登入，而且那一次開機**就是產品
 自己的自動登入**（`helpers/ptt.js#autoLoginBoot`：注入 autoLogin prefs → 開站 → 完全不按鍵
 等主功能表）⇒ `core.spec.js` 的登入測項斷言的就是它（`shared.boot`）。沒有 `PTT_USER`/`PTT_PASS`
-時退回 guest + 手動 `login()`。
+時 `preflight` 在連線前就報缺帳密（`helpers/credentials.js`，守護 `tests/unit/e2e_credentials.test.js`）。
 
 **錄製素材也吃同一份額度**：`record:cassette`／`record:scenarios` 每跑一次＝一次登入；
 `record:scenarios` 一次登入錄完全部 scenario，失敗的那段記下來繼續錄下一段（不重登）。
@@ -312,7 +309,7 @@ debug 時想即時看到 page console / pageerror：設環境變數 `$env:E2E_EC
 - `helpers/ptt.js`：可重用工具
   - `readScreen` / `waitForScreen`：讀 `#mainContainer` 文字、輪詢等字串（容錯，timeout 帶當前畫面）
   - `typeLine` / `sendKey`：對隱藏 input `#t` 打字
-  - `login`：env 有帳密用真實帳號否則 guest；容錯迴圈只負責副作用，「看到這個畫面該做什麼」
+  - `login`：手動打字登入（只剩 `record:cassette` 用），帳密必填；容錯迴圈只負責副作用，「看到這個畫面該做什麼」
     全在 `helpers/login_flow.js` 的純函式（見「連得上但登入卡住時」節）
   - `waitBbsConnected` / `describeConnectFailure`：連線健檢與其錯誤訊息（見上節；`login` 開頭也會呼叫，
     單跑一支 spec 時同樣拿得到明確結論）

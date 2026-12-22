@@ -117,7 +117,7 @@ function toScenarioCassette(rec, meta) {
     meta: Object.assign(
       {
         mode: 'scenario',
-        recordedAs: process.env.PTT_USER ? 'account' : 'guest',
+        recordedAs: 'account',
         recordedAt: new Date().toISOString(),
       },
       meta

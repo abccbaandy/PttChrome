@@ -7,7 +7,7 @@
 //      pttbbs 的 typeahead 吞掉中間那一幀，見 docs/pttbbs-screen-protocol.md §2）。
 //
 // 畫面用 `feedRaw` 餵一份**合成的** 24 列文章幀，不用 cassette：隱藏文字的素材
-// 是使用者自建的測試文，錄下來會帶進 PTT 帳號（cassette 一律 guest-only，見
+// 是使用者自建的測試文，錄下來會帶進 PTT 帳號（見
 // docs/offline-replay-testing.md 的隱私規則）。合成幀刻意同時放三種格子，逐格
 // 依據見 docs/pttbbs-screen-protocol.md §14.2 的對照表。
 //

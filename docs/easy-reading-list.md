@@ -539,7 +539,7 @@ states：`idle → active ⇄ functionMode`；`active → opening → suspended 
 
 ## 素材再錄
 
-`$env:RECORD_MODE='list'; $env:RECORD_BOARD='C_Chat'; $env:RECORD_NAME='cchat-list-nav'; $env:RECORD_LIST_SCRIPT='nav'; yarn record:cassette`（guest 滿加 `RECORD_ALLOW_LOGIN=1`）。
+`$env:RECORD_MODE='list'; $env:RECORD_BOARD='C_Chat'; $env:RECORD_NAME='cchat-list-nav'; $env:RECORD_LIST_SCRIPT='nav'; yarn record:cassette`（另需 `RECORD_ALLOW_LOGIN=1` 與帳密，PTT 已沒有 guest）。
 pinned 卷＝`RECORD_NAME='cchat-list-pinned' RECORD_LIST_SCRIPT='pinned'`（要求該板置底 ≥3 篇）。
 mark 卷＝`RECORD_NAME='cchat-list-mark' RECORD_LIST_SCRIPT='mark'`；search 卷＝`RECORD_NAME='cchat-list-search' RECORD_LIST_SCRIPT='search'`（需 `RECORD_ALLOW_LOGIN=1`＋帳密）。
 **素材世代**：主名四卷（`cchat-list-{nav,pinned,mark,search}`）是 2026-08-12 重錄的**新 `>` 游標**世代，所有 offline 測試預設吃它們；`-wide` 四卷是重錄前的**舊 `●`** 世代，改名保留，只被「舊 ● 游標素材仍能 engage（雙支援）」那一條測試使用。重錄時**只換主名、不要動 `-wide`**——那是 `parseListArticleNum`/`parseListArticleNumLoose`/`serverCursorWidth` 三處兩代分支的唯一真瀏覽器覆蓋（實測：拿掉 loose 的 `●` strip，該條就會在 listLen=20 餓死）。

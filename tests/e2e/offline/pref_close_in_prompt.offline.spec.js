@@ -38,7 +38,7 @@ const articles = findCassettes('article');
 
 test.describe('好讀模式停在 prompt 上（離線重放）', () => {
   if (!articles.length) {
-    test.skip('尚無 article cassette；先 yarn record:cassette（guest 或帳密）', () => {});
+    test.skip('尚無 article cassette；先 yarn record:cassette', () => {});
   }
 
   const cassette = articles[0];

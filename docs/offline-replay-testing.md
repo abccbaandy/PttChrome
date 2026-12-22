@@ -14,7 +14,9 @@
 - **本機預設情境是「圖片秒回」，測不出上面那類 bug。** 改渲染／版面 code 時除 `yarn test:e2e:offline`
   外加跑 **`yarn test:e2e:offline:adverse`**（圖片改成 慢 5.2s／404／301／混合四桶，決定性；CI 有對應 job）。
   情境表與 CONFIRMED 事實見下方。該 script **exit code 分三種：0 綠／1 真失敗／2 環境問題**。
-- 素材一次性錄製：`yarn record:cassette`（**guest-only**，capture 為 article-scoped 不含帳號）。細節見下方「錄製」。
+- 素材一次性錄製：`yarn record:cassette`。必須用真實帳號（PTT 已沒有 guest）：設 `RECORD_ALLOW_LOGIN=1`＋
+  `PTT_USER`/`PTT_PASS`，或放 `tests/e2e/.ptt-creds.json`。capture 為 article-scoped，寫檔前自動遮蔽登入帳號，
+  文章裡出現的自己其他 id 要另外用 `RECORD_REDACT_EXTRA` 指定。細節見下方「錄製」「隱私」。
 - **`yarn test:e2e:offline` 含 `offline-firefox` project**（只跑 `selection.offline.spec.js`）：**本機需先
   `yarn playwright install firefox`**。選取／複製類症狀 Chromium 測不出來（見 `docs/enhanced-addon.md` 踩坑 A「終端機的任何祖先都不可有 `user-select: none`」）。
 
@@ -25,7 +27,7 @@
 
 ## 架構（單一錄製源，兩層消費）
 ```
-一次真實錄製(guest) → recorder
+一次真實錄製 → recorder
    ├─ tests/e2e/cassettes/<name>.json        → Layer1 Playwright 離線重放（真瀏覽器/真渲染）
    └─ tests/unit/fixtures/replay/<name>.page.json → Layer2 vitest 純邏輯（node, 秒級）
 ```
@@ -71,17 +73,17 @@ $env:RECORD_ALLOW_LOGIN="1"; $env:RECORD_MODE="list"; $env:RECORD_BOARD="C_Chat"
 offline spec 遍歷所有 article cassette 逐卷守門；End 測試自動挑帶 'end' step 的那卷。
 - `record:cassette` = `RECORD_CASSETTE=1 playwright test --project=record`（無 RECORD_CASSETTE 會 skip；Yarn v4 portable shell 直接支援行內 env）。
 - 錄製器在 `tests/e2e/tools/record-cassette.spec.js`。
-- **憑證優先序**：`tests/e2e/.ptt-creds.json`（gitignored，`{"user","pass"}`）> env `RECORD_ALLOW_LOGIN=1` + env `PTT_USER`/`PTT_PASS` > 否則強制 guest。
+- **憑證優先序**：`tests/e2e/.ptt-creds.json`（gitignored，`{"user","pass"}`）> env `RECORD_ALLOW_LOGIN=1` + env `PTT_USER`/`PTT_PASS` ；都沒有就在連線前報錯。
 - 頁數上限在 hook 內吞掉超額 `\x1b[6~`（無 race：pageLines 停在已 flush 的頁），控制素材大小/重放時長。
   實測 Stock 12 頁 ≈ cassette 27KB + fixture 44KB；不設上限的盤中閒聊可達 416 頁 / 2.6MB。
 
 ### 隱私（CLAUDE.md，公開 fork 必守）—— CONFIRMED 關鍵設計
 - **capture 是 article-scoped**：hook 裝在登入*之後*、Enter 前清空 `cur` → cassette/fixture 只含
   「文章 recv（公開內容）」，**不含登入畫面 / 帳號回顯 / 個人化狀態列**。
-- 預設**強制 guest**（刪 `PTT_USER`/`PTT_PASS` env）：guest 無密碼、PTT 不回顯密碼 → 素材零憑證。
-- 用真實帳號登入時（guest 名額滿 "太多 guest 在站上"）：寫檔前對 recv + fixture 文字做
+- 沒有明確允許（憑證檔或 `RECORD_ALLOW_LOGIN=1`）時在連線前就報錯，不會默默用到你的帳號。PTT 不回顯密碼 → 素材不含密碼。
+- 寫檔前對 recv + fixture 文字做
   **登入帳號等長 redact**（`(?<![0-9A-Za-z])id(?![0-9A-Za-z])` → `xxxx`，保 byte/欄位對齊）+ `assertNoLeak`
-  把關（解碼全部 recv/文字，含帳號即拋錯不寫）。`meta.recordedAs` 只記 `guest`/`account`，不存帳號名。
+  把關（解碼全部 recv/文字，含帳號即拋錯不寫）。`meta.recordedAs` 一律 `account`（舊卷有 `guest`），不存帳號名。
 - **額外遮蔽**：`RECORD_REDACT_EXTRA="id1,id2"` 等長遮蔽「登入帳號以外、文章裡出現的自己其他 id」
   （典型：Fw 轉錄文「※ 轉錄者: <另一 id>」），`assertNoLeak` 一併把關；並自動等長遮蔽所有 **IPv4**
   （轉錄者/「來自: <IP>」會帶發文者個資）。`test-xmen` 卷即用此錄製（帳號 + 轉錄者 id + IP 皆已 redact 成 x）。

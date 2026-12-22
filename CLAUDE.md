@@ -10,20 +10,20 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
 `ImagePreviewer`。**不要把核心渲染鏈搬回 React，也不要在 `#mainContainer` 上開第二條寫入路徑**
 （會出現 detached-node 永久凍結，見 `docs/enhanced-addon.md`）。
 
-## 跑起來（踩雷點，務必照做）
+## 跑起來
 - 啟動 dev server：`yarn start` → http://localhost:8080（= `vite`）
-  - **收工前務必手動關掉：`yarn kill:dev`**。這是規範不是自動化——**只要這個 session 起過 dev server（`yarn start`），結束前就要自己跑一次**，別指望 hook。
+  - 這個 session 起過 dev server（`yarn start`）的話，收工前跑一次 **`yarn kill:dev`**；下面的 SessionEnd hook 只是備援。
     - `.claude/settings.json` 的 hook 只在 SessionEnd 跑 `kill-dev-server.js --own`：只殺本 checkout 的 vite（PID 由 `vite.config.mjs` 寫 pidfile），不碰別的 session／worktree 的 server。不要加 Stop hook：它每個 assistant turn 結束都會觸發，會砍掉 Playwright 自己起的 dev server，讓 e2e 整批 `ERR_CONNECTION_REFUSED`。
     - Windows 上 `kill-dev-server.js` 怎麼找 PID 見 `docs/run-local.md`「必要設定 / 踩雷」。
   - 用 **Node**（dev server ≥20.19；Vitest 5 需 ≥22 → 裝最新 v24）跑，**不要用 bun**（bun 的 ws proxy 不轉發 upgrade）。
   - 套件管理用 **yarn**（Yarn v4，`node-modules` linker，設定於 `.yarnrc.yml`）。`corepack enable` 即可用 `yarn`（版本由 `package.json` 的 `packageManager` 鎖定）。**勿用 npm**（會產生多餘 `package-lock.json`）。CI 安裝用 `yarn install --immutable`。Yarn v4 不跑自訂 `pre*`/`post*` script；build 產物清理由 Vite `emptyOutDir` 處理。Yarn v4 script 是 portable shell，跨平台支援 `VAR=1 cmd` 行內環境變數（勿再引入 cross-env）。
 - dev server 內建 `/bbs` WebSocket proxy，改寫 Origin→term.ptt.cc，直連 `wss://ws.ptt.cc/bbs`。開頁即自動連真 PTT，**不需任何中繼**。
-- dev 預設站台 `wstelnet://localhost:8080/bbs`（vite.config.mjs `define` → `DEFAULT_SITE`）。
+- dev 預設站台 `wstelnet://{pageHost}/bbs`（vite.config.mjs `define` → `DEFAULT_SITE`），runtime 把 `{pageHost}` 換成 `location.host`。不要寫死 `localhost`：手機用區網位址開站時會連不到 proxy。
 - 詳見 `docs/run-local.md`。
 
 ## 架構關鍵點
 - entry：根目錄 `index.html`（Vite entry）→ `src/entry.js` → `src/js/main.jsx`。`main.jsx` 先載 Big5 轉碼表(`conv/*.bin`)→ `startApp()` → `new App().connect(DEFAULT_SITE)`。
-- **dev build 開站即 `connect()`，與正式版 boot 時序一致**（deep link 這類「開站當下就要消費 URL」的功能才量得準）。`process.env.DEVELOPER_MODE` gate 只負責掛 `window.__app`／`__i18n` 等 e2e 探針；Vite 下 dev=`vite serve`、prod=`vite build` 自動判定。
+- **dev build 開站即 `connect()`，與正式版 boot 時序一致**（deep link 這類「開站當下就要消費 URL」的功能才量得準）。`process.env.DEVELOPER_MODE` 在 `vite serve` 與 `PTTCHROME_E2E_BUNDLE=1` 的打包版為 true，一般 `vite build` 為 false（`vite.config.mjs`）。它掛 `window.__app`／`__i18n` 等 e2e 探針，也決定預設站台、監聽者出錯時是否往外丟（`event.js`）、不註冊 Service Worker（`open_cache.js`）、App Check debug token（`pref_sync.js`）。
 - 登入是 telnet BBS 流程（WS 端實際由 PTT 的 `daemon/logind` 處理）；自動登入是 opt-in 的 `src/js/auto_login.js`（讀畫面提示代打，帳密走瀏覽器密碼管理員，見 `docs/enhanced-addon.md`「自動登入」）。
 - 核心物件（`new App()` in `src/js/pttchrome.jsx`）：
   - `core`(App) ── `view`(TermView, `src/js/term_view.js`) ── `termBuf`(TermBuf, `src/js/term_buf.js`)
@@ -51,7 +51,7 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
   + Auth/Firestore emulator + 真 `firestore.rules`，無 mock）。emulator 跑在 **Docker**（pinned `andreysenov/firebase-tools`；vitest 在 host 連容器埠），所以**本機跑需 Docker**。orchestration 見 `scripts/run-integration.mjs`。
   **`vitest.config.mjs` 刻意不 extends `vite.config.mjs`**：app 的 `define` 會把 emulator env 釘成 undefined，integration 混用會全滅。
   e2e 不連 Firebase，同步流程只能在這驗。細節見 `docs/pref-sync-firestore.md`。
-- **E2E（連真 PTT）**：`yarn test:e2e`（Playwright）。帳密走 env `PTT_USER`/`PTT_PASS`，無則 guest（會 fast-fail）。
+- **E2E（連真 PTT）**：`yarn test:e2e`（Playwright）。帳密走 env `PTT_USER`/`PTT_PASS`，**必填**（PTT 已沒有 guest，沒給會在連線前就報錯）。
   helper `tests/e2e/helpers/ptt.js`。**每條的完整理由與判準見 `tests/e2e/README.md`「規則總表」**：
   - **live 只有核心**（`core.spec.js`，守護 `e2e_login_budget`），其餘一律 offline；需要新的 PTT 往返就錄 scenario 卷（`yarn record:scenarios`）。
     live 紅在新版面／新協定先 `yarn triage:recordings`（零登入）切出 offline 素材。
@@ -89,7 +89,7 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
   - **offline e2e 不接受 flaky：不是時序問題，是斷言不夠嚴謹。** 量元素座標一律走 `tests/e2e/helpers/layout.js`，
     **禁止**用 `waitForTimeout` 當版面等待（守護 `tests/unit/e2e_layout_settle.test.js`）。
   - **改渲染／版面 code 時外加跑 `yarn test:e2e:offline:adverse`**（本機預設「圖片秒回」測不出延遲載入類 bug）；exit code 0 綠／1 真失敗／2 環境問題。
-  - 素材錄製 `yarn record:cassette`（**guest-only**）。`offline-firefox` project **本機需先 `yarn playwright install firefox`**。
+  - 素材錄製 `yarn record:cassette`：必須用真實帳號（PTT 已沒有 guest）：設 `RECORD_ALLOW_LOGIN=1`＋`PTT_USER`/`PTT_PASS`，或放 `tests/e2e/.ptt-creds.json`。登入帳號會自動遮蔽，commit 前仍要 `git diff` 複查產出檔（見該文件「錄製」「隱私」）。`offline-firefox` project **本機需先 `yarn playwright install firefox`**。
 - **改 code 要連帶補測試，不准「只改不測」。**
   - **每修一個 bug 必先寫一個會重現該 bug 的 test（紅）→ 修到綠**，當回歸守護。沒有對應 test 的修復視為未完成，不可交付／commit。
   - 新功能／行為改動同理補對應 test。能用純邏輯重現的（逐列判斷、解析、轉碼等）一律下放 unit（首選，最穩），抽進
@@ -97,14 +97,14 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
   - test 要鎖「行為／症狀」而非實作細節，確保下次同樣 bug 再現會被擋下。
   - commit 前確認新增/相關 test 有跑且綠（`yarn test:unit`；觸及渲染/畫面則加跑 e2e）。
 
-## 隱私（務必遵守）
+## 隱私
 - 這是公開 fork repo。**禁止**把以下寫進任何 `.md`、原始碼、commit message：
   - 本機絕對路徑（如 `C:\Users\<name>\...`）、作業系統使用者名稱、PTT帳號、個人 PATH/工具安裝位置、機器專屬環境細節。
 - 文件示範路徑用通用佔位，如 `<專案根目錄>`；指令只寫相對動作（`cd <專案根目錄>`、`yarn start`）。
 - commit 前 `git diff` 自查，確認不含上述隱私再提交。
 
 ## 慣例
-- **省 token：長任務拆成短 session／subagent**，「掃描找疑點」（effort medium、只產清單）與「修單一問題」（一個 commit 就收工）分開派；一個 session 累積的 context 越大每步越貴。
+- **省 token**：一個 session 累積的 context 越大每步越貴，所以「掃描找疑點」（effort medium、只產清單）與「修單一問題」（一個 commit 就收工）分開做。subagent 只用在彼此獨立、份量夠大的工作（例如跨很多檔的調查）；幾次工具呼叫就能做完的事、檢查自己的成果，直接在主線做。
 - **系統／瀏覽器的原生行為不准模擬，一律接入使用**：觸控板手勢、返回導航、捲動慣性、
   原生選單／對話框、輸入法組字、剪貼簿、拖放、全螢幕、通知這類由 OS 或瀏覽器 chrome
   負責的行為，**先找官方入口接上去**（讓它照跑，我們只在結果發生時接住），**不准**用
@@ -128,7 +128,7 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
 - 編碼：PTT 是 Big5，內部轉 Unicode（`string_util.js` 的 `b2u`/`u2b`，查 `window.lib.b2uArray/u2bArray`）。
   格子一格恆為一個 code unit：Big5 位元組，UTF-8 線路上 Big5 收不下的字則存 Unicode 本身＋右半格 `WIDE_TRAIL`
   （`src/js/unicode_cells.js` 檔頭）。**「文字 → 欄號」一律用 `textCellWidth`／`charCells`**，不要寫 `> 0x7f ? 2 : 1` 或 `u2b(…).length`。
-- 改 `src/components/**` 會被 husky + lint-staged 跑 prettier。
+- commit 時 husky + lint-staged 會對 `src/components/**`、`src/render/**/*.js` 與所有 `*.json` 跑 prettier。
 - **docs 索引在 `docs/README.md`**：每份主題文件一行，寫明「動到哪個模組前先讀它」。動某個模組前先查那份索引；新增 `docs/*.md` 要在索引補一行。
 - **使用者給 debug 錄製檔（`ptt-debug-*.json`）一律先用 `yarn debug:screens`**（`scripts/debug-screens.mjs`）：
   不帶時間點＝時間軸（send 解成可讀字串＋log，`--from/--to` 截段）；帶時間點（ms）＝印出那一刻的**畫面**
@@ -161,7 +161,7 @@ BBS 畫面每收到一頁就整份重畫，React 在這裡只剩成本（實錄�
     `export GH_TOKEN=$(printf 'protocol=https\nhost=github.com\n\n' | git credential fill | sed -n 's/^password=//p')`。
     exit code：`0` 全綠、`1` 有失敗、`2` 工具或設定問題（**刻意分三種**，「查不到」不可被當成「沒問題」；只查到 `event: dynamic` 的 run 也不算綠）。
     參數、「紅的是無關 workflow」怎麼處理、改這支腳本前必讀：`docs/ci-troubleshooting.md`「`yarn ci:status` 細節」。
-  - **禁止自己拼 `curl … | jq` 或 `gh run …` 輪詢迴圈**（本機沒有 `jq`／`gh`：解析永遠是空字串 → 空轉到逾時，看起來像 CI 卡住）。
+  - **禁止自己拼 `curl … | jq` 或 `gh run …` 輪詢迴圈**：`yarn ci:status` 已經會等 run 跑完並挖出失敗 log；自己拼的迴圈在沒裝 `jq`／`gh` 的機器上解析永遠是空字串 → 空轉到逾時，看起來像 CI 卡住。
   - **禁止把 `yarn ci:status` 接管線**（`| tail`／`| grep`／`| head`）：管線 exit code 取自**最後一個**指令 ⇒ 紅的 CI 會被讀成綠的，`head -N` 還可能 SIGPIPE 砍掉還在等的 `ci:status`。**一律 `yarn ci:status ... > <file> 2>&1; echo "EXIT=$?"` 再讀檔**。同理適用任何「exit code 就是結論」的指令（`yarn test:unit`、`playwright test`）。
     省 token：測試／CI 輸出一律寫檔，只讀失敗段落（全綠只看 summary），別整段印回 context。
   - **CI 紅了但失敗的 job／step 看起來跟被測 code 無關**、Code scanning alert、**新增 CI job 的步驟順序與 required checks**：見 `docs/ci-troubleshooting.md`。

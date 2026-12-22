@@ -29,7 +29,7 @@ const BOT_BLOCK =
 const THROTTLED = "登入太頻繁, 為避免系統負荷過重, 請稍後再試";
 const VERIFYING = "正在檢查帳號與密碼...";
 const BAD_PASSWORD = "密碼不對喔！請重新輸入。";
-const GUEST_FULL = "系統過載, 目前有太多 guest 在站上, 請稍後再來";
+const OVERLOADED = " 系統過載, 請稍後再來... ";
 
 // 假 page：evaluate 直接呼叫傳進來的閉包，window/document 由這裡供應。
 // screens 是「每次 readScreen 依序吐什麼」，用完停在最後一格。
@@ -152,13 +152,13 @@ describe("autoLoginBoot：一輪一次登入的開機", () => {
     expect(page.calls.goto).toBe(1);
   });
 
-  test("站台過載／guest 滿：同樣快速失敗並保留 PTT 的原話", async () => {
-    const page = makePage([GUEST_FULL]);
-    await expect(autoLoginBoot(page)).rejects.toThrow(/過載|guest/);
+  test("站台過載：同樣快速失敗並保留 PTT 的原話", async () => {
+    const page = makePage([OVERLOADED]);
+    await expect(autoLoginBoot(page)).rejects.toThrow(/系統過載, 請稍後再來/);
     expect(page.calls.goto).toBe(1);
   });
 
-  test("沒有帳密就不該走這條（呼叫端要退回 guest 手動登入）", async () => {
+  test("沒有帳密 → 開站之前就丟，不連 PTT", async () => {
     delete process.env.PTT_PASS;
     const page = makePage([MAIN_MENU]);
     await expect(autoLoginBoot(page)).rejects.toThrow(/PTT_USER\/PTT_PASS/);

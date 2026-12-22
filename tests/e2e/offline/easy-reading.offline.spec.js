@@ -46,7 +46,7 @@ const withImages = articles.filter((c) => IMAGE_LINK_RE.test(cassetteText(c)));
 
 test.describe('好读模式翻页（离线重放）', () => {
   if (!articles.length) {
-    test.skip('尚无 article cassette；先 yarn record:cassette（guest 或帐密）', () => {});
+    test.skip('尚无 article cassette；先 yarn record:cassette', () => {});
   }
 
   for (const cassette of articles) {
@@ -382,7 +382,7 @@ const endCassette = findCassettes('article').find((c) => c.steps.some((s) => s.o
 // 故用 getBoundingClientRect（视觉座标）与 window.innerHeight 比，而非 layout 座标。
 test.describe('好读内嵌影片尺寸（离线重放）', () => {
   if (!articles.length) {
-    test.skip('尚无 article cassette；先 yarn record:cassette（guest 或帐密）', () => {});
+    test.skip('尚无 article cassette；先 yarn record:cassette', () => {});
   }
 
   test('影片不得超出可视范围（max-height 不可移除）', async ({ page }) => {

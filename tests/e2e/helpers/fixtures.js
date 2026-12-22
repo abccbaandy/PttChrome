@@ -21,8 +21,7 @@
 //   - deep link 的「連結先到、人還沒登入」暫存排程：那是冷啟動才有的時序。
 //     DeepLinkController 的 _hold/_pending 守在 tests/unit/deep_link_controller.test.js。
 //
-// 沒有 PTT_USER/PTT_PASS 時退回 guest + 手動 login()（自動登入本來就無從測起，
-// 相關 spec 自己 test.skip）。
+// 帳密必填（PTT 已沒有 guest）：缺了由 preflight 與 autoLoginBoot 在連線前擋下。
 //
 // 用法：
 //   const { test, expect } = require('./helpers/fixtures');
@@ -40,7 +39,7 @@
 // - 此 page 非 Playwright 內建 fixture，失敗時不會自動截圖/錄影 → case 的 catch 內自行 page.screenshot。
 // - 某 test 失敗後 Playwright 會重啟 worker → fixture 重建 = 自動重新登入一次。
 const base = require('@playwright/test');
-const { login, autoLoginBoot, attachConsole } = require('./ptt');
+const { autoLoginBoot, attachConsole } = require('./ptt');
 const { assertNotBotBlocked } = require('./bot_block');
 const { E2E_LOCALE } = require('../e2e_locale');
 const {
@@ -62,21 +61,12 @@ const test = base.test.extend({
       const logs = attachConsole(page);
 
       // boot ＝這一次開機留下的證據，供 core.spec.js 的登入測項斷言（開站自動登入）。
-      // auto:false ＝沒有帳密、走 guest 手動登入，那條 spec 會自己 skip。
-      let boot;
-      if (process.env.PTT_USER && process.env.PTT_PASS) {
-        const r = await autoLoginBoot(page);
-        console.log(
-          `AUTO LOGIN OK: ${r.waitedMs}ms retries=${r.retries} | ` +
-            r.screen.split('\n')[0]
-        );
-        boot = Object.assign({ auto: true }, r);
-      } else {
-        await page.goto('/');
-        const message = await login(page);
-        console.log(message);
-        boot = { auto: false, message };
-      }
+      const r = await autoLoginBoot(page);
+      console.log(
+        `AUTO LOGIN OK: ${r.waitedMs}ms retries=${r.retries} | ` +
+          r.screen.split('\n')[0]
+      );
+      const boot = Object.assign({ auto: true }, r);
 
       // 每輪 live 都錄一份（登入之後才開錄 ⇒ 不含帳密往返；仍走 redact＋把關）。
       // 寫到 tests/e2e/__recordings__/（gitignored），失敗現場與新版面／新協定可搬去
