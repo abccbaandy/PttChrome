@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createElement, useState } from "react";
 import { Menu } from "@mantine/core";
 import { buildContextMenuEntries } from "./context_menu_entries";
 import { actionIcon } from "../action_icons";
@@ -7,10 +7,10 @@ import "./DropdownMenu.css";
 // 項目左側的圖示（action_icons.js，跟手機「更多」同一張表）。沒有圖示的動作照樣佔同寬空位，
 // 整份選單的文字左緣才會對齊。
 export const MenuIcon = ({ action }) => {
-  const Icon = actionIcon(action);
+  const icon = actionIcon(action);
   return (
     <span className="DropdownMenu__icon" aria-hidden="true">
-      {Icon ? <Icon size={16} stroke={1.75} /> : null}
+      {icon && createElement(icon, { size: 16, stroke: 1.75 })}
     </span>
   );
 };
