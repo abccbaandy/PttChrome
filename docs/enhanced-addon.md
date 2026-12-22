@@ -682,6 +682,20 @@ polling**（setTimeout 每 500ms），每 tick 直接從 `buf.getRowText` 讀整
 `#mainContainer.innerText`**：`'change'` 事件在 React re-render **之前** 觸發 → DOM 慢一幀，導致
 「要按鍵才動」）。比對提示字串沿用 `tests/e2e/helpers/ptt.js#login` 流程，帳密用 `app.sendData`(Big5)、
 空白/Y/N 同。到主功能表即 `stop()`；超額信箱登入後直接被帶進信件列表（`mbbsd.c#check_mailbox_quota`，不經主功能表）也算登入完成、`stop()`，之後的「請整理」提醒由使用者自己按；逾時 90s 自停；reconnect 時 `start()` 重置（`_seq` 防 async 重入）。
+
+**重連時的畫面殘影不算數**：`TermBuf` 一個頁面只建一次、連線時不清畫面 ⇒ 新連線剛開始看到的是上一條連線最後那一頁
+（主功能表＝誤認登入完成；引用封鎖字樣的文章＝誤停手；密碼 prompt＝把密碼送進代號欄）。`App.onData` 把每包交給
+`noteData`，看到 server 清畫面（`logind.c#draw_text_screen` 的 `ESC[H ESC[2J`）之前一律不判斷、不送鍵；「收到過資料」不夠，
+`listen_cb` 先送的 `INSCREEN` 不清畫面。這段期間只認這條連線自己送來的封鎖訊息；`App.onClose` 問封鎖也走同一個
+`loginBlockSeen()`。守護 `auto_login_stale_screen.test.js`、`auto_login_stale_wiring.test.js`。
+
+**「任意鍵」只看最後一個有字的列**：`vshowmsg` 恆畫在底列；底列是提問（例：歡迎列還在時的「找到 N 個新看板…[y/N]」）
+就不送，否則空白會進使用者的輸入欄。「歡迎您再度拜訪」只是 `welcome_msg` 的內文、會殘留，不當成等按鍵的依據。
+
+**登入失敗就收手**（`isLoginFailedScreen`；之後是使用者自己在登入，可能是別的帳號 ⇒ 不代打、不存帳密）：`密碼不對`、
+`這裡沒有這個人啦`、`只能使用安全連線`，以及 logind 退回代號時的 `密碼錯誤次數過多`（帳號鎖定）、`帳號系統維護中`、
+`請重新輸入。`（帳號格式不合、取消 2FA）。後三種要求已送過密碼且在列首，最後一種還要整列相符並看得到代號 prompt。
+
 守護：`tests/unit/auto_login_logic.test.js`（假 app 驅動 `_tick`：帳號/密碼順序、dup/err one-shot、loose「重複登入」需 `[Y/n]`/`(Y/N)`、主選單 stop、密碼錯誤 stop）；e2e shared 登入 fixture 亦間接走此路徑（需 env PTT_USER/PTT_PASS）。
 
 ### 兩步驟驗證 2FA / TOTP（`_handleOtp`）

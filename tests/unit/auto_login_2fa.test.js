@@ -366,3 +366,23 @@ describe("after a successful 2FA the flow continues", () => {
     expect(al._answeredDup).toBe(true);
   });
 });
+
+// logind 退回代號（帳號鎖定／帳號系統維護／格式不合）之後，使用者可能改用別的帳號手動登入：
+// 那個帳號的 2FA 不可以拿設定裡那個帳號的密鑰代答（會吃掉一次嘗試，3 次就斷線）。
+describe("登入失敗收手後，別的帳號的 2FA", () => {
+  for (const msg of [
+    "密碼錯誤次數過多，帳號暫時鎖定，請稍後再試。",
+    "帳號系統維護中，暫時無法登入，請稍後再試。",
+    "請重新輸入。",
+  ]) {
+    test("不代打：" + msg, async () => {
+      const al = makeLogin({ __screen: "請輸入代號，或以 new 註冊: \n" + msg });
+      await tick(al);
+      vi.setSystemTime(STEP_START + 20000);
+      al.__screen =
+        "請輸入代號，或以 new 註冊: accountb\n請輸入兩步驟驗證碼(6位限時數字 或8位救援碼):";
+      if (!al._done) await tick(al); // _poll 收手後不再跑 _tick
+      expect(al.__sent).toEqual([]);
+    });
+  }
+});

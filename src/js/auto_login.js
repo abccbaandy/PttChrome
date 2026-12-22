@@ -45,7 +45,8 @@ import {
   totpRemainingMs,
   TOTP_PERIOD_SEC
 } from './totp';
-import { isLoginBlockText } from './login_block';
+import { isLoginBlockText, isLoginBlockScreen } from './login_block';
+import { b2u } from './string_util';
 import { isMailListRows } from './mail_list';
 
 const MAIN_MENU = ['主功能表', '【主功能表】'];
@@ -104,6 +105,16 @@ const OTP_RETRY_GAP_MS = 1200;
 // once a 2FA prompt is actually on screen.
 const OTP_EXTRA_MS = 75000;
 
+// 重連時的畫面殘影：TermBuf 一個頁面只建一次、連線時不清畫面，新連線剛開始看到的是上一條
+// 連線最後那一頁。拿它判斷會誤認「登入完成」「被封鎖」，或把密碼送進代號欄（殘影裡就有密碼
+// prompt）⇒ 等 server 清過畫面才看 buf。只等「收到資料」不夠：logind.c#listen_cb 一 accept 就先
+// write 一段不清畫面的 INSCREEN，之後 login_ctx_activate 的 draw_text_screen 才 _mt_clear
+// （ESC[H ESC[2J）。首次開站畫面是空的，沒有殘影，不必等。
+const SCREEN_CLEAR_RE = /\x1b\[(?:2J|(?:1;1)?H\x1b\[0?J)/;
+const CSI_RE = /\x1b\[[0-9;?]*[@-~]/g;
+// 清畫面之前收到的位元組最多留這麼多（切成兩包的序列、沒先清畫面的封鎖訊息都在裡面）。
+const RESIDUE_RECV_MAX = 8192;
+
 // Page-lifetime cache: { user, pass, otpSecret, legacy, needsStore }.
 let sessionCred = null;
 
@@ -113,9 +124,76 @@ export function _resetSessionCredentialForTest() {
   sessionCred = null;
 }
 
+// 「不會再往下走」的出口：server 印一句話後退回代號 prompt。
+//   include/common.h ERR_PASSWD "密碼不對或無此帳號。…"（舊「密碼不對喔！…」）
+//     — 帳號格式合法（存在與否都一樣）但密碼錯，回頭重問代號。
+//   include/common.h ERR_UID    "這裡沒有這個人啦！"
+//     — mbbsd 的 is_validuserid(uid) 失敗（長度非 2..12 / 首字非字母 / 含非 alnum），
+//       **不會再問密碼** ⇒ 少了這條就永遠等不到密碼 prompt。
+//   passwd_require_secure_connection → "抱歉，此帳號已設定為只能使用安全連線(如ssh)登入。"
+//       同樣 continue 回帳號輸入（上游已刪，留著相容）。
+// 一律取前綴比對（畫面上這些訊息後面還會接著重印的代號 prompt）。
+const LOGIN_FAILED = ['密碼不對', '這裡沒有這個人啦', '只能使用安全連線'];
+// logind.c#auth_start 的另外三種（LOCKED／UNAVAILABLE／INVALID_ID），印在代號 prompt 的下一列：
+//   ACCOUNT_LOCKED_MSG "密碼錯誤次數過多，帳號暫時鎖定，請稍後再試。"
+//   PERSON_FAIL_MSG    "帳號系統維護中，暫時無法登入，請稍後再試。"
+//   USERID_EMPTY_MSG   "請重新輸入。"（帳號格式不合；使用者取消 2FA 也是它）
+// 歡迎畫面的公告也可能寫到這些字 ⇒ 要送過密碼、在列首；最後一則太短，還要整列相符、
+// 而且看得到代號 prompt。
+const LOGIN_FAILED_ROW_HEADS = ['密碼錯誤次數過多', '帳號系統維護中'];
+const LOGIN_RETRY_ROW = '請重新輸入。';
+const ACCOUNT_PROMPTS = ['請輸入代號', '請輸入帳號'];
+
+function isLoginFailedScreen(screen, sentPass) {
+  if (LOGIN_FAILED.some(m => screen.includes(m))) return true;
+  if (!sentPass) return false;
+  const rows = screen.split('\n').map(r => r.trim());
+  return rows.some(
+    r =>
+      LOGIN_FAILED_ROW_HEADS.some(m => r.startsWith(m)) ||
+      (r === LOGIN_RETRY_ROW && ACCOUNT_PROMPTS.some(m => rows.some(p => p.startsWith(m))))
+  );
+}
+
+// 畫面是不是停在「按任意鍵」。vtuikit.c#vshowmsg 恆畫在底列 ⇒ 只看最後一個有字的列：
+// welcome_msg 的「歡迎您再度拜訪」按完還留在畫面上，底列卻可能已經是等使用者回答的提示
+// （mbbsd.c#user_login 的「找到 N 個新看板，確定要加入我的最愛嗎？[y/N]」），那時送空白會進輸入欄。
+const ANY_KEY = ['按任意鍵', '任意鍵繼續', 'Press any key'];
+const YES_NO_RE = /[[(]y\/n[\])]/i;
+
+function isWaitingAnyKey(screen) {
+  const last = screen.trimEnd().split('\n').pop();
+  return ANY_KEY.some(m => last.includes(m)) && !YES_NO_RE.test(last);
+}
+
 export function AutoLogin(app) {
   this._app = app;
+  // 畫面還是上一條連線的殘影（見 SCREEN_CLEAR_RE）。
+  this._residue = false;
+  // 殘影期間這條連線收到的位元組。
+  this._residueRecv = '';
 }
+
+// App.onData 每包都餵（自動登入沒開也要：loginBlockSeen 靠它）。
+AutoLogin.prototype.noteData = function(data) {
+  if (!this._residue) return;
+  this._residueRecv = (this._residueRecv + data).slice(-RESIDUE_RECV_MAX);
+  if (!SCREEN_CLEAR_RE.test(this._residueRecv)) return;
+  this._residue = false;
+  this._residueRecv = '';
+};
+
+// App.onClose：畫面從這一刻起屬於已經結束的連線（下一次可能連 open 都沒有就又 close）。
+AutoLogin.prototype.noteClosed = function() {
+  this._residue = true;
+  this._residueRecv = '';
+};
+
+// 這條連線有沒有畫出 PTT 的登入封鎖畫面。還有殘影時只看這條連線送來的文字。
+AutoLogin.prototype.loginBlockSeen = function() {
+  if (this._residue) return isLoginBlockText(b2u(this._residueRecv.replace(CSI_RE, '')));
+  return isLoginBlockScreen(this._app.buf);
+};
 
 // Called when PrefModal saves with credentials filled in, so they take effect
 // this session even though the password is no longer persisted to localStorage.
@@ -207,6 +285,9 @@ AutoLogin.prototype._maybeMigrate = function() {
 AutoLogin.prototype.start = async function() {
   this.stop(); // clear any previous run (reconnect)
   const seq = (this._seq = (this._seq || 0) + 1);
+  // 連線剛 open、還沒收到任何資料：畫面上有東西就是殘影。
+  this._residue = !!this._readScreen().trim();
+  this._residueRecv = '';
   // PTT 的登入封鎖（login_block.js）：再登入只會延長封鎖 ⇒ 本頁剩下的時間都不替使用者登入。
   if (this._suspended) {
     this._app.debugRecorder?.log('autoLogin.suspended');
@@ -382,6 +463,11 @@ AutoLogin.prototype._handleOtp = function(screen) {
 
 AutoLogin.prototype._tick = function() {
   if (this._app.connectState !== 1) return;
+  // 新連線還沒清畫面：畫面是殘影，不判斷也不送鍵；只認這條連線自己送來的封鎖訊息。
+  if (this._residue) {
+    if (this.loginBlockSeen()) this.suspend();
+    return;
+  }
   const screen = this._readScreen();
   if (!screen.trim()) return;
 
@@ -413,7 +499,7 @@ AutoLogin.prototype._tick = function() {
 
   // 1. Account prompt.
   if (!this._sentUser &&
-      (screen.includes('請輸入代號') || screen.includes('請輸入帳號'))) {
+      ACCOUNT_PROMPTS.some(m => screen.includes(m))) {
     this._sentUser = true;
     this._send(this._user + '\r');
     return;
@@ -454,29 +540,14 @@ AutoLogin.prototype._tick = function() {
   }
 
   // 6. Welcome / "press any key" screens → advance (only if enabled).
-  if (this._skipWelcome &&
-      (screen.includes('請按任意鍵') || screen.includes('按任意鍵') ||
-       screen.includes('任意鍵繼續') || screen.includes('Press any key') ||
-       screen.includes('歡迎您再度拜訪'))) {
+  if (this._skipWelcome && isWaitingAnyKey(screen)) {
     this._send(' ');
     return;
   }
 
-  // 登入失敗 → 收手（避免重試觸發帳號鎖定，或一路空轉到 timeout）。
-  // 官方 mbbsd/mbbsd.c 的登入迴圈只有這幾種「不會再往下走」的出口：
-  //   include/common.h ERR_PASSWD "密碼不對喔！請檢查帳號及密碼大小寫有無輸入錯誤。"
-  //     — 帳號格式合法（存在與否都一樣）但密碼錯，回頭重問代號。
-  //   include/common.h ERR_UID    "這裡沒有這個人啦！"
-  //     — is_validuserid(uid) 失敗（長度非 2..12 / 首字非字母 / 含非 alnum），
-  //       **不會再問密碼** ⇒ 少了這條就永遠等不到密碼 prompt。
-  //   passwd_require_secure_connection → "抱歉，此帳號已設定為只能使用安全連線(如ssh)登入。"
-  //       同樣 continue 回帳號輸入。
-  // 一律取前綴比對（畫面上這些訊息後面還會接著重印的代號 prompt）。
-  if (screen.includes('密碼不對') ||
-      screen.includes('這裡沒有這個人啦') ||
-      screen.includes('只能使用安全連線')) {
-    this.stop();
-  }
+  // 登入失敗 → 收手（避免重試觸發帳號鎖定，或一路空轉到 timeout）。之後是使用者自己在登入，
+  // 可能是別的帳號：繼續輪詢會替那個帳號代打 2FA／重複登入，到主功能表還會存下沒驗證過的帳密。
+  if (isLoginFailedScreen(screen, this._sentPass)) this.stop();
 };
 
 export default AutoLogin;
