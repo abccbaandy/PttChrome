@@ -45,7 +45,8 @@ import {
   totpRemainingMs,
   TOTP_PERIOD_SEC
 } from './totp';
-import { isLoginBlockText } from './login_block';
+import { isLoginBlockText, isLoginBlockScreen } from './login_block';
+import { b2u } from './string_util';
 import { isMailListRows } from './mail_list';
 
 const MAIN_MENU = ['主功能表', '【主功能表】'];
@@ -104,6 +105,16 @@ const OTP_RETRY_GAP_MS = 1200;
 // once a 2FA prompt is actually on screen.
 const OTP_EXTRA_MS = 75000;
 
+// 重連時的畫面殘影：TermBuf 一個頁面只建一次、連線時不清畫面，新連線剛開始看到的是上一條
+// 連線最後那一頁。拿它判斷會誤認「登入完成」「被封鎖」，或把密碼送進代號欄（殘影裡就有密碼
+// prompt）⇒ 等 server 清過畫面才看 buf。只等「收到資料」不夠：logind.c#listen_cb 一 accept 就先
+// write 一段不清畫面的 INSCREEN，之後 login_ctx_activate 的 draw_text_screen 才 _mt_clear
+// （ESC[H ESC[2J）。首次開站畫面是空的，沒有殘影，不必等。
+const SCREEN_CLEAR_RE = /\x1b\[(?:2J|(?:1;1)?H\x1b\[0?J)/;
+const CSI_RE = /\x1b\[[0-9;?]*[@-~]/g;
+// 清畫面之前收到的位元組最多留這麼多（切成兩包的序列、沒先清畫面的封鎖訊息都在裡面）。
+const RESIDUE_RECV_MAX = 8192;
+
 // Page-lifetime cache: { user, pass, otpSecret, legacy, needsStore }.
 let sessionCred = null;
 
@@ -115,7 +126,32 @@ export function _resetSessionCredentialForTest() {
 
 export function AutoLogin(app) {
   this._app = app;
+  // 畫面還是上一條連線的殘影（見 SCREEN_CLEAR_RE）。
+  this._residue = false;
+  // 殘影期間這條連線收到的位元組。
+  this._residueRecv = '';
 }
+
+// App.onData 每包都餵（自動登入沒開也要：loginBlockSeen 靠它）。
+AutoLogin.prototype.noteData = function(data) {
+  if (!this._residue) return;
+  this._residueRecv = (this._residueRecv + data).slice(-RESIDUE_RECV_MAX);
+  if (!SCREEN_CLEAR_RE.test(this._residueRecv)) return;
+  this._residue = false;
+  this._residueRecv = '';
+};
+
+// App.onClose：畫面從這一刻起屬於已經結束的連線（下一次可能連 open 都沒有就又 close）。
+AutoLogin.prototype.noteClosed = function() {
+  this._residue = true;
+  this._residueRecv = '';
+};
+
+// 這條連線有沒有畫出 PTT 的登入封鎖畫面。還有殘影時只看這條連線送來的文字。
+AutoLogin.prototype.loginBlockSeen = function() {
+  if (this._residue) return isLoginBlockText(b2u(this._residueRecv.replace(CSI_RE, '')));
+  return isLoginBlockScreen(this._app.buf);
+};
 
 // Called when PrefModal saves with credentials filled in, so they take effect
 // this session even though the password is no longer persisted to localStorage.
@@ -207,6 +243,9 @@ AutoLogin.prototype._maybeMigrate = function() {
 AutoLogin.prototype.start = async function() {
   this.stop(); // clear any previous run (reconnect)
   const seq = (this._seq = (this._seq || 0) + 1);
+  // 連線剛 open、還沒收到任何資料：畫面上有東西就是殘影。
+  this._residue = !!this._readScreen().trim();
+  this._residueRecv = '';
   // PTT 的登入封鎖（login_block.js）：再登入只會延長封鎖 ⇒ 本頁剩下的時間都不替使用者登入。
   if (this._suspended) {
     this._app.debugRecorder?.log('autoLogin.suspended');
@@ -382,6 +421,11 @@ AutoLogin.prototype._handleOtp = function(screen) {
 
 AutoLogin.prototype._tick = function() {
   if (this._app.connectState !== 1) return;
+  // 新連線還沒清畫面：畫面是殘影，不判斷也不送鍵；只認這條連線自己送來的封鎖訊息。
+  if (this._residue) {
+    if (this.loginBlockSeen()) this.suspend();
+    return;
+  }
   const screen = this._readScreen();
   if (!screen.trim()) return;
 

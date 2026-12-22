@@ -14,7 +14,6 @@ import { needsAidBoardChoice } from './aid_board_choice';
 import { ScreenRefresh } from './screen_refresh';
 import { ReadingRecord } from './reading_record';
 import { ReconnectResume, isResumeToastTarget } from './reconnect_resume';
-import { isLoginBlockScreen } from './login_block';
 import { UnreadJump } from './unread_jump';
 import { MarkAllRead } from './mark_all_read';
 import { BoardMarkRead } from './board_mark_read';
@@ -687,6 +686,8 @@ App.prototype.onData = function(data) {
   // 在 parser.feed 之前：這包內容引發的 settle／逾時判定都要看得到「線路有聲音」。
   this.commandQueue.noteRecv();
   this.boardNoteSkip.noteRecv();
+  // 新連線清過畫面沒有（自動登入不看上一條連線的殘影）。
+  this.autoLogin?.noteData(data);
   this.parser.feed(data);
   // 收件匣每包都解析（跨包接續在模組裡）；下面的失焦通知照舊只在失焦時跑。
   this.messageInbox.noteData(data);
@@ -717,10 +718,12 @@ App.prototype.onClose = function(e) {
   const { loggedOut, quitApp } = this.logout.onConnectionClosed();
   // PTT 的登入封鎖畫面（login_block.js）：斷線那一刻畫面上還看得到。重連就是再登入一次 ⇒
   // 本頁的自動登入停手，斷線提示講清楚規則。要在下面的 reset 之前讀畫面。
-  // 只認登入途中（這條連線還沒到過主功能表）：登入後畫面可能是引用那段字的文章。
+  // 只認登入途中（這條連線還沒到過主功能表）：登入後畫面可能是引用那段字的文章。上一條連線
+  // 留下的畫面也不算（loginBlockSeen）。
   const loginBlocked =
-    !this.reconnectResume.loggedInThisConnection() && isLoginBlockScreen(this.buf);
+    !this.reconnectResume.loggedInThisConnection() && this.autoLogin.loginBlockSeen();
   if (loginBlocked) this.autoLogin.suspend();
+  this.autoLogin?.noteClosed();
   if (this.timerEverySec) {
     this.timerEverySec.cancel();
   }
