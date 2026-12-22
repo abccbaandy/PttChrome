@@ -586,6 +586,33 @@ describe("REGRESSION 送出後 PTT 在等檔案鎖", () => {
   });
 });
 
+// 探路遇到冷卻時讀不到「禁噓」，輸入框照樣選得到噓。真的送出時選單沒有 2.，照送 2 的話舊系統記成 →、
+// 新系統的傳統推文模式一律 +1（bbs.c#comment 的 legacy_vote）＝噓變成推。
+describe("REGRESSION 選了噓、這塊板的類型選單沒有 2.", () => {
+  test.each([
+    ["舊系統", TYPE_MENU],
+    ["新留言系統的傳統推文模式", LEGACY_RATING_MENU],
+  ])("%s ⇒ 不送類型鍵也不改型別，收掉選單、報禁噓、內容交回", (_n, menu) => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "boo" });
+    h.settle(menu.replace("2.給它噓聲 ", ""));
+    expect(h.sent).toEqual(["X", "\x03"]);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.sent).toEqual(["X", "\x03"]);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "sending", source: "client", message: "本板禁止噓文", sent: 0, rest: "內容" });
+  });
+
+  test("同一個選單，推／→ 不受影響", () => {
+    for (const [type, key] of [["push", "1"], ["arrow", "3"]]) {
+      const h = harness();
+      h.session.start({ text: "內容", type });
+      h.settle(TYPE_MENU.replace("2.給它噓聲 ", ""));
+      expect(h.sent).toEqual(["X", key]);
+    }
+  });
+});
+
 describe("queue 被別人 flush 掉", () => {
   // command_queue.js:114-119：持有輸入阻擋旗標的人一定要實作 onFlushed，否則
   // active 卡在 true = 整頁再也收不到鍵盤。

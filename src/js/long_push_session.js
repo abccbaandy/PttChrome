@@ -119,6 +119,8 @@ const MSG = {
   unknownScreen: '看不出現在的畫面',
   // 按 X 出現評分選單或多行文字區（新留言系統的畫面，但不是我們按 X 該到的那一格）。
   unexpectedScreen: '按 X 之後出現沒預期的畫面，已收掉；請在原生畫面按 X 自己留言',
+  // 同 longPushModal_preflightNoBoo。
+  noBoo: '本板禁止噓文',
   noResponse: 'PTT 沒有回應',
   disconnected: '連線已中斷',
   // 接在別的原因後面：確定的 y 已經送出、看不到結果。
@@ -998,6 +1000,15 @@ LongPushSession.prototype = {
     if (c.kind === 'cooldown') return this._enqueueDismissAndWait(c);
     if (c.kind === 'typeMenu') {
       if (c.commentOnly) this._modern = true;
+      // 選了噓、選單沒有 2.（探路遇到冷卻時讀不到禁噓）：照送 2 會被記成 → 甚至推，也不替使用者
+      // 改型別 ⇒ 收掉選單停手。
+      if (this._typeKey === PUSH_TYPE_KEY.boo && !c.booAllowed) {
+        const self = this;
+        this._abortSteps = 0;
+        return this._enqueueAbort(function() {
+          self._fail(MSG.noBoo);
+        });
+      }
       return this._enqueueType();
     }
     if (c.kind === 'angel') return this._enqueueAngel();
