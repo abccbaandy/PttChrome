@@ -1904,7 +1904,7 @@
     "message": "跳到第一篇未讀後標出分界"
   },
   "tooltip_unreadJumpDivider": {
-    "message": "在第一篇未讀上方畫一條線，標出「以下未讀 N 篇」，捲動或按鍵就收起（好讀列表）"
+    "message": "在第一篇未讀上方畫一條線，標出「以下未讀 N 篇」，至少留 5 秒，之後捲動或按鍵才收起（好讀列表）"
   },
   "options_refreshKeyIntercept": {
     "message": "F5／⌘R 重新整理 PTT 畫面"

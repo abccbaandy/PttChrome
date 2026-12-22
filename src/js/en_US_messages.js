@@ -1905,7 +1905,7 @@ export const en_US = {
     "message": "Mark the unread boundary after jumping"
   },
   "tooltip_unreadJumpDivider": {
-    "message": "Draws a line above the first unread with the unread count; it goes away when you scroll or press a key (easy-reading list)"
+    "message": "Draws a line above the first unread with the unread count; it stays for at least 5 seconds, then goes away when you scroll or press a key (easy-reading list)"
   },
   "options_refreshKeyIntercept": {
     "message": "F5 / ⌘R refreshes the PTT screen"

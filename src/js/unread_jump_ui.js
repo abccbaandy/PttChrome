@@ -9,10 +9,13 @@ import { hintBottomCss } from './status_hint';
 
 // 快的時候（End 一頁就找到）不閃：超過這麼久還沒結束才出現。
 export const PROGRESS_DELAY_MS = 300;
-// 分界線那一篇亮起多久後淡掉（分界線本身留到使用者捲動／按鍵／點擊）。
+// 分界線那一篇亮起多久後淡掉（分界線本身留到使用者看過，見 LANDED_MIN_MS）。
 export const DIVIDER_FLASH_MS = 2000;
-// 保險：使用者什麼都沒做也不要永遠掛著。
-export const DIVIDER_MAX_MS = 15000;
+// 落地回饋（分界線、完成提示）至少留這麼久：跳過去之後通常馬上會按 ↓ 或捲動，一動就收會來不及
+// 看篇數。過了之後分界線等使用者的下一個動作才收，沒有動作就一直在（離開座位回來還看得到）。
+export const LANDED_MIN_MS = 5000;
+// 單按修飾鍵不算動作。
+const MODIFIER_KEYS = ['Shift', 'Control', 'Alt', 'Meta'];
 // body 上的調暗 class（main.css）。
 export const BUSY_BODY_CLASS = 'unreadJumpBusy';
 
@@ -160,24 +163,30 @@ UnreadJumpProgress.prototype = {
 
   // ---- 分界線（P84） ---------------------------------------------------------
 
-  // findRow() ＝落地那一篇此刻在畫面上的列（呼叫端負責認對；認不出回 null）。畫成 body 底下的
-  // fixed 浮層：列表自己捲動（接管後補頁、捲動錨定）時每次重新量、跟著那一列走；那一列不見了或
-  // 捲出畫面就收。使用者自己動手（按鍵、點、觸控、滾輪、改視窗大小）＝看到了，收掉。
-  showDivider: function(findRow, count) {
+  // findRow() ＝落地那一篇此刻在畫面上的列（呼叫端負責認對）：節點；null ＝現在找不到（先藏起來）；
+  // false ＝已經離開那個列表（收掉，並叫 onGone）。畫成 body 底下的 fixed 浮層：捲動、改視窗大小、
+  // 畫面重畫時重新量、跟著那一列走；捲出畫面先藏、捲回來再出現。前 LANDED_MIN_MS 使用者的動作不收，
+  // 之後的第一個動作（按鍵、點、觸控、滾輪、改視窗大小）才收。
+  showDivider: function(findRow, count, onGone) {
     this.clearDivider();
     const doc = this._doc;
     if (!doc || !doc.body || typeof findRow !== 'function') return false;
     const view = doc.defaultView;
-    const measure = function() {
-      const rowEl = findRow();
+    const measure = function(rowEl) {
       if (!rowEl || !rowEl.getBoundingClientRect) return null;
       const r = rowEl.getBoundingClientRect();
       if (!(r.width > 0 && r.height > 0)) return null;
       const vh = (view && view.innerHeight) || 0;
       if (vh && (r.bottom <= 0 || r.top >= vh)) return null;
+      // 列表好讀的列在捲動視口裡：上緣捲出視口的列被裁掉了，線不能浮在標題列／底列上（1px ＝次像素誤差）。
+      const box = rowEl.closest && rowEl.closest('.listBodyView');
+      if (box) {
+        const b = box.getBoundingClientRect();
+        if (r.top < b.top - 1 || r.top >= b.bottom - 1) return null;
+      }
       return r;
     };
-    const first = measure();
+    const first = measure(findRow());
     if (!first) return false;
     const wrap = el(doc, 'div', 'unreadJumpDividerLayer');
     wrap.setAttribute('aria-hidden', 'true');
@@ -202,33 +211,66 @@ UnreadJumpProgress.prototype = {
       self.clearDivider();
     };
     const follow = function() {
-      const r = measure();
+      const rowEl = findRow();
+      if (rowEl === false) {
+        clear();
+        if (onGone) onGone();
+        return;
+      }
+      const r = measure(rowEl);
+      wrap.style.display = r ? '' : 'none';
       if (r) place(r);
-      else clear();
+    };
+    // 還不能收的動作也可能是開文章、改版面：等它生效再重新量一次（同一輪的多個動作只量一次）。
+    let pending = null;
+    const followSoon = function() {
+      if (pending != null) return;
+      pending = self._setTimeout(function() {
+        pending = null;
+        follow();
+      }, 0);
+    };
+    let seen = false;
+    const onUser = function(e) {
+      if (e && e.type === 'keydown' && MODIFIER_KEYS.indexOf(e.key) >= 0) return;
+      if (seen) clear();
+      else followSoon();
     };
     const target = view || doc;
     const userEvs = ['wheel', 'keydown', 'pointerdown', 'touchstart', 'resize'];
     userEvs.forEach(function(ev) {
-      target.addEventListener(ev, clear, { capture: true, passive: true });
+      target.addEventListener(ev, onUser, { capture: true, passive: true });
     });
+    // click：點列開文章是 click 才生效，pointerdown 那時還在列表上。
+    target.addEventListener('click', followSoon, { capture: true, passive: true });
     target.addEventListener('scroll', follow, { capture: true, passive: true });
     const fade = this._setTimeout(function() {
       hl.classList.add('faded');
     }, DIVIDER_FLASH_MS);
-    const max = this._setTimeout(clear, DIVIDER_MAX_MS);
+    const min = this._setTimeout(function() {
+      seen = true;
+    }, LANDED_MIN_MS);
     this._divider = {
       el: wrap,
+      follow: follow,
       dispose: function() {
         userEvs.forEach(function(ev) {
-          target.removeEventListener(ev, clear, { capture: true });
+          target.removeEventListener(ev, onUser, { capture: true });
         });
+        target.removeEventListener('click', followSoon, { capture: true });
         target.removeEventListener('scroll', follow, { capture: true });
         self._clearTimeout(fade);
-        self._clearTimeout(max);
+        self._clearTimeout(min);
+        if (pending != null) self._clearTimeout(pending);
         wrap.remove();
       }
     };
     return true;
+  },
+
+  // 畫面重畫之後（呼叫端在 screenSettled 時叫）重新找那一列。
+  followDivider: function() {
+    if (this._divider) this._divider.follow();
   },
 
   clearDivider: function() {

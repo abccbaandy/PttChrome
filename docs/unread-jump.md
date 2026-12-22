@@ -50,11 +50,15 @@
   那一步照常收完，下一頁讀完時改送 `<原本那篇>⏎`（閱讀紀錄書籤的 `list.cursorNum`），閱讀紀錄 `cancel` ＝列表原處。
   不知道原本那篇（置底、不在列表上）⇒ 停在翻到的那頁。已經在跳號（最後一步）就不能取消，Esc 照舊吞掉＋提示。
 - **每個出口都要收卡片**：完成、失敗、被 flush（`article_search.trackInFlight` 保留呼叫端的 `onFlushed`）、根本沒送出。
-- **落地分界**（pref `unreadJumpDivider`，預設開）：跳號落地、列表好讀重建後，在游標那一列（手機是卡片）上緣畫
+- **落地回饋至少留 5 秒**（`LANDED_MIN_MS`）：跳過去之後通常馬上會按 ↓ 或捲動，一動就收會來不及看篇數。
+  完成提示「✓ 已跳到第一篇未讀，以下未讀 N 篇」顯示 5 秒（原生列表也有，那裡不畫分界）；分界線前 5 秒的動作不收，
+  之後等使用者的下一個動作才收（單按修飾鍵不算），沒有動作就一直在。開文章、離開看板、再找一次 ⇒ 兩個一起立刻收
+  （`UnreadJump._clearLanded`；判準 `stillOnLandedList`，`screenSettled` 與每個動作之後各看一次）。
+- **落地分界**（pref `unreadJumpDivider`，預設開）：跳號落地、列表好讀重建後，在那一篇（手機是卡片）上緣畫
   「以下未讀 N 篇」（N＝`scanUnreadPage` 的 `unread`，走進已讀區之前看到的未讀），那一篇淡藍底 2 秒後淡掉。
-  只在列表好讀（`listRenderMode === 'buffer'`）畫、選取必須就是那一篇，認不出就不畫。都是 body 底下的 fixed 浮層，
-  **不寫 `#mainContainer`**；列表自己捲動（接管後補頁、捲動錨定）時重新量、跟著那一列走，使用者一動手（按鍵、點、
-  觸控、滾輪、改視窗大小）就收。
+  只在列表好讀畫；**用編號在這一幀的列表快照（`term_view._listWindowLines`）裡找列，不看游標**（按 ↓ 之後游標就走了），
+  找不到就不畫。都是 body 底下的 fixed 浮層，**不寫 `#mainContainer`**；捲動、改視窗大小、畫面重畫時重新量、跟著那一列走，
+  那一篇捲出畫面先藏起來、捲回來再出現。
 
 ## 只在文章列表
 
@@ -71,7 +75,7 @@
 
 - unit：`unread_jump.test.js`（標記、判定、送鍵序列、收手條件、忙碌）、`mobile_toolbar.test.js`、
   `list_card.test.js`（`data-list-mark`）、`list_card_css.test.js`（放大／調暗的 CSS 契約）、
-  `unread_jump_ui.test.js`（進度卡延遲／取消鈕不搶焦點、分界跟著列走與收起時機）。
+  `unread_jump_ui.test.js`（進度卡延遲／取消鈕不搶焦點、分界跟著列走、捲出去先藏、5 秒內不收與之後的收起時機）。
 - offline e2e：`unread_jump.offline.spec.js`（真 F7）；`unread_jump_feedback.offline.spec.js`／
   `mobile_unread_jump_feedback.offline.spec.js`（頁面裡的假 PTT 列表 `helpers/fake_board.js` 照 read.c 翻頁，
   列表好讀凍結交易整段真跑：進度卡、Esc／點按取消回原處、落地分界、開關關掉＝舊行為）。

@@ -42,7 +42,7 @@ test.describe('手機：跳到第一篇未讀的過程回饋', () => {
     expect(boxes.cardLeft).toBeGreaterThanOrEqual(0);
     expect(boxes.cardRight).toBeLessThanOrEqual(boxes.vw);
 
-    await expect(page.locator('.ListHint')).toContainText('已跳到第一篇未讀 #150');
+    await expect(page.locator('.ListHint')).toContainText('已跳到第一篇未讀，以下未讀 51 篇');
     expect(await listCursorNum(page)).toBe(150);
     await expect(card).toHaveCount(0);
     const layer = page.locator('.unreadJumpDividerLayer');

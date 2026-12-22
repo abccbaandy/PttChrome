@@ -14,10 +14,14 @@ import {
   scanUnreadPage,
   nextUnreadAction,
   UnreadJump,
+  windowRowOfNum,
+  stillOnLandedList,
   READ_RUN,
   MAX_PGUP,
 } from "../../src/js/unread_jump";
 import { pageArticleNums, parseBlacklist, parseTitleBlacklist } from "../../src/js/comment_parse";
+import { LANDED_MIN_MS } from "../../src/js/unread_jump_ui";
+import { OWNER_ARTICLE_LIST, OWNER_BOARD_LIST } from "../../src/js/list_render_owner";
 import { serializedOpHint } from "../../src/js/serialized_op_gate";
 import { HINT_ERROR } from "../../src/js/status_hint";
 
@@ -159,7 +163,7 @@ function makeCore(start = page(range(1, 20, () => " "))) {
       getRowText: (r) => start.rowTexts[r],
       isCursorOnInputField: () => false,
     },
-    view: { flashListHint: (m, ms, level) => hints.push({ m, level }) },
+    view: { flashListHint: (m, ms, level) => hints.push({ m, ms, level }) },
     commandQueue: { enqueue: (cmd) => enqueued.push(cmd) },
   };
   return { core, enqueued, hints };
@@ -192,8 +196,8 @@ describe("UnreadJump.start：End → PgUp… → 跳號", () => {
     expect(jumped.nums[jumped.curY]).toBe(202614);
     land(enqueued[2], jumped);
     expect(core.unreadJumpInFlight).toBe(false);
-    // 完成提示帶出編號（P84）。
-    expect(hints.at(-1).m).toBe("✓ 已跳到第一篇未讀 #202614");
+    // 完成提示帶出篇數（202614～202630），至少留 5 秒。
+    expect(hints.at(-1)).toMatchObject({ m: "✓ 已跳到第一篇未讀，以下未讀 17 篇", ms: LANDED_MIN_MS });
   });
 
   test("黑名單取 view 當下的設定：作者被擋的未讀不是答案", () => {
@@ -250,7 +254,7 @@ describe("UnreadJump.start：End → PgUp… → 跳號", () => {
     new UnreadJump(core).start();
     enqueued[0].onFail();
     expect(core.unreadJumpInFlight).toBe(false);
-    expect(hints.at(-1)).toEqual({ m: "跳到第一篇未讀失敗（已停在原生畫面）", level: HINT_ERROR });
+    expect(hints.at(-1)).toMatchObject({ m: "跳到第一篇未讀失敗（已停在原生畫面）", level: HINT_ERROR });
   });
 
   test("不是文章列表 ⇒ 不送鍵、給提示（快捷鍵仍吞掉，不交給瀏覽器）", () => {
@@ -319,7 +323,7 @@ describe("scanUnreadPage：seen／unread 計數", () => {
 function fakeUi() {
   const calls = [];
   const ui = {};
-  for (const k of ["begin", "update", "cancelling", "committing", "end", "showDivider", "clearDivider"])
+  for (const k of ["begin", "update", "cancelling", "committing", "end", "showDivider", "followDivider", "clearDivider"])
     ui[k] = (...a) => {
       calls.push([k, ...a]);
       return true;
@@ -485,5 +489,106 @@ describe("P84：落地分界", () => {
     uj.start();
     land(enqueued[0], page(range(1, 20, () => " ")));
     expect(draws).toEqual([]);
+  });
+});
+
+describe("落地回饋何時收：還在同一個列表就留著，離開才收", () => {
+  const row = (text) => Array.from(text.padEnd(80, " "), (ch) => ({ ch }));
+
+  test("用編號在列表快照裡找列，跟游標在哪無關；1013 不配 11013", () => {
+    const lines = [HEADER, "", "", lrow(11013, "+"), lrow(1013, "+"), lrow(1014, "+", true)].map(row);
+    expect(windowRowOfNum(lines, 1013)).toBe(4);
+    expect(windowRowOfNum(lines, 1014)).toBe(5);
+    expect(windowRowOfNum(lines, 999)).toBe(-1);
+    // 換一份快照（列位移）要重掃，不沿用上一次的答案。
+    expect(windowRowOfNum(lines.slice(1), 1013)).toBe(3);
+    expect(windowRowOfNum(null, 1013)).toBe(-1);
+  });
+
+  // 列表好讀：render 模式、session 狀態、板名。
+  const easy = (mode, state, board, owner = OWNER_ARTICLE_LIST) => ({
+    buf: { listRenderMode: mode, listRenderOwner: owner },
+    listSession: { state, readingPosition: () => (board === null ? null : { board, cursorNum: 3 }) },
+  });
+  test.each([
+    ["列表好讀", easy("buffer", "active", "Test"), true],
+    ["交易中凍住（畫面還是那個列表）", easy("frozen", "functionMode", "Test"), true],
+    ["凍住時板名暫時清掉", easy("frozen", "functionMode", null), true],
+    ["正在開文章", easy("frozen", "opening", "Test"), false],
+    ["換了看板", easy("buffer", "active", "Other"), false],
+    ["回到看板列表", easy("buffer", "active", "Test", OWNER_BOARD_LIST), false],
+  ])("%s", (_name, core, still) => {
+    expect(stillOnLandedList(core, { board: "Test", num: 3 })).toBe(still);
+  });
+
+  test("原生列表：這一幀還是文章列表就留著，進了文章就收", () => {
+    const { core } = makeCore();
+    const landed = { board: "Test", num: 3 };
+    expect(stillOnLandedList(core, landed)).toBe(true);
+    core.buf.pageState = 3;
+    core.buf.getRowText = () => "";
+    expect(stillOnLandedList(core, landed)).toBe(false);
+  });
+
+  function landedJump() {
+    const made = makeCore();
+    const { core, enqueued } = made;
+    const listeners = [];
+    core.buf.addEventListener = (type, fn, opts) => listeners.push({ type, fn, opts });
+    const hidden = [];
+    core.view.hideListHint = (m) => hidden.push(m);
+    const uj = new UnreadJump(core);
+    const { ui, calls } = fakeUi();
+    uj._ui = ui;
+    uj._drawDivider = () => {};
+    const run = () => {
+      const from = enqueued.length;
+      uj.start();
+      land(enqueued[from], page(range(81, 100, (n) => (n >= 90 ? "+" : " "))));
+      land(enqueued[from + 1], page(range(81, 100, () => " "), 9));
+    };
+    run();
+    const settle = () => listeners.filter((l) => l.type === "screenSettled").forEach((l) => l.fn());
+    return { ...made, uj, calls, hidden, listeners, settle, run };
+  }
+  const MSG = "✓ 已跳到第一篇未讀，以下未讀 11 篇";
+
+  test("還在列表上的 settle ⇒ 只重新找那一列；進了文章 ⇒ 分界與完成提示一起收，只收一次", () => {
+    const { core, calls, hidden, settle } = landedJump();
+    calls.length = 0;
+    settle();
+    expect(calls).toEqual([["followDivider"]]);
+    expect(hidden).toEqual([]);
+    core.buf.pageState = 3;
+    core.buf.getRowText = () => "";
+    settle();
+    expect(calls.at(-1)).toEqual(["clearDivider"]);
+    expect(hidden).toEqual([MSG]);
+    settle();
+    expect(hidden).toEqual([MSG]);
+  });
+
+  test("再找一次 ⇒ 上一次的立刻收（進度卡關掉也一樣）", () => {
+    prefOverride.unreadJumpProgress = false;
+    const { uj, calls, hidden } = landedJump();
+    calls.length = 0;
+    uj.start();
+    delete prefOverride.unreadJumpProgress;
+    expect(calls).toEqual([["clearDivider"]]);
+    expect(hidden).toEqual([MSG]);
+  });
+
+  test("故障停用 ⇒ 收掉，之後的跳號不再掛分界（收不掉的東西不掛）；監聽恢復後照舊", () => {
+    const { uj, hidden, listeners, settle, run } = landedJump();
+    const reg = listeners.find((l) => l.opts && l.opts.feature === "unreadJumpDivider");
+    reg.opts.disable();
+    expect(hidden).toEqual([MSG]);
+    const draws = [];
+    uj._drawDivider = (n) => draws.push(n);
+    run();
+    expect(draws).toEqual([]);
+    settle();
+    run();
+    expect(draws).toEqual([90]);
   });
 });

@@ -2740,8 +2740,9 @@ TermView.prototype = {
   },
 
   // 收掉目前的 flashListHint（淡出，同計時到期）。給「落地本身就是回應」的入口收進度提示用
-  // （aid_navigation._landHint）。
-  hideListHint: function() {
+  // （aid_navigation._landHint）。給了 onlyMsg ⇒ 畫面上還是那一句才收，已經換成別句就不動。
+  hideListHint: function(onlyMsg) {
+    if (onlyMsg != null && !(this._listHintEl && this._listHintEl.textContent === onlyMsg)) return;
     if (this._listHintTimer) clearTimeout(this._listHintTimer);
     this._listHintTimer = null;
     if (this._listHintEl) this._listHintEl.style.opacity = '0';

@@ -182,6 +182,15 @@ describe("TermView.hideListHint", () => {
       vi.useRealTimers();
     }
   });
+  test("指定只收某一句 ⇒ 已經換成別句就不動，還是那一句才收", () => {
+    const v = fakeView(true);
+    flash.call(v, "後來的提示");
+    const el = document.querySelector(".ListHint");
+    TermView.prototype.hideListHint.call(v, "先前那句");
+    expect(el.style.opacity).toBe("1");
+    TermView.prototype.hideListHint.call(v, "後來的提示");
+    expect(el.style.opacity).toBe("0");
+  });
   test("還沒有提示元素也不會炸", () => {
     expect(() => TermView.prototype.hideListHint.call(fakeView(true))).not.toThrow();
   });
