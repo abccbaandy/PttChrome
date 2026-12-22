@@ -30,10 +30,11 @@
   - 一對一模式：row 0 `丟<id>:`（`PROMPT_OFO`）＋row 1「↑反擊對象↓」名單（`ofo_init_screen`，最多 5 人）；^R＝`ofo_switch_user(1)`，row 0 換成下一位。
   - 一般模式：第一下 row 0 `訊息傳過去: `（`PROMPT_TO`）、底列 outmsg「★<對象> <上一則>」（讀不出 ★ 才退回「第一下＝最新一位寄件人」的假設）；再按 ^R 在 row 1 畫「訊息回顧」面板（`wmsg_show_panel_new`），row 3 起最近 `MAX_REVIEW`=7 則，選中那則行首 `>`＋寄件人；每按一下往舊的選一則，送出時對象是選中那則的寄件人（`my_write_get_input` 的 watermode > 0 分支）。
   - **chat.c 訊息視窗**（upstream d5d1a74 起，PTT 實跑哪一版不一定 ⇒ 新舊都認）：^R 開全螢幕視窗（`chat_ui_message`），row 0 標題「聊天訊息 … tester → <id>」、row 1 分頁列（` 全部 `／`[全部]`，選中的對象是 `[id]`／`[id*]`）、底列 footer 也是「聊天訊息」；打開時停在第一位有未讀的對象。一般模式換人送 **Tab**（`msg_ui_switch_tab`）：在對象分頁上再按 ^R 什麼都不做，送 ^R 會一直換不到人。一對一模式（4c674d3 起 `UF_CHAT_OFO`）先選對象，footer「(^R/↓)下一位」，換人照樣 ^R（`msg_ui_ofo_peek_key`）。換人的鍵由 `switchKey` 依認出的畫面決定。
+  - **每按一下要等到真的換了才按下一下**（`replyPosition`）：等回應時畫面會為了別的事再停（來了別人的訊息、一頁分兩包到），還停在按下前那一格就不送，否則多換一位、回錯人。「那一格」不只看 id：回顧面板看第幾列，訊息視窗看同名分頁裡的第幾個（分頁以 userid＋pid 為單位）。一直沒換（只有一個對象）就由 3 秒逾時收手。
   - 對上就停手，交給使用者打字。**認不出 ⇒ 不送鍵**：等下一次畫面停下（按第一下時好讀切原生鏡像會先停一次舊畫面），3 秒內一直認不出就收手（小天使提示等）；換滿 8 下還沒對上（對方不在名單、超過回顧則數）也收手。收手時使用者停在 PTT 原生回覆畫面，可以自己換人或 ← 取消。
 - 一般模式第一下 ^R 會用 `outmsg` 把「★id 上一則內容」再畫一次（同水球格式）：那正是清單最新一則 ⇒ 被重畫去重擋掉，不會多收一則。
 - 不經閱讀紀錄：`my_write`／`ofo_my_write` 前後是 `scr_dump`／`scr_restore`，回覆完原畫面原樣回來，使用者的位置沒變。
 
 ## 測試
 
-unit：`waterball_reply.test.js`（兩種模式的畫面認法、換人、認不出等待／逾時、換滿收手）、`message_inbox.test.js`（解析、跨包、去重、上限、斷線清空、pref、新信提示的認法與由無變有）、`message_inbox_ui.test.jsx`（照 state 畫、不搶焦點、點外面收起、桌機／手機只畫一個、讓開側欄、新信那則的寫法）。回覆畫面的認法另由 upstream 原始碼產的畫面守（`ptt_src_screens.test.js` 的 `waterball_default`／`waterball_ofo`，見 `docs/ptt-src-screens.md`）。offline e2e：`message_inbox.offline.spec.js`（真 onData → 鈴鐺、真滑鼠點開不送鍵、點終端機收起、斷線清空、pref 關；回較早寄件人時模擬一對一模式的回覆畫面，只送兩下 ^R 就停手）。
+unit：`waterball_reply.test.js`（兩種模式的畫面認法、換人、還沒回應不多送、認不出等待／逾時、換滿收手）、`message_inbox.test.js`（解析、跨包、去重、上限、斷線清空、pref、新信提示的認法與由無變有）、`message_inbox_ui.test.jsx`（照 state 畫、不搶焦點、點外面收起、桌機／手機只畫一個、讓開側欄、新信那則的寫法）。回覆畫面的認法另由 upstream 原始碼產的畫面守（`ptt_src_screens.test.js` 的 `waterball_default`／`waterball_ofo`，見 `docs/ptt-src-screens.md`）。offline e2e：`message_inbox.offline.spec.js`（真 onData → 鈴鐺、真滑鼠點開不送鍵、點終端機收起、斷線清空、pref 關；回較早寄件人時模擬一對一模式的回覆畫面，只送兩下 ^R 就停手）。
