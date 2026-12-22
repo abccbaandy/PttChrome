@@ -70,6 +70,7 @@ import postInfoFx from "./fixtures/ptt_src_screens/post_info.json";
 import modernCommentsFx from "./fixtures/ptt_src_screens/modern_comments.json";
 import modernCommentsOpBareFx from "./fixtures/ptt_src_screens_legacy/modern_comments_6b8e3151.json";
 import { annotateComment, ModernCommentThread, parseModernCommentHeader } from "../../src/js/comment_parse";
+import waterballOfoLegacyFx from "./fixtures/ptt_src_screens_legacy/waterball_ofo_c161c6c.json";
 import { promptPanelFromBuf } from "../../src/js/prompt_choices";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 
@@ -676,6 +677,36 @@ describe("promptKind 的評分選單：要素缺一就不認", () => {
   });
   test("沒有「0.取消評分」⇒ 退回型別選單（一樣不送鍵）", () => {
     expect(kindOf(REAL.replace("0.取消評分 ", ""))).toBe("typeMenu");
+  });
+});
+
+describe("promptKind 的舊版一對一水球名單：要素缺一就不認", () => {
+  const kindWith = (mutate) => {
+    loadBig5Tables();
+    const fx = waterballOfoLegacyFx;
+    const buf = new TermBuf(fx.cols, fx.rows);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    const p = new AnsiParser(buf);
+    for (let i = 0; i <= fx.frames.findIndex((f) => f.name === "ofo-1"); ++i) p.feed(fx.frames[i].bytes);
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    const real = buf.getRowText.bind(buf);
+    if (mutate) buf.getRowText = (y, ...a) => mutate(y, real(y, ...a));
+    return buf.promptKind();
+  };
+  test("對照組：真實畫面認得", () => {
+    expect(kindWith(null)).toBe("ofoReply");
+  });
+  test.each([
+    ["row 0 換成一般標題列", (y, s) => (y === 0 ? "【主功能表】              批踢踢實業坊" : s)],
+    ["row 0 的「丟<id>:」不在列首", (y, s) => (y === 0 ? "  " + s : s)],
+    ["row 0 沒有冒號", (y, s) => (y === 0 ? s.replace(":", " ") : s)],
+    ["row 1 沒有名單標題", (y, s) => (y === 1 ? "" : s)],
+    ["名單標題改字", (y, s) => (y === 1 ? s.replace("反擊對象", "回覆對象") : s)],
+  ])("%s ⇒ 不認", (_n, mutate) => {
+    expect(kindWith(mutate)).toBeNull();
   });
 });
 

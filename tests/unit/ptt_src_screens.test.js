@@ -1824,7 +1824,7 @@ describe("upstream pttbbs 產的回水球畫面（一對一模式）", () => {
   });
 
   // 名單選人那一刻還不是輸入欄（ofo_my_write 先 prints「丟<id>:」等 vkey，按了字才進
-  // getdata_buf）⇒ isPromptPending 不成立。下面殘留的選單項看起來還能點，但點下去送的
+  // getdata_buf）⇒ isCursorOnInputField 不成立，靠 promptKind 的 'ofoReply'。下面殘留的選單項看起來還能點，但點下去送的
   // ↑↓ 是在名單裡換人、⏎ 是開始回覆 ⇒ 整幀都不可點、不上底色。
   test("滑鼠：名單選人時整個畫面點不下去（殘留的選單項也一樣）", () => {
     for (const name of ["ofo-1", "ofo-2", "ofo-3"]) {

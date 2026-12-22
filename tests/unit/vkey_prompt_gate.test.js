@@ -4,6 +4,9 @@
 // 評分選單（mbbsd/bbs.c#vote_post_prompt，按 % ）：⏎／空白／1＝推、2＝噓、0＝取消評分、v／V／3＝明細，
 // 其他鍵（含方向鍵、PgUp／PgDn）取消並 FULLUPDATE 回原畫面。游標停在底列的選單上 ⇒ 點列表列送的是
 // 「↑×(底列到那一列)＋⏎」：第一個 ↑ 收掉選單，其餘從列表真正的游標往上走，⏎ 開錯文章。
+//
+// 舊版一對一水球名單（wmsg.c#ofo_my_write，row 0「丟<id>:」等 vkey）：↑／^T、↓／^R 換人，← 離開，
+// 其他鍵（PgUp／PgDn、字母…）一律開始回覆目前那位，可印的字直接成為訊息的第一個字。
 import fs from "node:fs";
 import path from "node:path";
 import { TermBuf } from "../../src/js/term_buf";
@@ -15,6 +18,7 @@ import { CommandQueue } from "../../src/js/command_queue";
 import { submitSearch, submitBlockedHint, PROMPT_PENDING_HINT } from "../../src/js/article_search";
 import { functionKeyRows } from "../../src/js/footer_keys";
 import { navKeyBlockReason } from "../../src/js/nav_key_gate";
+import { bottomPromptShown } from "../../src/js/status_hint";
 import { u2b } from "../../src/js/string_util";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 
@@ -23,6 +27,7 @@ loadBig5Tables();
 const load = (dir, name) =>
   JSON.parse(fs.readFileSync(path.join(process.cwd(), "tests/unit/fixtures", dir, name + ".json"), "utf8"));
 const pushFlow = load("ptt_src_screens", "push_flow");
+const waterballOfo = load("ptt_src_screens_legacy", "waterball_ofo_c161c6c");
 
 // 依序餵到名為 name 的那一幀（每幀 notify，pageState 照真的連線黏著），再接 extra。
 function bufAt(fx, name, extra) {
@@ -157,5 +162,37 @@ describe("評分選單（%）開著", () => {
   test("返回手勢的 ← 照送：這個選單收到它是取消", () => {
     const buf = bufAt(pushFlow, "list", ratingBytes(true, true));
     expect(navKeyBlockReason({ modalShown: false, conn: { isConnected: true }, buf })).toBe(null);
+  });
+});
+
+describe("舊版一對一水球名單（還在選人）", () => {
+  const NAMES = ["ofo-1", "ofo-2", "ofo-3"];
+
+  test("對照組：名單開之前的主功能表，滾輪與中鍵照送", () => {
+    const buf = bufAt(waterballOfo, "menu");
+    expect(buf.promptKind()).toBeNull();
+    expect(mouseSends(buf)).toMatchObject({ wheel: ["doPageDown"], middle: ["\x1b[D"] });
+  });
+
+  test.each(NAMES)("%s：點列、滾輪、中鍵都不送", (name) => {
+    const buf = bufAt(waterballOfo, name);
+    expect(buf.isCursorOnInputField()).toBe(false);
+    expect(mouseSends(buf)).toEqual(NOTHING);
+    expect(buf.promptKind()).toBe("ofoReply");
+  });
+
+  test.each(NAMES)("%s：換板、搜尋、AID 跳文不出發，提示先完成輸入", (name) => {
+    expect(serializedSends(bufAt(waterballOfo, name))).toEqual(BLOCKED);
+  });
+
+  test("底列殘留的功能鍵一顆都不掃", () => {
+    const buf = bufAt(waterballOfo, "ofo-1");
+    expect(functionKeyRows(buf.pageState, buf.rows, buf.isMenuScreen(), buf.promptKind())).toBeNull();
+  });
+
+  test("返回手勢的 ← 照送（離開名單）；提示留在底部，不蓋住畫面上方的名單", () => {
+    const buf = bufAt(waterballOfo, "ofo-1");
+    expect(navKeyBlockReason({ modalShown: false, conn: { isConnected: true }, buf })).toBe(null);
+    expect(bottomPromptShown(buf)).toBe(false);
   });
 });
