@@ -75,6 +75,11 @@ function lastRow(facts) {
   return texts && texts.length ? texts[texts.length - 1] : '';
 }
 
+// 這一幀是推文流程在等我們回答嗎（'busy' 是 PTT 自己在忙，不是在等我們）。
+function isPushAnswerable(c) {
+  return c.kind !== 'other' && c.kind !== 'busy';
+}
+
 // 每一步的等待預算。推文的回應是 server 立刻重畫底列，正常在一個 round-trip 內。
 const STEP_TIMEOUT_MS = 5000;
 const STEP_HARD_TIMEOUT_MS = 12000;
@@ -721,7 +726,7 @@ LongPushSession.prototype = {
         return (
           facts.kind === 'clean-list' ||
           facts.kind === 'article' ||
-          c.kind !== 'other'
+          isPushAnswerable(c)
         );
       },
       done: function(c, result) {
@@ -824,7 +829,7 @@ LongPushSession.prototype = {
         if (reason === 'bail' && bailed) return self._fail(bailed, 'ptt');
         if (!cmd.commits && self._stopRequested()) return self._windDown();
         if (cmd.fail) cmd.fail(reason);
-        else self._fail(cmd.failMsg + '（' + reason + '）');
+        else self._fail(cmd.failMsg + '（' + reason + '）' + (cmd.commits ? MSG.maybeSent : ''));
       },
       onFlushed: function() {
         self._onFlushed(cmd.commits);
@@ -842,9 +847,7 @@ LongPushSession.prototype = {
       kind: 'longpush-probe',
       keys: 'X',
       failMsg: '按 X 進推文沒有回應',
-      accept: function(c) {
-        return c.kind !== 'other';
-      },
+      accept: isPushAnswerable,
       done: function(c, result) {
         self._afterProbeX(c, result);
       }
@@ -967,9 +970,7 @@ LongPushSession.prototype = {
       kind: 'longpush-open',
       keys: 'X',
       failMsg: '按 X 進推文沒有回應',
-      accept: function(c) {
-        return c.kind !== 'other';
-      },
+      accept: isPushAnswerable,
       done: function(c, result) {
         self._afterOpen(c, result);
       }
@@ -1121,9 +1122,9 @@ LongPushSession.prototype = {
       kind: 'longpush-area-confirm',
       commits: true,
       keys: 'y\r',
-      failMsg: '留言沒有存檔',
+      failMsg: '沒有等到留言存檔的結果',
       accept: function(c) {
-        return c.kind !== 'areaConfirm';
+        return c.kind !== 'areaConfirm' && c.kind !== 'busy';
       },
       done: function(c, result) {
         if (c.kind === 'fatal') return self._fail(c.message, 'ptt');
@@ -1139,10 +1140,10 @@ LongPushSession.prototype = {
       kind: 'longpush-confirm',
       commits: true,
       keys: 'y\r',
-      failMsg: '推文沒有存檔',
-      // 寫檔後 return FULLUPDATE，整頁重畫 ⇒ 只要離開確認列就是回應了。
+      failMsg: '沒有等到推文存檔的結果',
+      // 寫檔後 return FULLUPDATE，整頁重畫 ⇒ 離開確認列就是回應了；等檔案鎖（busy）還不是。
       accept: function(c) {
-        return c.kind !== 'confirm';
+        return c.kind !== 'confirm' && c.kind !== 'busy';
       },
       done: function(c, result) {
         if (c.kind === 'fatal') return self._fail(c.message, 'ptt');
@@ -1342,7 +1343,7 @@ LongPushSession.prototype = {
       onLanded(facts);
     };
     const landed = function(c, facts) {
-      return facts.kind === 'article' || c.kind !== 'other';
+      return facts.kind === 'article' || isPushAnswerable(c);
     };
     const step = function(keys, answeredLive) {
       self._step({
@@ -1469,7 +1470,7 @@ LongPushSession.prototype = {
     const rowTexts = [];
     for (let r = 0; r < rows; ++r) rowTexts.push(this._termBuf.getRowText(r, 0, this._termBuf.cols));
     const c = classifyPushScreen(rowTexts, rows);
-    if (c.kind === 'other' || this._abortSteps >= MAX_ABORT_STEPS) {
+    if (!isPushAnswerable(c) || this._abortSteps >= MAX_ABORT_STEPS) {
       settled();
       return;
     }

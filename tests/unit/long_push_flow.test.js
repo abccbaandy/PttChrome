@@ -513,6 +513,79 @@ describe("REGRESSION 斷線（onDisconnect）", () => {
   });
 });
 
+// 文章正被別人編輯／推文：y 之後 PTT 每秒在底列畫一次等待列（post.c#comment_wait），最多 5 次，
+// 結果可能是寫進去了，也可能是「無法寫入」。等待列不是結果。
+describe("REGRESSION 送出後 PTT 在等檔案鎖", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const WAIT = (n) => "==> 檔案正被它人編輯中，等待完成: " + n;
+  const toWait = (h, text) => {
+    h.session.start({ text, type: "push" });
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    h.settle(CONFIRM);
+    for (let n = 5; n > 0; --n) {
+      h.settle(WAIT(n));
+      vi.advanceTimersByTime(1000);
+    }
+  };
+
+  test("等待期間不算送出、不按下一個 X；寫進去之後才繼續", () => {
+    const h = harness();
+    toWait(h, "第一段\n第二段");
+    const before = h.sent.length;
+    expect(h.sent[before - 1]).toBe("y\r");
+    expect(h.session._sent).toBe(0);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.sent.slice(before)).toEqual(["X"]);
+    expect(h.session._sent).toBe(1);
+  });
+
+  test("等完寫不進去 ⇒ 回報 PTT 原文，一則都不算送出、草稿不清", () => {
+    const h = harness();
+    let sentAll = 0;
+    h.session.onSent = () => sentAll++;
+    toWait(h, "內容");
+    expect(sentAll).toBe(0);
+    h.settle(vmsg("錯誤: 檔案正被它人編輯中，無法寫入。"));
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({
+      source: "ptt",
+      message: "錯誤: 檔案正被它人編輯中，無法寫入。",
+      sent: 0,
+      rest: "內容",
+    });
+    expect(sentAll).toBe(0);
+  });
+
+  test("一直等不到結果 ⇒ 逾時報「不確定有沒有送出」，不送任何鍵、草稿不清", () => {
+    const h = harness();
+    let sentAll = 0;
+    h.session.onSent = () => sentAll++;
+    toWait(h, "第一段\n第二段");
+    const before = h.sent.length;
+    vi.advanceTimersByTime(20000);
+    expect(h.sent).toHaveLength(before);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ source: "client", sent: 0, rest: "第一段\n第二段" });
+    expect(h.results[0].message).toMatch(/不確定有沒有送出/);
+    expect(sentAll).toBe(0);
+  });
+
+  test("等待中取消 ⇒ 不送鍵，等到結果再收工", () => {
+    const h = harness();
+    toWait(h, "第一段\n第二段");
+    const before = h.sent.length;
+    h.session.cancel();
+    h.settle(WAIT(1));
+    expect(h.session.active).toBe(true);
+    h.settleList([ANCHOR_ROW(10, true)], 0);
+    expect(h.sent).toHaveLength(before);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", sent: 1, rest: "第二段" });
+  });
+});
+
 describe("queue 被別人 flush 掉", () => {
   // command_queue.js:114-119：持有輸入阻擋旗標的人一定要實作 onFlushed，否則
   // active 卡在 true = 整頁再也收不到鍵盤。

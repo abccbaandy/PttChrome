@@ -174,6 +174,16 @@ describe("禁推板的強制推文詢問", () => {
   });
 });
 
+describe("等檔案鎖（post.c#comment_wait）", () => {
+  test("底列的等待列 ⇒ busy，後面蓋不掉的殘字不影響", () => {
+    expect(kindOf("==> 檔案正被它人編輯中，等待完成: 5")).toBe("busy");
+    expect(kindOf("==> 檔案正被它人編輯中，等待完成: 1    確定[y/N]:y")).toBe("busy");
+  });
+  test("等完寫不進去的橫幅是 fatal，不是 busy", () => {
+    expect(kindOf(" ◆ 錯誤: 檔案正被它人編輯中，無法寫入。   [按任意鍵繼續]")).toBe("fatal");
+  });
+});
+
 describe("其他畫面", () => {
   test("文章底部的 pmore 狀態列不是推文畫面", () => {
     expect(

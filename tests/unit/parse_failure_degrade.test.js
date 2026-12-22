@@ -586,6 +586,31 @@ describe("禁推板的強制推文詢問：要素缺一就不認", () => {
   });
 });
 
+// 送出後等檔案鎖（post.c#comment_wait）。認得 ⇒ 什麼鍵都不送、繼續等結果；只看底列開頭那一句，
+// 倒數的數字與尾巴不當要素（半途的一幀也要認得，認不出會被當成已送出）。
+describe("等檔案鎖的等待列：不是這一列就不當成等待", () => {
+  const kindOf = (last, above) => {
+    const rows = Array(24).fill("");
+    rows[23] = last;
+    if (above) rows[22] = above;
+    return classifyPushScreen(rows, 24).kind;
+  };
+  const REAL = "==> 檔案正被它人編輯中，等待完成: 5";
+  test("對照組：真實字串與尾巴沒畫完的一幀都認得", () => {
+    expect(kindOf(REAL)).toBe("busy");
+    expect(kindOf("==> 檔案正被它人編輯中，")).toBe("busy");
+  });
+  test.each([
+    ["不在底列", "", REAL],
+    ["不在列首（內容裡剛好打了這句）", "推 tester: ==> 檔案正被它人編輯中，等待完成: 5"],
+    ["沒有 ==>", "檔案正被它人編輯中，等待完成: 5"],
+    ["換成別的訊息", "==> 檔案處理中，等待完成: 5"],
+    ["結果橫幅", " ◆ 錯誤: 檔案正被它人編輯中，無法寫入。   [按任意鍵繼續]"],
+  ])("%s → 不認", (_n, last, above) => {
+    expect(kindOf(last, above)).not.toBe("busy");
+  });
+});
+
 describe("跳過進板畫面：認不出的畫面一律等待，不送鍵", () => {
   test.each([
     ["空白畫面", new Array(24).fill("")],
