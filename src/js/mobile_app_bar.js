@@ -11,6 +11,7 @@
 //            readtitle 的【板主:x】／【徵求中】——底列換成 prompt 時 footer 不在）：標題＝看板名。
 //            row 0 是標題列但「看板《X》」被 server 省略（描述太長，vtuikit.c#vs_draw_header）⇒ 標題留空，
 //            不沿用 prev：省不省略只看這一板的描述，prev 可能是換板（`s`／AID／deep link）前的別板。
+//            副標＝「人氣 N · 看板中文標題」（listSubtitle）：這兩樣在被收起的表頭列上。
 //            row 0 也是 `【板主:xxx】` 形狀 ⇒ 必須先於 menu 判。
 //   boards   看板列表（我的最愛／分類／全部看板）：標題＝row 0 的【X】。
 //   menu     其他 row 0 是【X】的畫面（主功能表、所有 domenu 子選單、精華區…）。
@@ -22,7 +23,9 @@
 
 import { boardListContextKind } from './board_list_parse';
 import { OWNER_ARTICLE_LIST } from './list_render_owner';
-import { boardNameFromKey, hasArticleListBmPrefix, parseBoardKey, parseHeaderTitle } from './screen_titles';
+import {
+  boardNameFromKey, hasArticleListBmPrefix, parseBoardDesc, parseBoardKey, parseHeaderTitle
+} from './screen_titles';
 import { PAGE_STATE } from './screen_model';
 
 export const NEW_MAIL_MARK = '你有新信件';
@@ -41,6 +44,16 @@ function bar(kind, title, subtitle, newMail, detail) {
 export function articleDetail(byline, board) {
   const b = byline || {};
   return [b.author, board, b.time].filter(Boolean).join(' · ');
+}
+
+// 列表表頭列（第 2 列）右端的「人氣:N」（bbs.c#readtitle，psb_render_header_columns 靠右畫）。
+// 冷靜中的看板同一格是「[靜]」⇒ 沒有人氣。
+const LIST_POPULARITY_RE = /^\s*編號.*\s人氣:(\d+)\s*$/;
+
+// 「人氣 N · 看板中文標題」，認不出的那段省略。人氣在前：標題太長時省略號截掉的是標題尾巴。
+export function listSubtitle(rowTexts) {
+  const m = LIST_POPULARITY_RE.exec(rowTexts[2] || '');
+  return [m && '人氣 ' + m[1], parseBoardDesc(rowTexts[0])].filter(Boolean).join(' · ');
 }
 
 // facts：article_search.searchGateFacts 的形狀（rowTexts/rows/listOwner…）。
@@ -65,8 +78,11 @@ export function appBarFromFacts(facts, opts) {
     // 身分鍵：有《板名》＝板名；被省略＝整條標題列（boardNameFromKey 回 null ⇒ 留空，不掛錯板名）。
     // row 0 根本不是標題列（只有列表好讀 session 持有時會走到：過渡幀）才沿用上一個列表標題。
     const key = parseBoardKey(row0);
-    const board = key != null ? boardNameFromKey(key) : (prev.kind === 'list' ? prev.title : '');
-    return bar('list', board, '', newMail);
+    if (key == null) {
+      const p = prev.kind === 'list' ? prev : EMPTY_APP_BAR;
+      return bar('list', p.title, p.subtitle, newMail);
+    }
+    return bar('list', boardNameFromKey(key), listSubtitle(rowTexts), newMail);
   }
   const head = parseHeaderTitle(row0);
   if (ctx === 'brdlist' || ctx === 'brdlist-other') {

@@ -1495,6 +1495,20 @@ describe("upstream pttbbs 產的分類看板（主功能表 C，board.c#Class）
   });
 });
 
+describe("手機 App Bar 的列表副標（人氣＋看板中文標題）：upstream 畫的表頭", () => {
+  const bar = (fx, name) => {
+    const s = screenAt(fx, name);
+    return appBarFromFacts(s.facts, { pageState: s.buf.pageState });
+  };
+  test("文章列表", () => {
+    expect(bar(articleListFx, "list")).toMatchObject({ kind: "list", title: "Test", subtitle: "人氣 42 · 測試看板" });
+  });
+  test("搜尋結果列表（右段「系列《X》」）、舊文摘（右段「文摘《X》」）", () => {
+    expect(bar(pushSearchFx, "result").subtitle).toBe("人氣 42 · 測試看板");
+    expect(bar(digestModeFx, "digest").subtitle).toBe("人氣 42 · 八卦");
+  });
+});
+
 describe("upstream pttbbs 產的新信提示（menu.c#redraw_title）", () => {
   const plain = screenAt(mainMenuFx, "menu");
   const mail = screenAt(mainMenuNewMailFx, "menu");

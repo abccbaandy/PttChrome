@@ -29,6 +29,8 @@
 .mobileAppBarText {
   flex: 1 1 auto;
   min-width: 0;
+  /* 32px＝左右 padding。看板分頁浮在右邊時，文字在它左邊就截斷（寬度由 BoardTabs 寫）。 */
+  max-width: calc(100vw - 32px - var(--board-tabs-width, 0px));
   display: flex;
   flex-direction: column;
   justify-content: center;
