@@ -7,6 +7,21 @@
   margin-left: 16px;
 }
 
+/* 左側圖示（沒有圖示的項目也佔這個寬度）。高度＝一行字 ⇒ 不撐高項目，兩行的項目
+   （標題＋預覽）與「複製本篇連結」那列的圖示對齊標題那一行。 */
+.DropdownMenu__icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 16px;
+  height: 1lh;
+  color: var(--mantine-color-dimmed);
+}
+
+.DropdownMenu__WithPreview .mantine-Menu-itemSection[data-position="left"] {
+  align-self: flex-start;
+}
+
 /* 動態寬度：內容撐寬、設上限，超長的關鍵字單行省略號（像 Chrome 原生的右鍵搜尋）。
    舊版是 Menu 的 width={220} 固定寬 → 「Google 搜尋 '長關鍵字'」會擠成兩行。
    上限同時被視窗寬度夾住，避免在窄視窗超出畫面。
@@ -50,10 +65,19 @@
 }
 
 /* P93「複製本篇連結」一列三顆：標題（＋預覽）一行，下面一排膠囊鈕。左右留白對齊
-   Mantine Menu.Item 的 padding（--mantine-spacing-sm 左右）。 */
+   Mantine Menu.Item 的 padding（--mantine-spacing-sm 左右），圖示與文字的間距對齊它的
+   itemSection（--mantine-spacing-xs）。 */
 .DropdownMenu__chipRow {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mantine-spacing-xs);
   padding: 6px 12px 6px;
   font-size: var(--mantine-font-size-sm);
+}
+
+.DropdownMenu__chipBody {
+  flex: 1;
+  min-width: 0;
 }
 
 .DropdownMenu__chipHead {

@@ -1,7 +1,19 @@
 import { useState } from "react";
 import { Menu } from "@mantine/core";
 import { buildContextMenuEntries } from "./context_menu_entries";
+import { actionIcon } from "../action_icons";
 import "./DropdownMenu.css";
+
+// 項目左側的圖示（action_icons.js，跟手機「更多」同一張表）。沒有圖示的動作照樣佔同寬空位，
+// 整份選單的文字左緣才會對齊。
+export const MenuIcon = ({ action }) => {
+  const Icon = actionIcon(action);
+  return (
+    <span className="DropdownMenu__icon" aria-hidden="true">
+      {Icon ? <Icon size={16} stroke={1.75} /> : null}
+    </span>
+  );
+};
 
 // 複製類選項：標題一行，下面一行淡色預覽「按下去實際會複製什麼」（四個複製項的
 // 名稱彼此太像，光看名稱分不出誰是誰）。預覽字串由 index.jsx 用
@@ -10,9 +22,10 @@ import "./DropdownMenu.css";
 // 標題**必須自成一個元素**：e2e（article_link_menu.offline.spec.js）是用
 // getByText(label, { exact: true }) 抓項目，把預覽併進同一個文字節點會整組紅。
 // 沒有預覽（例如長文還沒捲到「※ 文章網址」那行）就退回單行，不畫空的第二行。
-const CopyItem = ({ label, preview, onClick }) => (
+const CopyItem = ({ action, label, preview, onClick }) => (
   <Menu.Item
     className={preview ? "DropdownMenu__WithPreview" : undefined}
+    leftSection={<MenuIcon action={action} />}
     onClick={onClick}
   >
     <span>{label}</span>
@@ -34,42 +47,45 @@ const ChipRow = ({ entry }) => {
       aria-label={entry.label}
       data-cmenu={entry.key}
     >
-      <div className="DropdownMenu__chipHead">
-        <span>{entry.label}</span>
-        {preview && (
-          // 選單是 max-content 寬：預覽行直接放「目前那顆」的字，滑鼠在三顆間移動
-          // 選單就跟著變寬變窄（AID 短、網址長）一直抖。所以把每顆的預覽都疊在同一格
-          // （grid 同一個 area），非作用中的只佔寬不顯示 ⇒ 寬度恆為最長那顆，不隨 hover 變。
-          // 真正顯示的仍是唯一一個 .DropdownMenu__preview（e2e 讀它的 textContent）。
-          <span className="DropdownMenu__previewStack">
-            {entry.chips.map((c) =>
-              c.preview ? (
-                <span
-                  key={c.key}
-                  className="DropdownMenu__previewSizer"
-                  aria-hidden="true"
-                >
-                  {c.preview}
-                </span>
-              ) : null
-            )}
-            <span className="DropdownMenu__preview">{preview}</span>
-          </span>
-        )}
-      </div>
-      <div className="DropdownMenu__chips">
-        {entry.chips.map((c) => (
-          <Menu.Item
-            key={c.key}
-            className="DropdownMenu__chip"
-            data-cmenu={c.key}
-            onClick={c.onClick}
-            onMouseEnter={() => setActiveKey(c.key)}
-            onFocus={() => setActiveKey(c.key)}
-          >
-            {c.label}
-          </Menu.Item>
-        ))}
+      <MenuIcon action={entry.key} />
+      <div className="DropdownMenu__chipBody">
+        <div className="DropdownMenu__chipHead">
+          <span>{entry.label}</span>
+          {preview && (
+            // 選單是 max-content 寬：預覽行直接放「目前那顆」的字，滑鼠在三顆間移動
+            // 選單就跟著變寬變窄（AID 短、網址長）一直抖。所以把每顆的預覽都疊在同一格
+            // （grid 同一個 area），非作用中的只佔寬不顯示 ⇒ 寬度恆為最長那顆，不隨 hover 變。
+            // 真正顯示的仍是唯一一個 .DropdownMenu__preview（e2e 讀它的 textContent）。
+            <span className="DropdownMenu__previewStack">
+              {entry.chips.map((c) =>
+                c.preview ? (
+                  <span
+                    key={c.key}
+                    className="DropdownMenu__previewSizer"
+                    aria-hidden="true"
+                  >
+                    {c.preview}
+                  </span>
+                ) : null,
+              )}
+              <span className="DropdownMenu__preview">{preview}</span>
+            </span>
+          )}
+        </div>
+        <div className="DropdownMenu__chips">
+          {entry.chips.map((c) => (
+            <Menu.Item
+              key={c.key}
+              className="DropdownMenu__chip"
+              data-cmenu={c.key}
+              onClick={c.onClick}
+              onMouseEnter={() => setActiveKey(c.key)}
+              onFocus={() => setActiveKey(c.key)}
+            >
+              {c.label}
+            </Menu.Item>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -117,6 +133,7 @@ export const DropdownMenu = (props) => {
             return (
               <CopyItem
                 key={it.key}
+                action={it.key}
                 label={it.label}
                 preview={it.preview}
                 onClick={it.onClick}
@@ -128,6 +145,7 @@ export const DropdownMenu = (props) => {
               className={it.className}
               disabled={it.disabled}
               onClick={it.onClick}
+              leftSection={<MenuIcon action={it.key} />}
               rightSection={it.right ? <span>{it.right}</span> : undefined}
             >
               {it.label}

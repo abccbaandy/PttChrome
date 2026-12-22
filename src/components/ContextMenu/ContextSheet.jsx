@@ -1,13 +1,5 @@
 import { useRef, useEffect } from "react";
-import {
-  IconMessageReply,
-  IconCopy,
-  IconUser,
-  IconCrown,
-  IconFilterOff,
-  IconStar,
-  IconBan,
-} from "@tabler/icons-react";
+import { actionIcon } from "../action_icons";
 import MobileSheet from "../MobileSheet";
 import LinkRows from "../MobileSheet/LinkRows";
 import { buildContextMenuEntries, hasMenuItems } from "./context_menu_entries";
@@ -17,16 +9,6 @@ import {
   splitQuickActions,
   QUICK_ACTION_LABEL_KEYS,
 } from "./context_sheet_quick";
-
-const QUICK_ICONS = {
-  replyComment: IconMessageReply,
-  copyComment: IconCopy,
-  filterCommentUser: IconUser,
-  filterCommentOp: IconCrown,
-  clearCommentFilter: IconFilterOff,
-  addAuthorFollow: IconStar,
-  addAuthorBlacklist: IconBan,
-};
 
 // 手機的長按選單：同一份項目清單（context_menu_entries.js）畫在 MobileSheet 外殼裡。
 // 「要不要開／開在誰身上」的判斷（touchLongPress、選取模式 disposition、清選取、黑名單
@@ -67,7 +49,7 @@ export const ContextSheet = (props) => {
       {quick.length ? (
         <div className="mobileSheetQuickRow" role="group">
           {quick.map((it) => {
-            const Icon = QUICK_ICONS[it.key];
+            const Icon = actionIcon(it.key);
             return (
               <button
                 key={it.key}
