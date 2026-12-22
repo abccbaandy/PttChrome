@@ -75,6 +75,11 @@ function lastRow(facts) {
   return texts && texts.length ? texts[texts.length - 1] : '';
 }
 
+// 這一幀是推文流程在等我們回答嗎（'busy' 是 PTT 自己在忙，不是在等我們）。
+function isPushAnswerable(c) {
+  return c.kind !== 'other' && c.kind !== 'busy';
+}
+
 // 每一步的等待預算。推文的回應是 server 立刻重畫底列，正常在一個 round-trip 內。
 const STEP_TIMEOUT_MS = 5000;
 const STEP_HARD_TIMEOUT_MS = 12000;
@@ -114,7 +119,12 @@ const MSG = {
   unknownScreen: '看不出現在的畫面',
   // 按 X 出現評分選單或多行文字區（新留言系統的畫面，但不是我們按 X 該到的那一格）。
   unexpectedScreen: '按 X 之後出現沒預期的畫面，已收掉；請在原生畫面按 X 自己留言',
-  noResponse: 'PTT 沒有回應'
+  // 同 longPushModal_preflightNoBoo。
+  noBoo: '本板禁止噓文',
+  noResponse: 'PTT 沒有回應',
+  disconnected: '連線已中斷',
+  // 接在別的原因後面：確定的 y 已經送出、看不到結果。
+  maybeSent: '，這一則不確定有沒有送出，請先看文章再決定要不要重送'
 };
 
 // 佔著線路時給使用者看的提示；沒佔著回 null（wire_lease.holdWireWhile 用）。
@@ -141,6 +151,9 @@ export function LongPushSession(core, view, termBuf, queue) {
   this._phase = 'idle';
   // preflight 的成果，**跨越使用者打字那段時間**的唯一狀態（_reset 不清它）。
   this._armed = null;
+  // 輸入框開著（armed）時斷過線：重連後按送出不可以送鍵（start()）。
+  this._armedLost = false;
+  this._lineLost = false; // onDisconnect 收攤的那一刻（_onFlushed 選訊息用）
   // 進度回呼（ContextMenu 掛上來畫遮罩）。null = 沒人看。
   this.onChange = null;
   // 探路結果 → ContextMenu 決定開輸入框還是錯誤框。
@@ -218,8 +231,22 @@ LongPushSession.prototype = {
   // aidNavigation.reset 的理由）。
   disarm: function() {
     this._armed = null;
+    this._armedLost = false;
     if (this._phase === 'armed') this._phase = 'idle';
     this._releaseWire();
+  },
+
+  // 斷線（App.onClose）。queue 的 onFlushed 只涵蓋「有鍵在路上」；冷卻倒數與 armed 期間 queue
+  // 是空的，不在這裡收的話倒數完會在重連後的登入畫面按 X，active 也一直擋著鍵盤。
+  onDisconnect: function() {
+    const armed = !!this._armed;
+    this._clearTimer();
+    this._lineLost = true;
+    this._queue.flushKind('longpush'); // 在途的那一步 ⇒ 它的 onFlushed 收工
+    if (this.active) this._fail(MSG.disconnected);
+    this._lineLost = false;
+    this.disarm();
+    this._armedLost = armed;
   },
 
   // 放手：這個功能不再握著畫面。**busy 的每一條 true→false 都必須經過這裡**
@@ -435,6 +462,7 @@ LongPushSession.prototype = {
     // ⇒ 整套流程的前提都不成立。留言請用實況自己的 X（long_push_gate.longPushAvailable 同規）。
     if (isLiveScreen(this._termBuf)) return false;
     this._reset();
+    this._armedLost = false;
     this._phase = 'preflight';
     this._maxBytes = o.maxBytes || pushMaxBytes({});
     this._startedInArticle = true;
@@ -452,7 +480,7 @@ LongPushSession.prototype = {
   // 正常路徑上 _armed 已經由 startPreflight 準備好（錨點／閱讀位置／AID／上限
   // 都是**還在文章裡**那一刻採的），這裡一律沿用、**絕不重採**：此刻畫面早就
   // 進過 functionMode（scrollTop 已歸零），重採等於把污染當成基準。沒有 _armed
-  // 的降級路徑（斷線 disarm、或呼叫端沒探路）才自己跑一次序幕。
+  // 的降級路徑（呼叫端沒探路）才自己跑一次序幕。
   start: function(opts) {
     const o = opts || {};
     if (this.active) return false;
@@ -461,6 +489,11 @@ LongPushSession.prototype = {
     const text = String(o.text || '');
     this._reset(); // 刻意不動 _armed
     this._text = text;
+    // 輸入框開著時斷過線：現在的畫面跟探路那篇無關（可能是登入畫面），按 X 等於亂按。
+    if (this._armedLost) {
+      this._finish({ kind: 'fail', message: MSG.disconnected, keepRest: true });
+      return false;
+    }
     this._maxBytes = (armed && armed.maxBytes) || o.maxBytes || pushMaxBytes({});
     this._recount();
     if (!this._total) return false;
@@ -565,8 +598,7 @@ LongPushSession.prototype = {
     this._reset();
     this._phase = 'dismiss';
     this.active = true;
-    // _onFlushed 讓路：收尾迴圈自己的 onFlushed 會走到 done（不開錯誤框）。
-    this._cancelling = true;
+    this._cancelling = true; // 已經在收尾，cancel() 不必再做一次
     this._listPrologue();
     const self = this;
     const done = function() {
@@ -652,6 +684,9 @@ LongPushSession.prototype = {
   // 序幕跑完（AID 拿到了）之後要做的事：探路階段是送 X 問一句就走，送出階段是
   // 真的開始推第一則。
   _afterPrologue: function() {
+    // 等序幕的回應時使用者按了取消 ⇒ 不要再送 X。
+    if (this._cancelling)
+      return this._phase === 'preflight' ? this._preflightLeave(null) : this._windDown();
     if (this._phase === 'preflight') return this._enqueueProbeX();
     this._enqueueOpen();
   },
@@ -693,7 +728,7 @@ LongPushSession.prototype = {
         return (
           facts.kind === 'clean-list' ||
           facts.kind === 'article' ||
-          c.kind !== 'other'
+          isPushAnswerable(c)
         );
       },
       done: function(c, result) {
@@ -706,13 +741,17 @@ LongPushSession.prototype = {
   },
 
   // 取消：只停掉「還沒送出的」，已經送出去的推文收不回來（PTT 沒有這種 API）。
+  //
+  // 我們的鍵還在路上時**不 flush、不送任何鍵**：手上的畫面是送出之前的舊畫面，拿它選收尾鍵
+  // 會送錯（y 已經寫檔回到列表，多送的 q⏎ 是離開看板再開別的板）。立旗標等那一步的回應或
+  // 逾時：送出階段由 _step 轉去 _windDown；探路階段剩下的步驟本來就是退出，照走完再回報。
   cancel: function() {
     if (!this.active || this._cancelling) return;
     this._cancelling = true;
     this._clearTimer();
     this._emit({ phase: 'cancelling' });
-    // flush 會連 in-flight 一起丟（並觸發它的 onFlushed，_onFlushed 因為
-    // _cancelling 已立起而讓路），之後 queue 是空的，收尾鍵才排得進去。
+    if (String(this._queue.inFlightKind || '').indexOf('longpush') === 0) return;
+    // 線路上沒有我們的鍵（冷卻倒數中）⇒ 畫面就是現況，直接收尾。
     this._queue.flush();
     const self = this;
     if (this._phase === 'preflight') {
@@ -721,21 +760,34 @@ LongPushSession.prototype = {
         self._preflightFail({ source: 'client', message: MSG.cancelled });
       });
     }
+    this._windDown();
+  },
+
+  // 送出階段按了取消、而且還有沒送出的內容 ⇒ 不要再開始下一步。全部都送出去了就沒有東西可以
+  // 取消，照常走完（回文章、報完成）。
+  _stopRequested: function() {
+    return this._cancelling && this._phase === 'sending' && this._pendingSpans().length > 0;
+  },
+
+  // 取消的收尾：呼叫時畫面必須是現況（剛收到回應，或那一步已經逾時）。
+  _windDown: function() {
+    this._abortSteps = 0;
     this._enqueueAbort();
   },
 
   // queue 被別人 flush 掉（斷線／切原生鏡像／list_session 清理）。持有輸入阻擋
   // 旗標的人一定要實作這個 hook，否則 active 永遠卡在 true，整頁再也收不到鍵盤
   // （command_queue.js:114-119 的硬性要求）。
-  _onFlushed: function() {
-    if (this._cancelling) return; // 取消路徑自己會收尾
-    this._fail(MSG.screenChanged);
+  _onFlushed: function(commits) {
+    this._fail((this._lineLost ? MSG.disconnected : MSG.screenChanged) + (commits ? MSG.maybeSent : ''));
   },
 
   // -------------------------------------------------------------------------
   // 每一則的四個步驟
   // -------------------------------------------------------------------------
 
+  // cmd.commits：這一步的回應代表「寫進去了沒有」（確定的 y）。取消時也要照常交給 done 記帳；
+  // 逾時不知道寫了沒有、畫面也是舊的 ⇒ 不送收尾鍵，直接回報失敗。
   _step: function(cmd) {
     const self = this;
     this._queue.enqueue({
@@ -767,6 +819,7 @@ LongPushSession.prototype = {
       },
       onDone: function(result) {
         if (!self.active) return;
+        if (!cmd.commits && self._stopRequested()) return self._windDown();
         cmd.done(result.screen, result);
       },
       bail: cmd.bail
@@ -776,11 +829,12 @@ LongPushSession.prototype = {
         : undefined,
       onFail: function(reason, facts, bailed) {
         if (reason === 'bail' && bailed) return self._fail(bailed, 'ptt');
+        if (!cmd.commits && self._stopRequested()) return self._windDown();
         if (cmd.fail) cmd.fail(reason);
-        else self._fail(cmd.failMsg + '（' + reason + '）');
+        else self._fail(cmd.failMsg + '（' + reason + '）' + (cmd.commits ? MSG.maybeSent : ''));
       },
       onFlushed: function() {
-        self._onFlushed();
+        self._onFlushed(cmd.commits);
       }
     });
   },
@@ -795,9 +849,7 @@ LongPushSession.prototype = {
       kind: 'longpush-probe',
       keys: 'X',
       failMsg: '按 X 進推文沒有回應',
-      accept: function(c) {
-        return c.kind !== 'other';
-      },
+      accept: isPushAnswerable,
       done: function(c, result) {
         self._afterProbeX(c, result);
       }
@@ -875,8 +927,14 @@ LongPushSession.prototype = {
     const done = function(facts) {
       if (blockedMessage != null)
         return self._preflightFail({ source: 'ptt', message: blockedMessage });
+      // 探路途中按了取消：人送回文章就好，不打開輸入框。
+      if (self._cancelling)
+        return self._preflightFail({ source: 'client', message: MSG.cancelled });
       self._preflightDone(facts);
     };
+    // 取消時已經在文章裡 ⇒ 不必再按 ⏎。
+    if (this._cancelling && (!this._lastFacts || this._lastFacts.kind === 'article'))
+      return done(this._lastFacts);
     this._gate(this._lastFacts, function() {
       self._enqueueReopen(done);
     });
@@ -914,9 +972,7 @@ LongPushSession.prototype = {
       kind: 'longpush-open',
       keys: 'X',
       failMsg: '按 X 進推文沒有回應',
-      accept: function(c) {
-        return c.kind !== 'other';
-      },
+      accept: isPushAnswerable,
       done: function(c, result) {
         self._afterOpen(c, result);
       }
@@ -944,6 +1000,15 @@ LongPushSession.prototype = {
     if (c.kind === 'cooldown') return this._enqueueDismissAndWait(c);
     if (c.kind === 'typeMenu') {
       if (c.commentOnly) this._modern = true;
+      // 選了噓、選單沒有 2.（探路遇到冷卻時讀不到禁噓）：照送 2 會被記成 → 甚至推，也不替使用者
+      // 改型別 ⇒ 收掉選單停手。
+      if (this._typeKey === PUSH_TYPE_KEY.boo && !c.booAllowed) {
+        const self = this;
+        this._abortSteps = 0;
+        return this._enqueueAbort(function() {
+          self._fail(MSG.noBoo);
+        });
+      }
       return this._enqueueType();
     }
     if (c.kind === 'angel') return this._enqueueAngel();
@@ -1066,10 +1131,11 @@ LongPushSession.prototype = {
     const self = this;
     this._step({
       kind: 'longpush-area-confirm',
+      commits: true,
       keys: 'y\r',
-      failMsg: '留言沒有存檔',
+      failMsg: '沒有等到留言存檔的結果',
       accept: function(c) {
-        return c.kind !== 'areaConfirm';
+        return c.kind !== 'areaConfirm' && c.kind !== 'busy';
       },
       done: function(c, result) {
         if (c.kind === 'fatal') return self._fail(c.message, 'ptt');
@@ -1083,11 +1149,12 @@ LongPushSession.prototype = {
     const self = this;
     this._step({
       kind: 'longpush-confirm',
+      commits: true,
       keys: 'y\r',
-      failMsg: '推文沒有存檔',
-      // 寫檔後 return FULLUPDATE，整頁重畫 ⇒ 只要離開確認列就是回應了。
+      failMsg: '沒有等到推文存檔的結果',
+      // 寫檔後 return FULLUPDATE，整頁重畫 ⇒ 離開確認列就是回應了；等檔案鎖（busy）還不是。
       accept: function(c) {
-        return c.kind !== 'confirm';
+        return c.kind !== 'confirm' && c.kind !== 'busy';
       },
       done: function(c, result) {
         if (c.kind === 'fatal') return self._fail(c.message, 'ptt');
@@ -1115,6 +1182,7 @@ LongPushSession.prototype = {
     this._relocations = 0;
 
     const self = this;
+    if (this._stopRequested()) return this._windDown();
     if (this._pendingSpans().length)
       return this._gate(result && result.facts, function() {
         self._enqueueOpen();
@@ -1286,7 +1354,7 @@ LongPushSession.prototype = {
       onLanded(facts);
     };
     const landed = function(c, facts) {
-      return facts.kind === 'article' || c.kind !== 'other';
+      return facts.kind === 'article' || isPushAnswerable(c);
     };
     const step = function(keys, answeredLive) {
       self._step({
@@ -1413,7 +1481,7 @@ LongPushSession.prototype = {
     const rowTexts = [];
     for (let r = 0; r < rows; ++r) rowTexts.push(this._termBuf.getRowText(r, 0, this._termBuf.cols));
     const c = classifyPushScreen(rowTexts, rows);
-    if (c.kind === 'other' || this._abortSteps >= MAX_ABORT_STEPS) {
+    if (!isPushAnswerable(c) || this._abortSteps >= MAX_ABORT_STEPS) {
       settled();
       return;
     }

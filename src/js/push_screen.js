@@ -102,6 +102,10 @@ const CONFIRM_TEXT = ' 確定[y/N]:';
 const FORCE_COMMENT_RE = /^此板目前禁(?:推|止(?:推文|留言))，要以管理身份強制(?:推文|留言)嗎？/;
 export const FORCE_COMMENT_MESSAGE = '此板目前禁推。要以板主身份強制推文，請在原生畫面按 X 自己回答。';
 
+// 送出後在等檔案鎖（post.c#comment_wait：move(b_lines, 0) 後 prints，每秒一次、最多 5 次）。
+// 還沒有結果：最後可能寫進去，也可能是「◆ 錯誤: 檔案正被它人編輯中，無法寫入。」。只認開頭那句。
+const COMMENT_WAIT_TEXT = '==> 檔案正被它人編輯中';
+
 // 已完成的推文列（判 IP 記錄板用）。時間戳前若有一個獨立的 IPv4 token，
 // 這塊看板就是 BRD_IPLOGRECMD（或使用者是 guest）——欄位知識同
 // comment_merge.js#commentContentCells，那邊逐格掃 TermChar，這裡只看純文字。
@@ -271,6 +275,7 @@ function hasModernAreaPrompt(rowTexts, n) {
 //   'forceComment' 禁推板問板主要不要強制推文（message；不能替使用者答，Ctrl-C 收掉）
 //   'cooldown'    可以等的冷卻（waitSec / message）
 //   'fatal'       等了也沒用的擋人訊息（message）
+//   'busy'        確定之後 PTT 在等檔案鎖（還沒有結果；不可以送鍵，繼續等）
 //   'ratingMenu'  % 的評分選單（不是推文流程；Ctrl-C 收掉）
 //   'textArea'    新留言系統的多行文字區（Ctrl-C 離開）
 //   'areaConfirm' 多行文字區 ^X 之後的「確定要送出嗎? (Y/S)…」
@@ -310,6 +315,9 @@ export function classifyPushScreen(rowTexts, rows) {
 
   if (FORCE_COMMENT_RE.test(last) && last.indexOf('[y/N]') > 0)
     return { kind: 'forceComment', message: FORCE_COMMENT_MESSAGE };
+
+  // 要在確認列之前：那一列的尾巴可能還留著沒蓋掉的「確定[y/N]:」。
+  if (last.indexOf(COMMENT_WAIT_TEXT) === 0) return { kind: 'busy' };
 
   if (last.indexOf(CONFIRM_TEXT) >= 0) return { kind: 'confirm' };
 

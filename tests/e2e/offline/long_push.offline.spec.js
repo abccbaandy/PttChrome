@@ -387,6 +387,8 @@ test.describe('長推文一鍵發送（離線）', () => {
       .getByRole('dialog', { name: await label(page, 'longPushProgress_title') })
       .getByRole('button', { name: await label(page, 'longPushProgress_cancel') })
       .click();
+    // 內容+Enter 還在路上 ⇒ 等它的回應（確認列）才送收尾鍵。
+    await drawLastRow(page, CONFIRM);
     // vgetstring 的 Ctrl-C＝清空 + abort ⇒ recommend() 什麼都不寫就 return。
     await expect.poll(() => sentText(page)).toMatch(/\x03$/);
 
