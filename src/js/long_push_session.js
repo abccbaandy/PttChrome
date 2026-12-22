@@ -565,8 +565,7 @@ LongPushSession.prototype = {
     this._reset();
     this._phase = 'dismiss';
     this.active = true;
-    // _onFlushed 讓路：收尾迴圈自己的 onFlushed 會走到 done（不開錯誤框）。
-    this._cancelling = true;
+    this._cancelling = true; // 已經在收尾，cancel() 不必再做一次
     this._listPrologue();
     const self = this;
     const done = function() {
@@ -652,6 +651,9 @@ LongPushSession.prototype = {
   // 序幕跑完（AID 拿到了）之後要做的事：探路階段是送 X 問一句就走，送出階段是
   // 真的開始推第一則。
   _afterPrologue: function() {
+    // 等序幕的回應時使用者按了取消 ⇒ 不要再送 X。
+    if (this._cancelling)
+      return this._phase === 'preflight' ? this._preflightLeave(null) : this._windDown();
     if (this._phase === 'preflight') return this._enqueueProbeX();
     this._enqueueOpen();
   },
@@ -706,13 +708,17 @@ LongPushSession.prototype = {
   },
 
   // 取消：只停掉「還沒送出的」，已經送出去的推文收不回來（PTT 沒有這種 API）。
+  //
+  // 我們的鍵還在路上時**不 flush、不送任何鍵**：手上的畫面是送出之前的舊畫面，拿它選收尾鍵
+  // 會送錯（y 已經寫檔回到列表，多送的 q⏎ 是離開看板再開別的板）。立旗標等那一步的回應或
+  // 逾時：送出階段由 _step 轉去 _windDown；探路階段剩下的步驟本來就是退出，照走完再回報。
   cancel: function() {
     if (!this.active || this._cancelling) return;
     this._cancelling = true;
     this._clearTimer();
     this._emit({ phase: 'cancelling' });
-    // flush 會連 in-flight 一起丟（並觸發它的 onFlushed，_onFlushed 因為
-    // _cancelling 已立起而讓路），之後 queue 是空的，收尾鍵才排得進去。
+    if (String(this._queue.inFlightKind || '').indexOf('longpush') === 0) return;
+    // 線路上沒有我們的鍵（冷卻倒數中）⇒ 畫面就是現況，直接收尾。
     this._queue.flush();
     const self = this;
     if (this._phase === 'preflight') {
@@ -721,6 +727,18 @@ LongPushSession.prototype = {
         self._preflightFail({ source: 'client', message: MSG.cancelled });
       });
     }
+    this._windDown();
+  },
+
+  // 送出階段按了取消、而且還有沒送出的內容 ⇒ 不要再開始下一步。全部都送出去了就沒有東西可以
+  // 取消，照常走完（回文章、報完成）。
+  _stopRequested: function() {
+    return this._cancelling && this._phase === 'sending' && this._pendingSpans().length > 0;
+  },
+
+  // 取消的收尾：呼叫時畫面必須是現況（剛收到回應，或那一步已經逾時）。
+  _windDown: function() {
+    this._abortSteps = 0;
     this._enqueueAbort();
   },
 
@@ -728,7 +746,6 @@ LongPushSession.prototype = {
   // 旗標的人一定要實作這個 hook，否則 active 永遠卡在 true，整頁再也收不到鍵盤
   // （command_queue.js:114-119 的硬性要求）。
   _onFlushed: function() {
-    if (this._cancelling) return; // 取消路徑自己會收尾
     this._fail(MSG.screenChanged);
   },
 
@@ -736,6 +753,8 @@ LongPushSession.prototype = {
   // 每一則的四個步驟
   // -------------------------------------------------------------------------
 
+  // cmd.commits：這一步的回應代表「寫進去了沒有」（確定的 y）。取消時也要照常交給 done 記帳；
+  // 逾時不知道寫了沒有、畫面也是舊的 ⇒ 不送收尾鍵，直接回報失敗。
   _step: function(cmd) {
     const self = this;
     this._queue.enqueue({
@@ -767,6 +786,7 @@ LongPushSession.prototype = {
       },
       onDone: function(result) {
         if (!self.active) return;
+        if (!cmd.commits && self._stopRequested()) return self._windDown();
         cmd.done(result.screen, result);
       },
       bail: cmd.bail
@@ -776,6 +796,7 @@ LongPushSession.prototype = {
         : undefined,
       onFail: function(reason, facts, bailed) {
         if (reason === 'bail' && bailed) return self._fail(bailed, 'ptt');
+        if (!cmd.commits && self._stopRequested()) return self._windDown();
         if (cmd.fail) cmd.fail(reason);
         else self._fail(cmd.failMsg + '（' + reason + '）');
       },
@@ -875,8 +896,14 @@ LongPushSession.prototype = {
     const done = function(facts) {
       if (blockedMessage != null)
         return self._preflightFail({ source: 'ptt', message: blockedMessage });
+      // 探路途中按了取消：人送回文章就好，不打開輸入框。
+      if (self._cancelling)
+        return self._preflightFail({ source: 'client', message: MSG.cancelled });
       self._preflightDone(facts);
     };
+    // 取消時已經在文章裡 ⇒ 不必再按 ⏎。
+    if (this._cancelling && (!this._lastFacts || this._lastFacts.kind === 'article'))
+      return done(this._lastFacts);
     this._gate(this._lastFacts, function() {
       self._enqueueReopen(done);
     });
@@ -1066,6 +1093,7 @@ LongPushSession.prototype = {
     const self = this;
     this._step({
       kind: 'longpush-area-confirm',
+      commits: true,
       keys: 'y\r',
       failMsg: '留言沒有存檔',
       accept: function(c) {
@@ -1083,6 +1111,7 @@ LongPushSession.prototype = {
     const self = this;
     this._step({
       kind: 'longpush-confirm',
+      commits: true,
       keys: 'y\r',
       failMsg: '推文沒有存檔',
       // 寫檔後 return FULLUPDATE，整頁重畫 ⇒ 只要離開確認列就是回應了。
@@ -1115,6 +1144,7 @@ LongPushSession.prototype = {
     this._relocations = 0;
 
     const self = this;
+    if (this._stopRequested()) return this._windDown();
     if (this._pendingSpans().length)
       return this._gate(result && result.facts, function() {
         self._enqueueOpen();

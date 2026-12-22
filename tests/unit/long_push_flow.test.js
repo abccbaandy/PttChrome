@@ -274,8 +274,11 @@ describe("取消", () => {
     h.session.start({ text: "第一段\n第二段", type: "push" });
     h.settle(TYPE_MENU);
     h.settle(PROMPT);
-    h.session.cancel();
-    expect(h.sent[h.sent.length - 1]).toBe("\x03");
+    const before = h.sent.length;
+    h.session.cancel(); // 內容+Enter 還在路上 ⇒ 先等它的回應
+    expect(h.sent).toHaveLength(before);
+    h.settle(CONFIRM);
+    expect(h.sent.slice(before)).toEqual(["\x03"]);
 
     h.settle(ARTICLE_FOOTER);
     expect(h.session.active).toBe(false);
@@ -304,6 +307,116 @@ describe("取消", () => {
     const before = h.sent.length;
     h.session.cancel();
     expect(h.sent).toHaveLength(before);
+    expect(h.session.active).toBe(false);
+  });
+});
+
+// 取消那一刻還有鍵在路上：手上的畫面是舊的，拿它選收尾鍵會送錯（q⏎ 落在列表＝離開看板再開別的板），
+// 已經寫進去的那一則也會被算成沒送出。先等在途指令的回應、記好帳，才決定收尾鍵。
+describe("REGRESSION 取消時還有鍵在路上", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const toAreaConfirm = (h, text) => {
+    h.session.start({ text, type: "push" });
+    h.settle(MODERN_INPUT, modernInputRows());
+    h.settle(" 留言 ", modernAreaRows());
+    h.settle(MODERN_AREA_CONFIRM);
+    expect(h.sent[h.sent.length - 1]).toBe("y\r");
+  };
+
+  test("文字區的 y 在路上 ⇒ 不送 q；寫進去了、沒有剩 ⇒ 算整段送完", () => {
+    const h = harness();
+    let sentAll = 0;
+    h.session.onSent = () => sentAll++;
+    toAreaConfirm(h, "第一行\n第二行");
+    const before = h.sent.length;
+    h.session.cancel();
+    expect(h.sent).toHaveLength(before);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.sent).toHaveLength(before);
+    expect(h.session.active).toBe(false);
+    expect(h.results).toEqual([]);
+    expect(sentAll).toBe(1);
+  });
+
+  test("確定[y/N] 的 y 在路上、後面還有 ⇒ 這則算送出、剩下的不送，落在列表不送收尾鍵", () => {
+    const h = harness();
+    h.session.start({ text: "第一段\n第二段", type: "push" });
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    h.settle(CONFIRM);
+    const before = h.sent.length;
+    h.session.cancel();
+    h.settle(CONFIRM); // 半途的一幀不算回應
+    expect(h.sent).toHaveLength(before);
+    h.settleList([ANCHOR_ROW(10, true)], 0);
+    expect(h.sent).toHaveLength(before);
+    expect(h.session.active).toBe(false);
+    expect(h.results).toHaveLength(1);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", sent: 1, rest: "第二段" });
+  });
+
+  test("X 在路上 ⇒ 之後出現的類型選單要收掉（不留給使用者下一個鍵）", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.session.cancel();
+    expect(h.sent).toEqual(["X"]);
+    expect(h.session.active).toBe(true);
+    h.settle(TYPE_MENU);
+    expect(h.sent).toEqual(["X", "\x03"]);
+    h.settle(PROMPT);
+    expect(h.sent).toEqual(["X", "\x03", "\x03"]);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", sent: 0, rest: "內容" });
+  });
+
+  test("X 一直沒回應 ⇒ 逾時收工，畫面認不出就不送任何鍵", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.session.cancel();
+    vi.advanceTimersByTime(20000);
+    expect(h.sent).toEqual(["X"]);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", rest: "內容" });
+  });
+
+  test("y 一直沒回應 ⇒ 不拿舊的確認列送鍵，回報失敗、不清草稿", () => {
+    const h = harness();
+    let sentAll = 0;
+    h.session.onSent = () => sentAll++;
+    toAreaConfirm(h, "第一行\n第二行");
+    const before = h.sent.length;
+    h.session.cancel();
+    vi.advanceTimersByTime(20000);
+    expect(h.sent).toHaveLength(before);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "sending", rest: "第一行\n第二行" });
+    expect(sentAll).toBe(0);
+  });
+
+  test("等回應的期間遮罩馬上變成收尾中；queue 被別人 flush 也放得掉", () => {
+    const h = harness();
+    const seen = [];
+    h.session.onChange = (p) => seen.push(p);
+    h.session.start({ text: "內容", type: "push" });
+    h.session.cancel();
+    expect(seen[seen.length - 1]).toMatchObject({ phase: "cancelling" });
+    h.queue.flush();
+    expect(h.session.active).toBe(false);
+    expect(seen[seen.length - 1]).toBeNull();
+    expect(h.sent).toEqual(["X"]);
+  });
+
+  test("冷卻橫幅的空白鍵在路上 ⇒ 橫幅消掉後收工，不倒數、不再按 X", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.settle(vmsg("本板禁止快速連續推文，請再等 3 秒"));
+    h.session.cancel();
+    h.settle(ARTICLE_FOOTER);
+    vi.advanceTimersByTime(20000);
+    expect(h.sent).toEqual(["X", " "]);
     expect(h.session.active).toBe(false);
   });
 });
@@ -863,14 +976,29 @@ describe("新留言系統（issue 578）", () => {
     const h = harness();
     h.session.start({ text: "第一行\n第二行", type: "push" });
     h.settle(MODERN_INPUT, modernInputRows());
+    h.session.cancel(); // Tab 還在路上
     h.settle(" 留言 ", modernAreaRows());
-    h.session.cancel();
     expect(h.sent[h.sent.length - 1]).toBe("\x03");
     h.settle(MODERN_GIVE_UP);
     expect(h.sent[h.sent.length - 1]).toBe("y\r");
     h.settle(ARTICLE_FOOTER);
     expect(h.session.active).toBe(false);
     expect(h.results[0]).toMatchObject({ phase: "cancelled" });
+  });
+
+  test("文字區內容＋^X 在路上時取消 ⇒ 等到送出問答才答 q", () => {
+    const h = harness();
+    h.session.start({ text: "第一行\n第二行", type: "push" });
+    h.settle(MODERN_INPUT, modernInputRows());
+    h.settle(" 留言 ", modernAreaRows());
+    const before = h.sent.length;
+    h.session.cancel();
+    expect(h.sent).toHaveLength(before);
+    h.settle(MODERN_AREA_CONFIRM);
+    expect(h.sent.slice(before)).toEqual(["q\r"]);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", sent: 0 });
   });
 
   test("傳統推文模式的選單（3.只留言）：照樣送單一 byte 型別鍵，之後走新的輸入列", () => {
@@ -893,9 +1021,9 @@ describe("新留言系統（issue 578）", () => {
   test("單行輸入列上取消 ⇒ Ctrl-C（vgetstring 清空離開，什麼都不寫）", () => {
     const h = harness();
     h.session.start({ text: "內容", type: "push" });
+    h.session.cancel(); // X 還在路上
     h.settle(MODERN_INPUT, modernInputRows());
-    h.session.cancel();
-    expect(h.sent[h.sent.length - 1]).toBe("\x03");
+    expect(h.sent).toEqual(["X", "\x03"]);
     h.settle(ARTICLE_FOOTER);
     expect(h.session.active).toBe(false);
     expect(h.results[0]).toMatchObject({ phase: "cancelled", rest: "內容" });

@@ -299,6 +299,37 @@ describe("探路失敗", () => {
   });
 });
 
+describe("REGRESSION 探路途中取消、鍵還在路上", () => {
+  test("X 在路上 ⇒ 等到選單再收掉、⏎ 回文章，不打開輸入框", () => {
+    const h = pre();
+    h.session.startPreflight({});
+    h.session.cancel();
+    expect(h.sent).toEqual(["X"]);
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    expect(h.sent).toEqual(["X", "\x03", "\x03"]);
+    leaveToArticle(h);
+    expect(h.sent[3]).toBe("\r");
+    expect(h.session.busy).toBe(false);
+    expect(h.preflight).toHaveLength(1);
+    expect(h.preflight[0]).toMatchObject({ blocked: true, source: "client", message: "長推文已取消" });
+  });
+
+  test("取 AID 的 Q 在路上 ⇒ 關掉資訊框、⏎ 回文章，不按 X", () => {
+    const h = pre({ localAid: null });
+    h.session.startPreflight({});
+    h.session.cancel();
+    expect(h.sent).toEqual(["Q"]);
+    h.settle("請按任意鍵繼續", { rows: { 10: "文章代碼(AID): #1_abcDEF" } });
+    expect(h.sent).toEqual(["Q", " "]);
+    leaveToArticle(h);
+    expect(h.sent).toEqual(["Q", " ", "\r"]);
+    expect(h.session.busy).toBe(false);
+    expect(h.preflight).toHaveLength(1);
+    expect(h.preflight[0]).toMatchObject({ blocked: true, message: "長推文已取消" });
+  });
+});
+
 describe("採樣的所有權（ORDER INVARIANT）", () => {
   test("閱讀位置是在 _enterFunctionMode() 把 scrollTop 歸零**之前**採的", () => {
     const h = pre();
