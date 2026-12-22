@@ -155,6 +155,17 @@ function isLoginFailedScreen(screen, sentPass) {
   );
 }
 
+// 畫面是不是停在「按任意鍵」。vtuikit.c#vshowmsg 恆畫在底列 ⇒ 只看最後一個有字的列：
+// welcome_msg 的「歡迎您再度拜訪」按完還留在畫面上，底列卻可能已經是等使用者回答的提示
+// （mbbsd.c#user_login 的「找到 N 個新看板，確定要加入我的最愛嗎？[y/N]」），那時送空白會進輸入欄。
+const ANY_KEY = ['按任意鍵', '任意鍵繼續', 'Press any key'];
+const YES_NO_RE = /[[(]y\/n[\])]/i;
+
+function isWaitingAnyKey(screen) {
+  const last = screen.trimEnd().split('\n').pop();
+  return ANY_KEY.some(m => last.includes(m)) && !YES_NO_RE.test(last);
+}
+
 export function AutoLogin(app) {
   this._app = app;
   // 畫面還是上一條連線的殘影（見 SCREEN_CLEAR_RE）。
@@ -529,10 +540,7 @@ AutoLogin.prototype._tick = function() {
   }
 
   // 6. Welcome / "press any key" screens → advance (only if enabled).
-  if (this._skipWelcome &&
-      (screen.includes('請按任意鍵') || screen.includes('按任意鍵') ||
-       screen.includes('任意鍵繼續') || screen.includes('Press any key') ||
-       screen.includes('歡迎您再度拜訪'))) {
+  if (this._skipWelcome && isWaitingAnyKey(screen)) {
     this._send(' ');
     return;
   }

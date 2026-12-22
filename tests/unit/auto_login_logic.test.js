@@ -129,6 +129,57 @@ describe("AutoLogin._tick prompt → response", () => {
     expect(al.__sent).toEqual([]);
   });
 
+  // mbbsd.c#welcome_msg 把「歡迎您再度拜訪…」印在 t_lines-4，再 pressanykey()＝vmsg(NULL)，提示恆在
+  // 底列（vtuikit.c#vshowmsg 的 move(b_lines, 0)）。按完只清底列 ⇒ 歡迎列會留到下一次清畫面。
+  const WELCOME_ROW = "      歡迎您再度拜訪，上次您是從 1.2.3.4 連往本站。";
+  const screen24 = (rows) => Array.from({ length: 24 }, (_, r) => (rows[r] || "").padEnd(80)).join("\n");
+
+  test("歡迎頁（welcome_msg 的真實版面）→ 送一個空白", () => {
+    const al = makeLogin({
+      _sentPass: true,
+      __screen: screen24({ 20: WELCOME_ROW, 23: " ▄▄▄▄▄▄▄▄▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄▄▄▄▄▄▄▄▄ " })
+    });
+    al._tick();
+    expect(al.__sent).toEqual([" "]);
+  });
+
+  test("vmsg 橫幅（右靠 [按任意鍵繼續]）→ 送一個空白", () => {
+    const al = makeLogin({
+      _sentPass: true,
+      __screen: screen24({ 20: WELCOME_ROW, 23: " ◆ 您保存信件數目 250 超出上限 200, 請整理      [按任意鍵繼續]" })
+    });
+    al._tick();
+    expect(al.__sent).toEqual([" "]);
+  });
+
+  // 送出去的空白會進輸入欄，使用者再打 y 就變成「 y」⇒ 被當成不要。
+  for (const [name, rows] of [
+    [
+      "新看板詢問（mbbsd.c#user_login）",
+      { 20: WELCOME_ROW, 23: "找到 13 個新看板，確定要加入我的最愛嗎？[y/N]" },
+    ],
+    [
+      "進站公告裡剛好有「按任意鍵」",
+      { 3: "看完請按任意鍵繼續", 20: WELCOME_ROW, 23: "找到 13 個新看板，確定要加入我的最愛嗎？[y/N] y" },
+    ],
+    [
+      "未完成文章（edit.c#restore_backup，提問在上方、下面是文章內容）",
+      { 1: "您有一篇文章尚未完成，(S)寫入暫存檔 (Q)算了？[S] ", 5: "請按任意鍵", 8: "內文" },
+    ],
+    [
+      "一列裡同時有 y/N 與按任意鍵",
+      { 23: " ◆ 確定嗎？ (y/N):      [按任意鍵繼續]" },
+    ],
+    ["按完之後 server 還沒畫下一頁", { 20: WELCOME_ROW }],
+  ]) {
+    test("沒有在等「任意鍵」就不送：" + name, () => {
+      const al = makeLogin({ _sentUser: true, _sentPass: true, __screen: screen24(rows) });
+      al._tick();
+      expect(al.__sent).toEqual([]);
+      expect(al.__stopped).toBe(false);
+    });
+  }
+
   test("reaching the main menu migrates then stops", () => {
     const al = makeLogin({ _sentPass: true, __screen: "【主功能表】" });
     al._tick();
