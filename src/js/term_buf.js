@@ -1645,22 +1645,24 @@ TermBuf.prototype = {
 
   // PTT 正在等使用者回答底列的 prompt：vgetstring 輸入欄，或推文型別選單
   // （bbs.c#recommend 的 vkey：不是輸入欄，數字以外的鍵一律當「推」前進到內容列），
+  // 或評分選單（bbs.c#vote_post_prompt 的 vkey：⏎／空白＝推，方向鍵只是收掉選單、剩下的鍵落在列表上），
   // 或 chat.c 的聊天畫面（輸入欄沒有反白；點列送的 ↑⏎ 會把輸入歷史送給對方）。
-  // 兩者畫面上方都是殘影、pageState 也黏在原畫面 ⇒ 滑鼠點列／游標底色／功能鍵都不該
+  // 這幾種畫面上方都是殘影、pageState 也黏在原畫面 ⇒ 滑鼠點列／游標底色／功能鍵都不該
   // 生效（resolveMouseRegion、resolveHighlightRow 的 inputPrompt）。nav_key_gate 另外
-  // 分兩個 reason 回報，判準相同。
+  // 分兩個 reason 回報，判準相同（評分選單除外：返回手勢的 ← 在那裡就是取消）。
   isPromptPending: function() {
     return this.promptKind() !== null;
   },
 
   // 上面那件事的細分：'input'（反白輸入欄）｜'chat'（chat.c 的聊天畫面）｜'typeMenu'
-  // （推文型別選單）｜null（沒在等）。**條件只列在這裡**：需要分辨是哪一種的呼叫端
-  // （footer_keys.functionKeyRows：型別選單自己那一列的 [1] 是真的選項，要留著）用它，不要各自再列一次。
+  // （推文型別選單）｜'ratingMenu'（% 的評分選單）｜null（沒在等）。**條件只列在這裡**：需要分辨是
+  // 哪一種的呼叫端（footer_keys.functionKeyRows：兩種選單自己那一列的 [1] 是真的選項，要留著）用它，
+  // 不要各自再列一次。
   promptKind: function() {
     if (this.isCursorOnInputField()) return 'input';
     if (this.isChatWindowNow()) return 'chat';
-    return classifyPushScreen(
-      [this.getRowText(this.rows - 1, 0, this.cols)], 1).kind === 'typeMenu' ? 'typeMenu' : null;
+    var kind = classifyPushScreen([this.getRowText(this.rows - 1, 0, this.cols)], 1).kind;
+    return kind === 'typeMenu' || kind === 'ratingMenu' ? kind : null;
   },
 
   // 游標所在那條反白輸入欄有幾格；不在輸入欄上回 null。

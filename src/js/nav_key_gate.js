@@ -42,7 +42,8 @@ export function navKeyBlockReason(core) {
   if (screen.cursorOnInputField) return 'inputField';
   // 推文型別選單（bbs.c#recommend 的 vkey()）：不是輸入框、pageState 黏在 2／3，但收到非數字
   // 一律當預設的「推」並前進到內容輸入列 ⇒ 返回手勢的 ←、邊緣翻頁的 PgUp 都會變成「選了推」。
-  // 這個選單沒有「取消」鍵，所以不送（同輸入框：這一下我們用不到）。
+  // 這個選單沒有「取消」鍵，所以不送（同輸入框：這一下我們用不到）。評分選單（ratingMenu）不擋：
+  // bbs.c#vote_post_prompt 收到 ← 就是取消、回原畫面，正是返回手勢要的。
   if (classifyPushScreen([screen.lastRowText], 1).kind === 'typeMenu')
     return 'pushTypeMenu';
   return null;

@@ -63,6 +63,7 @@ import boardListFx from "./fixtures/ptt_src_screens/board_list.json";
 import mailListFx from "./fixtures/ptt_src_screens/mail_list.json";
 import { TermBuf } from "../../src/js/term_buf";
 import { AnsiParser } from "../../src/js/ansi_parser";
+import { u2b } from "../../src/js/string_util";
 import pushFx from "./fixtures/ptt_src_screens/push.json";
 import pushAgainFx from "./fixtures/ptt_src_screens/push_again.json";
 import postInfoFx from "./fixtures/ptt_src_screens/post_info.json";
@@ -643,6 +644,38 @@ describe("聊天訊息視窗／聊天室：要素缺一就不認", () => {
     ["空畫面", Array(24).fill("")],
   ])("%s ⇒ 不認", (_n, rows) => {
     expect(isChatWindowScreen(rows)).toBe(false);
+  });
+});
+
+// 單鍵 vkey 的 prompt（term_buf.promptKind）：認得 ⇒ 滑鼠與替使用者送鍵的入口停手；
+// 缺一個要素就不認 ⇒ 照原本的規則（認錯會讓一般列表整個點不動）。
+describe("promptKind 的評分選單：要素缺一就不認", () => {
+  const kindOf = (last, above) => {
+    loadBig5Tables();
+    const buf = new TermBuf(80, 24);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    new AnsiParser(buf).feed(u2b((above ? "\x1b[23;1H" + above : "") + "\x1b[24;1H" + last));
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    return buf.promptKind();
+  };
+  const REAL = "您覺得這篇文章 1.值得推薦(推) 2.不喜歡(噓) 0.取消評分 V.評分明細 [1]? ";
+  test("對照組：有沒有噓、有沒有評分明細都認得", () => {
+    expect(kindOf(REAL)).toBe("ratingMenu");
+    expect(kindOf("您覺得這篇文章 1.值得推薦(推) 0.取消評分 [1]? ")).toBe("ratingMenu");
+  });
+  test.each([
+    ["不在底列", "", REAL],
+    ["不在列首（留言內容剛好打了這句）", "推 tester: " + REAL],
+    ["開頭的問句改了", REAL.replace("您覺得這篇文章", "你覺得這篇文章")],
+    ["評完分的橫幅", " ◆ 已推                                      [按任意鍵繼續]"],
+  ])("%s → 不當成在等回答", (_n, last, above) => {
+    expect(kindOf(last, above)).toBeNull();
+  });
+  test("沒有「0.取消評分」⇒ 退回型別選單（一樣不送鍵）", () => {
+    expect(kindOf(REAL.replace("0.取消評分 ", ""))).toBe("typeMenu");
   });
 });
 

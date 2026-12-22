@@ -402,6 +402,7 @@ describe("functionKeyRows", () => {
       expect(functionKeyRows(ps, 24, false, "input")).toBeNull();
       expect(functionKeyRows(ps, 24, false, "chat")).toBeNull();
       expect(functionKeyRows(ps, 24, false, "typeMenu")).toEqual([23]);
+      expect(functionKeyRows(ps, 24, false, "ratingMenu")).toEqual([23]);
     }
     expect(functionKeyRows(2, 24, false, null)).toEqual([1, 23]);
   });
