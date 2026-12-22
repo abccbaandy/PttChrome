@@ -24,6 +24,9 @@
 // 不會被多送的鍵帶去別處。回覆畫面是 scr_dump／scr_restore 包起來的，回完原畫面原樣回來
 // ⇒ 不經閱讀紀錄（同第一下 ^R）。
 
+import { footerCaption } from './screen_captions';
+import { parseStatusRow } from './string_util';
+
 // wmsg.c#PROMPT_OFO "丟%s:"；PROMPT_TO "訊息傳過去: "。
 const OFO_PROMPT_RE = /^丟(\S+?):/;
 const DEFAULT_PROMPT = '訊息傳過去: ';
@@ -51,6 +54,30 @@ export const STEP_TIMEOUT_MS = 3000;
 // 選單／列表看起來能點，點下去送的 ↑↓⏎ 卻是在名單裡換人、開始回覆。滑鼠可點區用它整幀關掉。
 export function isOfoReplyScreen(row0, row1) {
   return OFO_PROMPT_RE.test(row0 || '') && (row1 || '').indexOf(OFO_LIST_MARK) >= 0;
+}
+
+// chat.c 的全螢幕聊天畫面：訊息視窗（chat_ui_message_run，^R 與「和對方聊天」chat_ui_talk 都開它）
+// 與聊天室（chat_ui_chatroom）。兩者的輸入欄都是 VGET_TRANSPARENT（vtuikit.c#vgetstring_sz 不畫反白）
+// ⇒ isCursorOnInputField 認不出「PTT 在等人打字」。這時替使用者送的 ↑ 是叫回輸入歷史（一對一選人時是
+// 換人）、⏎ 是送出、字母會混進訊息 ⇒ term_buf.isPromptPending 用它把滑鼠與機器代送鍵一起關掉。
+// 要素（chat_ui_reset_scr 每次整頁重畫都有）：
+//   row 0          vs_draw_hdr2 的左段「 聊天訊息 」／「 聊天室 [房名] 」
+//   row 1          訊息視窗是分頁列（msg_ui_top_bar）、聊天室是分隔線（chat_ui_separators）
+//   row t_lines-3  輸入列上方的分隔線（CCW_STOP_LINE；尾端的字會換成「回顧模式」）
+// 底列**不當要素**：別的對象來訊會用 outmsg 蓋掉 footer，輸入欄還在。但底列是 pmore 狀態列或
+// 已知的列表／編輯器 caption ⇒ 是有人把這個畫面貼進文章，不算。
+const CHAT_WINDOW_TITLE_RE = /^ 聊天訊息(?: |$)/;
+const CHAT_ROOM_TITLE_RE = /^ 聊天室 \[/;
+const CHAT_RULE_RE = /^─{8,}/;
+export function isChatWindowScreen(rows) {
+  const n = (rows && rows.length) || 0;
+  const r0 = (n && rows[0]) || '';
+  const room = CHAT_ROOM_TITLE_RE.test(r0);
+  if (!room && !CHAT_WINDOW_TITLE_RE.test(r0)) return false;
+  if (!(room ? CHAT_RULE_RE : CHAT_TABS_RE).test(rows[1] || '')) return false;
+  if (!CHAT_RULE_RE.test(rows[n - 3] || '')) return false;
+  const last = rows[n - 1] || '';
+  return !parseStatusRow(last) && footerCaption(last) == null;
 }
 
 // 認畫面。rows＝整頁每列文字。回傳：
@@ -121,6 +148,29 @@ export function nextReplyStep(screen, target, latest, steps) {
   return steps < MAX_SWITCH_STEPS ? 'next' : 'stop';
 }
 
+// 「現在停在哪一格」。按下換人的鍵之後，這個值沒變＝PTT 還沒回應（畫面為了別的事重畫：來了別人的
+// 訊息、一頁分兩包到）⇒ 不可以再按，多出來的那一下會把對象再推一位、回錯人。
+// 只取按鍵一定會改變、別的重畫不會改變的東西：
+//   回顧面板   選中的是第幾列（同一個人可以連佔好幾列）
+//   一般第一下 面板還沒開（底列 ★ 會被新來的水球換掉，不算）
+//   訊息視窗   選中的 id，加上它是同名分頁裡的第幾個（分頁以 userid＋pid 為單位，chat.c#chat_make_peer_key）。
+//              不用整列的位置：來訊會把那個人排到最前面、整列位移（msg_ui_handle_incoming）
+//   一對一名單 row 0 的 id
+function replyPosition(screen, rows) {
+  if (screen.mode === 'chat') {
+    let nth = 0;
+    for (const token of rows[1].trim().split(/\s+/)) {
+      if (token.replace(/^\[|\*?\]?$/g, '') !== screen.selected) continue;
+      nth++;
+      if (token[0] === '[') break;
+    }
+    return 'chat:' + (screen.selected || '') + ':' + nth;
+  }
+  if (screen.mode === 'ofo') return 'ofo:' + screen.selected;
+  if (!screen.panel) return 'first';
+  return 'panel:' + rows.findIndex((t, i) => i >= PANEL_FIRST_ROW && /^>\S+ /.test(t));
+}
+
 // 一趟回覆。core 要有 buf（screenSettled／getRowText／rows）與 view.sendKeyAsUser。
 // onEnd(outcome) 收 'done'／'stop'／'timeout'（認不出的畫面一直沒換掉）／'cancel'。回傳 cancel 函式。
 export function startWaterballReply(core, target, latest, opts) {
@@ -132,6 +182,8 @@ export function startWaterballReply(core, target, latest, opts) {
   let steps = 0;
   let timer = null;
   let ended = false;
+  // 上一下換人的鍵是在哪一格按的（replyPosition）；null＝還沒按過（第一下 ^R 不算）。
+  let pressedAt = null;
 
   const finish = (outcome) => {
     if (ended) return;
@@ -154,10 +206,13 @@ export function startWaterballReply(core, target, latest, opts) {
     const rows = [];
     for (let i = 0; i < buf.rows; i++) rows.push(buf.getRowText(i));
     const screen = classifyReplyScreen(rows);
+    const at = screen && replyPosition(screen, rows);
+    if (at !== null && at === pressedAt) return; // 還沒回應；一直沒有就由逾時收手
     const step = nextReplyStep(screen, target, latest, steps);
     if (step === 'wait') return;
     if (step === 'next') {
       steps++;
+      pressedAt = at;
       press(screen);
     } else {
       finish(step);

@@ -3165,7 +3165,10 @@ App.prototype.mouse_scroll = function(e) {
     return;
   // PTT 正等著底列的 prompt（輸入欄、推文型別選單）：PgUp／PgDn 會被型別選單的 vkey 當成
   // 「推」前進到內容列（輸入欄則什麼都不做）。上方是殘影，翻頁沒有意義 ⇒ 不送（同滑鼠點列）。
-  if (!(this.buf.isPromptPending && this.buf.isPromptPending()))
+  // 例外：聊天訊息視窗／聊天室的 PgUp／PgDn 只捲歷史訊息（chat.c#chat_ui_vgetcb_peek），照送；
+  // ^C 叫出的「確定要離開嗎」是一般輸入欄，不算。
+  var chatScroll = this.buf.isChatWindowNow && this.buf.isChatWindowNow() && !this.buf.isCursorOnInputField();
+  if (chatScroll || !(this.buf.isPromptPending && this.buf.isPromptPending()))
     this.setBBSCmd(up ? 'doPageUp' : 'doPageDown');
 
   // 按住右鍵滾輪不再是被設定的手勢，但瀏覽器仍會在放開右鍵時發 contextmenu ⇒
