@@ -56,18 +56,18 @@ export class CommentScanner {
     const row = this.scanned++;
     const c = parseComment(text);
     if (!c) {
+      // 留言先認：標頭列的內容可能就是「※ 文章網址: …」（經典醒目的原PO 沒有 id，在列首）。
+      const h = this.counter.metaSeen ? parseModernCommentHeader(text, this.opAuthor) : null;
+      if (h && h.seq > 0) {
+        if (this.modernRows[h.seq - 1] == null) this.modernRows[h.seq - 1] = row;
+        if (h.seq > this.modernMax) this.modernMax = h.seq;
+        return;
+      }
       if (this.counter.nonComment(text)) {
         this.rows = [];
         this.score = 0;
         this.modernRows = [];
         this.modernMax = 0;
-        return;
-      }
-      if (!this.counter.metaSeen) return;
-      const h = parseModernCommentHeader(text, this.opAuthor);
-      if (h && h.seq > 0) {
-        if (this.modernRows[h.seq - 1] == null) this.modernRows[h.seq - 1] = row;
-        if (h.seq > this.modernMax) this.modernMax = h.seq;
       }
       return;
     }
