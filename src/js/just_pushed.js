@@ -62,8 +62,9 @@ export function commentMinute(text) {
 
 // 新留言系統（issue 578）的標頭列時間 → 'MM/DD HH:mm'：右邊的 meta 是「[IP ]MM/DD[/YYYY] HH:MM」再接樓號
 // （comment_parse.parseModernCommentHeader 的 time）；塞不下只剩「HH:MM」時沒有日期 ⇒ null（不標）。
-export function modernCommentMinute(text) {
-  const h = typeof text === 'string' ? parseModernCommentHeader(text) : null;
+// opAuthor：原PO 的 id，只有經典醒目主題的原PO 標頭列（沒有 id，標註帶 opBare）需要。
+export function modernCommentMinute(text, opAuthor) {
+  const h = typeof text === 'string' ? parseModernCommentHeader(text, opAuthor) : null;
   const m = h && h.time && /^(\d{2})\/(\d{2})(?:\/\d{4})? (\d{2}):(\d{2})$/.exec(h.time);
   return m ? m[1] + '/' + m[2] + ' ' + m[3] + ':' + m[4] : null;
 }
@@ -78,7 +79,7 @@ export function applyJustPushedMark(result, texts, enhance) {
     const a = result[r];
     if (!a || a.userid !== jp.userid || a.hidden || a.type == null) continue;
     const text = texts && texts[r];
-    const minute = a.modern ? modernCommentMinute(text) : commentMinute(text);
+    const minute = a.modern ? modernCommentMinute(text, a.opBare ? a.userid : null) : commentMinute(text);
     if (!minute || jp.minutes.indexOf(minute) < 0) continue;
     --left;
     const row = a.mergedIntoComment != null ? a.mergedIntoComment : r;
