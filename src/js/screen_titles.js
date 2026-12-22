@@ -112,6 +112,18 @@ export function isArticleListTitleRow(row0Text) {
   return parseBoardKey(row0Text) != null;
 }
 
+// 文章列表標題列的中段＝看板中文標題（bh.desc）；認不出回 null。vtuikit.c#vs_draw_header 的中段放不下時
+// 直接截斷、不加刪節號（fillns），右段「看板《X》」則整段丟掉 ⇒ 右段有才切。右段的「文摘」是舊 upstream 的
+// MODE_DIGEST。中段也可能不是看板標題：bbs.c#readtitle 的投票提示、menu.c#redraw_title 的新信件與
+// 註冊單提示都會蓋掉 desc ⇒ 回 null，不當成標題。
+const LIST_HEADER_RIGHT_RE = /(?:看板|系列|文摘)《[^《》]+》\s*$/;
+const LIST_HEADER_NOTICE_RE = /^(?:你有新信件|本看板投票中,|超過 \d+ 篇未審核)/;
+export function parseBoardDesc(row0Text) {
+  if (!row0Text || !ARTICLE_LIST_TITLE_RE.test(row0Text)) return null;
+  const mid = row0Text.replace(ARTICLE_LIST_TITLE_RE, '').replace(LIST_HEADER_RIGHT_RE, '').trim();
+  return mid && !LIST_HEADER_NOTICE_RE.test(mid) ? mid : null;
+}
+
 export function boardNameFromKey(key) {
   return key != null && key.charAt(0) !== '【' ? key : null;
 }

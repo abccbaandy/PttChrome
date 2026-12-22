@@ -119,6 +119,45 @@ test.describe('手機 Phase 4：列表卡片（離線重放）', () => {
     expect(g.appBarTitle).toBe(g.boardName);
   });
 
+  // 收起的表頭三列上的人氣與看板中文標題補在 App Bar 副標（mobile_app_bar.js#listSubtitle）：
+  // 單行、不溢出 360px，App Bar 高度與列表上緣不變。
+  test('App Bar 副標＝人氣＋看板中文標題：360px 單行、App Bar 不變高', async ({ page }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width: 360, height: page.viewportSize().height });
+    await engage(page);
+    await expect(page.locator('#mobileAppBar [data-key="__subtitle"]')).toHaveText(
+      /^人氣 \d+ · \[希洽\] 8\/11 寶鐘瑪琳7周年3DLive$/
+    );
+    await waitRectStable(page, '#mobileAppBar');
+    const g = await page.evaluate(() => {
+      const rect = (sel) => document.querySelector(sel).getBoundingClientRect();
+      const sub = document.querySelector('#mobileAppBar [data-key="__subtitle"]');
+      const cs = getComputedStyle(sub);
+      const bar = rect('#mobileAppBar');
+      return {
+        innerWidth: window.innerWidth,
+        docScrollWidth: document.documentElement.scrollWidth,
+        barHeight: bar.height,
+        barBottom: bar.bottom,
+        subRight: sub.getBoundingClientRect().right,
+        subBottom: sub.getBoundingClientRect().bottom,
+        subHeight: sub.getBoundingClientRect().height,
+        lineHeight: parseFloat(cs.lineHeight),
+        titleTop: rect('#mobileAppBar [data-key="__title"]').top,
+        barTop: bar.top,
+        viewTop: rect('#mainContainer .listBodyView').top,
+      };
+    });
+    expect(g.innerWidth).toBe(360);
+    expect(g.docScrollWidth).toBeLessThanOrEqual(g.innerWidth);
+    expect(g.subRight).toBeLessThanOrEqual(g.innerWidth);
+    expect(Math.abs(g.subHeight - g.lineHeight)).toBeLessThan(0.5);
+    expect(g.barHeight).toBe(48);
+    expect(g.titleTop).toBeGreaterThanOrEqual(g.barTop);
+    expect(g.subBottom).toBeLessThanOrEqual(g.barBottom);
+    expect(g.viewTop).toBeGreaterThanOrEqual(g.barBottom - 0.5);
+  });
+
   test('游標所在的卡片整張換底色＋左側色條，文字不發光；`>` 照留、高度不變', async ({ page }) => {
     test.setTimeout(90000);
     await engage(page);

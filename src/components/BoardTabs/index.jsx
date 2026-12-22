@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconX } from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
 import { BOARD_TABS_ID, tabsToShow } from "../../js/board_tabs";
@@ -26,11 +26,30 @@ export const BoardTabs = ({ pttchrome }) => {
     return ctl.onChange((s) => setState(s));
   }, [ctl]);
 
+  // 手機：分頁浮在 App Bar 上 ⇒ 把實際寬度寫成 CSS 變數，App Bar 的文字在分頁左邊就截斷
+  // （MobileAppBar.css），不從分頁底下與縫隙露出來。
+  const rootRef = useRef(null);
+  const onAppBar = !!(state && state.visible && state.mobile);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!onAppBar || !el) return undefined;
+    const style = document.documentElement.style;
+    const ro = new ResizeObserver(() =>
+      style.setProperty("--board-tabs-width", el.offsetWidth + "px"),
+    );
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      style.removeProperty("--board-tabs-width");
+    };
+  }, [onAppBar]);
+
   if (!state || !state.visible) return null;
   const tabs = tabsToShow(state.tabs, state.current);
   return (
     <div
       id={BOARD_TABS_ID}
+      ref={rootRef}
       className={"boardTabs" + (state.mobile ? " boardTabs--mobile" : "")}
       role="tablist"
       aria-label={i18n("boardTabs_label")}

@@ -1,5 +1,5 @@
 // 手機頂部 App Bar 的標題決策（src/js/mobile_app_bar.js）。docs/mobile.md「App Bar」。
-import { appBarFromFacts, sameAppBar, EMPTY_APP_BAR, NEW_MAIL_MARK, articleDetail } from "../../src/js/mobile_app_bar";
+import { appBarFromFacts, listSubtitle, sameAppBar, EMPTY_APP_BAR, NEW_MAIL_MARK, articleDetail } from "../../src/js/mobile_app_bar";
 import { articleBarText } from "../../src/js/app_bar_article_header";
 import { articleBylineFromScreen } from "../../src/js/comment_parse";
 import { parseHeaderTitle } from "../../src/js/screen_titles";
@@ -59,7 +59,7 @@ describe("appBarFromFacts", () => {
 
   test("文章列表：標題＝看板名（【板主:x】必須先被當成列表，不是選單）", () => {
     expect(appBarFromFacts(frame({ 0: LIST_ROW0, 23: LIST_FOOT }), { pageState: 2 })).toEqual({
-      kind: "list", title: "Test", subtitle: "", newMail: false, detail: "",
+      kind: "list", title: "Test", subtitle: "閒聊 天南地北", newMail: false, detail: "",
     });
   });
 
@@ -140,6 +140,58 @@ describe("appBarFromFacts", () => {
   test("新信件提示（menu.c#redraw_title 的中段）", () => {
     const row0 = "【主功能表】       " + NEW_MAIL_MARK + "        看板《SYSOP》";
     expect(appBarFromFacts(frame({ 0: row0 }), { pageState: 1 }).newMail).toBe(true);
+  });
+});
+
+// 手機收起表頭三列後，人氣（第 2 列右端）與看板中文標題（第 0 列中段）只剩 App Bar 副標看得到。
+describe("文章列表副標：人氣 N · 看板中文標題", () => {
+  const HEAD = "   編號    日 期 作  者       文  章  標  題                        ";
+  const ROW0 = "【板主:daniel0527/arrenwu/mot..】[希洽] 8/11 寶鐘瑪琳7周年3DLive 看板《C_Chat》 ";
+  const ROW2 = HEAD + "人氣:1945   ";
+  const sub = (row0, row2, extra) =>
+    appBarFromFacts(frame({ 0: row0, 2: row2, 23: LIST_FOOT }, extra), { pageState: 2 });
+
+  test("兩段都有：人氣在前", () => {
+    expect(sub(ROW0, ROW2)).toEqual({
+      kind: "list", title: "C_Chat", subtitle: "人氣 1945 · [希洽] 8/11 寶鐘瑪琳7周年3DLive", newMail: false, detail: "",
+    });
+  });
+  test("搜尋結果（系列《》）、舊文摘（文摘《》）、沒有板主：右段都不混進標題", () => {
+    expect(sub(ROW0.replace("看板", "系列"), ROW2).subtitle).toBe("人氣 1945 · [希洽] 8/11 寶鐘瑪琳7周年3DLive");
+    expect(sub(ROW0.replace("看板", "文摘"), ROW2).subtitle).toBe("人氣 1945 · [希洽] 8/11 寶鐘瑪琳7周年3DLive");
+    expect(sub("【徵求中】   沒有板主的板   看板《Test2》", ROW2).subtitle).toBe("人氣 1945 · 沒有板主的板");
+  });
+  test("列表好讀 session 持有（底列不是列表 footer）也有", () => {
+    const f = frame({ 0: ROW0, 2: ROW2 }, { listOwner: OWNER_ARTICLE_LIST });
+    expect(appBarFromFacts(f, { pageState: 2 }).subtitle).toBe("人氣 1945 · [希洽] 8/11 寶鐘瑪琳7周年3DLive");
+  });
+  // vs_draw_header：中段放不下 ⇒ 截斷（沒有刪節號）、右段「看板《X》」整段丟掉。
+  test("標題被 server 截斷、《板名》被省略：畫截斷後的標題", () => {
+    const cut = "【板主:abc】     [LoL] 世界大賽主題曲 Know My Name 超長描述超長描述超長";
+    expect(sub(cut, ROW2)).toMatchObject({ title: "", subtitle: "人氣 1945 · [LoL] 世界大賽主題曲 Know My Name 超長描述超長描述超長" });
+  });
+  test("標題自己有《》：只切右段", () => {
+    expect(sub("【板主:a】 熊貓《必勝客送你吃》 看板《Lifeismoney》 ", ROW2).subtitle).toBe("人氣 1945 · 熊貓《必勝客送你吃》");
+  });
+  test("缺人氣（冷靜中的 [靜]、表頭列被蓋掉）：只畫標題", () => {
+    for (const r of [HEAD + "[靜] ", HEAD, "", "標題含 人氣:99"])
+      expect(sub(ROW0, r).subtitle).toBe("[希洽] 8/11 寶鐘瑪琳7周年3DLive");
+  });
+  test("缺標題（沒寫描述；中段是新信件／投票／註冊單提示）：只畫人氣", () => {
+    for (const mid of ["", NEW_MAIL_MARK, "本看板投票中,請按 V 投票", "本看板投票中,請按", "超過 120 篇未審核"])
+      expect(sub("【板主:a】    " + mid + "    看板《Test》 ", ROW2).subtitle).toBe("人氣 1945");
+    expect(sub("【板主:a】  " + NEW_MAIL_MARK + "  看板《Test》", ROW2).newMail).toBe(true);
+  });
+  test("兩段都認不出：沒有副標", () => {
+    expect(sub("【板主:a】    看板《Test》 ", HEAD).subtitle).toBe("");
+    expect(listSubtitle([])).toBe("");
+  });
+  test("列表好讀的過渡幀（row 0 認不出）：標題與副標一起沿用，不閃", () => {
+    const prev = sub(ROW0, ROW2);
+    expect(appBarFromFacts(frame({}, { listOwner: OWNER_ARTICLE_LIST }), { pageState: 2, prev })).toEqual(prev);
+  });
+  test("看板列表、選單沒有副標", () => {
+    expect(appBarFromFacts(frame({ 0: MENU_ROW0, 2: ROW2 }), { pageState: 1 }).subtitle).toBe("");
   });
 });
 
