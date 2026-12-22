@@ -177,10 +177,29 @@ describe("左側退出帶（2026-08 重新加回列表）", () => {
     expect(affordance).toEqual([true]);
   });
 
-  test("header / footer / 短頁補列的左緣不是退出帶（那幾列有功能鍵按鈕）", () => {
+  test("header / footer 的左緣不是退出帶（那幾列有功能鍵按鈕）", () => {
+    // 邊緣翻頁關掉：否則那幾列先被翻頁區接走，量不到這條。
+    const { v, affordance } = makeView({ bodyLen: 3, mouseEdgePaging: false });
+    [0, 2, 23].forEach((row) => v.onListMouseMove(row, 0, row));
+    expect(affordance).toEqual([false, false, false]);
+  });
+
+  // 文章不滿一頁（同標題列表、搜尋結果）：點下去本來就會退出，提示也要亮。
+  test("短頁補的空白列：左 7 欄亮提示帶、不上底色；第 7 欄起什麼都沒有", () => {
     const { v, affordance } = makeView({ bodyLen: 3 });
-    [0, 2, 23, bodyRow(9)].forEach((row) => v.onListMouseMove(row, 0));
-    expect(affordance).toEqual([false, false, false, false]);
+    [bodyRow(3), bodyRow(9), 22].forEach((row) => v.onListMouseMove(row, 0, row));
+    expect(affordance).toEqual([true, true, true]);
+    expect(v._listHoverRow).toBe(-1);
+    v.onListMouseMove(bodyRow(9), EXIT_COL_END, bodyRow(9));
+    expect(affordance.at(-1)).toBe(false);
+  });
+
+  test("短頁補的空白列：左鍵關閉／總開關關閉／frozen 都不亮", () => {
+    for (const opts of [{ mouseLeftClick: false }, { useMouseBrowsing: false }, { listRenderMode: "frozen" }]) {
+      const { v, affordance } = makeView({ bodyLen: 3, ...opts });
+      v.onListMouseMove(bodyRow(9), 0, bodyRow(9));
+      expect(affordance).toEqual([false]);
+    }
   });
 
   test("左鍵功能關閉：提示帶與 back 指標都不給", () => {

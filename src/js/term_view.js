@@ -2603,12 +2603,14 @@ TermView.prototype = {
   // .rowFromClientY 算），與 row（序列 index）是兩套座標，邊緣翻頁區只能用前者。
   onListMouseMove: function(row, col, screenRow, overAnchor) {
     var hover = -1;
+    var ls = null;
+    var idx = -1;
     if (this.buf.useMouseBrowsing && this.buf.listRenderMode === 'buffer') {
-      var ls = listOwnerOf(this.bbscore);
+      ls = listOwnerOf(this.bbscore);
       // body ＝ header 之後的整段序列，所以 body index 直接是序列位置。
       // header 列數**問 session**：這條路兩種列表共用，而它們的 header 是兩個
       // 不同的常數（理由見 ListSession.headerRows）。
-      var idx = ls ? row - ls.headerRows() : -1;
+      idx = ls ? row - ls.headerRows() : -1;
       if (ls && idx >= 0) {
         var view = ls.getListView();
         // idx >= seq.length ＝ 短板補到 bodyRows 的空白列（或 footer），
@@ -2618,12 +2620,15 @@ TermView.prototype = {
     }
     // 左側退出帶（cols 0..EXIT_COL_END）：與原生列表同一個手勢，同樣**不看
     // 點擊範圍設定**（見 mouse_regions.resolveMouseRegion 的 case 2/4）。
-    // 只在「可點的文章列」上成立 —— header／footer 那幾列有功能鍵按鈕，
-    // 不該同時是退出區，這樣「提示帶亮＝點得下去」的合約才成立。
+    // 只在 body 區成立（文章列，以及不滿一頁時補的空白列）—— header／footer 那幾列有
+    // 功能鍵按鈕，不該同時是退出區，這樣「提示帶亮＝點得下去」的合約才成立。
+    // 空白列用螢幕列號判：序列 index 分不出空白列與 footer。
     var iconsEnabled = !!(this.buf.useMouseBrowsing && this.mouseLeftClick);
     // 手機卡片：col 對不上卡片裡的字 ⇒ 沒有退出帶，整張卡片都可點（見 App.mouse_click）。
     var cards = !!this.listCards;
-    var onExitBand = !cards && hover >= 0 && col >= 0 && col < EXIT_COL_END;
+    var onBlankRow = hover < 0 && idx >= 0 &&
+      screenRow >= ls.headerRows() && screenRow < this.buf.rows - 1;
+    var onExitBand = !cards && (hover >= 0 || onBlankRow) && col >= 0 && col < EXIT_COL_END;
     // 邊緣翻頁區。**吃螢幕列號而不是序列列號**（見 listEdgeRegion 的說明）：
     // 列表好讀的視窗與原生 24 列同版面（header 3 列／body／footer），所以逐格套用
     // 原生列表那張表就對了，不必另寫一份判斷。

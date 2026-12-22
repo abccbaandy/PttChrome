@@ -273,6 +273,8 @@ function listEdgeRegion(row, col, rows, cols, bodyTop, bodyBottom) {
 //   menuScreen     這一幀是不是選單（主功能表或子選單，menu_items.isMenuScreen）。只有 pageState 1 看。
 //   menuItemRow    選單的這一列是不是選單項（menu_items.parseMenuItemRow）。
 //                  menuScreen 時不是選單項的列（ANSI 圖區）一律 NONE。
+//   emptyRowExit   空列的左 7 欄也是退出帶（term_buf.isEmptyRowExitScreen：這一幀確定是文章
+//                  列表、看板列表或信件列表）。只有 lineEmpty 的列會看它；不傳＝空列一律 NONE。
 //   mailHeaderRow  信件列表（pageState 1，term_buf.mailListHeaderRow）的欄位標題列；不是
 //                  信件列表＝-1／不傳。只有它下面、狀態列上面的非空列（lineEmpty）是信件。
 //   inputPrompt    PTT 開著 vgetstring 輸入框（buf.isCursorOnInputField()）
@@ -348,6 +350,9 @@ export function resolveMouseRegion(input) {
   const edgeOn =
     !!o.edgePaging && (o.pageState !== PAGE_STATE.MENU || !!o.boardList);
 
+  // 這一格是空列上的左側退出帶（emptyRowExit 說明見上）。
+  const blankExit = !!o.emptyRowExit && col >= 0 && col < EXIT_COL_END;
+
   switch (o.pageState) {
     // 2 = 文章列表（setPageState 產生）；4 = LIST 變體（setPageState 不產生，
     // 只有舊 onMouse_move 用到，保留以免有呼叫端仍手動設定）。差別只在正文列範圍。
@@ -359,11 +364,13 @@ export function resolveMouseRegion(input) {
       // 那個判斷只對內文列有意義，而邊緣區與該列畫了什麼無關。
       if (!(row > top && row < bottom))
         return (edgeOn && listEdgeRegion(row, col, rows, cols, top, bottom)) || NONE;
-      if (o.lineEmpty) return NONE;
+      // 列表不滿一頁時下面的空列：不可點、不上底色，但左側退出帶照樣成立（帶子畫的是
+      // 整片高度）。pageState 2 會黏在列表叫出的別種畫面上 ⇒ 要 emptyRowExit 確認過才算。
+      if (o.lineEmpty && !blankExit) return NONE;
       // 左側退出帶（與文章的 EXIT_COL_END 同一個手勢與同一組提示）。
       // **不看點擊範圍設定**（使用者 2026-08 定案）：這是一個固定手勢，不是
       // 「哪一欄算內容」的問題，與文章一致。
-      // 放在**列範圍與 lineEmpty 檢查之後**是刻意的：header／footer 那幾列現在有
+      // 放在**列範圍檢查之後**是刻意的：header／footer 那幾列現在有
       // 功能鍵按鈕，不該同時是退出區，這樣「提示帶亮＝點得下去」的合約才成立。
       if (col >= 0 && col < EXIT_COL_END) {
         return {
@@ -404,7 +411,8 @@ export function resolveMouseRegion(input) {
       // 信件列表（mail.c 走 read.c 的 i_read，版面同文章列表）：說明列、欄位標題列、
       // 最後一封下面的空列都不是信件。read.c#read_move_cursor 把 ↓ 夾在最後一封、
       // 第一封再 ↑ 繞到最後一封 ⇒ 點那些列會變成「打開最後一封信」（還標成已讀）。
-      if (o.mailHeaderRow >= 0 && (row <= o.mailHeaderRow || o.lineEmpty)) return NONE;
+      // 空列的左側退出帶同 case 2/4（← 不看游標停在哪一封）。
+      if (o.mailHeaderRow >= 0 && (row <= o.mailHeaderRow || (o.lineEmpty && !blankExit))) return NONE;
       // 同 case 2/4：左 7 欄恆為退出，不看點擊範圍設定。
       if (col >= 0 && col < EXIT_COL_END) {
         return {

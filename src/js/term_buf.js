@@ -25,11 +25,12 @@ import { parseMenuItemRow, isMenuScreen } from './menu_items';
 import { isMailListFooter, isMailListRows, mailHeaderRow, MAIL_HEADER_SCAN_ROWS } from './mail_list';
 import { isEssenceListFooter, isEssenceListRows, ESSENCE_HEADER_SCAN_ROWS } from './essence_list';
 import { isClassRootFooter, isClassRootRows } from './class_root';
-import { footerCaption, isEditorFooter } from './screen_captions';
+import { footerCaption, isArticleListFooter, isBoardListFooter, isEditorFooter } from './screen_captions';
 import {
   ARCHIVE_LIST,
   BOARD_LIST,
   MENU_TITLES,
+  isArticleListTitleRow,
   rowHasAnyTitle,
   rowHasTitle,
   TITLE_ROW_UNICOLOR_COLS
@@ -1764,6 +1765,23 @@ TermBuf.prototype = {
     return isMailListRows(texts) ? mailHeaderRow(texts) : -1;
   },
 
+  // 空列的左側退出帶能不能成立：這一幀確定是文章列表或看板列表（標題列、欄位表頭、底列
+  // caption，要素同 list_session.classifyListScreen／board_list_parse.classifyBoardListScreen；
+  // 看板列表的 pageState 也是 2）或信件列表（mailHeader ＝ mailListHeaderRow()），而且游標停在
+  // 表頭以下。**不能只看 pageState**：setPageState 沒有 reset 分支，從列表叫出的整頁
+  // 畫面會黏在 2；列表上的 prompt（^X 轉錄）只改寫上面幾列，游標在那裡。認不出 ⇒ 不送 ←。
+  isEmptyRowExitScreen: function(mailHeader) {
+    if (mailHeader >= 0) return this.cur_y > mailHeader;
+    if (this.pageState !== PAGE_STATE.LIST || this.cur_y <= 2) return false;
+    var title = this.getRowText(0, 0, this.cols);
+    var last = this.getRowText(this.rows - 1, 0, this.cols);
+    var header = this.getRowText(2, 0, this.cols);
+    // 看板列表按 c（顯示文章總數）時表頭是「總數」。
+    if (rowHasTitle(title, BOARD_LIST))
+      return isBoardListFooter(last) && /編號|總數/.test(header);
+    return isArticleListTitleRow(title) && isArticleListFooter(last) && header.indexOf('編號') >= 0;
+  },
+
   // 滑鼠移到 (tcol, trow)：算出這一格的語意、更新游標底色列、換滑鼠指標、開關
   // 文章左側的退出提示帶。決策本身在純函式 mouse_regions.resolveMouseRegion
   // （逐格的行為表與依據見那裡與 docs/mouse.md），這裡只負責套用。
@@ -1820,6 +1838,7 @@ TermBuf.prototype = {
       rows: this.rows,
       cols: this.cols,
       lineEmpty: lineEmpty,
+      emptyRowExit: lineEmpty && this.isEmptyRowExitScreen(mailHeader),
       // 邊緣翻頁區（頂列 Home／底列 End／右緣與文章上下半翻頁），跟著總開關走。
       edgePaging: !!(
         this.useMouseBrowsing && this.view && this.view.mouseEdgePaging

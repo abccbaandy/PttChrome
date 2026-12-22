@@ -957,6 +957,31 @@ test.describe('滑鼠（離線重放）', () => {
       expect(near.action).toBe('exit');
       expect(near.band).toBe(true);
     });
+
+    // 列表不滿一頁（同標題列表、搜尋結果）：下面整片空列的左緣也要能退出。素材＝upstream
+    // 原始碼產的「搜尋標題」流程，result 幀只有一篇文章。
+    test('原生列表不滿一頁：空列的左緣也亮提示帶，點下去送左方向鍵', async ({ page }) => {
+      const fx = require('../../unit/fixtures/ptt_src_screens/search_refine.json');
+      await bootOffline(page, ptt);
+      await ptt.applyPrefs(page, {
+        enableEasyReadingList: false,
+        useMouseBrowsing: true,
+        mouseLeftClick: true,
+      });
+      for (const frame of fx.frames.slice(0, fx.frames.findIndex((x) => x.name === 'result') + 1))
+        await page.evaluate((d) => window.__app.onData(d), frame.bytes);
+      await waitScreenSettled(page, { 2: '編號', 23: '系列文章' });
+      expect(await page.evaluate(() => window.__app.buf.isLineEmpty(12))).toBe(true);
+
+      const away = await hoverCell(page, 40, 12);
+      expect(away).toMatchObject({ band: false, action: 'none' });
+      expect(await hoverCell(page, 1, 12)).toMatchObject({ band: true, action: 'exit' });
+
+      await startCapture(page);
+      await page.mouse.down();
+      await page.mouse.up();
+      await expect.poll(() => peekCapture(page)).toContain(ARROW_LEFT);
+    });
   });
   // ── 邊緣點擊翻頁（2026-09 找回原版的四個區域）──────────────────────────────
   //
