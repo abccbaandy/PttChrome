@@ -8,11 +8,13 @@
 //   3. **放開才送一次原生跳號 `<N>⏎`**：走列表好讀既有的 jump-number 交易
 //      （list_session#jumpToNumber → _beginJumpNumber，零回應、逾時退原生都已處理），
 //      跳過去之後照常上下捲、補頁。閱讀紀錄 'list-fast-scroll'（目的就是移動，不還原）。
+//      只點一下沒拖（位移 < KEYPAD_DRAG_THRESHOLD_PX）不送：把手 1px 就是好幾十篇。
 //   4. **只在列表好讀的完整文章列表**：搜尋結果／文摘的編號空間不同（跳號會跳錯）、原生
 //      格線、看板列表、交易進行中 ⇒ 不出現。緩衝已經涵蓋整個看板（從 1 到板尾）也不出現。
 //   5. 功能開關 pref enableListFastScroll（預設開）。
 import { readEffectivePrefs } from './pref_storage';
 import { OWNER_ARTICLE_LIST, listRenderOwnerOf } from './list_render_owner';
+import { KEYPAD_DRAG_THRESHOLD_PX } from './mobile_layout';
 import { recordFor } from './reading_record';
 
 export const FAST_SCROLL_ID = 'listFastScrollHandle';
@@ -59,11 +61,11 @@ export function fastScrollAvailable(enabled, info, hiSeen) {
   return info.lo > 1 || info.hi < hiSeen;
 }
 
-// 拖動中把手的頂端 y（clientY 是手指／滑鼠的位置，抓在把手中間）→ 軌道位置。
-export function fastScrollFracFromPointer(clientY, track) {
+// 把手中心的 y → 軌道位置（抓在把手的哪裡由 dragStart 記下、dragMove 扣掉）。
+export function fastScrollFracFromPointer(centerY, track) {
   const span = track.height - FAST_SCROLL_HANDLE_H;
   if (!(span > 0)) return 0;
-  return clamp01((clientY - track.top - FAST_SCROLL_HANDLE_H / 2) / span);
+  return clamp01((centerY - track.top - FAST_SCROLL_HANDLE_H / 2) / span);
 }
 
 const HIDDEN = Object.freeze({
@@ -228,20 +230,25 @@ ListFastScroll.prototype = {
     if (!this._state.visible) return false;
     if (this._idleTimer) clearTimeout(this._idleTimer);
     this._idleTimer = null;
-    this._drag = { frac: this._state.frac };
-    this.dragMove(clientY);
+    const s = this._state;
+    const center = s.top + s.frac * (s.height - FAST_SCROLL_HANDLE_H) + FAST_SCROLL_HANDLE_H / 2;
+    // grab＝指標離把手中心多遠；moved＝真的拖了（沒拖就放開只是點一下，不送）。
+    this._drag = { frac: s.frac, startY: clientY, grab: clientY - center, moved: false };
+    this.refresh();
     return true;
   },
 
   // 拖動中只改畫面，一個 byte 都不送。
   dragMove: function(clientY) {
-    if (!this._drag) return;
-    const s = this._state;
-    this._drag.frac = fastScrollFracFromPointer(clientY, s);
+    const drag = this._drag;
+    if (!drag) return;
+    if (!drag.moved && Math.abs(clientY - drag.startY) < KEYPAD_DRAG_THRESHOLD_PX) return;
+    drag.moved = true;
+    drag.frac = fastScrollFracFromPointer(clientY - drag.grab, this._state);
     this.refresh();
   },
 
-  // 放開（commit）＝送一次跳號；取消（pointercancel）＝零送出。
+  // 拖過再放開（commit）＝送一次跳號；沒拖、取消（pointercancel）＝零送出。
   dragEnd: function(commit) {
     const drag = this._drag;
     if (!drag) return false;
@@ -250,7 +257,7 @@ ListFastScroll.prototype = {
     const info = this._info();
     this._armIdle();
     this.refresh();
-    if (!commit || !info || !hi) return false;
+    if (!commit || !drag.moved || !info || !hi) return false;
     const num = fastScrollNumAt(drag.frac, hi);
     if (num === info.topNum) return false;
     const ls = this._session();

@@ -7,6 +7,8 @@
 //   2. 看過的最大編號：換板重來；補到板尾以緩衝為準；遠跳到舊的那段不會讓它變小。
 //   3. 只在捲動時出現、停下就收起；緩衝已涵蓋整個看板、搜尋結果、開關關 ⇒ 不出現。
 //   4. 拖動途中一個 byte 都不送；放開送一次跳號（閱讀紀錄 'list-fast-scroll'）；取消零送出。
+//   5. 只點一下把手（沒拖，或手抖幾 px）零送出，不管點在把手的哪裡；從邊緣抓起來拖，把手
+//      跟著指標走同樣的距離（不會一按下去就先跳半個把手＝好幾百篇）。
 import {
   ListFastScroll,
   fastScrollNumAt,
@@ -109,11 +111,49 @@ describe("ListFastScroll（把手的控制器）", () => {
     expect(fs.state.visible).toBe(false);
   });
 
+  // 把手現在的中心 y（真的按下去一定落在這裡 ±半個把手）。
+  const handleCenter = (s) =>
+    s.top + s.frac * (s.height - FAST_SCROLL_HANDLE_H) + FAST_SCROLL_HANDLE_H / 2;
+
+  test("點一下把手沒拖 ⇒ 零送出（不管點在把手的哪裡，手抖幾 px 也算點）", () => {
+    const info = { board: "C_Chat", lo: 19900, hi: 40000, topNum: 20000, edgeDown: true };
+    const { core, jumps, rr } = makeCore({ v: info });
+    const fs = new ListFastScroll(core, { document: null });
+    for (const off of [0, -15, 15, -21, 21]) {
+      for (const jitter of [0, 3, -3]) {
+        fs.noteScroll();
+        const y = handleCenter(fs.state) + off;
+        fs.dragStart(y);
+        if (jitter) fs.dragMove(y + jitter);
+        // 按住沒拖：把手留在原地，浮出的編號就是現在這篇
+        expect(fs.state.num).toBe(20000);
+        expect(fs.dragEnd(true)).toBe(false);
+      }
+    }
+    expect(jumps.map((j) => j.num)).toEqual([]);
+    expect(rr.begin).not.toHaveBeenCalled();
+  });
+
+  test("從把手邊緣抓起來拖 ⇒ 把手跟著走同樣的距離，放開跳到把手停的位置", () => {
+    const info = { board: "C_Chat", lo: 19900, hi: 40000, topNum: 20000, edgeDown: true };
+    const { core, jumps } = makeCore({ v: info });
+    const fs = new ListFastScroll(core, { document: null });
+    fs.noteScroll();
+    const center = handleCenter(fs.state);
+    fs.dragStart(center - 15);
+    fs.dragMove(center - 15 + 60);
+    expect(handleCenter(fs.state)).toBeCloseTo(center + 60);
+    expect(fs.dragEnd(true)).toBe(true);
+    expect(jumps.map((j) => j.num)).toEqual([
+      fastScrollNumAt(fastScrollFracFromPointer(center + 60, { top: 100, height: 400 }), 40000),
+    ]);
+  });
+
   test("拖動途中不送；放開送一次跳號（編號＝放開位置換算）；閱讀紀錄 done", () => {
     const { core, jumps, rr } = makeCore({ v: INFO });
     const fs = new ListFastScroll(core, { document: null });
     fs.noteScroll();
-    expect(fs.dragStart(300)).toBe(true);
+    expect(fs.dragStart(handleCenter(fs.state))).toBe(true);
     fs.dragMove(100 + FAST_SCROLL_HANDLE_H / 2); // 軌道最上面
     expect(fs.state).toMatchObject({ dragging: true, num: 1 });
     fs.dragMove(300);
@@ -135,12 +175,15 @@ describe("ListFastScroll（把手的控制器）", () => {
     const { core, jumps } = makeCore({ v: INFO });
     const fs = new ListFastScroll(core, { document: null });
     fs.noteScroll();
-    fs.dragStart(250);
+    const y = handleCenter(fs.state);
+    fs.dragStart(y);
+    fs.dragMove(200);
     expect(fs.dragEnd(false)).toBe(false);
-    // 放在視口頂端那篇自己的位置
+    // 拖出去又拖回原處＝放在視口頂端那篇自己的位置
     fs.noteScroll();
-    fs.dragStart(0);
-    fs._drag.frac = fastScrollFracOf(9100, 9300);
+    fs.dragStart(y);
+    fs.dragMove(200);
+    fs.dragMove(y);
     expect(fs.dragEnd(true)).toBe(false);
     expect(jumps.length).toBe(0);
   });
@@ -150,8 +193,8 @@ describe("ListFastScroll（把手的控制器）", () => {
     core.listSession.jumpToNumber = vi.fn(() => false);
     const fs = new ListFastScroll(core, { document: null });
     fs.noteScroll();
-    fs.dragStart(120);
-    fs.dragMove(480);
+    fs.dragStart(handleCenter(fs.state));
+    fs.dragMove(200);
     expect(fs.dragEnd(true)).toBe(false);
     expect(rr.end).toHaveBeenCalledWith({ bm: 1 }, "cancel");
   });

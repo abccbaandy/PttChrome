@@ -12,7 +12,8 @@ import "./ListFastScroll.css";
 //
 // 事件：pointer 事件＋setPointerCapture（滑鼠與觸控同一套；手指拖出把手也跟得到）。
 // pointerdown preventDefault（不搶 #t 焦點、不出相容的 mousedown），滑鼠事件一律
-// stopPropagation（App 的滑鼠入口在 window）；data-own-control ＋ App._onUploadLayer
+// stopPropagation（App 的滑鼠入口在 window）。只有主鍵（觸控的 button 也是 0）算抓住：
+// 右鍵／中鍵按在把手上不可以送跳號。data-own-control ＋ App._onUploadLayer
 // 也認 #listFastScrollHandle 放過。CSS touch-action:none ⇒ 拖把手時瀏覽器不捲頁面。
 const swallow = (e) => e.stopPropagation();
 
@@ -49,6 +50,7 @@ export const ListFastScroll = ({ pttchrome }) => {
         onPointerDown={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          if (e.button !== 0) return;
           if (e.currentTarget.setPointerCapture)
             e.currentTarget.setPointerCapture(e.pointerId);
           ctl.dragStart(e.clientY);
