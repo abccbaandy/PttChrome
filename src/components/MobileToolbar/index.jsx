@@ -20,11 +20,8 @@ import {
   IconArrowBarToUp,
   IconCircleDot,
   IconStar,
-  IconChecks,
   IconHelp,
   IconShare,
-  IconSelectAll,
-  IconPhotoUp,
   IconChevronLeft,
   IconDeviceFloppy,
   IconChevronRight,
@@ -33,17 +30,7 @@ import {
   IconArchive,
   IconBookmark,
   IconInfoCircle,
-  IconTextWrap,
   IconChartBar,
-  IconBookmarkPlus,
-  IconBookmarkMinus,
-  IconMessages,
-  IconClipboard,
-  IconCommand,
-  IconHistory,
-  IconForms,
-  IconBroadcast,
-  IconSettings,
   IconLogout,
 } from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
@@ -58,6 +45,7 @@ import {
   quickSearchLabel,
 } from "../../js/quick_search";
 import { readSelectionText } from "../../render/screen_chunk";
+import { ACTION_ICONS } from "../action_icons";
 import MobileSheet from "../MobileSheet";
 import LinkRows from "../MobileSheet/LinkRows";
 import ArticleInfoSheet from "../ArticleInfoSheet";
@@ -985,7 +973,8 @@ export const MobileToolbar = ({
   // 它畫在 portal 裡，不在工具列的事件攔截範圍內 —— 遮罩／項目的點擊靠 modalShown
   // 擋住 App 的滑鼠入口（MobileSheet 檔頭）。
   // 「更多」的項目（P40：常用的收成最上面的圖示格，見 more_sheet_layout.js）。key＝data-key。
-  // label＝完整的字（清單項目的字、圖示格的 aria-label／title）。
+  // label＝完整的字（清單項目的字、圖示格的 aria-label／title）。桌機右鍵選單也有的動作，圖示一律
+  // 查 action_icons.js（兩邊同一個圖示）。
   const moreItems = {
     // P104 讀信的上一封／下一封：最上面（清單第一列）。
     __mailNav: !!context.mailNav,
@@ -1003,7 +992,7 @@ export const MobileToolbar = ({
       },
     __markAllRead: context.markAllRead && {
       label: i18n("cmenu_markAllRead"),
-      Icon: IconChecks,
+      Icon: ACTION_ICONS.markAllRead,
       onClick: onMarkAllRead,
     },
     __help: context.help && {
@@ -1026,26 +1015,28 @@ export const MobileToolbar = ({
       short: moreTools.readLater.saved
         ? "mobileMoreShort_removeReadLater"
         : null,
-      Icon: moreTools.readLater.saved ? IconBookmarkMinus : IconBookmarkPlus,
+      Icon: moreTools.readLater.saved
+        ? ACTION_ICONS.removeReadLater
+        : ACTION_ICONS.readLater,
       onClick: () => runMoreTool("readLater"),
     },
     __longPush: !context.readOnly &&
       moreTools.longPush && {
         label: i18n("cmenu_longPush"),
-        Icon: IconMessages,
+        Icon: ACTION_ICONS.longPush,
         onClick: () => runMoreTool("longPush"),
       },
     // 好讀文章＋讀得到文末網址列才出現（savedArticles.canSave，開「更多」那一刻算）。
     __saveLocal: !!pttchrome.savedArticles?.canSave?.() && {
       label: i18n("saved_action"),
-      Icon: IconDeviceFloppy,
+      Icon: ACTION_ICONS.saveLocal,
       onClick: onSaveLocal,
     },
     __threadNav: !!context.threadNav,
     // 手機「選取文字」頁（P81，js/select_text_page.js）：開「更多」那一刻算能不能開。
     __selectText: !!pttchrome.selectTextPage?.available?.() && {
       label: i18n("selectText_title"),
-      Icon: IconTextWrap,
+      Icon: ACTION_ICONS.selectText,
       onClick: onSelectText,
     },
     // 手機文章內找字（P75，js/article_find.js）：開「更多」那一刻算能不能開。
@@ -1068,7 +1059,7 @@ export const MobileToolbar = ({
     },
     __selectAll: context.contentTools && {
       label: i18n("cmenu_selectAll"),
-      Icon: IconSelectAll,
+      Icon: ACTION_ICONS.selectAll,
       onClick: onSelectAll,
     },
     // 唯讀頁（存到本機）沒有連線：上傳圖片要插進編輯器、登出要送鍵 ⇒ 都不列。
@@ -1076,43 +1067,43 @@ export const MobileToolbar = ({
       !context.readOnly &&
       imageUploadEnabled && {
         label: i18n("cmenu_uploadImage"),
-        Icon: IconPhotoUp,
+        Icon: ACTION_ICONS.uploadImage,
         onClick: onUploadImage,
       },
     __uploadHistory: context.contentTools &&
       !context.readOnly &&
       imageUploadEnabled && {
         label: i18n("cmenu_uploadHistory"),
-        Icon: IconHistory,
+        Icon: ACTION_ICONS.uploadHistory,
         onClick: onUploadHistory,
       },
     // 唯讀頁沒有連線：貼上會送進終端機 ⇒ 不列。
     __paste: !context.readOnly && {
       label: i18n("cmenu_paste"),
-      Icon: IconClipboard,
+      Icon: ACTION_ICONS.paste,
       onClick: () => runMoreTool("paste"),
     },
     __commandPalette: moreTools.commandPalette && {
       label: i18n("cmenu_commandPalette"),
-      Icon: IconCommand,
+      Icon: ACTION_ICONS.commandPalette,
       onClick: () => runMoreTool("commandPalette"),
     },
     // 兩個小幫手預設關（enableInputHelper／enableLiveArticleHelper），開了才在清單多一列。
     __inputHelper: !context.readOnly &&
       moreTools.inputHelper && {
         label: i18n("cmenu_showInputHelper"),
-        Icon: IconForms,
+        Icon: ACTION_ICONS.inputHelper,
         onClick: () => runMoreTool("inputHelper"),
       },
     __liveArticleHelper: !context.readOnly &&
       moreTools.liveArticleHelper && {
         label: i18n("cmenu_showLiveArticleHelper"),
-        Icon: IconBroadcast,
+        Icon: ACTION_ICONS.liveArticleHelper,
         onClick: () => runMoreTool("liveArticleHelper"),
       },
     __settings: {
       label: i18n("mobileToolbar_settings"),
-      Icon: IconSettings,
+      Icon: ACTION_ICONS.settings,
       onClick: onSettings,
     },
     __logout: !context.readOnly,

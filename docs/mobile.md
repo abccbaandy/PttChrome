@@ -92,6 +92,7 @@
     長按選到的字：複製／快速搜尋；選取文字頁從那一列開）。跟位置無關的（本篇稍後閱讀＝`readLaterTarget.current`、
     複製本篇連結、存到本機、長推文、兩個小幫手、貼上、指令面板、設定、全選、圖片上傳、設為全部已讀）**只在「更多」**，
     不兩邊放。實作：`context_menu_entries` 的 `p.mobile` 分支（`ContextSheet` 傳 `mobile: true`）；桌機右鍵選單照舊全放。
+    兩邊都有的動作共用同一個圖示：`components/action_icons.js`（守 `action_icons.test.jsx`；新增選單項目要在那裡配圖示）。
     長按的地方一項都沒有（一段普通內文）⇒ `ContextSheet` 不開並 `onHide` 收回 open（`hasMenuItems`）。
     從長按搬來的幾項出現條件與動作仍在 `ContextMenu`（`queryToolbarTools`／`onToolbarTool`，與右鍵同一組判斷），
     開「更多」那一刻問一次（`queryMoreTools` prop），按下帶回當時的結果。
