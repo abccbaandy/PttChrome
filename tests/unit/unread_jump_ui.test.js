@@ -1,6 +1,6 @@
 // @unit-env browser
 // 跳到第一篇未讀的畫面回饋（src/js/unread_jump_ui.js，P83／P84）：進度卡（延遲出現、更新、
-// 取消、調暗）與落地分界（量列的位置、捲動／按鍵就收）。送鍵與收手在 unread_jump.test.js。
+// 取消、調暗）與落地分界（量列的位置、至少留 5 秒、之後有動作才收）。送鍵與收手在 unread_jump.test.js。
 // real-input: tests/e2e/offline/unread_jump.offline.spec.js
 import {
   UnreadJumpProgress,
@@ -9,6 +9,7 @@ import {
   rowShowsNum,
   PROGRESS_DELAY_MS,
   DIVIDER_FLASH_MS,
+  LANDED_MIN_MS,
   BUSY_BODY_CLASS,
 } from "../../src/js/unread_jump_ui";
 
@@ -171,7 +172,7 @@ describe("落地分界", () => {
   });
 
   // 列表好讀接管後還會自己補頁、捲動錨定：那不是使用者在動，分界要跟著那一列走。
-  test("列表自己捲動 ⇒ 重新量、跟著那一列；那一列不見或捲出畫面才收", () => {
+  test("捲動 ⇒ 重新量、跟著那一列；捲出畫面或暫時找不到先藏，回來再出現；離開列表才收", () => {
     const ui = new UnreadJumpProgress(fakeTimers());
     const el = row(100);
     let current = el;
@@ -186,23 +187,109 @@ describe("落地分界", () => {
     expect(lineTop()).toBe("219px");
     el2.style.top = window.innerHeight + 30 + "px";
     window.dispatchEvent(new Event("scroll"));
-    expect(ui.dividerShown()).toBe(false);
-    ui.showDivider(() => el, 3);
+    expect(ui.dividerShown()).toBe(true);
+    expect(getComputedStyle(layer()).display).toBe("none");
+    el2.style.top = "80px";
+    window.dispatchEvent(new Event("scroll"));
+    expect(getComputedStyle(layer()).display).not.toBe("none");
+    expect(lineTop()).toBe("79px");
+    // 畫面重畫（沒有 scroll 事件）由呼叫端叫 followDivider。
     current = null;
-    ui.showDivider(() => current, 3);
+    ui.followDivider();
+    expect(getComputedStyle(layer()).display).toBe("none");
+    current = false;
+    ui.followDivider();
+    expect(ui.dividerShown()).toBe(false);
+    expect(layer()).toBeNull();
+  });
+
+  test("列捲到列表視口外（標題列、底列後面）⇒ 藏起來，不浮在標題列上；捲回來再出現", () => {
+    const ui = new UnreadJumpProgress(fakeTimers());
+    const box = document.createElement("div");
+    box.className = "listBodyView";
+    box.setAttribute("data-test-row", "");
+    Object.assign(box.style, { position: "fixed", top: "60px", left: "0", width: "300px", height: "200px", overflowY: "auto" });
+    const rows = Array.from({ length: 20 }, () => {
+      const r = document.createElement("div");
+      Object.assign(r.style, { height: "40px", display: "block" });
+      box.appendChild(r);
+      return r;
+    });
+    document.body.appendChild(box);
+    const scrollTo = (px) => {
+      box.scrollTop = px;
+      ui.followDivider();
+    };
+    const shown = () => getComputedStyle(layer()).display !== "none";
+    expect(ui.showDivider(() => rows[1], 3)).toBe(true);
+    scrollTo(40); // 剛好在視口最上緣
+    expect(shown()).toBe(true);
+    scrollTo(60); // 上緣被標題列蓋住半列
+    expect(shown()).toBe(false);
+    scrollTo(0);
+    expect(shown()).toBe(true);
+    expect(ui.showDivider(() => rows[8], 3)).toBe(false); // 在視口下緣之外
+  });
+
+  test("沒有動作就一直在，不會自己消失", () => {
+    const t = fakeTimers();
+    const ui = new UnreadJumpProgress(t);
+    const el = row(100);
+    ui.showDivider(() => el, 3);
+    t.advance(10 * 60 * 1000);
+    expect(ui.dividerShown()).toBe(true);
+  });
+
+  test("前 5 秒的動作不收；過了 5 秒單按修飾鍵也不收，下一個按鍵才收", () => {
+    const t = fakeTimers();
+    const ui = new UnreadJumpProgress(t);
+    const el = row(100);
+    const key = (k) => document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: k }));
+    ui.showDivider(() => el, 3);
+    t.advance(LANDED_MIN_MS - 1);
+    key("ArrowDown");
+    document.body.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 }));
+    expect(ui.dividerShown()).toBe(true);
+    t.advance(1);
+    expect(ui.dividerShown()).toBe(true);
+    key("Shift");
+    key("Control");
+    expect(ui.dividerShown()).toBe(true);
+    key("ArrowDown");
     expect(ui.dividerShown()).toBe(false);
   });
 
-  test("使用者一動手（按鍵、點、觸控、滾輪）就收掉", () => {
+  test("前 5 秒按 Enter／點列開了文章 ⇒ 不等 5 秒，立刻收並通知呼叫端", () => {
+    for (const fire of [
+      () => document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })),
+      () => document.body.click(),
+    ]) {
+      const t = fakeTimers();
+      const ui = new UnreadJumpProgress(t);
+      const el = row(100);
+      let onList = true;
+      const onGone = vi.fn();
+      ui.showDivider(() => onList && el, 3, onGone);
+      fire();
+      onList = false; // 動作生效（開文章）在監聽者之後
+      t.advance(0);
+      expect(ui.dividerShown()).toBe(false);
+      expect(onGone).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  test("過了 5 秒，使用者一動手（按鍵、點、觸控、滾輪）就收掉", () => {
     for (const fire of [
       () => document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "j" })),
       () => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })),
       () => document.body.dispatchEvent(new Event("touchstart", { bubbles: true })),
       () => document.body.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 10 })),
     ]) {
-      const ui = new UnreadJumpProgress(fakeTimers());
+      const t = fakeTimers();
+      const ui = new UnreadJumpProgress(t);
       const el = row(100);
       ui.showDivider(() => el, 3);
+      t.advance(LANDED_MIN_MS);
       expect(ui.dividerShown()).toBe(true);
       fire();
       expect(ui.dividerShown()).toBe(false);
@@ -217,6 +304,7 @@ describe("落地分界", () => {
     expect(ui.showDivider(() => flat, 3)).toBe(false);
     expect(ui.showDivider(() => below, 3)).toBe(false);
     expect(ui.showDivider(() => null, 3)).toBe(false);
+    expect(ui.showDivider(() => false, 3)).toBe(false);
     expect(ui.showDivider(null, 3)).toBe(false);
     expect(layer()).toBeNull();
   });

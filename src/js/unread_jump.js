@@ -14,6 +14,8 @@
 
 import { isHiddenListText, listFilterOf } from './list_row_filter';
 import { charCells } from './string_util';
+import { parseListArticleNum, rowToText } from './comment_parse';
+import { OWNER_BOARD_LIST } from './list_render_owner';
 import { refreshTargetOf } from './screen_refresh';
 import { submitSerializedSteps, submitBlockedHint, beginInFlight, endInFlight } from './article_search';
 import { endLanded, numJumpLanded } from './aid_navigation';
@@ -21,7 +23,7 @@ import { serializedOpHint } from './serialized_op_gate';
 import { HINT_ERROR } from './status_hint';
 import { recordFor } from './reading_record';
 import { readEffectivePrefs } from './pref_storage';
-import { UnreadJumpProgress, rowShowsNum } from './unread_jump_ui';
+import { UnreadJumpProgress, rowShowsNum, dividerLabel, LANDED_MIN_MS } from './unread_jump_ui';
 
 export const UNREAD_JUMP_FLAG = 'unreadJumpInFlight';
 export const UNREAD_JUMP_HINT = '正在找第一篇未讀，請稍候…';
@@ -126,18 +128,48 @@ export function pageLanded(facts) {
 const DIVIDER_SETTLE_MS = 120;
 const DIVIDER_RETRY_MS = 250;
 
-// 好讀列表上游標那一列（手機是卡片本體）。認得的條件：列表好讀在畫（buffer）、選取的那篇
-// 就是 num、游標列在畫面上。桌機列的文字還要真的寫著那個編號（手機卡片把編號和日期排在
-// 同一段、字串黏在一起，認不了字 ⇒ 只靠選取）。認不出 ⇒ null（不畫）。
+// 這一幀畫的列表快照（term_view._listWindowLines）裡編號 num 是第幾列（＝data-row）；沒有 ⇒ -1。
+// 捲動時每個事件都會問、整段序列可到數百列 ⇒ 同一份快照只掃一次。
+let rowOfNumMemo = { lines: null, num: null, row: -1 };
+export function windowRowOfNum(lines, num) {
+  if (!lines || num == null) return -1;
+  if (rowOfNumMemo.lines !== lines || rowOfNumMemo.num !== num) {
+    const row = lines.findIndex(function(l) {
+      return !!l && parseListArticleNum(rowToText(l)) === num;
+    });
+    rowOfNumMemo = { lines: lines, num: num, row: row };
+  }
+  return rowOfNumMemo.row;
+}
+
+// 落地之後還在不在同一個列表。列表好讀在畫（buffer／交易中凍住的 frozen）⇒ 看是不是同一個板、有沒有
+// 正在開文章；原生畫面 ⇒ 看這一幀是不是文章列表（重新整理同一個判準）。
+export function stillOnLandedList(core, landed) {
+  const buf = core && core.buf;
+  if (!buf || !landed) return false;
+  const mode = buf.listRenderMode;
+  if (mode === 'buffer' || mode === 'frozen') {
+    if (buf.listRenderOwner === OWNER_BOARD_LIST) return false;
+    const ls = core.listSession;
+    if (!ls || ls.state === 'opening') return false;
+    const pos = typeof ls.readingPosition === 'function' ? ls.readingPosition() : null;
+    // 交易途中看板身分可能暫時清掉（pos 是 null）⇒ 畫面還凍著，不當成離開。
+    return !pos || pos.board == null || landed.board == null || pos.board === landed.board;
+  }
+  const t = refreshTargetOf(core);
+  return !!t && t.kind === 'article-list';
+}
+
+// 好讀列表上編號 num 那一列（手機是卡片本體）。用編號找、不看游標：跳過去之後按 ↓ 游標就走了，
+// 分界還要留在原來那一篇。列表好讀沒在畫、那一篇不在這份快照裡 ⇒ null。桌機列的文字還要真的寫著
+// 那個編號（手機卡片把編號和日期排在同一段、字串黏在一起，認不了字 ⇒ 只靠快照）。
 export function landedRowElement(core, num) {
   const view = core && core.view;
-  if (!view || !view.buf || view.buf.listRenderMode !== 'buffer') return null;
-  const ls = core.listSession;
-  const pos = ls && typeof ls.readingPosition === 'function' ? ls.readingPosition() : null;
-  if (!pos || pos.cursorNum !== num) return null;
-  const row = view._listCursorRow;
+  const mode = view && view.buf && view.buf.listRenderMode;
+  if (mode !== 'buffer' && mode !== 'frozen') return null;
+  const row = windowRowOfNum(view._listWindowLines, num);
   const root = typeof document !== 'undefined' ? document.getElementById('mainContainer') : null;
-  if (row == null || row < 0 || !root) return null;
+  if (row < 0 || !root) return null;
   const el = root.querySelector('[data-type="bbsline"][data-row="' + row + '"]');
   if (!el) return null;
   if (!view.listCards && !rowShowsNum(el.textContent, num)) return null;
@@ -149,6 +181,26 @@ export function UnreadJump(core) {
   // 正在跑的那一次（null ＝沒在跑）。cancel() 只在這裡留旗標，下一頁讀完時才收手。
   this._run = null;
   this._ui = null;
+  // 落地回饋還掛著的那一次（null ＝沒有）：{ board, num, msg }。離開列表、再找一次就收。
+  this._landed = null;
+  // 故障停用（docs/feature-isolation.md）：看不到換畫面就收不掉 ⇒ 停用期間不掛落地回饋。
+  this._landedOff = false;
+  const self = this;
+  if (core.buf && core.buf.addEventListener)
+    core.buf.addEventListener(
+      'screenSettled',
+      function() {
+        self._landedOff = false; // 新連線恢復監聽 ⇒ 又跑得到這裡
+        self._followLanded();
+      },
+      {
+        feature: 'unreadJumpDivider',
+        disable: function() {
+          self._landedOff = true;
+          self._clearLanded();
+        }
+      }
+    );
 }
 
 UnreadJump.prototype = {
@@ -167,6 +219,23 @@ UnreadJump.prototype = {
       });
     }
     return this._ui;
+  },
+
+  // 落地回饋收掉：分界線與完成提示一起（提示已經換成別句就不動它）。
+  _clearLanded: function() {
+    const landed = this._landed;
+    if (!landed) return;
+    this._landed = null;
+    if (this._ui) this._ui.clearDivider();
+    const view = this._core.view;
+    if (view && view.hideListHint) view.hideListHint(landed.msg);
+  },
+
+  // 畫面換了一幀：離開那個列表就收，還在就重新找那一列。
+  _followLanded: function() {
+    if (!this._landed) return;
+    if (!stillOnLandedList(this._core, this._landed)) this._clearLanded();
+    else if (this._ui) this._ui.followDivider();
   },
 
   // 這一幀能不能用（文章列表，與重新整理同一個判準）。
@@ -203,6 +272,7 @@ UnreadJump.prototype = {
       this._hint(busy);
       return true;
     }
+    this._clearLanded();
     const self = this;
     const prefs = readEffectivePrefs();
     const view = core.view || {};
@@ -213,6 +283,8 @@ UnreadJump.prototype = {
     let pgups = 0;
     // expect 拿得到 (snapshot, facts)、onDone 拿不到 ⇒ 由 expect 記下落地那一幀。
     let landed = null;
+    // 跳號落地那一幀的看板（落地回饋認「還在同一個列表」用）。
+    let landedBoard = null;
     // 序列是**邊走邊長**的：每讀完一頁才決定下一步（PgUp／跳號／收手）。兩條送出路徑
     // （列表好讀 passthrough、原生 CommandQueue）都在第 i 步 onDone 之後才讀
     // steps[i + 1]，所以在 onDone 裡 push 進去就會接著送。
@@ -270,7 +342,9 @@ UnreadJump.prototype = {
         keys: String(num) + '\r',
         kind: kind,
         expect: function(snap, facts) {
-          return numJumpLanded(facts, num);
+          if (!numJumpLanded(facts, num)) return false;
+          landedBoard = facts.boardName;
+          return true;
         },
         onDone: onDone
       });
@@ -322,7 +396,11 @@ UnreadJump.prototype = {
         const unread = state.unread;
         pushJump(next.num, 'unread-jump', function() {
           finish('done');
-          self._hint('✓ 已跳到第一篇未讀 #' + next.num, 1500);
+          // 篇數在提示裡也寫一次：原生列表不畫分界，好讀列表那一篇也可能很快就捲出畫面。
+          const msg = '✓ 已跳到第一篇未讀，' + dividerLabel(unread);
+          self._hint(msg, LANDED_MIN_MS);
+          if (self._landedOff) return;
+          self._landed = { board: landedBoard, num: next.num, msg: msg };
           if (showDivider) self._drawDivider(next.num, unread);
         });
         return;
@@ -354,11 +432,17 @@ UnreadJump.prototype = {
   _drawDivider: function(num, unread) {
     const self = this;
     const core = this._core;
+    const landed = this._landed;
     const findRow = function() {
-      return landedRowElement(core, num);
+      return stillOnLandedList(core, landed) && landedRowElement(core, num);
+    };
+    const onGone = function() {
+      if (self._landed === landed) self._clearLanded();
     };
     const tryDraw = function(retry) {
-      if (self._progress().showDivider(findRow, unread)) return;
+      // 等待期間已經收掉了（離開列表、又按一次）⇒ 不畫。
+      if (self._landed !== landed) return;
+      if (self._progress().showDivider(findRow, unread, onGone)) return;
       if (retry) setTimeout(function() {
         tryDraw(false);
       }, DIVIDER_RETRY_MS);
