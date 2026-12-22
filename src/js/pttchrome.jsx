@@ -737,6 +737,10 @@ App.prototype.onClose = function(e) {
   // disable／reset 之前**（它們會丟掉看板身分與跳文落地的那篇）。
   iso('reconnectResume', () => this.reconnectResume.capture(loggedOut));
 
+  // 長推文：停倒數、放掉鍵盤、內容交回錯誤框；探路的錨點是這條連線的列表游標（pttbbs
+  // getkeep），一併作廢。放在列表 session 清佇列之前，回報的原因才會是「連線已中斷」。
+  iso('longPush', () => this.longPush.onDisconnect());
+
   // Connection gone: the list buffer is stale by definition — hard reset to
   // idle/native so the reconnect starts clean.
   iso('listSession', () => this.listSession.disable());
@@ -746,9 +750,6 @@ App.prototype.onClose = function(e) {
   iso('aidNavigation', () => this.aidNavigation.reset());
   iso('boardNoteSkip', () => this.boardNoteSkip.reset());
   iso('helpMenu', () => this.helpMenu.reset());
-  // 長推文的探路成果同理：錨點是這條連線的列表游標（pttbbs getkeep），斷線就失效。
-  // 不丟掉的話，重連後按下「送出」會拿舊錨點去比對新畫面。
-  iso('longPush', () => this.longPush.disarm());
   // A deep link waiting for login belongs to the session that is now gone: the
   // reconnect starts back at the login screen, and firing a jump into whatever
   // the user does next is worse than making them click the link again.

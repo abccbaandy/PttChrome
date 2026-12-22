@@ -66,6 +66,15 @@ describe("onClose", () => {
     expect(quitOps()).toHaveLength(0);
   });
 
+  test("REGRESSION 斷線走長推文的斷線收尾，而且在列表 session 清佇列之前", () => {
+    const app = fakeApp({ loggedOut: false, quitApp: false });
+    const order = [];
+    app.longPush = { onDisconnect: () => order.push("longPush") };
+    app.listSession = { disable: () => order.push("listSession") };
+    App.prototype.onClose.call(app);
+    expect(order).toEqual(["longPush", "listSession"]);
+  });
+
   test("一般斷線 ⇒ 不關 App", () => {
     App.prototype.onClose.call(fakeApp({ loggedOut: false, quitApp: false }));
     expect(quitOps()).toHaveLength(0);

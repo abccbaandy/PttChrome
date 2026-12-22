@@ -421,6 +421,98 @@ describe("REGRESSION 取消時還有鍵在路上", () => {
   });
 });
 
+// 斷線（App.onClose）。冷卻倒數與「輸入框開著」這兩段 queue 是空的，只靠 onFlushed 收不到：
+// 倒數完會在重連後的登入畫面按 X（混進帳號欄），active 也一直擋著鍵盤。
+describe("REGRESSION 斷線（onDisconnect）", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  // 重連後的登入畫面：任何殘留的步驟／計時器都不可以再送鍵。
+  const reconnect = (h) => {
+    h.settle("請輸入代號，或以 guest 參觀，或以 new 註冊: ", { kind: "other" });
+    vi.advanceTimersByTime(300000);
+    h.settle("請輸入代號，或以 guest 參觀，或以 new 註冊: ", { kind: "other" });
+  };
+
+  test("冷卻倒數中 ⇒ 停計時器、放掉 active、內容交回；重連後不送 X", () => {
+    const h = harness();
+    let sentAll = 0;
+    h.session.onSent = () => sentAll++;
+    h.session.start({ text: "第一段\n第二段", type: "push" });
+    h.settle(vmsg("本板禁止快速連續推文，請再等 240 秒"));
+    h.settle(ARTICLE_FOOTER);
+    h.session.onDisconnect();
+    expect(h.session.active).toBe(false);
+    expect(h.session.busy).toBe(false);
+    expect(h.results).toHaveLength(1);
+    expect(h.results[0]).toMatchObject({ source: "client", message: "連線已中斷", sent: 0, rest: "第一段\n第二段" });
+    expect(sentAll).toBe(0);
+    reconnect(h);
+    expect(h.sent).toEqual(["X", " "]);
+    expect(h.results).toHaveLength(1);
+  });
+
+  test("鍵在路上 ⇒ 新連線的畫面不會被當成那一步的回應", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.session.onDisconnect();
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ message: "連線已中斷", rest: "內容" });
+    h.settle(TYPE_MENU);
+    reconnect(h);
+    expect(h.sent).toEqual(["X"]);
+  });
+
+  test("確定的 y 在路上 ⇒ 說明不確定有沒有送出", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    h.settle(CONFIRM);
+    h.session.onDisconnect();
+    expect(h.results[0]).toMatchObject({ phase: "sending", rest: "內容" });
+    expect(h.results[0].message).toMatch(/連線已中斷.*不確定有沒有送出/);
+  });
+
+  test("取消收尾中 ⇒ 一樣放掉", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.session.cancel();
+    h.settle(TYPE_MENU);
+    h.session.onDisconnect();
+    expect(h.session.active).toBe(false);
+    reconnect(h);
+    expect(h.sent).toEqual(["X", "\x03"]);
+  });
+
+  test("輸入框開著時斷線、重連後才按送出 ⇒ 不送鍵，內容交回", () => {
+    const h = harness();
+    h.session.startPreflight({});
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    h.settleList([ANCHOR_ROW(10, true)], 0);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.busy).toBe(true);
+    const before = h.sent.length;
+    h.session.onDisconnect();
+    expect(h.session.busy).toBe(false);
+    expect(h.results).toEqual([]);
+    expect(h.session.start({ text: "內容", type: "push" })).toBe(false);
+    expect(h.sent).toHaveLength(before);
+    expect(h.results[0]).toMatchObject({ message: "連線已中斷", sent: 0, rest: "內容" });
+    // 重新按 X 探路 ⇒ 恢復正常。
+    expect(h.session.startPreflight({})).toBe(true);
+    expect(h.sent).toHaveLength(before + 1);
+  });
+
+  test("沒在推文時斷線 ⇒ 什麼都不報", () => {
+    const h = harness();
+    h.session.onDisconnect();
+    expect(h.results).toEqual([]);
+    expect(h.session.start({ text: "內容", type: "push" })).toBe(true);
+  });
+});
+
 describe("queue 被別人 flush 掉", () => {
   // command_queue.js:114-119：持有輸入阻擋旗標的人一定要實作 onFlushed，否則
   // active 卡在 true = 整頁再也收不到鍵盤。
