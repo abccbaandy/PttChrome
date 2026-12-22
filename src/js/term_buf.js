@@ -1650,9 +1650,17 @@ TermBuf.prototype = {
   // 生效（resolveMouseRegion、resolveHighlightRow 的 inputPrompt）。nav_key_gate 另外
   // 分兩個 reason 回報，判準相同。
   isPromptPending: function() {
-    if (this.isCursorOnInputField() || this.isChatWindowNow()) return true;
+    return this.promptKind() !== null;
+  },
+
+  // 上面那件事的細分：'input'（反白輸入欄）｜'chat'（chat.c 的聊天畫面）｜'typeMenu'
+  // （推文型別選單）｜null（沒在等）。**條件只列在這裡**：需要分辨是哪一種的呼叫端
+  // （footer_keys.functionKeyRows：型別選單自己那一列的 [1] 是真的選項，要留著）用它，不要各自再列一次。
+  promptKind: function() {
+    if (this.isCursorOnInputField()) return 'input';
+    if (this.isChatWindowNow()) return 'chat';
     return classifyPushScreen(
-      [this.getRowText(this.rows - 1, 0, this.cols)], 1).kind === 'typeMenu';
+      [this.getRowText(this.rows - 1, 0, this.cols)], 1).kind === 'typeMenu' ? 'typeMenu' : null;
   },
 
   // 游標所在那條反白輸入欄有幾格；不在輸入欄上回 null。

@@ -1,4 +1,4 @@
-// 「PTT 開著 vgetstring 輸入欄時不畫功能鍵按鈕」的靜態守護。
+// 「PTT 在等使用者回答（輸入欄、聊天視窗、推文型別選單）時不畫功能鍵按鈕」的靜態守護。
 //
 // 為什麼非有不可（2026-09 複合鍵放開之後才成立的硬需求）：
 //   `[Y/n]`（mbbsd/bbs.c:3060 小天使匿名詢問）與 ` 確定[y/N]:`（bbs.c:3098）
@@ -10,7 +10,7 @@
 // 這與 mouse_regions.resolveMouseRegion 的 inputPrompt 早退、
 // cursor_highlight 的 inputPrompt、nav_key_gate 的同一條判斷**是同一個事實**，
 // 四處一致才守得住。term_view 這兩處是 DOM 耦合的（unit 掛不動整條 render 鏈），
-// 所以用靜態掃描鎖住「gate 還在」；行為端由
+// 所以用靜態掃描鎖住「gate 還在」；行為端由 fnkeys_prompt_pending.test.js（upstream 產的畫面）與
 // tests/e2e/offline/screen_dismiss.offline.spec.js 驗。
 //
 // 風格比照 tests/unit/native_gesture_css.test.js / e2e_layout_settle.test.js。
@@ -32,15 +32,16 @@ function after(anchor, len) {
   return CODE.slice(at, at + len);
 }
 
-describe("輸入欄開著時不得產生功能鍵按鈕", () => {
-  test("_renderScreenLines 算 fnRows 的 gate 含 isCursorOnInputField", () => {
+describe("PTT 在等使用者回答時不得產生功能鍵按鈕", () => {
+  test("_renderScreenLines 算 fnRows 帶 buf.promptKind()，不自己列舉有哪幾種 prompt", () => {
     // 這一段是全專案唯一算 functionKeyRows 的地方（七條 render 分支的 choke point）。
     const block = after("let fnRows = null;", 400);
     expect(block).toContain("mouseFunctionKeys");
     expect(block).toContain("useMouseBrowsing");
-    expect(block).toContain("isCursorOnInputField()");
-    // chat.c 訊息視窗的輸入欄沒有反白，要另外問（事實本身由 ptt_src_screens.test.js 守）。
-    expect(block).toContain("isChatWindowNow()");
+    // 輸入欄／聊天視窗／型別選單三種都由 term_buf.promptKind 說（isPromptPending 就是它非 null）；
+    // 以前這裡自己列舉，漏掉型別選單 ⇒ 列表 row 1 的殘影還能點。
+    expect(block).toMatch(/functionKeyRows\([^;]*this\.buf\.promptKind\(\)/);
+    expect(block).not.toMatch(/isCursorOnInputField|isChatWindowNow/);
   });
 
   test("選單的 row 1（動態看板）不掃：functionKeyRows 帶 buf.isMenuScreen()", () => {
@@ -49,17 +50,12 @@ describe("輸入欄開著時不得產生功能鍵按鈕", () => {
     expect(block).toMatch(/functionKeyRows\([^;]*isMenuScreen\(\)/);
   });
 
-  test("_mirrorStatusRowToFooter 的 gate 也含 isCursorOnInputField", () => {
+  test("_mirrorStatusRowToFooter 的 gate 也含 isPromptPending", () => {
     // #easyReadingLastRow 是**唯一不經 computeAnnotations** 的渲染路徑，
     // 它自己呼叫 parseFunctionKeys ⇒ gate 必須各自寫一次。
     const block = after("_mirrorStatusRowToFooter: function()", 900);
     expect(block).toContain("parseFunctionKeys(statusChars)");
     expect(block).toContain("mouseFunctionKeys");
-    expect(block).toContain("isCursorOnInputField()");
-  });
-
-  test("兩處都還在（漏一處就會有一半的畫面出現送不出去的按鈕）", () => {
-    const hits = CODE.match(/isCursorOnInputField\(\)/g) || [];
-    expect(hits.length).toBeGreaterThanOrEqual(2);
+    expect(block).toContain("!this.buf.isPromptPending()");
   });
 });
