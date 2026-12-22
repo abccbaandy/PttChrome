@@ -3,6 +3,7 @@
 // 「放開才送」；這裡守 unit 碰不到的：
 //   - 真的捲列表（滾輪）⇒ 右緣出現把手；真滑鼠按住拖動 ⇒ 旁邊浮出「編號 N」，途中沒有跳號
 //   - 放開 ⇒ 送出一次 `<N>⏎`（列表好讀的 jump-number 交易）
+//   - 點一下把手邊緣沒拖、用右鍵拖 ⇒ 都不送
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayListCassette } = require('../helpers/replay');
@@ -71,6 +72,45 @@ test.describe('列表快速捲動把手（離線重放）', () => {
     await expect.poll(() => jumps(page)).toEqual([{ kind: 'jump-number', keys: num + '\r' }]);
     await expect.poll(() => peekCapture(page)).toContain(num + '\r');
     await expect(bubble).toHaveCount(0);
+  });
+
+  test('點把手邊緣沒拖、右鍵拖把手 ⇒ 不跳號', async ({ page }) => {
+    test.setTimeout(60000);
+    await bootOffline(page, ptt);
+    await replayListCassette(page, nav);
+    await page.waitForFunction(() => window.__app.buf.pageState === 2);
+    await ptt.applyPrefs(page, { enableEasyReadingList: true, easyReadingListPrefetchCount: 0 });
+    await page.waitForFunction(() => {
+      const app = window.__app;
+      return app.listSession.state === 'active' && app.buf.listRenderMode === 'buffer' && app.commandQueue.idle;
+    });
+    await probeCommands(page);
+    const body = await waitRectStable(page, '.listBodyView');
+    // 把手停下就收起 ⇒ 每次按之前都先真的捲一下叫它出來
+    const showHandle = async (dy) => {
+      await page.mouse.move(body.left + body.width / 2, body.top + body.height / 2);
+      await page.mouse.wheel(0, dy);
+      await expect(page.locator(HANDLE)).toBeVisible();
+      return waitRectStable(page, HANDLE);
+    };
+
+    // 主鍵點在把手靠邊的地方，不拖
+    let h = await showHandle(-200);
+    await page.mouse.move(h.left + h.width / 2, h.top + 4);
+    await page.mouse.down();
+    await expect(page.locator(HANDLE)).toHaveClass(/listFastScroll--dragging/); // 真的按到了
+    await page.mouse.up();
+    await expect(page.locator(HANDLE)).not.toHaveClass(/listFastScroll--dragging/);
+    expect(await jumps(page)).toEqual([]);
+
+    // 右鍵按著拖
+    h = await showHandle(60);
+    await page.mouse.move(h.left + h.width / 2, h.top + h.height / 2);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(h.left + h.width / 2, body.top + body.height / 2, { steps: 4 });
+    await expect(page.locator('.listFastScrollBubble')).toHaveCount(0);
+    await page.mouse.up({ button: 'right' });
+    expect(await jumps(page)).toEqual([]);
   });
 
   test('功能開關關掉 ⇒ 捲動也不出現', async ({ page }) => {
