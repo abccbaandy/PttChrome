@@ -212,6 +212,57 @@ describe("AutoLogin._tick prompt → response", () => {
     expect(al.__sent).toEqual([]);
   });
 
+  // daemon/logind/logind.c#auth_start：LOCKED／UNAVAILABLE／INVALID_ID 都是在 row 22 印一句話，
+  // 再把代號 prompt（row 21）清空重畫（auth_fail → draw_userid_prompt）。
+  const LOGIND_PROMPT = "請輸入代號，或以 guest 參觀，或以 new 註冊: ";
+  const LOGIND_FAILS = {
+    ACCOUNT_LOCKED_MSG: "密碼錯誤次數過多，帳號暫時鎖定，請稍後再試。",
+    PERSON_FAIL_MSG: "帳號系統維護中，暫時無法登入，請稍後再試。",
+    USERID_EMPTY_MSG: "請重新輸入。",
+  };
+  for (const [name, msg] of Object.entries(LOGIND_FAILS)) {
+    test("logind 退回代號（" + name + "）→ stops", () => {
+      const al = makeLogin({ _sentUser: true, _sentPass: true, __screen: LOGIND_PROMPT + "\n" + msg });
+      al._tick();
+      expect(al.__stopped).toBe(true);
+      expect(al.__sent).toEqual([]);
+    });
+
+    test("收手後使用者手動登入別的帳號（" + name + "）→ 不代答、不記帳密", () => {
+      const al = makeLogin({ _sentUser: true, _sentPass: true, __screen: LOGIND_PROMPT + "\n" + msg });
+      for (const screen of [
+        al.__screen,
+        LOGIND_PROMPT + "accountb\n請輸入您的密碼: ",
+        "您想刪除其他重複登入的連線嗎？[Y/n]",
+        "請按任意鍵繼續",
+        "【主功能表】",
+      ]) {
+        al.__screen = screen;
+        al._lastActionAt = 0;
+        if (!al._done) al._tick(); // _poll 收手後不再跑 _tick
+      }
+      expect(al.__sent).toEqual([]);
+      expect(al.__migrated).toBe(false);
+    });
+  }
+
+  // 短字串單獨出現不算：歡迎畫面／公告可能寫到，「驗證碼錯誤！請確認後重新輸入。」（TFA_FAIL_MSG）
+  // 也很像。誤認就會中途丟下使用者。
+  for (const [name, screen, sentPass] of [
+    ["請重新輸入。但沒有代號 prompt", "請重新輸入。", true],
+    ["請重新輸入。夾在別的句子裡", LOGIND_PROMPT + "\n格式不符請重新輸入。謝謝", true],
+    ["2FA 的重新輸入", LOGIND_PROMPT + "\n驗證碼錯誤！請確認後重新輸入。", true],
+    ["歡迎畫面公告寫到維護", "公告：帳號系統維護中，造成不便\n" + LOGIND_PROMPT, true],
+    ["還沒送密碼", LOGIND_PROMPT + "\n帳號系統維護中，暫時無法登入，請稍後再試。", false],
+  ]) {
+    test("不是登入失敗 → 不收手：" + name, () => {
+      const al = makeLogin({ _sentUser: true, _sentPass: sentPass, __screen: screen });
+      al._tick();
+      expect(al.__stopped).toBe(false);
+      expect(al.__sent).toEqual([]);
+    });
+  }
+
   test("throttles repeatable prompts within the action cooldown", () => {
     const al = makeLogin({ _lastActionAt: Date.now(), __screen: "請輸入代號" });
     al._tick();

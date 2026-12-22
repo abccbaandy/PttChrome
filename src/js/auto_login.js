@@ -124,6 +124,37 @@ export function _resetSessionCredentialForTest() {
   sessionCred = null;
 }
 
+// 「不會再往下走」的出口：server 印一句話後退回代號 prompt。
+//   include/common.h ERR_PASSWD "密碼不對或無此帳號。…"（舊「密碼不對喔！…」）
+//     — 帳號格式合法（存在與否都一樣）但密碼錯，回頭重問代號。
+//   include/common.h ERR_UID    "這裡沒有這個人啦！"
+//     — mbbsd 的 is_validuserid(uid) 失敗（長度非 2..12 / 首字非字母 / 含非 alnum），
+//       **不會再問密碼** ⇒ 少了這條就永遠等不到密碼 prompt。
+//   passwd_require_secure_connection → "抱歉，此帳號已設定為只能使用安全連線(如ssh)登入。"
+//       同樣 continue 回帳號輸入（上游已刪，留著相容）。
+// 一律取前綴比對（畫面上這些訊息後面還會接著重印的代號 prompt）。
+const LOGIN_FAILED = ['密碼不對', '這裡沒有這個人啦', '只能使用安全連線'];
+// logind.c#auth_start 的另外三種（LOCKED／UNAVAILABLE／INVALID_ID），印在代號 prompt 的下一列：
+//   ACCOUNT_LOCKED_MSG "密碼錯誤次數過多，帳號暫時鎖定，請稍後再試。"
+//   PERSON_FAIL_MSG    "帳號系統維護中，暫時無法登入，請稍後再試。"
+//   USERID_EMPTY_MSG   "請重新輸入。"（帳號格式不合；使用者取消 2FA 也是它）
+// 歡迎畫面的公告也可能寫到這些字 ⇒ 要送過密碼、在列首；最後一則太短，還要整列相符、
+// 而且看得到代號 prompt。
+const LOGIN_FAILED_ROW_HEADS = ['密碼錯誤次數過多', '帳號系統維護中'];
+const LOGIN_RETRY_ROW = '請重新輸入。';
+const ACCOUNT_PROMPTS = ['請輸入代號', '請輸入帳號'];
+
+function isLoginFailedScreen(screen, sentPass) {
+  if (LOGIN_FAILED.some(m => screen.includes(m))) return true;
+  if (!sentPass) return false;
+  const rows = screen.split('\n').map(r => r.trim());
+  return rows.some(
+    r =>
+      LOGIN_FAILED_ROW_HEADS.some(m => r.startsWith(m)) ||
+      (r === LOGIN_RETRY_ROW && ACCOUNT_PROMPTS.some(m => rows.some(p => p.startsWith(m))))
+  );
+}
+
 export function AutoLogin(app) {
   this._app = app;
   // 畫面還是上一條連線的殘影（見 SCREEN_CLEAR_RE）。
@@ -457,7 +488,7 @@ AutoLogin.prototype._tick = function() {
 
   // 1. Account prompt.
   if (!this._sentUser &&
-      (screen.includes('請輸入代號') || screen.includes('請輸入帳號'))) {
+      ACCOUNT_PROMPTS.some(m => screen.includes(m))) {
     this._sentUser = true;
     this._send(this._user + '\r');
     return;
@@ -506,21 +537,9 @@ AutoLogin.prototype._tick = function() {
     return;
   }
 
-  // 登入失敗 → 收手（避免重試觸發帳號鎖定，或一路空轉到 timeout）。
-  // 官方 mbbsd/mbbsd.c 的登入迴圈只有這幾種「不會再往下走」的出口：
-  //   include/common.h ERR_PASSWD "密碼不對喔！請檢查帳號及密碼大小寫有無輸入錯誤。"
-  //     — 帳號格式合法（存在與否都一樣）但密碼錯，回頭重問代號。
-  //   include/common.h ERR_UID    "這裡沒有這個人啦！"
-  //     — is_validuserid(uid) 失敗（長度非 2..12 / 首字非字母 / 含非 alnum），
-  //       **不會再問密碼** ⇒ 少了這條就永遠等不到密碼 prompt。
-  //   passwd_require_secure_connection → "抱歉，此帳號已設定為只能使用安全連線(如ssh)登入。"
-  //       同樣 continue 回帳號輸入。
-  // 一律取前綴比對（畫面上這些訊息後面還會接著重印的代號 prompt）。
-  if (screen.includes('密碼不對') ||
-      screen.includes('這裡沒有這個人啦') ||
-      screen.includes('只能使用安全連線')) {
-    this.stop();
-  }
+  // 登入失敗 → 收手（避免重試觸發帳號鎖定，或一路空轉到 timeout）。之後是使用者自己在登入，
+  // 可能是別的帳號：繼續輪詢會替那個帳號代打 2FA／重複登入，到主功能表還會存下沒驗證過的帳密。
+  if (isLoginFailedScreen(screen, this._sentPass)) this.stop();
 };
 
 export default AutoLogin;

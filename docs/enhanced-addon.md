@@ -689,6 +689,10 @@ polling**（setTimeout 每 500ms），每 tick 直接從 `buf.getRowText` 讀整
 `listen_cb` 先送的 `INSCREEN` 不清畫面。這段期間只認這條連線自己送來的封鎖訊息；`App.onClose` 問封鎖也走同一個
 `loginBlockSeen()`。守護 `auto_login_stale_screen.test.js`、`auto_login_stale_wiring.test.js`。
 
+**登入失敗就收手**（`isLoginFailedScreen`；之後是使用者自己在登入，可能是別的帳號 ⇒ 不代打、不存帳密）：`密碼不對`、
+`這裡沒有這個人啦`、`只能使用安全連線`，以及 logind 退回代號時的 `密碼錯誤次數過多`（帳號鎖定）、`帳號系統維護中`、
+`請重新輸入。`（帳號格式不合、取消 2FA）。後三種要求已送過密碼且在列首，最後一種還要整列相符並看得到代號 prompt。
+
 守護：`tests/unit/auto_login_logic.test.js`（假 app 驅動 `_tick`：帳號/密碼順序、dup/err one-shot、loose「重複登入」需 `[Y/n]`/`(Y/N)`、主選單 stop、密碼錯誤 stop）；e2e shared 登入 fixture 亦間接走此路徑（需 env PTT_USER/PTT_PASS）。
 
 ### 兩步驟驗證 2FA / TOTP（`_handleOtp`）
