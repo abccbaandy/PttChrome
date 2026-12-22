@@ -1645,22 +1645,26 @@ TermBuf.prototype = {
 
   // PTT 正在等使用者回答底列的 prompt：vgetstring 輸入欄，或推文型別選單
   // （bbs.c#recommend 的 vkey：不是輸入欄，數字以外的鍵一律當「推」前進到內容列），
-  // 或 chat.c 的聊天畫面（輸入欄沒有反白；點列送的 ↑⏎ 會把輸入歷史送給對方）。
-  // 兩者畫面上方都是殘影、pageState 也黏在原畫面 ⇒ 滑鼠點列／游標底色／功能鍵都不該
+  // 或評分選單（bbs.c#vote_post_prompt 的 vkey：⏎／空白＝推，方向鍵只是收掉選單、剩下的鍵落在列表上），
+  // 或 chat.c 的聊天畫面（輸入欄沒有反白；點列送的 ↑⏎ 會把輸入歷史送給對方），
+  // 或舊版一對一水球名單（wmsg.c#ofo_my_write 的 vkey：↑↓ 換人，其他鍵開始寫訊息給那個人）。
+  // 這幾種畫面上方都是殘影、pageState 也黏在原畫面 ⇒ 滑鼠點列／游標底色／功能鍵都不該
   // 生效（resolveMouseRegion、resolveHighlightRow 的 inputPrompt）。nav_key_gate 另外
-  // 分兩個 reason 回報，判準相同。
+  // 分兩個 reason 回報，判準相同（評分選單、水球名單除外：返回手勢的 ← 在那裡就是取消）。
   isPromptPending: function() {
     return this.promptKind() !== null;
   },
 
   // 上面那件事的細分：'input'（反白輸入欄）｜'chat'（chat.c 的聊天畫面）｜'typeMenu'
-  // （推文型別選單）｜null（沒在等）。**條件只列在這裡**：需要分辨是哪一種的呼叫端
-  // （footer_keys.functionKeyRows：型別選單自己那一列的 [1] 是真的選項，要留著）用它，不要各自再列一次。
+  // （推文型別選單）｜'ratingMenu'（% 的評分選單）｜'ofoReply'（舊版水球名單）｜null（沒在等）。**條件只列在這裡**：需要分辨是
+  // 哪一種的呼叫端（footer_keys.functionKeyRows：兩種選單自己那一列的 [1] 是真的選項，要留著）用它，
+  // 不要各自再列一次。
   promptKind: function() {
     if (this.isCursorOnInputField()) return 'input';
     if (this.isChatWindowNow()) return 'chat';
-    return classifyPushScreen(
-      [this.getRowText(this.rows - 1, 0, this.cols)], 1).kind === 'typeMenu' ? 'typeMenu' : null;
+    if (isOfoReplyScreen(this.getRowText(0, 0, this.cols), this.getRowText(1, 0, this.cols))) return 'ofoReply';
+    var kind = classifyPushScreen([this.getRowText(this.rows - 1, 0, this.cols)], 1).kind;
+    return kind === 'typeMenu' || kind === 'ratingMenu' ? kind : null;
   },
 
   // 游標所在那條反白輸入欄有幾格；不在輸入欄上回 null。
@@ -1873,12 +1877,8 @@ TermBuf.prototype = {
       // 指標底下那一列推文的可點區（App.onMouse_move 由 DOM 目標算好帶進來，
       // 同 _overAnchor 的快取語意）。只有 pageState 3 看。
       pusherRange: this._pusherRange || null,
-      // PTT 開著輸入框 ⇒ 這一幀什麼都不能點也不上色（見 resolveMouseRegion）。
-      // 一對一水球的名單選人（waterball_reply.isOfoReplyScreen）同樣在等使用者回答，只是
-      // 還不是輸入欄 ⇒ 一起算（點殘留的選單項會在名單裡換人、開始回覆）。
-      inputPrompt:
-        this.isPromptPending() ||
-        isOfoReplyScreen(this.getRowText(0, 0, this.cols), this.getRowText(1, 0, this.cols)),
+      // PTT 在等使用者回答 ⇒ 這一幀什麼都不能點也不上色（見 resolveMouseRegion）。
+      inputPrompt: this.isPromptPending(),
       // 框開著（pressanykey／vmsg／輸入欄）⇒ 整片是「點空白處關框」的目標，
       // 只換指標。**送鍵不在這條路上**（見 App.mouse_click 的說明）。
       dismiss: this.dismissTarget(),

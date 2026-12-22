@@ -1,0 +1,197 @@
+// PTT 用單鍵 vkey 等使用者回答、又不是反白輸入欄的畫面：上面留著的列表／選單是殘影，滑鼠與替使用者
+// 送鍵的入口都不可以送（鍵會被當成答案，剩下的落在收掉之後的畫面上）。
+//
+// 評分選單（mbbsd/bbs.c#vote_post_prompt，按 % ）：⏎／空白／1＝推、2＝噓、0＝取消評分、v／V／3＝明細，
+// 其他鍵（含方向鍵、PgUp／PgDn）取消並 FULLUPDATE 回原畫面。游標停在底列的選單上 ⇒ 點列表列送的是
+// 「↑×(底列到那一列)＋⏎」：第一個 ↑ 收掉選單，其餘從列表真正的游標往上走，⏎ 開錯文章。
+//
+// 舊版一對一水球名單（wmsg.c#ofo_my_write，row 0「丟<id>:」等 vkey）：↑／^T、↓／^R 換人，← 離開，
+// 其他鍵（PgUp／PgDn、字母…）一律開始回覆目前那位，可印的字直接成為訊息的第一個字。
+import fs from "node:fs";
+import path from "node:path";
+import { TermBuf } from "../../src/js/term_buf";
+import { AnsiParser } from "../../src/js/ansi_parser";
+import { App } from "../../src/js/pttchrome";
+import { AidNavigation } from "../../src/js/aid_navigation";
+import { CommandQueue } from "../../src/js/command_queue";
+import { submitSearch, submitBlockedHint, PROMPT_PENDING_HINT } from "../../src/js/article_search";
+import { functionKeyRows } from "../../src/js/footer_keys";
+import { navKeyBlockReason } from "../../src/js/nav_key_gate";
+import { bottomPromptShown } from "../../src/js/status_hint";
+import { u2b } from "../../src/js/string_util";
+import { loadBig5Tables } from "./helpers/load_big5_tables";
+
+loadBig5Tables();
+
+const load = (dir, name) =>
+  JSON.parse(fs.readFileSync(path.join(process.cwd(), "tests/unit/fixtures", dir, name + ".json"), "utf8"));
+const pushFlow = load("ptt_src_screens", "push_flow");
+const waterballOfo = load("ptt_src_screens_legacy", "waterball_ofo_c161c6c");
+
+// 依序餵到名為 name 的那一幀（每幀 notify，pageState 照真的連線黏著），再接 extra。
+function bufAt(fx, name, extra) {
+  const buf = new TermBuf(fx.cols, fx.rows);
+  buf.setView({
+    update() {},
+    updateCursorPos() {},
+    refreshCursorVisibility() {},
+    applyCursorHighlight() {},
+    blinkOn: false,
+  });
+  buf.useMouseBrowsing = false;
+  const parser = new AnsiParser(buf);
+  const feed = (bytes) => {
+    parser.feed(bytes);
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+  };
+  for (const f of fx.frames.slice(0, fx.frames.findIndex((x) => x.name === name) + 1)) feed(f.bytes);
+  if (extra) feed(extra);
+  buf.useMouseBrowsing = true;
+  return buf;
+}
+
+// vote_post_prompt 的 move(b_lines, 0); clrtoeol(); outs(…)，顏色照原始碼。
+const ratingBytes = (downvote, details) =>
+  u2b(
+    "\x1b[24;1H\x1b[K\x1b[1m您覺得這篇文章 \x1b[1;33m1.\x1b[m值得推薦(推) " +
+      (downvote ? "\x1b[1;31m2.\x1b[m不喜歡(噓) " : "") +
+      "\x1b[1;37m0.\x1b[m取消評分 " +
+      (details ? "\x1b[1;36mV.\x1b[m評分明細 " : "") +
+      "[1]? ",
+  );
+
+// 走真的 App 滑鼠入口，回傳送出去的東西（點每一列、滾輪、中鍵）。
+function mouseSends(buf) {
+  const sent = [];
+  const app = Object.create(App.prototype);
+  Object.assign(app, {
+    modalShown: false,
+    conn: { isConnected: true },
+    buf,
+    aidNavigation: { active: false },
+    easyReading: { _onMouseClick() {} },
+    mouseButtons: { syncFromButtons() {}, right: false, left: false },
+    CmdHandler: { setAttribute() {} },
+    _onUploadLayer: () => false,
+    mouseGates: () => ({ wheel: true, wheelSmoothScroll: false, middleClick: 2 }),
+    view: { useEasyReadingMode: false, _send: (s) => sent.push(s), flashListHint() {} },
+    setBBSCmd: (cmd) => sent.push(cmd),
+  });
+  const clicks = {};
+  for (let y = 0; y < buf.rows; ++y) {
+    for (const x of [0, 40]) {
+      buf.onMouse_move(x, y);
+      app.onMouse_click({ defaultPrevented: false, preventDefault() {} });
+      if (sent.length) clicks[y + "," + x] = sent.splice(0).join("");
+    }
+  }
+  // real-input: tests/e2e/offline/mouse.offline.spec.js
+  app.mouse_scroll({ deltaX: 0, deltaY: 120, buttons: 0, preventDefault() {}, stopPropagation() {} });
+  const wheel = sent.splice(0);
+  app.middleMouse_down({ button: 1, target: null });
+  return { clicks, wheel, middle: sent.splice(0) };
+}
+const NOTHING = { clicks: {}, wheel: [], middle: [] };
+
+// 替使用者送的多步序列（換板、搜尋、AID 跳文）。
+function serializedSends(buf) {
+  const sent = [];
+  const queue = new CommandQueue({ send: (d) => sent.push(d), setTimeout: () => 0, clearTimeout: () => {} });
+  const core = { buf, commandQueue: queue, activeListSession: () => null };
+  const started = [submitSearch(core, "board", "Movie"), submitSearch(core, "title", "測試")];
+  const begin = vi.fn();
+  buf.startedEasyReading = true;
+  const nav = Object.assign(Object.create(AidNavigation.prototype), {
+    active: false,
+    _termBuf: buf,
+    _hint() {},
+    _begin: begin,
+    _pagerContext: () => "reading",
+  });
+  nav.startBoard("Test", {});
+  return { started, sent, aid: begin.mock.calls.length, hint: submitBlockedHint(core) };
+}
+const BLOCKED = { started: [false, false], sent: [], aid: 0, hint: PROMPT_PENDING_HINT };
+
+describe("對照組：文章列表", () => {
+  test("點游標那一列送 ⏎、點別列送 ↑↓＋⏎；滾輪、中鍵、換板都送得出去", () => {
+    const buf = bufAt(pushFlow, "list");
+    const y = buf.cur_y;
+    const s = mouseSends(buf);
+    expect(s.clicks[y + ",40"]).toBe("\r");
+    expect(s.clicks[y - 1 + ",40"]).toBe("\x1b[A\r");
+    expect(s.wheel).toEqual(["doPageDown"]);
+    expect(s.middle).toEqual(["\x1b[D"]);
+    expect(serializedSends(buf).sent[0]).toBe("s\f");
+  });
+});
+
+describe("評分選單（%）開著", () => {
+  const MENUS = [
+    ["一般", ratingBytes(true, true)],
+    ["不開放噓", ratingBytes(false, true)],
+    ["沒有評分明細", ratingBytes(true, false)],
+  ];
+
+  test.each(MENUS)("%s：點列、滾輪、中鍵都不送", (_n, bytes) => {
+    const buf = bufAt(pushFlow, "list", bytes);
+    expect(buf.pageState).toBe(2); // 黏在列表
+    expect(buf.isCursorOnInputField()).toBe(false);
+    expect(mouseSends(buf)).toEqual(NOTHING);
+    expect(buf.promptKind()).toBe("ratingMenu");
+  });
+
+  test.each(MENUS)("%s：換板、搜尋、AID 跳文不出發，提示先完成輸入", (_n, bytes) => {
+    expect(serializedSends(bufAt(pushFlow, "list", bytes))).toEqual(BLOCKED);
+  });
+
+  test("文章裡按 %：左側退出帶、翻頁區也不送", () => {
+    const buf = bufAt(pushFlow, "article", ratingBytes(true, true));
+    expect(buf.pageState).toBe(3);
+    expect(mouseSends(buf)).toEqual(NOTHING);
+  });
+
+  test("功能鍵按鈕只掃選單自己那一列（[1] 留著），row 1 的列表殘影不掃", () => {
+    const buf = bufAt(pushFlow, "list", ratingBytes(true, true));
+    expect(functionKeyRows(buf.pageState, buf.rows, buf.isMenuScreen(), buf.promptKind())).toEqual([23]);
+  });
+
+  test("返回手勢的 ← 照送：這個選單收到它是取消", () => {
+    const buf = bufAt(pushFlow, "list", ratingBytes(true, true));
+    expect(navKeyBlockReason({ modalShown: false, conn: { isConnected: true }, buf })).toBe(null);
+  });
+});
+
+describe("舊版一對一水球名單（還在選人）", () => {
+  const NAMES = ["ofo-1", "ofo-2", "ofo-3"];
+
+  test("對照組：名單開之前的主功能表，滾輪與中鍵照送", () => {
+    const buf = bufAt(waterballOfo, "menu");
+    expect(buf.promptKind()).toBeNull();
+    expect(mouseSends(buf)).toMatchObject({ wheel: ["doPageDown"], middle: ["\x1b[D"] });
+  });
+
+  test.each(NAMES)("%s：點列、滾輪、中鍵都不送", (name) => {
+    const buf = bufAt(waterballOfo, name);
+    expect(buf.isCursorOnInputField()).toBe(false);
+    expect(mouseSends(buf)).toEqual(NOTHING);
+    expect(buf.promptKind()).toBe("ofoReply");
+  });
+
+  test.each(NAMES)("%s：換板、搜尋、AID 跳文不出發，提示先完成輸入", (name) => {
+    expect(serializedSends(bufAt(waterballOfo, name))).toEqual(BLOCKED);
+  });
+
+  test("底列殘留的功能鍵一顆都不掃", () => {
+    const buf = bufAt(waterballOfo, "ofo-1");
+    expect(functionKeyRows(buf.pageState, buf.rows, buf.isMenuScreen(), buf.promptKind())).toBeNull();
+  });
+
+  test("返回手勢的 ← 照送（離開名單）；提示留在底部，不蓋住畫面上方的名單", () => {
+    const buf = bufAt(waterballOfo, "ofo-1");
+    expect(navKeyBlockReason({ modalShown: false, conn: { isConnected: true }, buf })).toBe(null);
+    expect(bottomPromptShown(buf)).toBe(false);
+  });
+});

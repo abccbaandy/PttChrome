@@ -94,11 +94,15 @@ PTT server 時整張表都不作數，一律回 `NONE`。一條早退同時關�
 最後五列是 **`mouseEdgePaging` 開著時**才成立（見下方「邊緣翻頁區」）；關掉時整張表
 逐格等同 2026-09 之前，回歸鎖在 `tests/unit/mouse_regions.test.js`。
 | **任何 pageState** | `dismiss`（框開著：pressanykey／vmsg 橫幅／vgetstring 輸入欄） | `none`（送鍵不走這條，見下） | `pointer` | 不上色 |
-| **任何 pageState** | `inputPrompt`（PTT 開著輸入框或推文型別選單） | `none` | `auto` | 不上色 |
+| **任何 pageState** | `inputPrompt`（PTT 開著輸入框、推文型別選單、評分選單或水球名單） | `none` | `auto` | 不上色 |
 
 **`inputPrompt` ＝ `term_buf.isPromptPending()`**：`isCursorOnInputField()`，或底列是推文型別選單
 （`push_screen.classifyPushScreen` 的 `typeMenu`；`bbs.c` 的 `vkey`，數字以外的鍵一律當「推」
-前進到內容列，所以點列送的方向鍵＋⏎ 會變成選了推），或 chat.c 的聊天畫面（`isChatWindowNow()`，下一段）。
+前進到內容列，所以點列送的方向鍵＋⏎ 會變成選了推）或評分選單（同函式的 `ratingMenu`；按 `%` 的
+`bbs.c#vote_post_prompt`，⏎／空白＝推，方向鍵只收掉選單 ⇒ 點列送的 ↑×N＋⏎ 第一個 ↑ 被吃掉，剩下的從列表
+真正的游標走、開錯文章），或 chat.c 的聊天畫面（`isChatWindowNow()`，下一段），或舊版一對一水球名單
+（`waterball_reply.isOfoReplyScreen`，row 0「丟<id>:」＋row 1「↑反擊對象↓」；`wmsg.c#ofo_my_write` 的 `vkey`：
+↑↓ 換人、← 離開，其他鍵一律開始寫訊息給目前那位）。
 **`isChatWindowNow()`**（`waterball_reply.isChatWindowScreen`）：水球訊息視窗（^R、「和對方聊天」）與聊天室的輸入欄是
 `VGET_TRANSPARENT`，沒有反白 ⇒ 下面那條顏色判準認不出來，`pageState` 又從前一個畫面黏著。點列送的 ↑ 是叫回輸入歷史
 （一對一選人時是換人）、⏎ 是送出 ⇒ 會把以前打過的字送給對方。認 row 0 標題＋row 1（分頁列／分隔線）＋輸入列上方的
@@ -344,7 +348,7 @@ debug 錄製，`render/merge_buttons.js` 的純 `button`）在點擊優先權表
 滾輪關閉時 `mouse_scroll` **直接 return，不 preventDefault**（語意＝我們完全不碰）。
 
 原生畫面的滾輪翻頁（PgUp／PgDn）與中鍵「左方向鍵」在 `inputPrompt`（`isPromptPending()`）時**不送**：
-推文型別選單的 `vkey` 收到它們一樣當成「推」（同點列），輸入欄則白送。事件照樣吞掉（翻頁沒有意義）。
+推文型別選單的 `vkey` 收到它們一樣當成「推」（同點列），評分選單會被收掉，水球名單的 PgUp／PgDn 會開始回覆，輸入欄則白送。事件照樣吞掉（翻頁沒有意義）。
 例外：聊天畫面（`isChatWindowNow()`）的滾輪照送，那裡只捲歷史訊息。
 守護：`tests/unit/ptt_src_screens.test.js`（upstream 推文畫面、聊天訊息視窗）。
 
@@ -946,11 +950,11 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 的語意是「空 Enter ＝匿名 YES」。
 
 推文型別選單（`bbs.c#recommend` 的 `vkey`）同理：它只重畫最後一列，row 1 的 `[→]閱讀 [Tab]文摘 …` 是列表
-殘影，點了送出的鍵一律被當成「推」、前進到內容列。選單自己那一列的 `[1]` 是真的選項 ⇒ 留著。
+殘影，點了送出的鍵一律被當成「推」、前進到內容列。選單自己那一列的 `[1]` 是真的選項 ⇒ 留著。評分選單（`vote_post_prompt`）同樣處理。
 
-⇒ `functionKeyRows` 吃 `buf.promptKind()`（`isPromptPending()` 的細分，三種 prompt 的條件只列在那裡）：
-`typeMenu` 只掃最後一列，`input`／`chat` 一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
-（底列是狀態列時不可能是型別選單）。**呼叫端不要自己列舉有哪幾種 prompt**。這與 `resolveMouseRegion` 的
+⇒ `functionKeyRows` 吃 `buf.promptKind()`（`isPromptPending()` 的細分，各種 prompt 的條件只列在那裡）：
+`typeMenu`／`ratingMenu` 只掃最後一列，`input`／`chat`／`ofoReply` 一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
+（底列是狀態列時不可能是這兩種選單）。**呼叫端不要自己列舉有哪幾種 prompt**。這與 `resolveMouseRegion` 的
 `inputPrompt` 早退、`cursor_highlight` 的 `inputPrompt`、`nav_key_gate` 的同一條判斷
 **是同一個事實**，四處一致才守得住。守護：`tests/unit/fnkeys_input_field_gate.test.js`
 （靜態掃描）＋ `fnkeys_prompt_pending.test.js`（upstream 產的畫面）＋ `tests/e2e/offline/screen_dismiss.offline.spec.js`（行為）。

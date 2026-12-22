@@ -50,8 +50,9 @@ export const MAX_SWITCH_STEPS = 8;
 export const STEP_TIMEOUT_MS = 3000;
 
 // 一對一模式的名單選人畫面（row 0「丟<id>:」＋row 1「↑反擊對象↓」）。這一刻 PTT 在等 vkey
-// （↑↓／^R 換人、打字開始回覆、← 取消），還不是輸入欄 ⇒ isPromptPending 不成立；下面殘留的
-// 選單／列表看起來能點，點下去送的 ↑↓⏎ 卻是在名單裡換人、開始回覆。滑鼠可點區用它整幀關掉。
+// （↑↓／^R 換人、打字開始回覆、← 取消），還不是輸入欄；下面殘留的
+// 選單／列表看起來能點，點下去送的 ↑↓⏎ 卻是在名單裡換人、開始回覆；滾輪的 PgUp／PgDn、換板的 s 也是
+// 開始回覆（可印的字直接成為訊息第一個字）⇒ term_buf.promptKind 用它（'ofoReply'）。
 export function isOfoReplyScreen(row0, row1) {
   return OFO_PROMPT_RE.test(row0 || '') && (row1 || '').indexOf(OFO_LIST_MARK) >= 0;
 }
