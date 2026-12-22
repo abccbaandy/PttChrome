@@ -8,6 +8,7 @@ import {
   contentBottomOf,
   stackFloorOf,
   aboveStackCss,
+  keepAboveStackCss,
   stackClearOf,
   publishStackClear,
   STACK_CLEAR_VAR,
@@ -80,6 +81,33 @@ describe("aboveStackCss／stackClearOf", () => {
     expect(aboveStackCss(16)).toBe(
       "max(calc(var(--term-bottom-inset, 0px) + 16px), calc(var(--bottom-stack-clear, 0px) + 8px))"
     );
+  });
+  test("使用者自己擺的「⋯」：照他擺的位置，但不低於底部堆疊再往上 8px", () => {
+    expect(keepAboveStackCss(64)).toBe(
+      "max(64px, max(calc(var(--term-bottom-inset, 0px) + 8px), calc(var(--bottom-stack-clear, 0px) + 8px)))"
+    );
+  });
+  // 「⋯」的疊放順序：蓋得過貼邊的側欄／推文列／導覽軸，低於 App Bar、對話框（Mantine 200）與手機底部工具列。
+  test("「⋯」的 z-index 夾在貼邊浮層與 App Bar／對話框之間", () => {
+    const root = path.resolve(__dirname, "../..");
+    const z = (file, selector) => {
+      const css = fs.readFileSync(path.join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      const values = css
+        .split("}")
+        .filter((rule) => rule.split("{")[0].trim().split(/\s+/).pop() === selector)
+        .map((rule) => /z-index:\s*(\d+)/.exec(rule))
+        .filter(Boolean)
+        .map((m) => Number(m[1]));
+      expect(values.length).toBe(1);
+      return values[0];
+    };
+    const dot = z("src/css/main.css", ".floatTools");
+    expect(dot).toBeGreaterThan(z("src/components/ArticleTools/ArticleTools.css", ".articleTools"));
+    expect(dot).toBeGreaterThan(z("src/components/CommentBar/CommentBar.css", ".commentBar"));
+    expect(dot).toBeGreaterThan(z("src/components/ArticleNav/ArticleNav.css", ".articleNav"));
+    expect(dot).toBeLessThan(z("src/components/MobileAppBar/MobileAppBar.css", ".mobileAppBar"));
+    expect(dot).toBeLessThan(z("src/components/MobileToolbar/MobileToolbar.css", ".mobileToolbar"));
+    expect(dot).toBeLessThan(200);
   });
   test("推文列沒畫 ⇒ 0；畫著 ⇒ 下緣離底距離＋實際高度", () => {
     expect(stackClearOf(null, 40)).toBe(0);

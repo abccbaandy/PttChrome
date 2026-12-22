@@ -6,7 +6,7 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
-const { bottomOverlayViolations } = require('../helpers/overlay_guard');
+const { bottomOverlayViolations, floatToolsViolations } = require('../helpers/overlay_guard');
 
 async function feed(page, map, cursor, col) {
   await page.evaluate(
@@ -72,12 +72,15 @@ async function openArticle(page, { full }) {
 
 // 會佔畫面邊緣的功能（bootOffline 的 opts）；手機的底部導覽列與 App Bar 一律在。
 // commentBarFold＝推文列收進底部導覽、點導覽的「推文」展開之後的樣子。
+// floatTools＝「⋯」浮動工具（關掉「收進更多」＋開 debug 模式就會出現）。
 const COMBOS = [
   [],
   ['nextArticle'],
   ['commentBar', 'nextArticle'],
   ['commentBarFold', 'nextArticle'],
   ['commentBar', 'nextArticle', 'articleNav'],
+  ['floatTools'],
+  ['commentBar', 'nextArticle', 'floatTools'],
 ];
 
 test.describe('手機：浮層不蓋住文末', () => {
@@ -91,6 +94,10 @@ test.describe('手機：浮層不蓋住文末', () => {
         await bootOffline(page, ptt, opts);
         await ptt.applyPrefs(page, { enableEasyReadingList: false });
         await openArticle(page, { full });
+        if (combo.includes('floatTools')) {
+          await ptt.applyPrefs(page, { mobileFloatToolsInMore: false });
+          await page.evaluate(() => window.__app.setDebugMode(true));
+        }
         if (combo.includes('commentBarFold')) {
           await expect.poll(() => page.evaluate(() => window.__app.commentBar.state.available)).toBe(true);
           await page.locator('[data-key="X"]').tap();
@@ -100,6 +107,7 @@ test.describe('手機：浮層不蓋住文末', () => {
         if (combo.includes('nextArticle')) await expect(page.locator('#nextArticleCard')).toBeVisible();
         if (opts.commentBar) await expect(page.locator('#commentBar')).toBeVisible();
         expect(await bottomOverlayViolations(page)).toEqual([]);
+        if (combo.includes('floatTools')) expect(await floatToolsViolations(page)).toEqual([]);
       });
     }
   }

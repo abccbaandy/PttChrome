@@ -83,6 +83,16 @@ export function aboveStackCss(px) {
 }
 
 /**
+ * 使用者自己擺的浮層（「⋯」浮動工具，可拖曳）的 CSS `bottom`：照他擺的 px，但不低於底部堆疊
+ * （手機導覽列＋safe-area＋按鍵面板＋軟鍵盤、推文列）再往上 STACK_GAP。堆疊收起來就回到原位。
+ * @param {number} px
+ * @returns {string}
+ */
+export function keepAboveStackCss(px) {
+  return 'max(' + px + 'px, ' + aboveStackCss(STACK_GAP) + ')';
+}
+
+/**
  * 推文列佔掉的底部高度（上緣離視窗底的距離，px）：沒畫＝0。
  * @param {{ visible?: boolean, bottom?: number } | null | undefined} state
  * @param {number} height 推文列實際高度（comment_bar.commentBarHeight）

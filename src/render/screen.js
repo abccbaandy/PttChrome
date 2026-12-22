@@ -541,6 +541,7 @@ export class ScreenController {
     this._annotations = [];
     this._liveSlots.clear();
     if (this._hoverHost) unmountFrom(this._hoverHost);
+    if (this._floatTools) this._floatTools.el.remove();
     if (this._bodyView) {
       this._bodyView.removeEventListener("scroll", this._onListScroll);
       this._bodyView = null;
@@ -1889,7 +1890,16 @@ export class ScreenController {
   }
 
   // ------------------------------------------------------------- 尾端浮層
-  // 「⋯」浮動工具鈕與 hover 圖片預覽住在 #mainContainer 尾端，位置固定、不參與列
+  // 「⋯」要掛在哪。#BBSWindow 是 fixed＋z-index:1 ⇒ 自成堆疊環境，裡面的 z-index 再高也
+  // 贏不過外面的浮層（文章工具側欄、推文列都是 140），整顆會被蓋住、也點不到 ⇒ 掛到 body。
+  // 不在 #BBSWindow 裡（單獨掛載）就沒有這道牆，照舊放在容器尾端。
+  _floatToolsHost() {
+    return this.container.closest("#BBSWindow")
+      ? document.body
+      : this.container;
+  }
+
+  // hover 圖片預覽住在 #mainContainer 尾端，「⋯」見 _floatToolsHost；位置固定、不參與列
   // diff。需要顯示的組合改變時整段重排（一次至多 2 個節點，且只在使用者操作時發生）。
   // 工具按鈕收在「⋯」的面板裡（merge_buttons.js#createFloatingTools），一顆都
   // 不用顯示時整個「⋯」也不出現。文章工具只在文章頁；debug 錄製鈕在 debug 模式下
@@ -2027,10 +2037,15 @@ export class ScreenController {
       if (!this._floatTools) this._floatTools = createFloatingTools();
       this._floatTools.setTools(tools);
       this._syncFloatToolsActive();
-      wanted.push(this._floatTools.el);
+      // _overlayNodes 是列區塊的右邊界（_patchRows），只能放 #mainContainer 裡的節點。
+      const host = this._floatToolsHost();
+      const node = this._floatTools.el;
+      if (host === this.container) wanted.push(node);
+      else if (node.parentNode !== host) host.appendChild(node);
     } else if (this._floatTools) {
       // 下次出現時從收合開始（換文章／離開文章頁不該留著上一次釘開的面板）。
       this._floatTools.setOpen(false);
+      this._floatTools.el.remove();
     }
     if (this._hoverPreview !== undefined) {
       if (!this._hoverHost) this._hoverHost = el("div", null);

@@ -14,6 +14,7 @@ import { setupI18n } from "../../src/js/i18n";
 import {
   FLOAT_TOOLS_POS_STORAGE_KEY,
   FLOAT_TOOLS_DEFAULT_POS,
+  MOBILE_APPBAR_PX,
 } from "../../src/js/mobile_layout";
 
 let style;
@@ -145,12 +146,12 @@ test("setRecording ⇒ data-recording，圓鈕變紅且不透明（壓過 data-a
 test("預設位置＝FLOAT_TOOLS_DEFAULT_POS；存過的位置會被讀回來", () => {
   const { t } = mountTools();
   expect(t.el.style.right).toBe(FLOAT_TOOLS_DEFAULT_POS.right + "px");
-  expect(t.el.style.bottom).toBe(FLOAT_TOOLS_DEFAULT_POS.bottom + "px");
+  expect(getComputedStyle(t.el).bottom).toBe(FLOAT_TOOLS_DEFAULT_POS.bottom + "px");
   const st = memStorage();
   st.setItem(FLOAT_TOOLS_POS_STORAGE_KEY, JSON.stringify({ right: 40, bottom: 200 }));
   const { t: t2 } = mountTools(st);
   expect(t2.el.style.right).toBe("40px");
-  expect(t2.el.style.bottom).toBe("200px");
+  expect(getComputedStyle(t2.el).bottom).toBe("200px");
 });
 
 const pointer = (type, x, y) =>
@@ -171,6 +172,39 @@ test("拖曳超過門檻 ⇒ 移動並存位置，放開後那一下不算點擊
   // 下一次點擊恢復正常
   t.fab.click();
   expect(t.el.hasAttribute("data-open")).toBe(true);
+});
+
+// 被推文列往上推的時候，畫面上的位置比存的高：從看到的位置起算，手指一動就跟著動。
+test("被底部堆疊往上推時拖曳 ⇒ 從看到的位置起算", () => {
+  const root = document.documentElement;
+  root.style.setProperty("--bottom-stack-clear", "150px");
+  try {
+    const { t, storage } = mountTools();
+    expect(getComputedStyle(t.el).bottom).toBe("158px");
+    t.fab.dispatchEvent(pointer("pointerdown", 500, 500));
+    t.fab.dispatchEvent(pointer("pointermove", 500, 480));
+    t.fab.dispatchEvent(pointer("pointerup", 500, 480));
+    expect(getComputedStyle(t.el).bottom).toBe("178px");
+    expect(JSON.parse(storage.mem.get(FLOAT_TOOLS_POS_STORAGE_KEY)).bottom).toBe(178);
+  } finally {
+    root.style.removeProperty("--bottom-stack-clear");
+  }
+});
+
+// 頂部 App Bar 疊在「⋯」上面：拖進它底下就抓不回來。
+test("手機：往上拖到底 ⇒ 停在頂部 App Bar 下面", () => {
+  document.body.classList.add("mobile-layout");
+  document.documentElement.style.setProperty("--safe-top", "20px");
+  try {
+    const { t } = mountTools();
+    t.fab.dispatchEvent(pointer("pointerdown", 500, 500));
+    t.fab.dispatchEvent(pointer("pointermove", 500, -5000));
+    t.fab.dispatchEvent(pointer("pointerup", 500, -5000));
+    expect(t.fab.getBoundingClientRect().top).toBeGreaterThanOrEqual(MOBILE_APPBAR_PX + 20);
+  } finally {
+    document.body.classList.remove("mobile-layout");
+    document.documentElement.style.removeProperty("--safe-top");
+  }
 });
 
 test("位移小於門檻 ⇒ 仍是點擊、不存位置", () => {
