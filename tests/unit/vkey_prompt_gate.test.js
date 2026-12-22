@@ -10,7 +10,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { TermBuf } from "../../src/js/term_buf";
-import { TermView } from "../../src/js/term_view";
 import { AnsiParser } from "../../src/js/ansi_parser";
 import { App } from "../../src/js/pttchrome";
 import { AidNavigation } from "../../src/js/aid_navigation";
