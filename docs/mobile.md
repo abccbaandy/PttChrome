@@ -208,7 +208,10 @@ PTT 問「選一個」時，底部導覽上方浮出可點選項（`MobileToolba
   兩者都是為了 hover 不掉。按下工具時面板 `min-width` 釘住（label 點完變短 ⇒ 按鈕縮走 ⇒ 游標落出面板），
   `pointerleave` 才解除，**不可**在 `setOpen(false)` 解除。守護 `float_tools.test.js`。
 - 位置 `{right,bottom}` 存 localStorage `pttchrome.floatToolsPos`（`mobile_layout.load/saveFloatPos`，不寫 prefs），可拖曳，
-  預設 `FLOAT_TOOLS_DEFAULT_POS`＝在底部工具列上方。手機 z-index 2400 < 工具列 2500。
+  預設 `FLOAT_TOOLS_DEFAULT_POS`＝在底部工具列上方。
+- 疊放：掛在 body，不在 `#mainContainer`（`screen.js#_floatToolsHost`；`#BBSWindow` 自成堆疊環境，留在裡面會被側欄、推文列蓋住）。
+  z-index 148：高於文章工具側欄／推文列，低於 App Bar、對話框與手機底部工具列。`bottom` 用 `bottom_stack.keepAboveStackCss`
+  讓開底部工具列（含 safe-area／按鍵面板／軟鍵盤）與推文列；手機拖不進 App Bar 底下。守護 `float_tools_stacking.test.js`、`bottom_overlay`／`mobile_bottom_overlay`。
 - `data-own-control` ⇒ `pttchrome.jsx#isOwnControlTarget` 把整塊（含面板間隙）當成自己的控制項，不落到邊緣翻頁。
 - **手機預設不畫「⋯」，收進「更多」（P76）**：pref `mobileFloatToolsInMore`（預設開）＋`App.mobile` → `enhance.floatToolsInSheet`。
   `_syncOverlays` 照樣算出同一份 `tools`，收進去時不掛「⋯」、存成 `_sheetTools`；MobileToolbar 開「更多」那一刻問

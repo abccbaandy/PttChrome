@@ -9,7 +9,7 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
-const { bottomOverlayViolations } = require('../helpers/overlay_guard');
+const { bottomOverlayViolations, floatToolsViolations } = require('../helpers/overlay_guard');
 
 async function onData(page, map, cursor, col) {
   await page.evaluate(
@@ -76,7 +76,7 @@ async function openArticle(page, { full }) {
   await waitScreenSettled(page, { 0: '作者', 23: '瀏覽' });
 }
 
-// 會佔畫面邊緣的功能（bootOffline 的 opts）。
+// 會佔畫面邊緣的功能（bootOffline 的 opts）。floatTools＝「⋯」浮動工具（開 debug 模式就會出現）。
 const COMBOS = [
   [],
   ['commentBar'],
@@ -84,6 +84,8 @@ const COMBOS = [
   ['commentBar', 'nextArticle'],
   ['commentBar', 'nextArticle', 'articleTools', 'splitReader'],
   ['commentBar', 'nextArticle', 'articleNav'],
+  ['commentBar', 'nextArticle', 'articleTools', 'articleNav', 'floatTools'],
+  ['commentBar', 'articleNav', 'floatTools'],
 ];
 
 // 視窗大小也是一維：終端機字級跟著視窗高度走，em 寫的間距與 px 寫的浮層高度在某些尺寸才
@@ -112,11 +114,13 @@ test.describe('浮層不蓋住文末', () => {
           await bootOffline(page, ptt, opts);
           await ptt.applyPrefs(page, { enableEasyReadingList: false });
           await openArticle(page, { full });
+          if (combo.includes('floatTools')) await page.evaluate(() => window.__app.setDebugMode(true));
           if (combo.includes('nextArticle')) await expect(page.locator('#nextArticleCard')).toBeVisible();
           if (combo.includes('commentBar')) await expect(page.locator('#commentBar')).toBeVisible();
           // 側欄真的出現了（不然這個組合等於沒測）。
           for (const k of combo) if (SIDE_PANELS[k]) await expect(page.locator(SIDE_PANELS[k]).first()).toBeVisible();
           expect(await bottomOverlayViolations(page)).toEqual([]);
+          if (combo.includes('floatTools')) expect(await floatToolsViolations(page)).toEqual([]);
         });
       }
     }

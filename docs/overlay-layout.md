@@ -26,6 +26,7 @@
 | 下一篇卡片（`next_article._layout`） | `min(地板, 推文列實際上緣)` |
 | 文章導覽軸（`article_nav.articleNavGeometry`） | 地板，推文列顯示中再扣推文列高 |
 | 底部提示、讀取中、跳到未讀進度卡、回到上次的地方、上傳卡片 | `bottom_stack.aboveStackCss(px)`：`--term-bottom-inset`（`App._onVisualViewport` 寫）＋px 與推文列上緣（`--bottom-stack-clear`，推文列寫）＋8 取較高者 |
+| 「⋯」浮動工具（使用者可拖曳） | `bottom_stack.keepAboveStackCss(px)`：照使用者擺的位置，但不低於上一列那兩者＋8。橫向不讓：疊在文章工具側欄上面（z-index 148 > 140） |
 
 導覽軸原本只看內容下緣：手機 `.main` 因列高取整伸進導覽列後面約 4 px，軸跟著伸進去，推文列顯示中
 還壓到推文列 4 px（offline-mobile 量到軸下緣 306、推文列上緣 302）；改用地板之後對齊。守護

@@ -20,6 +20,9 @@ const ALLOWED = [
   // 文章導覽軸：像捲軸一樣貼在終端機最右一欄（14px），軸上只有細線與標記、文字照樣看得到；
   // 手機平常隱藏、捲動中才出現。蓋到的是「最後一列的右端」，不是內容本身。
   '#articleNav',
+  // 「⋯」浮動工具：使用者可拖曳的一顆小圓鈕，刻意疊在最上面（文章工具側欄也蓋不過它）。
+  // 它有沒有被別人蓋住、有沒有壓到推文列／底部工具列由 floatToolsViolations 查。
+  '#floatTools',
 ];
 
 // 捲到文末、等捲動停住，回傳違規清單（空陣列＝通過）。每筆是人看得懂的一句話。
@@ -128,4 +131,31 @@ async function bottomOverlayViolations(page) {
   }, ALLOWED);
 }
 
-module.exports = { bottomOverlayViolations };
+// 「⋯」浮動工具要整顆看得到、點得到：圓鈕的中心與上下左右四點最上面都是它自己，
+// 而且不壓在底部推文列／手機底部工具列上。回傳違規清單（空陣列＝通過）。
+async function floatToolsViolations(page) {
+  const { waitRectStable } = require('./layout');
+  await waitRectStable(page, '#floatTools .floatTools__fab');
+  return page.evaluate(() => {
+    const fab = document.querySelector('#floatTools .floatTools__fab');
+    const r = fab.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const d = r.width / 2 - 3;
+    const out = [];
+    for (const [x, y] of [[cx, cy], [cx - d, cy], [cx + d, cy], [cx, cy - d], [cx, cy + d]]) {
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !hit.closest('#floatTools'))
+        out.push('「⋯」被 ' + (hit ? hit.id || String(hit.className) || hit.tagName : '（視窗外）') + ' 蓋住');
+    }
+    for (const sel of ['#commentBar', '#mobileToolbar']) {
+      const bar = document.querySelector(sel);
+      const b = bar && bar.getBoundingClientRect();
+      if (b && b.height > 0 && r.bottom > b.top && r.top < b.bottom && r.right > b.left && r.left < b.right)
+        out.push('「⋯」壓在 ' + sel + ' 上');
+    }
+    return out;
+  });
+}
+
+module.exports = { bottomOverlayViolations, floatToolsViolations };

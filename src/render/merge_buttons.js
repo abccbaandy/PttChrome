@@ -5,7 +5,7 @@
 // 桌機滑鼠移上去自動展開（純 CSS :hover，main.css `.floatTools`），觸控點一下展開、
 // 選完自動收合。理由：手機換行版面的文字佔滿全寬，攤開的一疊按鈕會蓋住文章／推文。
 //
-// 它們住在 #mainContainer 尾端、位置固定，不參與列 diff。舊版就刻意不用 Mantine
+// 「⋯」掛在 body（screen.js#_floatToolsHost），不參與列 diff。舊版就刻意不用 Mantine
 // （Screen 的 root 不在 MantineProvider 底下，Mantine 元件在此會 throw），所以是
 // 純 <button> ＋ inline style 仿 Mantine xs 按鈕外觀 —— 樣式一字照抄。
 //
@@ -17,10 +17,12 @@ import { el, applyStyle } from "./dom";
 import {
   FLOAT_TOOLS_DEFAULT_POS,
   KEYPAD_DRAG_THRESHOLD_PX,
+  MOBILE_APPBAR_PX,
   clampFloatPos,
   loadFloatPos,
   saveFloatPos,
 } from "../js/mobile_layout";
+import { keepAboveStackCss } from "../js/bottom_stack";
 
 function floatingButton(id, onToggle) {
   const button = el("button", { id, type: "button" });
@@ -65,11 +67,30 @@ export function createFloatingTools(storage) {
     w: fab.offsetWidth,
     h: fab.offsetHeight,
   });
+  // 手機：拖不進頂部 App Bar 底下（它疊在「⋯」上面，進去就抓不回來）。
+  const limits = () => {
+    const v = viewport();
+    if (!document.body.classList.contains("mobile-layout")) return v;
+    const safeTop = parseFloat(
+      document.documentElement.style.getPropertyValue("--safe-top"),
+    );
+    return { ...v, vh: v.vh - MOBILE_APPBAR_PX - (safeTop || 0) };
+  };
+  // 畫面上實際離底多遠：被底部堆疊（工具列／推文列）往上推時比 pos.bottom 大。
+  const shownBottom = () => {
+    const px = root.isConnected
+      ? parseFloat(getComputedStyle(root).bottom)
+      : NaN;
+    return Number.isFinite(px) ? px : pos.bottom;
+  };
   const place = () => {
     root.style.right = pos.right + "px";
-    root.style.bottom = pos.bottom + "px";
+    root.style.bottom = keepAboveStackCss(pos.bottom);
     const { vw, vh, w, h } = viewport();
-    root.setAttribute("data-vdir", pos.bottom + h / 2 < vh / 2 ? "up" : "down");
+    root.setAttribute(
+      "data-vdir",
+      shownBottom() + h / 2 < vh / 2 ? "up" : "down",
+    );
     root.setAttribute(
       "data-hdir",
       pos.right + w / 2 < vw / 2 ? "right" : "left",
@@ -79,7 +100,7 @@ export function createFloatingTools(storage) {
     if (open) {
       // 開之前重新夾一次：轉向／縮放視窗後舊位置可能已在視窗外。
       if (root.isConnected)
-        pos = clampFloatPos(pos, viewport(), FLOAT_TOOLS_DEFAULT_POS);
+        pos = clampFloatPos(pos, limits(), FLOAT_TOOLS_DEFAULT_POS);
       place();
       root.setAttribute("data-open", "");
     } else {
@@ -101,7 +122,8 @@ export function createFloatingTools(storage) {
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
-      start: pos,
+      // 從看到的位置起算：被往上推時用 pos 起算，前面一段拖了不會動。
+      start: { right: pos.right, bottom: shownBottom() },
       moved: false,
     };
     if (fab.setPointerCapture) {
@@ -120,7 +142,7 @@ export function createFloatingTools(storage) {
     drag.moved = true;
     pos = clampFloatPos(
       { right: drag.start.right - dx, bottom: drag.start.bottom - dy },
-      viewport(),
+      limits(),
       FLOAT_TOOLS_DEFAULT_POS,
     );
     place();

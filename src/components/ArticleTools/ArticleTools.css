@@ -74,6 +74,12 @@
   padding: 6px 10px 12px;
 }
 
+/* 「⋯」浮動工具疊在側欄右下角（main.css .floatTools）：多留一段空白，最後一項捲得出來。
+   108px＝預設離底 64＋圓鈕 36＋間距 8。 */
+body:has(> .floatTools) .toolsBody {
+  padding-bottom: 108px;
+}
+
 .toolsSection {
   margin-bottom: 12px;
 }
