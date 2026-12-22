@@ -211,10 +211,24 @@ describe("列表／選單的左側退出帶（pageState 1/2/4）", () => {
     });
   });
 
-  test("空列不是退出區（lineEmpty 檢查排在前面）", () => {
+  test("空列：沒確認這一幀是列表（emptyRowExit 不傳）⇒ 不是退出區", () => {
     expect(at({ pageState: 2, row: 5, col: 0, lineEmpty: true }).action).toBe(
       ACT_NONE,
     );
+  });
+
+  test.each([
+    ["文章列表", { pageState: 2 }],
+    ["信件列表", { pageState: 1, mailHeaderRow: 2 }],
+  ])("%s的空列（確認過是列表）：左 7 欄退出，其餘照舊不可點、不上色", (_n, screen) => {
+    const blank = (over) => at({ ...screen, row: 12, lineEmpty: true, emptyRowExit: true, ...over });
+    for (let col = 0; col < EXIT_COL_END; ++col)
+      expect(blank({ col })).toMatchObject({ action: ACT_EXIT, cursor: CUR_BACK, highlightRow: -1 });
+    for (const col of [EXIT_COL_END, 40, 79])
+      expect(blank({ col })).toMatchObject({ action: ACT_NONE, cursor: CUR_AUTO, highlightRow: -1 });
+    // header／footer 不因此變成退出區；輸入框開著照樣整幀不作數。
+    for (const row of [0, 1, 2, 23]) expect(blank({ row, col: 0 }).action).toBe(ACT_NONE);
+    expect(blank({ col: 0, inputPrompt: true }).action).toBe(ACT_NONE);
   });
 
   test("文章的退出動作仍是獨立常數（兩者刻意分開，見 mouse_regions.js）", () => {

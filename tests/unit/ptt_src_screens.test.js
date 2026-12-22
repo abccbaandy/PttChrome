@@ -821,6 +821,55 @@ describe("upstream pttbbs 產的信件列表（主功能表 Ctrl+Z m）", () => 
   });
 });
 
+// 列表不滿一頁時（同標題列表、搜尋結果、我的最愛）下面整片是空列：左側退出帶要照樣成立。
+describe("upstream pttbbs 產的不滿一頁的列表：空列的左側也能退出", () => {
+  const blankRows = (buf) => {
+    const out = [];
+    for (let y = 3; y < buf.rows - 1; ++y) if (buf.isLineEmpty(y)) out.push(y);
+    return out;
+  };
+  const at = (fx, name) => {
+    const s = screenAt(fx, name, { perFrame: true });
+    s.buf.useMouseBrowsing = true;
+    return s;
+  };
+
+  test.each([
+    ["搜尋結果（系列文章）", searchRefineFx, "result"],
+    ["文摘列表", digestModeFx, "digest"],
+    ["我的最愛", boardListFx, "fav"],
+    ["看板列表顯示文章總數（表頭「總數」）", boardListTogglesFx, "newflag"],
+    ["分類看板的子分類", classListFx, "group"],
+    ["信件列表", mailListFx, "mail"],
+    ["讀完信回來的信件列表", mailReadFx, "back"],
+  ])("%s", (_n, fx, name) => {
+    const { buf } = at(fx, name);
+    const rows = blankRows(buf);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const y of rows) {
+      expect(buf._resolveMouseRegionAt(0, y).action, `row ${y}`).toBe("exit");
+      expect(buf._resolveMouseRegionAt(6, y).action, `row ${y}`).toBe("exit");
+      expect(buf._resolveMouseRegionAt(7, y).action, `row ${y}`).toBe("none");
+      expect(buf._resolveMouseRegionAt(40, y).action, `row ${y}`).toBe("none");
+    }
+  });
+
+  // 列表上按出來的 prompt：列表還殘留在畫面上，← 會送進 prompt。
+  test.each([
+    ["搜尋標題", searchPromptsFx, "title"],
+    ["選擇看板（底列 caption 還在）", searchPromptsFx, "board"],
+    ["看板列表的關鍵字搜尋", boardListRefreshFx, "keyword"],
+    ["推文型別選單", pushFx, "push-1"],
+    ["推文輸入列", pushFx, "push-2"],
+  ])("prompt 開著：空列不退出（%s）", (_n, fx, name) => {
+    const { buf } = at(fx, name);
+    expect(buf.pageState).toBe(2);
+    const rows = blankRows(buf);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const y of rows) expect(buf._resolveMouseRegionAt(0, y).action, `row ${y}`).toBe("none");
+  });
+});
+
 describe("upstream pttbbs 產的讀信（信件列表 ⏎ → mail.c#mail_read 的 more() → ← 回列表）", () => {
   const at = (name) => {
     const s = screenAt(mailReadFx, name, { perFrame: true });

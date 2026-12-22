@@ -56,6 +56,9 @@ import { ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ESSENCE_ITEM_ROWS } from "./fix
 import { isClassRootRows, parseClassRootRow } from "../../src/js/class_root";
 import { CLASS_ROOT_ROWS, CLASS_ROOT_ITEM_ROWS } from "./fixtures/class_root_rows";
 import { listPushTarget, listPushFactsOf } from "../../src/js/list_push";
+import searchRefineFx from "./fixtures/ptt_src_screens/search_refine.json";
+import boardListFx from "./fixtures/ptt_src_screens/board_list.json";
+import mailListFx from "./fixtures/ptt_src_screens/mail_list.json";
 import { TermBuf } from "../../src/js/term_buf";
 import { AnsiParser } from "../../src/js/ansi_parser";
 import pushFx from "./fixtures/ptt_src_screens/push.json";
@@ -1054,4 +1057,63 @@ describe.each([
     expect(parseModernCommentHeader(text, author)).toBeNull();
     expect(annotate(text, author)).toBeNull();
   });
+});
+
+// 列表不滿一頁時，下面空列的左側退出帶會送 ←（term_buf.isEmptyRowExitScreen）。pageState 2 會黏在
+// 列表叫出來的別種畫面上（setPageState 沒有 reset 分支）⇒ 要素逐一破壞都不可以送。
+describe("空列的左側退出帶：認不出列表 ⇒ 不送 ←", () => {
+  const BLANK_ROW = 15;
+  const bufOf = (fx, name) => {
+    loadBig5Tables();
+    const buf = new TermBuf(fx.cols, fx.rows);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    const p = new AnsiParser(buf);
+    for (let i = 0; i <= fx.frames.findIndex((f) => f.name === name); ++i) p.feed(fx.frames[i].bytes);
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    return buf;
+  };
+  // 某一列換成別的字；其他列與 pageState 不動（＝黏住）。
+  const withRow = (row, text) => (buf) => {
+    const real = buf.getRowText.bind(buf);
+    const y = row < 0 ? buf.rows + row : row;
+    buf.getRowText = (r, ...a) => (r === y ? text : real(r, ...a));
+  };
+  const cursorAt = (y) => (buf) => {
+    buf.cur_y = y;
+  };
+  const action = (buf) => buf._resolveMouseRegionAt(0, BLANK_ROW).action;
+
+  const SCREENS = [
+    ["文章列表", searchRefineFx, "result"],
+    ["看板列表", boardListFx, "fav"],
+    ["信件列表", mailListFx, "mail"],
+  ];
+  const MUTATIONS = [
+    ["標題列換掉", withRow(0, "【 投票中心 】")],
+    ["欄位表頭不見", withRow(2, "")],
+    ["底列 caption 換掉", withRow(-1, " 請選擇: ")],
+    ["游標在表頭以上（列表上叫出的 prompt）", cursorAt(1)],
+  ];
+
+  test.each(SCREENS)("對照組：%s的空列退出", (_n, fx, name) => {
+    const buf = bufOf(fx, name);
+    expect(buf.isLineEmpty(BLANK_ROW)).toBe(true);
+    expect(action(buf)).toBe("exit");
+  });
+
+  // 信件列表（pageState 1）文字認不出時走選單那條，不看空列規則 ⇒ 只驗游標。
+  const cases = SCREENS.flatMap((s) =>
+    (s[0] === "信件列表" ? MUTATIONS.slice(-1) : MUTATIONS).map((m) => [s[0], m[0], s[1], s[2], m[1]]),
+  );
+  test.each(cases)(
+    "%s：%s → 不送",
+    (_s, _m, fx, name, mutate) => {
+      const buf = bufOf(fx, name);
+      mutate(buf);
+      expect(action(buf)).toBe("none");
+    },
+  );
 });
