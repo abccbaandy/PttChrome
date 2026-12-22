@@ -834,7 +834,7 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 
 | 層 | 檔案 | 職責 |
 |---|---|---|
-| 解析（純函式） | `src/js/footer_keys.js` | `parseFunctionKeys(chars)` → `[{startCol, endCol, keyBytes, label}]`；`functionKeyRows(pageState, rows)` → 要掃哪幾列 |
+| 解析（純函式） | `src/js/footer_keys.js` | `parseFunctionKeys(chars)` → `[{startCol, endCol, keyBytes, label}]`；`functionKeyRows(pageState, rows, menuScreen, promptKind)` → 要掃哪幾列 |
 | 標註 | `screen_annotations.js#applyFunctionKeys` | 把結果掛進 `result[row].fnKeys`（**只寫 `result`，不碰 `base`**） |
 | 渲染 | `render/link_segment.js` | `a.fnKey` 分支，開/關邊界與 mention 同一套舞步 |
 | 送鍵漏斗 | `App.onFunctionKey(bytes, label)` | 唯一入口，形狀比照 `onPasteDone` |
@@ -937,7 +937,7 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 所以它自己呼叫 `parseFunctionKeys`。它沒有 `pointer-events:none` ⇒ 點得到；每次都整個
 `replaceChildren` 重建，listener 隨舊節點丟掉，無洩漏。
 
-### 輸入欄開著時**一顆按鈕都不准畫**（硬需求）
+### PTT 在等使用者回答時，殘影上的按鈕**一顆都不准畫**（硬需求）
 
 `[Y/n]`（`bbs.c:3060` 小天使匿名詢問）與 ` 確定[y/N]:`（`bbs.c:3098`）都畫在
 **最後一列** ＝ `functionKeyRows` 會掃的那一列。複合鍵一放開它們立刻變成兩顆按鈕，
@@ -945,11 +945,15 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 欄位、**不會送出**，使用者會以為壞掉；更糟的是「要使用小天使匿名推文嗎？ [Y/n]」
 的語意是「空 Enter ＝匿名 YES」。
 
-⇒ `term_view._renderScreenLines` 算 `fnRows` 的地方與 `_mirrorStatusRowToFooter`
-**兩處都要 `&& !this.buf.isCursorOnInputField()`**。這與 `resolveMouseRegion` 的
+推文型別選單（`bbs.c#recommend` 的 `vkey`）同理：它只重畫最後一列，row 1 的 `[→]閱讀 [Tab]文摘 …` 是列表
+殘影，點了送出的鍵一律被當成「推」、前進到內容列。選單自己那一列的 `[1]` 是真的選項 ⇒ 留著。
+
+⇒ `functionKeyRows` 吃 `buf.promptKind()`（`isPromptPending()` 的細分，三種 prompt 的條件只列在那裡）：
+`typeMenu` 只掃最後一列，`input`／`chat` 一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
+（底列是狀態列時不可能是型別選單）。**呼叫端不要自己列舉有哪幾種 prompt**。這與 `resolveMouseRegion` 的
 `inputPrompt` 早退、`cursor_highlight` 的 `inputPrompt`、`nav_key_gate` 的同一條判斷
 **是同一個事實**，四處一致才守得住。守護：`tests/unit/fnkeys_input_field_gate.test.js`
-（靜態掃描）＋ `tests/e2e/offline/screen_dismiss.offline.spec.js`（行為）。
+（靜態掃描）＋ `fnkeys_prompt_pending.test.js`（upstream 產的畫面）＋ `tests/e2e/offline/screen_dismiss.offline.spec.js`（行為）。
 
 `fnRows` 已在 `annotationsKey` 裡，所以這個布林翻轉時節點會正確重建；
 `_mirrorStatusRowToFooter` 每次整個 `replaceChildren`，也沒問題。

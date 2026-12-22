@@ -397,6 +397,15 @@ describe("functionKeyRows", () => {
     expect(functionKeyRows(undefined, 24)).toBeNull();
   });
 
+  test("PTT 在等使用者回答（promptKind）：一列都不掃；型別選單只掃自己那一列（最後一列）", () => {
+    for (const ps of [1, 2, 3, 4]) {
+      expect(functionKeyRows(ps, 24, false, "input")).toBeNull();
+      expect(functionKeyRows(ps, 24, false, "chat")).toBeNull();
+      expect(functionKeyRows(ps, 24, false, "typeMenu")).toEqual([23]);
+    }
+    expect(functionKeyRows(2, 24, false, null)).toEqual([1, 23]);
+  });
+
   test("列數不合理時回 null（不產生負 index）", () => {
     expect(functionKeyRows(2, 0)).toBeNull();
     expect(functionKeyRows(2, 1)).toBeNull();

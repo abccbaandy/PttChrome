@@ -337,6 +337,47 @@ describe("CommentScanner：新留言系統（issue 578）", () => {
   });
 });
 
+// 留言內容貼了「※ 文章網址: 」（分享別篇的結尾）：不是這篇文末的 meta 列，樓數不可以歸零。
+describe("CommentScanner：新留言的內容裡有「※ 文章網址: 」", () => {
+  const scan = (rows, op) => {
+    const s = new CommentScanner(op);
+    ARTICLE.concat(rows).forEach((t) => s.feed(t));
+    return s;
+  };
+  const URL_TEXT = "※ 文章網址: https://www.ptt.cc/a";
+
+  test("標頭列：最後一則、中間一則都照數", () => {
+    const last = scan([modern("aa", "x", 1), modern("bb", "y", 2), modern("cc", URL_TEXT, 3)]);
+    expect(last.count).toBe(3);
+    expect(last.rowAfter(2)).toBe(ARTICLE.length + 2);
+    const mid = scan([modern("aa", "x", 1), modern("bb", URL_TEXT, 2), modern("cc", "z", 3)]);
+    expect(mid.count).toBe(3);
+    expect(mid.rowAfter(1)).toBe(ARTICLE.length + 1);
+  });
+
+  test("續行（字首「bb: 」或「→ 」＋縮排）照數", () => {
+    for (const row of ["bb: " + URL_TEXT, cont(URL_TEXT)]) {
+      const s = scan([modern("aa", "x", 1), modern("bb", "y", 2), row]);
+      expect(s.count, row).toBe(2);
+      expect(s.rowAfter(1), row).toBe(ARTICLE.length + 1);
+    }
+  });
+
+  test("經典醒目的原PO 標頭列沒有 id，「※ 文章網址: 」就在列首：認得出是標頭就照數", () => {
+    // 整列 80 格；「※文章網址」五個全形字各佔 2 格。
+    const bare = URL_TEXT.padEnd(80 - 5 - " 12/20 12:00 #2".length) + " 12/20 12:00 #2";
+    const s = scan([modern("aa", "x", 1), bare], "op1");
+    expect(s.count).toBe(2);
+    expect(s.rowAfter(1)).toBe(ARTICLE.length + 1);
+  });
+
+  test("對照：真正的文末 meta 列（列首）照舊歸零（內文貼了別篇的結尾與留言）", () => {
+    const s = scan([modern("aa", "別篇的", 1), "※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.1.1.1", modern("bb", "這篇的", 1)]);
+    expect(s.count).toBe(1);
+    expect(s.rowAfter(0)).toBe(ARTICLE.length + 2);
+  });
+});
+
 describe("NewComments：新留言系統的文章（issue 578）", () => {
   test("讀完只記樓數（不帶身分與推噓分 ⇒ 列表 +N 不拿它比）；重開時標第一則新留言的標頭列", () => {
     const st = memStorage();

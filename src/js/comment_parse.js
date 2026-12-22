@@ -1133,7 +1133,9 @@ export function pageArticleNums(rowTexts, cursorY) {
 
 // PTT appends these lines between the article body (incl. signature) and the
 // real comments. BePTT latches on them — see FloorCounter.nonComment.
-const META_LATCH_RE = /※ (發信站|文章網址): /;
+// 錨列首：PTT 一律另起一列寫（edit.c、bbs.c 的 STR_POST_MARK）。留言續行（「id: ※ 文章網址: …」）
+// 貼到的不是這篇的 meta 列，認錯會把樓數歸零。
+const META_LATCH_RE = /^※ (發信站|文章網址): /;
 
 // Running floor counter for an article. seq = overall floor number; sub = ordinal
 // within the same type (推/噓/→). Reset per article (new post entered).

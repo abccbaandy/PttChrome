@@ -14,6 +14,7 @@ import {
   annotateComment,
   ModernCommentThread,
   FloorCounter,
+  FilterChipCounter,
 } from '../../src/js/comment_parse';
 import { groupSameAuthorRuns } from '../../src/js/comment_merge';
 import { parseArticleLines } from '../../src/js/agent_parse';
@@ -866,5 +867,19 @@ describe('baf205a5 之後：樓號改成「#N」、貼齊第 80 格', () => {
       { type: 'modern', seq: 1, user: 'alice', content: '第一則', ip: null, time: '10/28 12:00' },
       { type: 'modern', seq: 2, user: 'nina', content: '原PO回覆', ip: null, time: '10/28 12:05' },
     ]);
+  });
+});
+
+describe('FilterChipCounter：續行貼了「※ 文章網址: 」不是文末 meta 列', () => {
+  test('篩選鈕的則數不歸零', () => {
+    const c = new FilterChipCounter(null);
+    for (const t of [
+      '※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4',
+      hashRow('alice: 第一則', '10/28 12:00 #1'),
+      hashRow('bob: 分享', '10/28 12:01 #2'),
+      'bob: ※ 文章網址: https://www.ptt.cc/a',
+    ])
+      c.feed(t);
+    expect(c.counts('alice', 'bob')).toEqual({ all: 2, push: 0, boo: 0, op: 1, user: 1 });
   });
 });

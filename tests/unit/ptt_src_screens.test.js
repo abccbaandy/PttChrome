@@ -178,8 +178,11 @@ import editorPromptFx from "./fixtures/ptt_src_screens/editor_prompt.json";
 
 import { mountScreen, unmountAll } from "./helpers/mount_screen";
 import { TITLE_ROW_UNICOLOR_COLS } from "../../src/js/screen_titles";
+import { functionKeyRows } from "../../src/js/footer_keys";
 
 loadBig5Tables();
+
+const noopFnKey = () => {};
 
 // 場景的第 0..i 幀依序餵進同一個 TermBuf（每幀只是上一幀之後 server 多吐的位元組），
 // 拍下「名為 name 的那一幀畫完」的畫面。opts.perFrame：每幀之後都 notify（跟 app 一樣
@@ -1856,6 +1859,38 @@ describe("upstream pttbbs 產的推文流程（bbs.c#comment 型別 → 輸入 �
     expect(row).toBeTruthy();
     expect(classifyPushScreen([row])).toEqual({ kind: "other" });
     expect(detectIpLogged(rowTexts)).toBe(false);
+  });
+});
+
+// 按 X 時 PTT 只重畫最後一列，row 1 的列物件原封不動 ⇒ 按鈕要靠 annotationsKey（functionKeyRows）
+// 重建節點才會消失。決定哪幾列的那一半在 fnkeys_prompt_pending.test.js。
+describe("upstream pttbbs 產的推文型別選單：row 1 殘留的功能鍵按鈕真的從 DOM 消失", () => {
+  test("列表 → 型別選單（同一批列物件、changedRows 只有最後一列）⇒ 只剩 [1]", () => {
+    const { lines } = screenAt(pushFlowFx, "list").buf;
+    const menu = screenAt(pushFlowFx, "menu").buf;
+    const next = lines.slice();
+    next[23] = menu.lines[23];
+    const props = (ls, kind, changedRows) => ({
+      lines: ls,
+      forceWidth: 20,
+      enhance: {
+        pageState: 2,
+        functionKeyRows: functionKeyRows(2, 24, false, kind),
+        onFunctionKey: noopFnKey,
+        changedRows,
+      },
+    });
+    const s = mountScreen(props(lines, null));
+    const labels = () => [...s.container.querySelectorAll("a.fnKey")].map((a) => a.textContent);
+    try {
+      expect(labels()).toContain("[→]");
+      s.update(props(next, menu.promptKind(), [23]));
+      expect(labels()).toEqual(["[1]"]);
+      s.update(props(lines.slice(), null, [23]));
+      expect(labels()).toContain("[→]");
+    } finally {
+      unmountAll();
+    }
   });
 });
 
