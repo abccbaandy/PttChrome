@@ -66,7 +66,7 @@ import {
   appendBlacklistEntry,
   removeBlacklistEntry,
   blacklistEntryAsWritten,
-  COMMENT_USERID_COL,
+  commentIdHit,
   isBlacklistableUserId,
   parseListTitleRaw,
   rowToText,
@@ -818,8 +818,8 @@ export const ContextMenu = ({ pttchrome }) => {
       // data-list-title — easy reading is one long accumulated page, so a visual
       // y→buf row mapping would be wrong there); the COLUMN comes from
       // clientToPos (fixed screen cells, x is mode-independent). Comment rows:
-      // only the id cells [3, 3+id.length). List rows: author field vs title
-      // region per listColRegion.
+      // only the id cells (commentIdHit; data-pusher-id-col on new-format rows).
+      // List rows: author field vs title region per listColRegion.
       //
       // 格子座標算一次共用（黑名單看 col、下面的「前已讀後未讀」看 row）。
       // clientToPos 已處理列表好讀 body 的捲動偏移，row 就是 render row。
@@ -845,8 +845,11 @@ export const ContextMenu = ({ pttchrome }) => {
           // ⇒ 整列推文都算 id 區（該列的作者只有一個，不會加錯人）。
           if (
             pttchrome.view.reflow ||
-            (col >= COMMENT_USERID_COL &&
-              col < COMMENT_USERID_COL + pusher.length)
+            commentIdHit(
+              col,
+              pusher,
+              parseInt(rowElement.getAttribute("data-pusher-id-col"), 10),
+            )
           ) {
             blacklistAuthorTarget = displayUserId(
               rowElement.textContent,

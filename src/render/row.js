@@ -6,6 +6,7 @@
 //                       （滑鼠選取／ANSI 複製的 row/col 反查）
 //   type/srow           main.css 的合併塊排版與 #mainContainer > span 的 display:block
 //   data-pusher(-col/-end/-date-end)  pttchrome 的點推文列高亮 + 推文可點區欄位判定
+//   data-pusher-id-col  帳號起始欄（只有新格式推文；沒有＝舊格式固定的第 3 欄）→ 右鍵選單、可點區起點
 //   data-list-author/-title  右鍵快速加黑名單
 // 動它們之前先看 CLAUDE.md 與 tests/unit/fixtures/screen_golden/。
 import cx from "classnames";
@@ -56,6 +57,7 @@ function noticeSegments(text, forceWidth) {
 //   entirely instead of passing hidden, so there it occupies no space at all.
 // pusher: lower-cased comment author id (when this row is a 推/噓/→ line) →
 //   exposed as data-pusher so a click can highlight all rows by the same pusher.
+// pusherIdCol: 帳號從第幾欄開始（新格式推文，annotateComment 的 idCol）→ data-pusher-id-col。
 // pusherContentCol / pusherContentEnd / pusherDateEnd: 該推文列內容文字的起始欄、
 //   內容結尾欄、日期結尾欄 → data-pusher-col / -end / -date-end。滑鼠的推文可點區
 //   （使用者自選起訖，js/mouse_regions.pusherClickRange）據此判斷，App.mouse_click
@@ -97,6 +99,7 @@ export function buildRow({
   floor,
   hidden,
   pusher,
+  pusherIdCol,
   pusherContentCol,
   pusherContentEnd,
   pusherDateEnd,
@@ -166,7 +169,8 @@ export function buildRow({
   );
   if (authorIdKind === "self") builder.authorIdClass = "commentBySelf";
   else if (authorIdKind === "follow") builder.authorIdClass = "commentByFollow";
-  if (boardUnread) builder.cellWraps = boardUnreadWraps(boardUnread, !!highlightClass);
+  if (boardUnread)
+    builder.cellWraps = boardUnreadWraps(boardUnread, !!highlightClass);
   for (let i = 0; i < chars.length; ++i) builder.readChar(chars[i], i);
   const content = builder.build();
   // 列表的「+N」（new_comments.listNewPush）：80 欄格線裡沒有空位，只在列尾留白夠
@@ -183,6 +187,7 @@ export function buildRow({
         type: "bbsrow",
         srow: row,
         "data-pusher": pusher,
+        "data-pusher-id-col": pusherIdCol,
         "data-pusher-col": pusherContentCol,
         "data-pusher-end": pusherContentEnd,
         "data-pusher-date-end": pusherDateEnd,
@@ -190,9 +195,13 @@ export function buildRow({
         "data-list-title": listTitle,
         "data-list-read": listRead ? "" : undefined,
         "data-list-followed": listFollowed ? "" : undefined,
-        class: cx({ pusherHighlight, mentionsSelf, newCommentsStart, justPushed }) || undefined,
+        class:
+          cx({ pusherHighlight, mentionsSelf, newCommentsStart, justPushed }) ||
+          undefined,
         // 新推文分隔線的小字（css .newCommentsStart::before 讀它）。
-        "data-new-comments": newCommentsStart ? i18n("new_comments_divider") : undefined,
+        "data-new-comments": newCommentsStart
+          ? i18n("new_comments_divider")
+          : undefined,
         style: hidden ? { visibility: "hidden" } : undefined,
       },
       content,
@@ -211,12 +220,26 @@ export const BOARD_NAME_COLS = [10, 23];
 function boardUnreadWraps(kind, isCursorRow) {
   if (kind === "new") {
     return [
-      { start: BOARD_UNREAD_DOT_COLS[0], end: BOARD_UNREAD_DOT_COLS[1], cls: "boardUnreadDot" },
-      { start: BOARD_NAME_COLS[0], end: BOARD_NAME_COLS[1], cls: "boardNameNew" },
+      {
+        start: BOARD_UNREAD_DOT_COLS[0],
+        end: BOARD_UNREAD_DOT_COLS[1],
+        cls: "boardUnreadDot",
+      },
+      {
+        start: BOARD_NAME_COLS[0],
+        end: BOARD_NAME_COLS[1],
+        cls: "boardNameNew",
+      },
     ];
   }
   if (kind === "none" && !isCursorRow) {
-    return [{ start: BOARD_NAME_COLS[0], end: BOARD_NAME_COLS[1], cls: "boardNameDim" }];
+    return [
+      {
+        start: BOARD_NAME_COLS[0],
+        end: BOARD_NAME_COLS[1],
+        cls: "boardNameDim",
+      },
+    ];
   }
   return null;
 }

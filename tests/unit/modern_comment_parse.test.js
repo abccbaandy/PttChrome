@@ -15,6 +15,7 @@ import {
   ModernCommentThread,
   FloorCounter,
   FilterChipCounter,
+  commentIdHit,
 } from '../../src/js/comment_parse';
 import { groupSameAuthorRuns } from '../../src/js/comment_merge';
 import { parseArticleLines } from '../../src/js/agent_parse';
@@ -883,6 +884,29 @@ describe('baf205a5 之後：樓號改成「#N」、貼齊第 80 格', () => {
       { type: 'modern', seq: 1, user: 'alice', content: '第一則', ip: null, time: '10/28 12:00' },
       { type: 'modern', seq: 2, user: 'nina', content: '原PO回覆', ip: null, time: '10/28 12:05' },
     ]);
+  });
+});
+
+// 右鍵選單（關注／取消關注／加入黑名單）與推文可點區起點用標註的 idCol 認帳號：各留言主題的帳號起始欄都不同。
+describe('annotateComment 的 idCol：滑鼠點在帳號的哪一格都認得到', () => {
+  test.each([
+    ['單純易讀', hashRow('abcUser: 內容', '10/28 12:00 #1'), 0],
+    ['對齊顯示', hashRow('abcUser     : 內容', '10/28 12:00 #1'), 0],
+    ['對齊顯示（靠右補白那一代）', pipeHeader('abcUser', '內容', '10/28/2026 12:01', '1', { aligned: true }), 5],
+    ['經典醒目', hashRow('推 abcUser: 內容', '10/28 12:00 #1'), 3],
+    ['經典批兔', classic2Header('abcUser', '內容', '11/28 18:00', '1'), 3],
+    ['[N] id', header(12, 'abcUser', '10/16/2026 13:45'), 5],
+    ['舊格式', LEGACY.replace('olduser', 'abcUser'), 3],
+  ])('%s', (_name, text, start) => {
+    const a = annotateComment(text, { modernThread: new ModernCommentThread() });
+    expect(a.pusher).toBe('abcuser');
+    const hit = [];
+    for (let col = 0; col < 80; ++col) if (commentIdHit(col, a.pusher, a.idCol)) hit.push(col);
+    expect(hit).toEqual([0, 1, 2, 3, 4, 5, 6].map((i) => start + i));
+  });
+
+  test('畫面上沒有帳號（經典醒目原PO 的裸文字）⇒ 不帶 idCol', () => {
+    expect(annotateComment(OP_BARE, { articleAuthor: 'nina' }).idCol).toBeUndefined();
   });
 });
 

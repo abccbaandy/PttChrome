@@ -426,6 +426,13 @@ describe("推文列可點區（pusherClickRange）", () => {
     });
   });
 
+  test("新格式推文：起點 author ＝ 該列標註的帳號起始欄", () => {
+    expect(pusherClickRange({ idCol: 0 }, true, "author", "time")).toEqual({ start: 0, end: Infinity });
+    expect(pusherClickRange({ idCol: 5 }, true, "author", "time")).toEqual({ start: 5, end: Infinity });
+    // DOM 沒有這個屬性時 App 給的是 NaN ⇒ 舊格式位置。
+    expect(pusherClickRange({ idCol: NaN }, true, "author", "time").start).toBe(COMMENT_USERID_COL);
+  });
+
   test("範圍不生效 ⇒ 整列", () => {
     expect(pusherClickRange(cols, false, "content", "content")).toEqual({
       start: 0,

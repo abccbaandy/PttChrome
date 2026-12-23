@@ -104,6 +104,13 @@ describe("列 pusher highlight", () => {
     expect(row.getAttribute("data-pusher-date-end")).toBe("70");
   });
 
+  test("data-pusher-id-col：新格式推文帶帳號起始欄（0 也要帶）；舊格式不帶", () => {
+    const at = (extra) =>
+      bbsrow(mountRow({ chars: chars("wowbenny: hi"), row: 0, pusher: "wowbenny", ...extra }).container);
+    expect(at({ pusherIdCol: 0 }).getAttribute("data-pusher-id-col")).toBe("0");
+    expect(at({}).hasAttribute("data-pusher-id-col")).toBe(false);
+  });
+
   test("沒給終點欄位（合併塊）⇒ 不輸出屬性（點擊端放寬成整列到底）", () => {
     const { container } = mountRow({ chars: chars("PU wowbenny: hi"), row: 0, pusher: "wowbenny", pusherContentCol: 13 });
     expect(bbsrow(container).hasAttribute("data-pusher-end")).toBe(false);

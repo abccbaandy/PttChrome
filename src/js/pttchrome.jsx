@@ -2075,6 +2075,7 @@ App.prototype.pusherHitOf = function(target, clientX, clientY) {
   }
   var range = pusherClickRange(
     {
+      idCol: num('data-pusher-id-col'),
       contentCol: num('data-pusher-col'),
       contentEnd: pusherLineContentEnd(el.getAttribute('data-pusher-end'), lineIdx),
       dateEnd: num('data-pusher-date-end')

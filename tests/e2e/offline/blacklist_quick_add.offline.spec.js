@@ -3,7 +3,14 @@
 // 快速新增項目；已在黑名單者反灰不可點。渲染/選單都是真路徑（stub WS 重放 cassette）。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
-const { findCassettes, findCassette, bootOffline, replayCassette } = require('../helpers/replay');
+const {
+  findCassettes,
+  findCassette,
+  bootOffline,
+  replayCassette,
+  feedScreensUntil,
+  LIST_TAKEOVER_OFF,
+} = require('../helpers/replay');
 // 量座標前一律先等版面停（判準單一來源，靜態掃描守護 tests/unit/e2e_layout_settle.test.js）。
 const {
   assertElementUnder,
@@ -11,13 +18,15 @@ const {
 } = require('../helpers/layout');
 
 const { startCapture, takeCapture } = require('../helpers/capture');
+// upstream pttbbs 產的新格式推文，同一篇用四種留言主題各畫一次。
+const modernComments = require('../../unit/fixtures/ptt_src_screens/modern_comments.json');
 
 const articles = findCassettes('article');
 const list = findCassette('list');
 
 const label = (page, key) => page.evaluate((k) => window.__i18n(k), key);
 
-// 找第一个带指定 data-* 的已渲染列，回传其属性值与「终端 col」对应的 client 座标
+// 找第一个带指定 data-*（給了 value 就要等於它）的已渲染列，回传其属性值与「终端 col」对应的 client 座标
 // （x = 列左缘 + (col+0.5)*chw；clientToPos 反推回同一 col）。列先 scrollIntoView，
 // 好读长页折叠下方的列也可点。
 //
@@ -33,21 +42,21 @@ const label = (page, key) => page.evaluate((k) => window.__i18n(k), key);
 //       整個迴圈退化成一個沒有任何訊號的固定 sleep。
 // 現在改成：等整頁終局（含 Node 端在途圖片請求）→ 捲 → 再等終局 → 等**該列自己的
 // rect** 連續三次不動。`.main` 不存在就直接丟錯，不再靜默降級。
-async function targetAt(page, attr, col) {
+async function targetAt(page, attr, col, value) {
   const found = await page.evaluate(
-    ({ attr }) => {
+    ({ attr, value }) => {
       if (!document.querySelector('.main'))
         throw new Error('找不到捲動容器 .main —— 版面結構變了，不可靜默當成「已穩定」');
       const rows = Array.from(
         document.querySelectorAll('#mainContainer span[type="bbsrow"]')
       );
-      const el = rows.find((r) => r.getAttribute(attr));
+      const el = rows.find((r) => (value ? r.getAttribute(attr) === value : r.getAttribute(attr)));
       if (!el) return null;
       el.setAttribute('data-e2e-target', '1');
       el.scrollIntoView({ block: 'center' });
       return true;
     },
-    { attr }
+    { attr, value }
   );
   if (!found) return null;
   // 捲動會把新的佔位盒帶進「接近視野」而觸發載入，載完又把目標推走 ⇒ 要捲到
@@ -402,4 +411,34 @@ test.describe('黑名單快速新增 · 文章推文列（離線重放）', () =
     await page.locator('#blacklistUndo').getByRole('button', { name: await label(page, 'undo') }).click();
     await expect(byFollow).toHaveCount(followedCount);
   });
+});
+
+// 新格式推文的帳號位置依留言主題不同（單純易讀從第 0 欄起），右鍵要點在帳號上才有這幾項。
+test.describe('黑名單快速新增 · 新格式推文（離線重放）', () => {
+  async function openArticle(page, theme) {
+    await bootOffline(page, ptt);
+    await ptt.applyPrefs(page, { ...LIST_TAKEOVER_OFF, enableEasyReading: false });
+    await feedScreensUntil(page, modernComments, theme);
+  }
+
+  for (const [where, col, hit] of [
+    ['帳號第一個字', 0, true],
+    ['帳號最後一個字', 4, true],
+    ['帳號後面的內文', 7, false],
+  ])
+    test(`單純易讀主題：右鍵點${where} ⇒ ${hit ? '有' : '沒有'}加入黑名單`, async ({ page }) => {
+      await openArticle(page, 'simple');
+      const t = await targetAt(page, 'data-pusher', col, 'alice'); // 「alice: 第一則推文 …」
+      expect(t).not.toBeNull();
+      await rightClickTarget(page, t);
+      await expect(menu(page)).toBeVisible();
+      const item = menuItem(page, await label(page, 'cmenu_addAuthorBlacklist'));
+      if (!hit) {
+        await expect(item).toHaveCount(0);
+        return;
+      }
+      await expect(item).toContainText('alice');
+      await item.click();
+      await expect.poll(async () => String(await readPref(page, 'blacklist')).trim()).toBe('alice');
+    });
 });
