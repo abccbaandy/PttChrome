@@ -1,0 +1,81 @@
+/* 加入黑名單後的「復原」小卡（BlacklistUndo/index.jsx）。位置同圖片上傳的結果卡：右下角，讓開手機
+   底部工具列＋軟鍵盤與推文列（式子同 bottom_stack.aboveStackCss(16)，bottom_stack.test.js 對照）。
+   z-index 比上傳卡（1100）高一點：兩張同時在時，10 秒就收的這張在上面。 */
+.blacklistUndo {
+  position: fixed;
+  right: 16px;
+  bottom: max(
+    calc(var(--term-bottom-inset, 0px) + 16px),
+    calc(var(--bottom-stack-clear, 0px) + 8px)
+  );
+  z-index: 1105;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 10px 8px 10px 14px;
+  border: 1px solid #3f3f4a;
+  border-radius: 8px;
+  background: #26262d;
+  color: #eee;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  font:
+    14px/1.45 system-ui,
+    sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.blacklistUndoText {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 標題關鍵字可能是一整行標題：最多三行，不把按鈕擠出去。 */
+.blacklistUndoTitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.blacklistUndoHint {
+  margin-top: 2px;
+  color: #aaa;
+  font-size: 12px;
+}
+
+.blacklistUndoButton,
+.blacklistUndoClose {
+  flex: none;
+  min-height: 40px;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.blacklistUndoButton {
+  padding: 0 16px;
+  background: #1f3a57;
+  color: #8cc4ff;
+}
+
+.blacklistUndoButton:hover {
+  background: #28496d;
+}
+
+.blacklistUndoClose {
+  min-width: 40px;
+  background: none;
+  color: #bbb;
+}
+
+.blacklistUndoClose:hover {
+  background: #34343d;
+  color: #fff;
+}

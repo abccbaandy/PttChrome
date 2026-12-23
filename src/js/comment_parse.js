@@ -865,6 +865,16 @@ export function appendBlacklistEntry(existing, entry) {
   return base ? base + '\n' + trimmed : trimmed;
 }
 
+// 從名單字串拿掉一筆（appendBlacklistEntry 的反向，加入黑名單後的「復原」用）：同一套比對
+// （去頭尾空白、不分大小寫），其他行原樣保留。名單裡沒有這一筆 ⇒ null（不用存檔）。
+export function removeBlacklistEntry(existing, entry) {
+  const lower = (entry || '').trim().toLowerCase();
+  if (!lower) return null;
+  const lines = (existing || '').split('\n');
+  const kept = lines.filter((line) => line.trim().toLowerCase() !== lower);
+  return kept.length === lines.length ? null : kept.join('\n');
+}
+
 // Board list article sequence number (the leading numeric column, e.g.
 // " 352960 + 4 6/05 author title" → 352960). It is monotonic across the board, so
 // list easy reading uses it as the stable de-dup key when accumulating pages and as

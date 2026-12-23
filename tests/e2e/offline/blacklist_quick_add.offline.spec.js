@@ -122,6 +122,17 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
     await expect
       .poll(async () => (await readPref(page, 'blacklist')).toLowerCase())
       .toContain(t.value.toLowerCase());
+
+    // 「復原」卡：寫出帳號；捲動、按鍵不會收掉它；按下去那個人的列回到原處。
+    const undoCard = page.locator('#blacklistUndo');
+    await expect(undoCard).toContainText(t.value);
+    await undoCard.hover();
+    await page.mouse.wheel(0, 200);
+    await expect(undoCard).toBeVisible();
+    await undoCard.getByRole('button', { name: await label(page, 'undo') }).click();
+    await expect(undoCard).toHaveCount(0);
+    await expect.poll(noticeCnt).toBe(before);
+    expect((await readPref(page, 'blacklist')).toLowerCase()).not.toContain(t.value.toLowerCase());
   });
 
   test('標題欄右鍵 → Modal 預填完整標題 → 確認 → 通知列出現且 pref 落地', async ({ page }) => {
@@ -260,6 +271,12 @@ test.describe('黑名單快速新增 · 文章推文列（離線重放）', () =
 
     const t = await targetAt(page, 'data-pusher', 4); // col 4 ∈ id 欄 [3, 3+len)
     expect(t).not.toBeNull();
+    const pusherRows = () =>
+      page.evaluate(
+        (p) => document.querySelectorAll(`#mainContainer span[type="bbsrow"][data-pusher="${p}"]`).length,
+        t.value
+      );
+    const rowsBefore = await pusherRows();
     await rightClickTarget(page, t);
 
     const addLabel = await label(page, 'cmenu_addAuthorBlacklist');
@@ -269,20 +286,14 @@ test.describe('黑名單快速新增 · 文章推文列（離線重放）', () =
     await item.click();
 
     // 好讀模式 → 該 pusher 的推文整列移除。
-    await expect
-      .poll(() =>
-        page.evaluate(
-          (p) =>
-            document.querySelectorAll(
-              `#mainContainer span[type="bbsrow"][data-pusher="${p}"]`
-            ).length,
-          t.value
-        )
-      )
-      .toBe(0);
+    await expect.poll(pusherRows).toBe(0);
     await expect
       .poll(async () => (await readPref(page, 'blacklist')).toLowerCase())
       .toContain(t.value.toLowerCase());
+
+    // 復原 → 同樣多則推文回來。
+    await page.locator('#blacklistUndo').getByRole('button', { name: await label(page, 'undo') }).click();
+    await expect.poll(pusherRows).toBe(rowsBefore);
   });
 
   test(`推文者 id 右鍵 → 加入關注 → 該 pusher 的 id 上色、推文照常顯示 [${article && article.__file}]`, async ({ page }) => {

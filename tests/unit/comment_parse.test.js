@@ -22,6 +22,7 @@ import {
   parseListTitleRaw,
   listColRegion,
   appendBlacklistEntry,
+  removeBlacklistEntry,
   parseListArticleNum,
   parseListArticleNumLoose,
   isPinnedListRow,
@@ -282,6 +283,26 @@ describe("listColRegion（右鍵欄位判定）", () => {
     expect(listColRegion(30)).toBe("title"); // mark（□/R:/轉/鎖/ˇ）起點
     expect(listColRegion(79)).toBe("title");
     expect(listColRegion(0)).toBeNull();
+  });
+});
+
+describe("removeBlacklistEntry（加入黑名單後的復原）", () => {
+  test("只拿掉那一筆，其他行原樣（含空行、空白）", () => {
+    expect(removeBlacklistEntry("a\n  B \n\nc", "c")).toBe("a\n  B \n");
+    expect(removeBlacklistEntry("a\n  B \nc", "b")).toBe("a\nc");
+    expect(removeBlacklistEntry("foo", " FOO ")).toBe("");
+  });
+  test("整行相同才算：abc 不會連 abcd 一起刪", () => {
+    expect(removeBlacklistEntry("abcd\nabc", "abc")).toBe("abcd");
+  });
+  test("名單裡沒有／空字串 ⇒ null", () => {
+    expect(removeBlacklistEntry("foo", "bar")).toBeNull();
+    expect(removeBlacklistEntry("", "bar")).toBeNull();
+    expect(removeBlacklistEntry("foo\n", "")).toBeNull();
+    expect(removeBlacklistEntry(undefined, "bar")).toBeNull();
+  });
+  test("append 之後 remove 回到原本的名單", () => {
+    expect(removeBlacklistEntry(appendBlacklistEntry("a\nb", "c"), "c")).toBe("a\nb");
   });
 });
 

@@ -36,6 +36,7 @@ import MobileToolbar from "../MobileToolbar";
 import MobileAppBar from "../MobileAppBar";
 import HomeDashboard from "../HomeDashboard";
 import WhatsNewCard from "../WhatsNew";
+import BlacklistUndoCard from "../BlacklistUndo";
 import CommentFilterBar from "../CommentFilterBar";
 import SplitReader from "../SplitReader";
 import ArticleTools from "../ArticleTools";
@@ -55,6 +56,7 @@ import HelpMenu from "../HelpMenu";
 import { onPrefSaveImpl } from "./pref_save";
 import { readValuesWithDefault, writeValues } from "../../js/pref_storage";
 import * as prefSync from "../../js/pref_sync";
+import { savePrefValues } from "../../js/blacklist_undo";
 import {
   parseBlacklist,
   listColRegion,
@@ -151,14 +153,13 @@ const EVENT_KEY_BY_HOT_KEY = {
 // carries settings-modal-only side effects (modalShown/easy-reading re-entry).
 // appendBlacklistEntry returns null when the entry is already present/empty →
 // skip the whole pipeline (no updatedAt bump pinging other devices for nothing).
-const quickAddBlacklist = (pttchrome, prefKey, entry) => {
+// 黑名單（作者、標題）加完跳「復原」小卡；關注名單只標色、沒有東西會不見，不跳。
+export const quickAddBlacklist = (pttchrome, prefKey, entry) => {
   const values = readValuesWithDefault();
   const appended = appendBlacklistEntry(values[prefKey], entry);
   if (appended === null) return;
-  const newValues = { ...values, [prefKey]: appended };
-  writeValues(newValues);
-  prefSync.savePrefs(newValues);
-  pttchrome.onValuesPrefChange(newValues);
+  savePrefValues(pttchrome, { ...values, [prefKey]: appended });
+  if (prefKey !== "followList") pttchrome.blacklistUndo?.show(prefKey, entry);
 };
 
 // 指令面板切換安全模式：與設定頁同一條存檔管線（localStorage → 雲端同步 →
@@ -1984,6 +1985,7 @@ export const ContextMenu = ({ pttchrome }) => {
         onOpenSetting={onOpenSettingFromHome}
       />
       <WhatsNewCard pttchrome={pttchrome} />
+      <BlacklistUndoCard pttchrome={pttchrome} />
       <CommentFilterBar pttchrome={pttchrome} />
       <SplitReader pttchrome={pttchrome} />
       <ArticleTools pttchrome={pttchrome} />
