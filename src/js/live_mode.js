@@ -36,7 +36,7 @@ const LIVE_STATUS_RE = /^ 實況中 (-?)(\d+):(\d\d) \[\+(\d+)\] /;
 
 // 底列是不是實況狀態列。回 { elapsedSec, received, canComment, bell } 或 null。
 //   elapsedSec：倒數中是負的。
-//   canComment：part2 有沒有「(X)留言」（hooks->comment 不存在的 pager 不印）。
+//   canComment：part2 有沒有「(X)留言」，舊留言系統是「(X)推文」（hooks->comment 不存在的 pager 不印）。
 //   bell：鈴聲[打開] ⇒ true、[關閉] ⇒ false、看不到（被截）⇒ null。
 export function parseLiveStatusRow(text) {
   const s = String(text || '');
@@ -49,7 +49,7 @@ export function parseLiveStatusRow(text) {
   return {
     elapsedSec: m[1] ? -sec : sec,
     received: parseInt(m[4], 10),
-    canComment: s.indexOf('(X)留言') >= 0,
+    canComment: /\(X\)(?:留言|推文)/.test(s),
     bell
   };
 }

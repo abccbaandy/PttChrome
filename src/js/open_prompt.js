@@ -38,9 +38,9 @@ function activityAlertOn(buf) {
 }
 
 // 底列是不是 live_check_repeat 那一題（「要直接進入實況模式看新推文嗎？ [Y/n]: 」）。
-// 只比字樣的前半：[Y/n] 與後面的游標欄是 vans 的固定格式，字樣本身才是指紋。
+// 新留言系統問的是「看新留言嗎」（livepost.c 的 COMMENT_STR）。只比字樣的前半：[Y/n] 與後面的游標欄是 vans 的固定格式，字樣本身才是指紋。
 export function isLiveRepeatPrompt(lastRowText) {
-  return /要直接進入實況模式看新推文嗎/.test(String(lastRowText || ''));
+  return /要直接進入實況模式看新(?:推文|留言)嗎/.test(String(lastRowText || ''));
 }
 
 // 婉拒的答案。vans 是 vgets(buf, 3, VGET_LOWERCASE)：要帶 ⏎ 才送出，答案不是 'n' 就進實況。
