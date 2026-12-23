@@ -29,8 +29,9 @@ import { keyboardSample } from './debug_recorder';
 export const SETTLE_MS = 1000;
 export const PUT_BACK_MS = 1000;
 export const MAX_CLOSES = 2;
-// 上次收掉之後安靜了這麼久，才算另一次。
-export const QUIET_MS = 5000;
+// 上次收掉之後安靜了這麼久，才算另一次。放回焦點若會再引出鍵盤，一兩百毫秒內就看得到；
+// 設太長的話，使用者幾秒內切出切回第三次就沒人收了。
+export const QUIET_MS = 1500;
 // 實體鍵盤剛按過鍵：這時出現的是輸入法自己的視窗（選字列）。
 export const HARD_KEY_MS = 2000;
 // 收一次之後隔多久看它真的關了沒（鍵盤動畫約 0.3 秒）。
@@ -119,6 +120,7 @@ export function installKeyboardOnReturn(app, win, doc) {
   const leave = function() {
     if (!app.mobile || away === 'open') return;
     clearSuspect();
+    closes = 0;
     const el = d.activeElement;
     if (settling) {
       // 才剛回來、焦點還沒放回就又離開了：維持收起來的狀態。

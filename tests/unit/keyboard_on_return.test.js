@@ -287,7 +287,8 @@ describe("鍵盤自己出現（沒有人要它）", () => {
     expect(b).toHaveBeenCalledTimes(MAX_CLOSES);
   });
 
-  test("隔一段時間再切出切回 ⇒ 照樣收", () => {
+  test("REGRESSION：每隔幾秒切出切回一次，第三次以後也照樣收", () => {
+    expect(QUIET_MS).toBeLessThanOrEqual(2000);
     const { input, inset } = makeStage();
     const blur = vi.spyOn(input, "blur");
     for (let i = 1; i <= 4; ++i) {
