@@ -1670,8 +1670,8 @@ TermBuf.prototype = {
     return this._isTextArea(last) ? 'textArea' : null;
   },
 
-  // PTT 的多行文字區（vtuikit.c#vtextarea：留言、修改留言、檢舉理由、投票意見）：提示列（push_screen.js）在游標上面。底列是已知的狀態列 ⇒ 那一行只是文章或
-  // 列表的內容。每幀、每次滑鼠移動都會問 ⇒ 先看列首幾格，像才讀整列。
+  // PTT 的多行文字區（vtuikit.c#vtextarea：留言、修改留言、檢舉理由、投票意見）：提示列（push_screen.js）
+  // 在游標上面。底列是已知的狀態列 ⇒ 那一行只是文章或列表的內容。每幀、每次滑鼠移動都會問 ⇒ 先看列首幾格，像才讀整列。
   _isTextArea: function(last) {
     if (parseStatusRow(last) || footerCaption(last) != null) return false;
     for (var y = this.cur_y - 1; y >= 0; --y)
