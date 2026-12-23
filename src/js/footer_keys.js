@@ -292,9 +292,11 @@ export function parseFunctionKeys(chars) {
 // promptKind（buf.promptKind()）：PTT 正在等使用者回答（isPromptPending）時，畫面上其餘的提示列
 // 都是殘影，點下去的鍵會被當成答案 ⇒ 一顆都不畫。唯一例外是推文型別選單與評分選單：它們就畫在
 // 最後一列、是單鍵 vkey（bbs.c#recommend／vote_post_prompt），那一列的 [1] 是真的選項 ⇒ 只掃最後一列。
+// 底列指令列（footerSelect：快速切換、文章資訊）同樣是最後一列的單鍵選項。
+const LAST_ROW_CHOICES = ['typeMenu', 'ratingMenu', 'footerSelect'];
 export function functionKeyRows(pageState, rows, menuScreen, promptKind) {
   if (!rows || rows < 2) return null;
-  if (promptKind) return promptKind === 'typeMenu' || promptKind === 'ratingMenu' ? [rows - 1] : null;
+  if (promptKind) return LAST_ROW_CHOICES.indexOf(promptKind) >= 0 ? [rows - 1] : null;
   switch (pageState) {
     // 1 MENU（看板列表／信件列表／精華區；選單見上）、2 LIST（文章列表）、4 LIST 變體：
     // 提示列在 row 1（read.c#read_header / board.c#brdlist_foot 的 VS_SUB_HEADER），vs_footer 在最後一列。

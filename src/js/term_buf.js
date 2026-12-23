@@ -26,7 +26,7 @@ import { isFooterWaterball, isMenuUnderWaterball } from './waterball_row';
 import { isMailListFooter, isMailListRows, mailHeaderRow, MAIL_HEADER_SCAN_ROWS } from './mail_list';
 import { isEssenceItemRow, isEssenceListFooter, isEssenceMouseFooter, isEssenceListRows, ESSENCE_HEADER_SCAN_ROWS } from './essence_list';
 import { CLASS_ROOT_FIRST_ROW, isClassRootFooter, isClassRootRows } from './class_root';
-import { footerCaption, isArticleListFooter, isBoardListFooter, isEditorFooter } from './screen_captions';
+import { footerCaption, footerSelectCaption, isArticleListFooter, isBoardListFooter, isEditorFooter } from './screen_captions';
 import {
   ARCHIVE_LIST,
   BOARD_LIST,
@@ -1650,22 +1650,26 @@ TermBuf.prototype = {
   // 或 chat.c 的聊天畫面（輸入欄沒有反白；點列送的 ↑⏎ 會把輸入歷史送給對方），
   // 或舊版一對一水球名單（wmsg.c#ofo_my_write 的 vkey：↑↓ 換人，其他鍵開始寫訊息給那個人），
   // 或多行文字區（vtuikit.c#vtextarea，新留言系統的留言、檢舉理由、投票意見…：游標停在已打文字後面的普通空白；↑↓← 在草稿裡移動、⏎ 換行）。
+  // 或底列指令列（psb.c#cmd_footer_select：Ctrl-Z「快速切換」、Q「文章資訊」；沒綁的鍵＝取消並丟掉 ⇒ 點列送的第一個方向鍵被吃掉）。
   // 這幾種畫面上方都是殘影、pageState 也黏在原畫面 ⇒ 滑鼠點列／游標底色／功能鍵都不該
   // 生效（resolveMouseRegion、resolveHighlightRow 的 inputPrompt）。nav_key_gate 另外
-  // 分兩個 reason 回報，判準相同（評分選單、水球名單除外：返回手勢的 ← 在那裡就是取消）。
+  // 分兩個 reason 回報，判準相同（評分選單、水球名單、底列指令列除外：返回手勢的 ← 在那裡就是取消）。
   isPromptPending: function() {
     return this.promptKind() !== null;
   },
 
   // 上面那件事的細分：'input'（反白輸入欄）｜'chat'（chat.c 的聊天畫面）｜'typeMenu'
-  // （推文型別選單）｜'ratingMenu'（% 的評分選單）｜'ofoReply'（舊版水球名單）｜'textArea'（多行文字區）｜null（沒在等）。**條件只列在這裡**：需要分辨是
-  // 哪一種的呼叫端（footer_keys.functionKeyRows：兩種選單自己那一列的 [1] 是真的選項，要留著）用它，
+  // （推文型別選單）｜'ratingMenu'（% 的評分選單）｜'ofoReply'（舊版水球名單）｜'textArea'（多行文字區）
+  // ｜'footerSelect'（底列指令列）｜null（沒在等）。**條件只列在這裡**：需要分辨是
+  // 哪一種的呼叫端（footer_keys.functionKeyRows：選單自己那一列的選項是真的，要留著）用它，
   // 不要各自再列一次。
   promptKind: function() {
     if (this.isCursorOnInputField()) return 'input';
+    var last = this.getRowText(this.rows - 1, 0, this.cols);
+    // 聊天室裡按 Ctrl-Z 也是它 ⇒ 排在聊天畫面之前。
+    if (footerSelectCaption(last)) return 'footerSelect';
     if (this.isChatWindowNow()) return 'chat';
     if (isOfoReplyScreen(this.getRowText(0, 0, this.cols), this.getRowText(1, 0, this.cols))) return 'ofoReply';
-    var last = this.getRowText(this.rows - 1, 0, this.cols);
     var kind = classifyPushScreen([last], 1).kind;
     if (kind === 'typeMenu' || kind === 'ratingMenu') return kind;
     return this._isTextArea(last) ? 'textArea' : null;

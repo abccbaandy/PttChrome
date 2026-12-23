@@ -32,6 +32,10 @@
 //    發信，`[Y/n]` 是 Y、暫存檔的 `(0-9)[0]` 是讀進 0 號。所以只有提示看得出空答案＝不做
 //    才送 ^C（emptyAnswerCommits），其餘不關（認不出 ⇒ 原生，使用者自己按鍵）。
 //
+// D. 底列指令列（psb.c#cmd_footer_select，screen_captions.footerSelectCaption）：Ctrl-Z「快速切換」、新留言
+//    系統的 Q「文章資訊」。vkey() 一次，沒綁的鍵＝取消並丟掉。兩邊都沒綁空白 ⇒ 一樣送空白關掉。
+//    **不可以送 q**：「文章資訊」不分大小寫比對，q＝Q＝切換成價格列表。
+//
 // ---- 為什麼不可以「點空白就送一個安全鍵」----
 // **沒有安全鍵**。`Ctrl-C` 在文章列表是 ClearTagList()（mbbsd/read.c#read_cmds → read_cmd_clear_tag，
 // 清掉標記清單）；空白鍵在文章裡是翻頁。所以一定要先確定框存在，
@@ -46,6 +50,7 @@
 // （只換指標）。unit 守護 tests/unit/screen_dismiss.test.js。
 
 import { parseVmsgText } from './push_screen';
+import { footerSelectCaption } from './screen_captions';
 
 // vgetstring 的 Ctrl-C：清空 buf 並 abort（vtuikit.c#vgetstring_sz）⇒ getdata 回 0
 // ⇒ 呼叫端當取消，不寫入任何東西。
@@ -56,6 +61,7 @@ export const KEY_DISMISS = ' ';
 
 export const DISMISS_ANY_KEY = 'anyKey';
 export const DISMISS_INPUT = 'inputField';
+export const DISMISS_FOOTER_SELECT = 'footerSelect';
 
 // include/vtuikit.h#VMSG_PAUSE。padding 是 VMSG_PAUSE_PAD("▄")，這裡只比對
 // 訊息本體（用 indexOf，不管左右填了幾格、也不管 `▄` 在 b2u 之後長什麼樣）。
@@ -126,6 +132,8 @@ export function resolveDismiss(input) {
     return { kind: DISMISS_ANY_KEY, bytes: KEY_DISMISS };
   if (parseVmsgText(last) !== null)
     return { kind: DISMISS_ANY_KEY, bytes: KEY_DISMISS };
+  if (footerSelectCaption(last))
+    return { kind: DISMISS_FOOTER_SELECT, bytes: KEY_DISMISS };
   return null;
 }
 

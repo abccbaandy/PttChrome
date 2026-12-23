@@ -452,7 +452,7 @@ row0 是各自的標題（`【工具程式】`、`(U)ser 個人設定區`…）�
 | `vgetstring` 輸入欄 | 清空 ＋ abort ＝ 取消（**要的行為**） | `vtuikit.c:1346` |
 | `pressanykey` / `vmsg` | 當成一個按鍵收掉（可以，但慣例用空白鍵） | `vtuikit.c:445` |
 | `b_config` 的「若要進行修改請按 Ctrl-P，其它鍵直接離開。」 | `!= Ctrl('P')` ⇒ `return FULLUPDATE`＝離開 | `board.c:603-605` |
-| `menu.c:232` 的 `★快速切換:` footer | `k < ' '` ⇒ `return 0`＝取消 | `menu.c:234-236` |
+| 底列指令列（`psb.c#cmd_footer_select`：Ctrl-Z「快速切換」、新留言系統的 Q「文章資訊」；舊版是 `★快速切換:` footer） | 沒綁的鍵＝取消並丟掉；空白也是 | `menu.c#ZA_Select`、`bbs.c#view_postinfo` |
 | 推文型別選單 `您覺得這篇文章 …[1]?` | `type=vkey()`，非數字 ⇒ `RECTYPE_DEFAULT`，**不是取消，會前進到內容輸入欄** | `bbs.c:3000-3004` |
 | **文章列表（無 prompt）** | `read.c:950` `case Ctrl('C'):` **清空標記清單** `ClearTagList()` ⇒ **有副作用** | `mbbsd/read.c:950-955` |
 
@@ -555,6 +555,7 @@ client 端自動收掉見 `docs/board-note-skip.md`。
   - **信箱轉錄不擋**（`mail.c:2067`：`※ [本文轉錄自 <id> 信箱]` ＋ `b_suckinfile` 整封信 ＋ `addforwardsignature`）：原文可以來自同一個看板，轉錄文本身沒有網址列 ⇒ 看板守門失效，要靠列首的「※ [本文轉錄自」標頭判（`aid_parse.isCrossPostHeaderLine`）。三種標頭寫法：`bbs.c:2212`（看板 ＋ `#aid`）、`bbs.c:2195`（某隱形看板）、`mail.c:2067`（信箱）。
 - **MODE_SELECT 下數值仍正確**：`view_postinfo` 讀的是 `fhdr->filename`（篩選清單的 record 帶的是真實檔名），不碰 `bbs.c:3732` 註記會亂掉的 `multi`。
 - **收尾 `pressanykey()`（`bbs.c:3773`）＝ `vmsg(NULL)`（`proto.h:636`／`vtuikit.c:439-455`）吃掉正好一個鍵**，然後 `FULLUPDATE`。
+  - **新留言系統（`CONFIG_RATING`）的收尾不是 pressanykey**，是底列指令列（`cmd_footer_select_cmd("文章資訊", …)`）：Q 價格列表、C 留言數列表、V 推噓明細、X 轉錄記錄、h 說明、← 離開，**不分大小寫**；其餘任何鍵取消、那個鍵丟掉 ⇒ 一樣用空白關（`screen_captions.isPostInfoFooter`）。
   - **框畫在「剛離開的文章畫面」上**（`view_postinfo` 用 `grayout()` 壓灰背景），要等 `pressanykey` 收掉後才由 `read_post` 的 `return FULLUPDATE` 重繪**列表** ⇒ 框在時 client 看到的底色仍是文章。
   - client 三條硬規則：
     ① 這個交易**不可帶 `fullRepaint`**：判定一律靠內容，多送一個 `\f` 只會讓 settle 幀的意義變模糊。

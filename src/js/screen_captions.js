@@ -63,6 +63,28 @@ export function isEditorFooter(lastRowText) {
   return EDITOR_CAPTIONS.indexOf(footerCaption(lastRowText)) >= 0 && EDITOR_STATUS_BOX_RE.test(lastRowText);
 }
 
+// 「只等一個鍵」的底列指令列（psb.c#cmd_footer_select，CONFIRMED 讀碼 @ 0c331dc；全 source 只有這兩處）：
+//   menu.c#ZA_Select（Ctrl-Z）  " 快速切換  (b)文章列表 (c)分類 … (←)離開 "
+//   bbs.c#view_postinfo（Q；CONFIG_RATING）" 文章資訊  (Q)價格列表 (C)推噓列表 … (←)離開 (h)說明 "
+// 只重畫底列、上面的畫面原樣留著，vkey() 一次：綁了的鍵執行，**其餘任何鍵都是取消，那個鍵丟掉**。
+// 舊版 ZA_Select 是 vs_footer("★快速切換:", " (b)文章列表 …") ＋ vkey()，沒有「(←)離開」。
+// 兩個要素：行首 caption ＋ 右端固定的離開鈕（舊版是緊接著的第一個選項）。
+const FOOTER_SELECT_RE = /^\s*(快速切換|文章資訊)\s.*\(←\)離開(?:\s+\(h\)說明)?\s*$/;
+const OLD_ZA_FOOTER_RE = /^\s*★快速切換[:：]\s*\(b\)文章列表/;
+
+// 底列是哪一種 cmd_footer_select：'快速切換'｜'文章資訊'；不是回 null。
+export function footerSelectCaption(lastRowText) {
+  if (!lastRowText) return null;
+  const m = FOOTER_SELECT_RE.exec(lastRowText);
+  if (m) return m[1];
+  return OLD_ZA_FOOTER_RE.test(lastRowText) ? '快速切換' : null;
+}
+
+// Q 文章資訊框開著（新留言系統的版本；舊版底列是「請按任意鍵繼續」）。
+export function isPostInfoFooter(lastRowText) {
+  return footerSelectCaption(lastRowText) === '文章資訊';
+}
+
 // 文章列表的子模式：搜尋結果（MODE_SELECT）與文摘（MODE_DIGEST）。獨立的編號空間、
 // `#` AID 搜尋被拒（read.c select_by_aid）；在列表上 ← 只離開子模式（read_cmd_quit）。
 // 舊版 caption 一律「文章選讀」分不出來 ⇒ 不算（已知限制）。

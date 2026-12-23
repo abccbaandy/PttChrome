@@ -35,7 +35,7 @@
 // 而且欄位還是空的——使用者自己打了一半，就不替他加字。
 // vgets 一律要 ⏎ 才收（vtuikit.c#vgetstring），所以送「字＋⏎」。
 
-import { resolveDismiss, emptyAnswerCommits, yesNoDefault, DISMISS_ANY_KEY, KEY_DISMISS, KEY_ABORT } from './screen_dismiss';
+import { resolveDismiss, emptyAnswerCommits, yesNoDefault, DISMISS_ANY_KEY, DISMISS_FOOTER_SELECT, KEY_DISMISS, KEY_ABORT } from './screen_dismiss';
 import { parsePostInfoAid, parsePostInfoUrl } from './aid_parse';
 
 const REPLY_PROMPTS = Object.freeze([
@@ -276,7 +276,7 @@ export function promptPanelFromBuf(buf, prefs) {
     cursorOnInputField: false,
     lastRowText: buf.getRowText(buf.rows - 1, 0, buf.cols)
   });
-  if (!d || d.kind !== DISMISS_ANY_KEY) return null;
+  if (!d || (d.kind !== DISMISS_ANY_KEY && d.kind !== DISMISS_FOOTER_SELECT)) return null;
   const cont = item(KEY_DISMISS, '', { key: '', labelKey: 'promptChoices_continue', isDefault: true, enter: false });
   const info = p.mobilePostInfoActions ? postInfoOnScreen(buf) : null;
   if (info) {
@@ -294,6 +294,8 @@ export function promptPanelFromBuf(buf, prefs) {
       ]
     };
   }
+  // 底列指令列（快速切換、認不出 AID 的文章資訊框）：那一列本身就是可點的選項，不用面板蓋掉它。
+  if (d.kind === DISMISS_FOOTER_SELECT) return null;
   return {
     kind: 'anyKey',
     title: '',
@@ -304,7 +306,7 @@ export function promptPanelFromBuf(buf, prefs) {
 }
 
 // ---- P92：Q 文章資訊框（bbs.c#view_postinfo）上的複製／分享 ----
-// 框是 pressanykey 畫面（上面已確定底列是按任意鍵）。認得出「文章代碼(AID): #xxxxxxxx (板名)」
+// 框是 pressanykey 畫面，新留言系統是底列指令列「文章資訊」（上面已確定底列是這兩種）。認得出「文章代碼(AID): #xxxxxxxx (板名)」
 // 才給（aid_parse.parsePostInfoAid，同 aid_navigation.postInfoAnswer）；板名印成「不明」時由同框
 // 第二列的網址補。少一樣（沒 AID、沒板名）⇒ null ＝照舊只有「繼續」。三顆都**不送任何 byte**：
 // 只讀畫面上已經印出來的字，交給 deep_link_controller 組字（同右鍵「複製本篇連結」的格式）。

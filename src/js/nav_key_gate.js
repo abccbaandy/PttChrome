@@ -29,6 +29,8 @@ export function navKeyBlockReason(core) {
   if (!core.conn || !core.conn.isConnected) return 'disconnected';
   const buf = core.buf;
   if (!buf) return 'noBuf';
+  // 底列指令列（快速切換、文章資訊）：← 綁的就是「離開」，不看殘影的 pageState（從文章裡按 Q 時是 5）。
+  if (typeof buf.promptKind === 'function' && buf.promptKind() === 'footerSelect') return null;
   // 畫面事實一律讀這一幀的畫面物件（screen_model.js，docs/screen-model.md）：與長推文攔截
   // （long_push_gate.pushGateFacts）同一幀讀到同一份底列／輸入框事實。
   const screen = screenOf(buf);

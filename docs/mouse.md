@@ -103,7 +103,8 @@ PTT server 時整張表都不作數，一律回 `NONE`。一條早退同時關�
 `bbs.c#vote_post_prompt`，⏎／空白＝推，方向鍵只收掉選單 ⇒ 點列送的 ↑×N＋⏎ 第一個 ↑ 被吃掉，剩下的從列表
 真正的游標走、開錯文章），或 chat.c 的聊天畫面（`isChatWindowNow()`，下一段），或舊版一對一水球名單
 （`waterball_reply.isOfoReplyScreen`，row 0「丟<id>:」＋row 1「↑反擊對象↓」；`wmsg.c#ofo_my_write` 的 `vkey`：
-↑↓ 換人、← 離開，其他鍵一律開始寫訊息給目前那位）。
+↑↓ 換人、← 離開，其他鍵一律開始寫訊息給目前那位），或底列指令列 `footerSelect`（`screen_captions.footerSelectCaption`：Ctrl-Z
+「快速切換」、新留言系統的 Q「文章資訊」；`psb.c#cmd_footer_select` 只等一個鍵，沒綁的鍵＝取消並丟掉）。
 **`isChatWindowNow()`**（`waterball_reply.isChatWindowScreen`）：水球訊息視窗（^R、「和對方聊天」）與聊天室的輸入欄是
 `VGET_TRANSPARENT`，沒有反白 ⇒ 下面那條顏色判準認不出來，`pageState` 又從前一個畫面黏著。點列送的 ↑ 是叫回輸入歷史
 （一對一選人時是換人）、⏎ 是送出 ⇒ 會把以前打過的字送給對方。認 row 0 標題＋row 1（分頁列／分隔線）＋輸入列上方的
@@ -972,7 +973,7 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 殘影，點了送出的鍵一律被當成「推」、前進到內容列。選單自己那一列的 `[1]` 是真的選項 ⇒ 留著。評分選單（`vote_post_prompt`）同樣處理。
 
 ⇒ `functionKeyRows` 吃 `buf.promptKind()`（`isPromptPending()` 的細分，各種 prompt 的條件只列在那裡）：
-`typeMenu`／`ratingMenu` 只掃最後一列，`input`／`chat`／`ofoReply`／`textArea`（多行文字區：留言、修改留言、檢舉理由、投票意見）一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
+`typeMenu`／`ratingMenu`／`footerSelect` 只掃最後一列（那一列是真的選項），`input`／`chat`／`ofoReply`／`textArea`（多行文字區：留言、修改留言、檢舉理由、投票意見）一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
 （底列是狀態列時不可能是這兩種選單）。**呼叫端不要自己列舉有哪幾種 prompt**。這與 `resolveMouseRegion` 的
 `inputPrompt` 早退、`cursor_highlight` 的 `inputPrompt`、`nav_key_gate` 的同一條判斷
 **是同一個事實**，四處一致才守得住。守護：`tests/unit/fnkeys_input_field_gate.test.js`
@@ -991,6 +992,7 @@ pageState 5 走 `default`、對 `inputPrompt` 更是整幀早退，使用者只�
 |---|---|---|---|
 | pressanykey | 含 `請按任意鍵繼續`（`VMSG_PAUSE`，左右是 `▄` padding） | **空白鍵** | `proto.h:657` `pressanykey()=vmsg(NULL)` → `vtuikit.c:328` |
 | vmsg 橫幅 | ` ◆ <訊息>` ＋右靠 ` [按任意鍵繼續]`（`push_screen.parseVmsgText`） | **空白鍵** | `vtuikit.c:439-455`、`vtuikit.h:41-42` |
+| 底列指令列 | 行首「快速切換」或「文章資訊」＋右端「(←)離開」（舊版「★快速切換: (b)文章列表」），`screen_captions.footerSelectCaption` | **空白鍵**（兩邊都沒綁；**不可以送 q**，「文章資訊」的 q＝Q＝切成價格列表） | `psb.c#cmd_footer_select` |
 | vgetstring 輸入欄 | `buf.isCursorOnInputField()`（游標格白底黑字、該列非整列反白） | **`Ctrl-C`**（`\x03`），但**空答案會做事的不關**（`emptyAnswerCommits`） | `vtuikit.c:1346` `case Ctrl('C')` ⇒ abort ⇒ `getdata` 回 0、答案是空字串 |
 
 判斷順序**輸入欄優先**：`vans`／`getdata` 的提示與訊息列長得像，但游標在不在反白欄
