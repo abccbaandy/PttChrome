@@ -1391,7 +1391,7 @@ LongPushSession.prototype = {
     const self = this;
     this._step({
       kind: 'longpush-relocate-aid',
-      // 文摘的 G AID 在完整列表上 # 會靜默停在原處（aid_codec.toPostAid）。
+      // 舊文摘的 G AID 原樣送 # 會跳過板上的原文、開到文摘副本 ⇒ 換回 M（aid_codec.toPostAid）。
       keys: '#' + toPostAid(this._anchor.aid) + '\r',
       fullRepaint: true,
       failMsg: '找不到原本那篇文章',

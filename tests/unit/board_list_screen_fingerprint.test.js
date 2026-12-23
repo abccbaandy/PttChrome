@@ -1,13 +1,8 @@
 // @unit-env browser
 // 「這一幀是不是看板列表」的指紋（`buf.isBoardListScreen`）。
 //
-// 為什麼需要它：pageState 1 底下有兩種完全不同的畫面，而它們的 Home/End 在 PTT 端
-// **語意相反** ——
-//   看板列表 mbbsd/board.c:1830,1768 → `num = 0` / `num = brdnum - 1`（第一個／
-//                                       最後一個看板，＝使用者預期的跳頁）
-//   主功能表 mbbsd/menu.c:508,517    → `++i` / `--i`（下一項／上一項，與
-//                                       KEY_PGUP/KEY_PGDN 同一組）
-// ⇒ 邊緣點擊翻頁（mouseEdgePaging）只能給前者，判準就是這支。
+// 為什麼需要它：pageState 1 底下有看板列表與主功能表兩種完全不同的畫面，邊緣點擊翻頁
+// （mouseEdgePaging）只給前者（理由見 docs/mouse.md 紅線 2），判準就是這支。
 //
 // 指紋出處 board.c:1279 的標題 `【看板列表】`，與 board_list_parse
 // .classifyBoardListScreen 的第一條判斷**同一個事實、同一種取字方式**

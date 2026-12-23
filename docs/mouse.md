@@ -246,11 +246,11 @@ term.ptt.cc 原版把畫面切成六個區域；本 client 除了中間的 `ente
    裸送 byte 在列表好讀底下＝交易中途插隊（v5 禁止）。守護
    `tests/unit/mouse_edge_send.test.js`。
 
-2. **主功能表不給**（pageState 1 只在看板列表成立）。依據 `mbbsd/menu.c:508,517`：
-   主功能表的 `KEY_HOME`／`KEY_PGUP` 是**下一項**、`KEY_END`／`KEY_PGDN` 是**上一項**，
-   點「跳第一頁」會做出相反的事。看板列表則是真的跳（`board.c:1830,1768`
-   `num = 0` / `brdnum-1`），文章列表 `read.c:893,898`、文章內 `pmore.c#pmore_cmd_home`／`pmore_cmd_end`
-   （`mf_goTop` / `mf_goBottom`）都對得上。判準是標題列的 `【看板列表】`（走 `screen_titles.js#rowHasTitle`，兼容去括號形狀）
+2. **主功能表不給**（pageState 1 只在看板列表成立）：選單只有一頁，沒有東西可翻；右緣翻頁區還會吃掉選單項
+   右半邊的可點範圍。鍵的語意也不可靠：現行 `menu.c#menu_nav_cmds` 的 `KEY_HOME`／`KEY_PGUP` 是第一項、
+   `KEY_END`／`KEY_PGDN` 是最後一項，舊版伺服器卻是下一項／上一項。看板列表（`board.c#board_cmd_home`／
+   `board_cmd_end`）、文章列表（`read.c`）、文章內（`pmore.c#pmore_cmd_home`／`pmore_cmd_end`）
+   則是真的跳第一／最後。判準是標題列的 `【看板列表】`（走 `screen_titles.js#rowHasTitle`，兼容去括號形狀）
    （`term_buf.isBoardListScreen`，與 `board_list_parse.classifyBoardListScreen`
    的第一條判斷同一個指紋）。
    選單（主功能表與 domenu 子選單）另有一條：**只有選單項列可點／上底色**，上半的 ANSI 圖／心情點播／

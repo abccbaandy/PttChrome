@@ -2010,7 +2010,7 @@ AidNavigation.prototype = {
   // the ★pinned case) lives in aidSearchLanded, shared with long_push_session.
   _enqueueAidSearch: function(run) {
     const self = this;
-    // 文摘的 G AID 在完整列表上 # 會靜默停在原處（aid_codec.toPostAid）。
+    // 舊文摘的 G AID 原樣送 # 會跳過板上的原文、開到文摘副本 ⇒ 換回 M（aid_codec.toPostAid）。
     const aid = toPostAid(run.target.aid);
     this._queue.enqueue({
       keys: '#' + aid + '\r',

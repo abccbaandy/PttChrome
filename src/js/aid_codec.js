@@ -96,10 +96,10 @@ export function aidToFn(aid) {
 }
 
 // 文摘 AID（G 檔名，type 1）→ 原文 AID（M，type 0）；其他原樣交回。
-// 文摘裡按 Q 拿到的是 G：bbs.c#good_post 只把原文檔名首字換成 G 複製一份，時間戳與 hex
-// 都一樣。完整列表上 `#<G>` 在新版 read.c 是靜默失敗（select_by_aid 在 fn_mandex 找到後
-// 只設 default_ch=Tab，read_cmd_aid 沒用它 ⇒ 不切文摘、游標不動、沒有錯誤訊息），舊版則會
-// 切進文摘；`#<M>` 兩版都落在原文。所以送 `#` 或組網址前一律換成 M。
+// 現在的文摘是精華區目錄（bbs.c#good_post → gem_digest_add），副本沿用原文的 M 檔名；G 是舊版
+// 文摘的檔名（只差首字，時間戳與 hex 都一樣），舊 AID 還會出現。read.c#select_by_aid 先找置底、
+// 再找看板列表（只收 M），都沒有才把首字換成 M 去文摘開副本 ⇒ 原樣送 `#<G>` 會跳過板上的原文。
+// 舊版：`#<G>` 切進文摘或停在原處。所以送 `#` 或組網址前一律換成 M。
 export function toPostAid(aid) {
   const fn = aidToFn(aid);
   if (!fn || fn.charAt(0) !== "G") return aid;

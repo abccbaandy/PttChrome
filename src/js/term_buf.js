@@ -1733,11 +1733,9 @@ TermBuf.prototype = {
   },
 
   // pageState 1 底下有兩種完全不同的畫面：看板列表（mbbsd/board.c#show_brdlist）
-  // 與主功能表（mbbsd/menu.c）。它們的 Home/End 在 PTT 端語意相反 —— 看板列表是
-  // 「第一個／最後一個看板」（board.c#board_cmd_home／board_cmd_end），主功能表舊版是
-  // 「下一項／上一項」（與 PGUP/PGDN 同一組）⇒ 邊緣翻頁區只能給前者。
-  // 註：upstream 4784fab4 的 menu.c#menu_cmds 已改成 Home/PgUp→menu_cmd_home（第一項）、
-  // End/PgDn→menu_cmd_end（最後一項），與看板列表同義；線上版是否已上線未驗，判準照舊。
+  // 與主功能表（mbbsd/menu.c）。邊緣翻頁區只給前者：選單只有一頁、沒有東西可翻，右緣翻頁帶
+  // 還會吃掉選單項；選單的 Home/End 在舊版伺服器又是「下一項／上一項」（現行 menu.c#menu_nav_cmds
+  // 是第一項／最後一項，跟看板列表的 board.c#board_cmd_home／board_cmd_end 同義）。
   //
   // 指紋只看標題列，出處 board.c#brdlist_header 的 redraw_title("看板列表", …) ⇒ `【看板列表】`（board_list_parse
   // .classifyBoardListScreen 的第一條判斷也是它）。只有 pageState 1 會問，其餘畫面
@@ -1898,7 +1896,7 @@ TermBuf.prototype = {
       edgePaging: !!(
         this.useMouseBrowsing && this.view && this.view.mouseEdgePaging
       ),
-      // pageState 1 的兩種畫面在 PTT 端的 Home/End 語意相反，只有看板列表能用
+      // pageState 1 的兩種畫面只有看板列表給邊緣翻頁區
       // （見 mouse_regions.listEdgeRegion 的註解）。
       boardList: this.isBoardListScreen(),
       menuScreen: menuScreen,

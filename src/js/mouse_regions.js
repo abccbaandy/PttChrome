@@ -211,9 +211,9 @@ export function visibleHintBand(region) {
 // 列表（pageState 2/4）與看板列表（pageState 1）的邊緣區。回 null ＝這一格不是邊緣
 // 區，交回原本的決策。bodyTop／bodyBottom 是該畫面「內文列」的開區間邊界。
 //
-// 主功能表（pageState 1 但不是看板列表）**不走這裡**：mbbsd/menu.c:508,517 的
-// KEY_HOME／KEY_PGUP 是「下一項」、KEY_END／KEY_PGDN 是「上一項」，做出來的事與
-// 使用者點「跳第一頁」的預期相反。呼叫端用 `boardList` 把它擋掉。
+// 主功能表（pageState 1 但不是看板列表）**不走這裡**：選單只有一頁、沒有東西可翻，
+// 右緣翻頁帶還會吃掉選單項；Home／End 的語意新舊版伺服器也不同（menu.c#menu_nav_cmds 是
+// 第一項／最後一項，舊版是下一項／上一項）。呼叫端用 `boardList` 把它擋掉。
 function listEdgeRegion(row, col, rows, cols, bodyTop, bodyBottom) {
   if (!(row >= 0 && row < rows)) return null;
   if (row === 0)
@@ -268,7 +268,7 @@ function listEdgeRegion(row, col, rows, cols, bodyTop, bodyBottom) {
 //   edgePaging     邊緣翻頁區（pref mouseEdgePaging，同樣已 and 過總開關）。
 //                  **不傳＝關**，整張表逐格等同 2026-09 找回這些區域之前。
 //   boardList      這一幀是不是看板列表（term_buf.isBoardListScreen）。只有
-//                  pageState 1 會看它 —— 主功能表的 Home/End 語意相反，見
+//                  pageState 1 會看它 —— 主功能表不給邊緣區，理由見
 //                  listEdgeRegion。
 //   menuScreen     這一幀是不是選單（主功能表或子選單，menu_items.isMenuScreen）。只有 pageState 1 看。
 //   menuItemRow    選單的這一列是不是選單項（menu_items.parseMenuItemRow）。
