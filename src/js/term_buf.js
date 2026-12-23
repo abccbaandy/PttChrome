@@ -1793,13 +1793,27 @@ TermBuf.prototype = {
     return isFooterWaterball(this) ? function() { return true; } : normal;
   },
 
-  // 精華區列表／分類看板根目錄上，這一列確定不是項目（空列、標題底下的說明列與 ANSI 圖）。
-  // 兩種畫面都認不出 ⇒ false（照原生）；分類根的列只看位置與空白，形狀認不出的群組照樣點得到。
+  // pageState 1 上，這一列確定不是項目（空列、標題底下的說明列與 ANSI 圖）。先認精華區與分類根；
+  // 其餘是 pageState 黏在 1 的 psb 畫面（偏好設定、信箱資源回收筒…，清單見 docs/mouse.md「不是項目的列」）：
+  // ↑↓ 夾在頭尾或繞回頭 ⇒ 點空列、標題列會切換／打開第一項或最後一項。不逐一認畫面，只用 psb 共通的兩件事：
+  // 項目不會是空列、項目列從第 0 欄的游標記號或空白開始。分類根的列只看位置與空白，形狀認不出的群組照樣點得到。
   _isNonItemRow: function(row) {
     if (this.pageState !== PAGE_STATE.MENU || !(row > 0 && row < this.rows - 1)) return false;
+    if (this.isLineEmpty(row)) return true;
     if (this.isEssenceListScreen(this._footerOk(isEssenceMouseFooter))) return !isEssenceItemRow(this.getRowText(row, 0, this.cols));
-    if (this.isClassRootScreen(this._footerOk(isClassRootFooter))) return row < CLASS_ROOT_FIRST_ROW || this.isLineEmpty(row);
-    return false;
+    if (this.isClassRootScreen(this._footerOk(isClassRootFooter))) return row < CLASS_ROOT_FIRST_ROW;
+    return this._isRowAboveItems(row);
+  },
+
+  // 第一項上面的說明列、欄位標題列（psb.c：header_lines 的內容）。游標記號一律畫在第 0 欄
+  // （psb_default_cursor → stuff.c#cursor_show），所以每個項目列的第 0 欄都是 `>`／`●` 或空白、底色是黑的；
+  // 游標以上的列第 0 欄有別的字、或畫了底色（psb_render_header_columns 的反白）⇒ 不是項目。
+  // 標題列沒有底色的畫面（整頁說明、別人的 ANSI 圖）不判斷。
+  _isRowAboveItems: function(row) {
+    if (row >= this.cur_y || !this.lines[0][0].getBg()) return false;
+    if (/^[>●]/.test(this.getRowText(row, 0, 2))) return false;
+    var cell = this.lines[row][0];
+    return cell.ch !== ' ' || cell.getBg() !== 0;
   },
 
   // 信件列表（mbbsd/mail.c，判定見 mail_list.js）。**只靠畫面指紋，不看 pageState**；
