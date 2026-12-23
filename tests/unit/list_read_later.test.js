@@ -14,6 +14,9 @@ vi.mock("../../src/js/pref_storage", async (importOriginal) => {
 });
 import { ListSession } from "../../src/js/list_session";
 import { LIST_HEADER_ROWS } from "../../src/js/list_window";
+import { serializedOpHint } from "../../src/js/serialized_op_gate";
+import { acquireWire, releaseWire } from "../../src/js/wire_lease";
+import { DeepLinkController } from "../../src/js/deep_link_controller";
 
 function rowOf(text) {
   return text.split("").map((c) => ({ ch: c, isLeadByte: false }));
@@ -75,7 +78,7 @@ function makeSession({ count = 8 } = {}) {
   s._selectedNum = 101;
   s._serverNum = 101;
   s._topNum = 101;
-  return { s, sent, enqueued, hints };
+  return { s, core, view, termBuf, sent, enqueued, hints };
 }
 
 const bodyRow = (idx) => LIST_HEADER_ROWS + idx;
@@ -222,5 +225,108 @@ describe("readLaterAt 的序列", () => {
     expect(s.readLaterAt(104, () => {})).toBe(true);
     expect(enqueued.length).toBe(n);
     expect(hints.join()).toContain("請稍候");
+  });
+});
+
+// 凍結交易（畫面凍著、鍵序列在線上）要算「線路有人在用」：交接／hashchange 的外部連結、AID 跳文、
+// 找未讀這些入口只問 serializedOpHint，看不到的話會清掉走到一半的 Q、把 `s<板名>` 打在資訊框上。
+describe("凍結交易期間線路算佔著", () => {
+  const BUSY = "好讀列表：指令處理中，請稍候…";
+
+  test("途中的外部連結先收著，不插進 Q 與關框之間；收尾之後才出發", () => {
+    const { s, core, view, termBuf, enqueued } = makeSession();
+    const went = [];
+    core.connectState = 1;
+    core.aidNavigation = {
+      active: false,
+      startExternal(aid) {
+        went.push(aid);
+        return true;
+      },
+    };
+    const ctl = new DeepLinkController(core, view, termBuf);
+    ctl._loggedIn = true;
+    ctl._syncAddressBar = () => {};
+    s._serverNum = 103;
+    s.readLaterAt(103, () => {});
+    expect(ctl.request({ board: "Test", aid: "1gIeu-3A" })).toBe("pending");
+    stepOf(enqueued, "read-later-info").onDone(true);
+    ctl._onSettled();
+    expect(went).toEqual([]);
+    const d = stepOf(enqueued, "read-later-dismiss");
+    d.expect(null, facts({}, "clean-list"));
+    d.onDone(true);
+    ctl._onSettled();
+    expect(went).toEqual(["1gIeu-3A"]);
+  });
+
+  test("每一條收尾都放掉：做完、同步失敗、Q 沒等到框、框關不掉、後盾逾時、離開列表", () => {
+    const begin = (serverNum = 103) => {
+      const h = makeSession();
+      expect(serializedOpHint(h.core)).toBe(null);
+      h.s._serverNum = serverNum;
+      h.s.readLaterAt(103, () => {});
+      expect(serializedOpHint(h.core)).toBe(BUSY);
+      return h;
+    };
+    const free = (h) => expect(serializedOpHint(h.core)).toBe(null);
+
+    const done = begin();
+    stepOf(done.enqueued, "read-later-info").onDone(true);
+    expect(serializedOpHint(done.core)).toBe(BUSY);
+    stepOf(done.enqueued, "read-later-dismiss").onDone(true);
+    free(done);
+
+    const sync = begin(101);
+    sync.enqueued[0].onFail("timeout");
+    free(sync);
+
+    const noBox = begin();
+    stepOf(noBox.enqueued, "read-later-info").onFail("miss", facts());
+    free(noBox);
+
+    const stuck = begin();
+    stepOf(stuck.enqueued, "read-later-info").onDone(true);
+    stepOf(stuck.enqueued, "read-later-dismiss").onFail("miss", facts());
+    free(stuck);
+
+    vi.useFakeTimers();
+    const watchdog = begin();
+    vi.advanceTimersByTime(60000);
+    vi.useRealTimers();
+    free(watchdog);
+
+    const left = begin();
+    left.s._cleanup();
+    left.s.state = "idle";
+    free(left);
+  });
+
+  test("開文也算；失敗切回原生就放掉", () => {
+    const { s, core, enqueued } = makeSession();
+    s.onFunctionKey("\r");
+    expect(s.state).toBe("opening");
+    expect(serializedOpHint(core)).toBe("好讀列表：開啟文章中，請稍候…");
+    enqueued[0].onFail("timeout");
+    expect(serializedOpHint(core)).toBe(null);
+  });
+
+  test("一般捲動（沒有交易）與原生鏡像不算佔著", () => {
+    const { s, core } = makeSession();
+    expect(serializedOpHint(core)).toBe(null);
+    s.state = "functionMode";
+    s._renderMode = "native";
+    expect(serializedOpHint(core)).toBe(null);
+  });
+
+  test("別的功能也拿著線路時，提示照它的（它才說得出在做什麼）；問「列表以外」時不算列表", () => {
+    const { s, core } = makeSession();
+    s._serverNum = 103;
+    s.readLaterAt(103, () => {});
+    expect(serializedOpHint(core, { exceptLists: true })).toBe(null);
+    acquireWire(core, "fooInFlight", "忙著做 foo", 1000);
+    expect(serializedOpHint(core)).toBe("忙著做 foo");
+    expect(serializedOpHint(core, { exceptLists: true })).toBe("忙著做 foo");
+    releaseWire(core, "fooInFlight");
   });
 });

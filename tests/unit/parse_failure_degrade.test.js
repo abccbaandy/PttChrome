@@ -680,6 +680,36 @@ describe("promptKind 的評分選單：要素缺一就不認", () => {
   });
 });
 
+// 多行文字區的提示列只是一行字：文章內容、列表都可能剛好有 ⇒ 還要游標在它下面、底列不是已知的狀態列。
+describe("promptKind 的多行文字區：要素缺一就不認", () => {
+  const PROMPT = "請輸入留言 (Enter換行, ^Y刪行, ^X送出, ^C取消)";
+  const STATUS = "  瀏覽 第 1/2 頁 ( 50%)  目前顯示: 第 01~23 行  (y)回應(X%)推文(h)說明(←)離開 ";
+  const kindOf = ({ prompt = PROMPT, last = " 留言 ", cursor = "22;17" } = {}) => {
+    loadBig5Tables();
+    const buf = new TermBuf(80, 24);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    new AnsiParser(buf).feed(u2b(`\x1b[21;1H${prompt}\x1b[22;1Htestuser: 第一行\x1b[24;1H${last}\x1b[${cursor}H`));
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    return buf.promptKind();
+  };
+  test("對照組：留言／推文兩種字樣都認得", () => {
+    expect(kindOf()).toBe("textArea");
+    expect(kindOf({ prompt: PROMPT.replace("留言", "推文") })).toBe("textArea");
+  });
+  test.each([
+    ["提示列不在列首", { prompt: "推 tester: " + PROMPT }],
+    ["提示列改字", { prompt: PROMPT.replace("^X送出", "^X完成") }],
+    ["游標不在文字區裡（在提示列上面）", { cursor: "5;1" }],
+    ["文章內容剛好有這一行（底列是閱讀狀態列）", { last: STATUS, cursor: "24;80" }],
+    ["列表底列還在", { last: " 文章選讀  (y)回應(X)推文(^X)轉錄 " }],
+  ])("%s ⇒ 不認", (_n, o) => {
+    expect(kindOf(o)).toBeNull();
+  });
+});
+
 describe("promptKind 的舊版一對一水球名單：要素缺一就不認", () => {
   const kindWith = (mutate) => {
     loadBig5Tables();

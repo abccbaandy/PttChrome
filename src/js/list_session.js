@@ -79,6 +79,7 @@ import { markReadPromptShown } from './mark_read_prompt';
 import { postInfoAnswer } from './aid_navigation';
 import { KEY_DISMISS } from './screen_dismiss';
 import { LIST_ENGINE_SHARED } from './list_engine_shared';
+import { holdWireWhile } from './wire_lease';
 import {
   windowVisibleSequence,
   LIST_HEADER_ROWS,
@@ -873,6 +874,13 @@ const PENDING_VIEWPORT_MAX_MS = 10000;
 // (2026-07-10) [ ] = / v / `/` 模擬交易與 T3 airlock 皆退役：非白名單鍵一律
 // 走 _beginNativePassthrough（有序號選取先 sync-jump，再切原生鏡像＋代送）。
 
+// 凍結交易在線上時的提示（wire_lease.holdWireWhile），跟 onKeyDown 吞鍵的條件與措辭相同。
+export function listWireHint(s) {
+  if (!s || s._renderMode !== 'frozen') return null;
+  if (s.state === 'opening') return '好讀列表：開啟文章中，請稍候…';
+  return s.state === 'functionMode' ? '好讀列表：指令處理中，請稍候…' : null;
+}
+
 // Owner of list easy reading. Subscribes to term_buf 'screenSettled' and runs:
 //   settle → snapshot+facts → queue.onSettle (command completion first)
 //          → event booleans → transitionListSession → execute actions.
@@ -999,6 +1007,7 @@ export function ListSession(core, view, termBuf, queue) {
   // 持有時回 'native'。少了它，「進板」那一幀（我們 engage、BoardListSession 收攤）
   // 的結果會取決於兩個 settle listener 誰先跑。見 js/list_render_owner.js。
   defineOwnedRenderMode(this, termBuf, OWNER_ARTICLE_LIST);
+  holdWireWhile(core, 'listSession', () => listWireHint(this));
   const self = this;
   termBuf.addEventListener('screenSettled', function() {
     self._onScreenSettled();

@@ -953,7 +953,7 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 殘影，點了送出的鍵一律被當成「推」、前進到內容列。選單自己那一列的 `[1]` 是真的選項 ⇒ 留著。評分選單（`vote_post_prompt`）同樣處理。
 
 ⇒ `functionKeyRows` 吃 `buf.promptKind()`（`isPromptPending()` 的細分，各種 prompt 的條件只列在那裡）：
-`typeMenu`／`ratingMenu` 只掃最後一列，`input`／`chat`／`ofoReply` 一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
+`typeMenu`／`ratingMenu` 只掃最後一列，`input`／`chat`／`ofoReply`／`textArea`（新留言系統的多行文字區）一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
 （底列是狀態列時不可能是這兩種選單）。**呼叫端不要自己列舉有哪幾種 prompt**。這與 `resolveMouseRegion` 的
 `inputPrompt` 早退、`cursor_highlight` 的 `inputPrompt`、`nav_key_gate` 的同一條判斷
 **是同一個事實**，四處一致才守得住。守護：`tests/unit/fnkeys_input_field_gate.test.js`

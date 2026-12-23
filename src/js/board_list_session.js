@@ -67,6 +67,7 @@ import { readEffectivePrefs } from './pref_storage';
 import { HINT_ERROR } from './status_hint';
 import { recordFor, boardListRecordMatches } from './reading_record';
 import { LIST_ENGINE_SHARED } from './list_engine_shared';
+import { holdWireWhile } from './wire_lease';
 
 // 待還原捲動錨（_pendingViewport）的壽命與往回補頁的上限（同 list_session）。
 const PENDING_VIEWPORT_MAX_MS = 10000;
@@ -272,6 +273,12 @@ export function transitionBoardListSession(state, event) {
 // BoardListSession
 // ---------------------------------------------------------------------------
 
+// 凍結交易在線上時的提示（wire_lease.holdWireWhile），跟 _busyHint 吞鍵的條件與措辭相同。
+export function boardListWireHint(s) {
+  if (!s || s._renderMode !== 'frozen') return null;
+  return s.state === 'opening' || s.state === 'functionMode' ? '看板列表：指令處理中，請稍候…' : null;
+}
+
 export function BoardListSession(core, view, termBuf, queue) {
   this._core = core;
   this._view = view;
@@ -318,6 +325,7 @@ export function BoardListSession(core, view, termBuf, queue) {
   this._lastNavAt = 0;
 
   defineOwnedRenderMode(this, termBuf, OWNER_BOARD_LIST);
+  holdWireWhile(core, 'boardListSession', () => boardListWireHint(this));
   termBuf.addEventListener('screenSettled', this._onScreenSettled.bind(this), { owner: 'boardListSession' });
 }
 

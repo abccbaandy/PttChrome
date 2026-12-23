@@ -139,6 +139,7 @@ request(target) → 正在跳往同一篇（aidNavigation.isJumpingTo）? 'alrea
                 : _canNavigate() ? _dispatch : _hold（存記憶體，等 screenSettled）
 _canNavigate  = connectState===1 && _loggedIn && !aidNavigation.active && !serializedOpHint(core) && !promptPendingNow(buf)
 _loggedIn     = 這次連線的 screenSettled 看過 row0 是主功能表（`aid_navigation.isMainMenuRow`，【X】與 ` X ` 兩種形狀都吃）
+               重連後還沒清過的畫面是上一條連線的殘影，不算（`autoLogin.screenIsStale()`；reconnect_resume、agent_tools 同）
 _dispatch     = autoLogin.stop()
                 → startedEasyReading ? aidNavigation.start()      // 有原文 ⇒ 有返回 pill
                                      : aidNavigation.startExternal()

@@ -260,8 +260,12 @@ export function modernPromptRowCount(rowTexts, rows) {
 }
 
 function hasModernAreaPrompt(rowTexts, n) {
-  for (let y = 0; y < n - 1; ++y) if (MODERN_AREA_PROMPT_RE.test(String(rowTexts[y] || ''))) return true;
+  for (let y = 0; y < n - 1; ++y) if (isModernAreaPromptRow(rowTexts[y])) return true;
   return false;
+}
+
+export function isModernAreaPromptRow(rowText) {
+  return MODERN_AREA_PROMPT_RE.test(String(rowText || ''));
 }
 
 // server 這一幀在等我們做什麼？rowTexts ＝ 原生 24 列的純文字（facts.rowTexts）。

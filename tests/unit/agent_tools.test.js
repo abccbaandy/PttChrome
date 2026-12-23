@@ -7,6 +7,8 @@ import {
 } from '../../src/js/agent_tools';
 import { parseBlacklist, parseTitleBlacklist } from '../../src/js/comment_parse';
 import { wireFakeSessions } from "./helpers/session_wire";
+import { serializedOpHint } from '../../src/js/serialized_op_gate';
+import { acquireWire } from '../../src/js/wire_lease';
 
 const MAIN_MENU = ['【主功能表】                     批踢踢實業坊', '', ''];
 
@@ -311,6 +313,85 @@ describe('ptt_read_article', () => {
     expect(r.comments).toEqual([expect.objectContaining({ type: '推', user: 'user1', content: '推' })]);
   });
 
+  // 自己翻頁的整段都要佔著線路：中間插進使用者的鍵或外部連結的跳文，「等下一頁」就等到別的畫面。
+  describe('原生 pmore 翻頁期間佔著線路，每一種收尾都放掉', () => {
+    // onSend(n, show)：第 n 次 PgDn 之後畫面怎麼變。
+    const readWith = async (onSend, args) => {
+      const core = fakeCore();
+      const page = (n) => [...ARTICLE.slice(0, 4), STATUS(n, 3, n >= 3 ? 100 : n * 30, n, n + 3)];
+      const show = (lines) => {
+        core.buf.lines = lines;
+        core.buf.rows = lines.length;
+        core.buf.pageState = 3;
+      };
+      const during = [];
+      core.aidNavigation.onStart = () => show(page(1));
+      let n = 0;
+      core.sendMachineBytes = () => {
+        during.push(serializedOpHint(core));
+        n++;
+        const mine = n;
+        setTimeout(() => {
+          during.push(serializedOpHint(core));
+          onSend(mine, show, page, core);
+        }, 10);
+        return true;
+      };
+      let result;
+      try {
+        result = await tool(core, 'ptt_read_article').execute({ board: 'Test', num: 5, ...args });
+      } catch (e) {
+        result = e;
+      }
+      expect(during.length).toBeGreaterThan(0);
+      for (const h of during) expect(h).toMatch(/讀取文章/);
+      expect(serializedOpHint(core)).toBe(null);
+      return result;
+    };
+
+    test('翻到底', async () => {
+      const r = await readWith((n, show, page) => show(page(n + 1)));
+      expect(r.complete).toBe(true);
+    });
+
+    test('翻到一半畫面不是文章了', async () => {
+      const r = await readWith((n, show, page) => show(n === 1 ? page(2) : MAIN_MENU), { timeoutMs: 200 });
+      expect(r.complete).toBe(false);
+    });
+
+    test('PTT 沒反應、逾時', async () => {
+      const r = await readWith(() => {}, { timeoutMs: 60 });
+      expect(r.complete).toBe(false);
+    });
+
+    test('送鍵那一刻丟例外', async () => {
+      const core = fakeCore();
+      core.aidNavigation.onStart = () => {
+        core.buf.lines = [...ARTICLE.slice(0, 4), STATUS(1, 2, 60, 1, 4)];
+        core.buf.rows = 5;
+      };
+      core.sendMachineBytes = () => {
+        throw new Error('斷線');
+      };
+      await expect(tool(core, 'ptt_read_article').execute({ board: 'Test', num: 5 })).rejects.toThrow('斷線');
+      expect(serializedOpHint(core)).toBe(null);
+    });
+
+    test('落地後線路已經被別的功能拿走 ⇒ 不送鍵，也不放掉別人的', async () => {
+      const core = fakeCore();
+      core.aidNavigation.onStart = () => {
+        core.buf.lines = [...ARTICLE.slice(0, 4), STATUS(1, 2, 60, 1, 4)];
+        core.buf.rows = 5;
+        acquireWire(core, 'fooInFlight', '忙著做 foo', 0);
+      };
+      core.sendMachineBytes = vi.fn();
+      const r = await tool(core, 'ptt_read_article').execute({ board: 'Test', num: 5 });
+      expect(core.sendMachineBytes).not.toHaveBeenCalled();
+      expect(r.complete).toBe(false);
+      expect(serializedOpHint(core)).toBe('忙著做 foo');
+    });
+  });
+
   test('好讀模式開著：不自己送鍵，等累積頁翻到底且不再長', async () => {
     const core = fakeCore();
     core.view.useEasyReadingMode = true;
@@ -445,4 +526,20 @@ describe('installAgentTools', () => {
     installAgentTools(fakeCore(), { navigator: {} }, doc);
     expect(appended[0]).toMatchObject({ name: 'ai-agent-tools' });
   });
+});
+
+test('重連後還沒登入（含畫面仍是上一條連線的主功能表）⇒ 高階工具拒絕，不把板名打進代號欄', async () => {
+  const core = fakeCore({ conn: {} });
+  let stale = false;
+  core.autoLogin = { screenIsStale: () => stale };
+  const t = tool(core, 'ptt_list_articles');
+  await t.execute({ board: 'Test' });
+  expect(core.aidNavigation.calls).toHaveLength(1);
+  core.conn = {}; // 重連：新的連線物件，畫面還沒清
+  stale = true;
+  await expect(t.execute({ board: 'Test' })).rejects.toThrow('尚未登入');
+  stale = false;
+  core.buf.lines = ['請輸入代號，或以 new 註冊:', '', ''];
+  await expect(t.execute({ board: 'Test' })).rejects.toThrow('尚未登入');
+  expect(core.aidNavigation.calls).toHaveLength(1);
 });

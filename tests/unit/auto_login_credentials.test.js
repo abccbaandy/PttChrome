@@ -279,6 +279,57 @@ describe("_maybeMigrate", () => {
   });
 });
 
+// 帳號選擇器開著時使用者可以自己先登入：start() 等選擇器關掉才開始看畫面，那時已經在主功能表，
+// 我們手上的帳密一次都沒送過（可能是打錯的、或別的帳號）⇒ 不能叫密碼管理員存起來。
+describe("到主功能表時的存檔：帳密要真的送過", () => {
+  const MAIN = "【主功能表】                 批踢踢實業坊";
+  async function runTo(screenOf) {
+    writePrefs({ autoLoginUser: "testuser", autoLoginPassword: "wrongpass" });
+    const calls = installCredentialApi({ stored: null });
+    const al = await freshAutoLogin();
+    let screen = "";
+    al._readScreen = () => screen;
+    al._app = { connectState: 1, sendData: vi.fn() };
+    const started = al.start();
+    await screenOf((s) => (screen = s), al, started);
+    al.stop();
+    return calls;
+  }
+
+  test("選擇器還開著時使用者自己登入完 ⇒ 不存", async () => {
+    const calls = await runTo(async (show, al, started) => {
+      show(MAIN);
+      await started;
+      expect(al._done).toBe(true); // 仍然收手
+    });
+    expect(calls.stored).toEqual([]);
+  });
+
+  test("只代打了帳號、密碼是使用者自己打的 ⇒ 不存", async () => {
+    const calls = await runTo(async (show, al, started) => {
+      show("請輸入代號，或以 new 註冊:");
+      await started;
+      expect(al._app.sendData).toHaveBeenCalledWith("testuser\r");
+      show(MAIN);
+      al._tick();
+    });
+    expect(calls.stored).toEqual([]);
+  });
+
+  test("對照：帳密都是我們送的 ⇒ 照存", async () => {
+    const calls = await runTo(async (show, al, started) => {
+      show("請輸入代號，或以 new 註冊:");
+      await started;
+      al._lastActionAt = 0;
+      show("請輸入您的密碼:");
+      al._tick();
+      show(MAIN);
+      al._tick();
+    });
+    expect(calls.stored).toHaveLength(1);
+  });
+});
+
 // Android APK：WebView 沒有 PasswordCredential，密碼管理員走原生 bridge
 // （android_bridge.js / credential_store.js）。以前在 APK 裡一律退回「無憑證」。
 describe("Android APK (native Credential Manager bridge)", () => {

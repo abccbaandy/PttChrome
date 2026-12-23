@@ -17,6 +17,7 @@
 
 import { KeyMap } from './term_keyboard';
 import { serializedOpHint } from './serialized_op_gate';
+import { beginInFlight, endInFlight } from './article_search';
 import { isMainMenuRow } from './aid_navigation';
 import { parseStatusRow, statusSignature } from './string_util';
 import { findPageOverlap } from './comment_parse';
@@ -26,6 +27,10 @@ import { blacklistHit, listFilterOf } from './list_row_filter';
 
 const KEY_ALIASES = { Esc: 'Escape', PgUp: 'PageUp', PgDn: 'PageDown', Return: 'Enter' };
 const KEY_PAGE_DOWN = KeyMap.PageDown;
+
+// 自己翻頁讀全文時的線路使用權（wire_lease）：owner 與使用者的鍵被擋下時的提示字。
+export const AGENT_READ_FLAG = 'agentReadInFlight';
+export const AGENT_READ_HINT = 'AI 助理讀取文章中，請稍候…';
 
 // 'abc{Enter}{Ctrl-U}中文' → [{text:'abc'}, {bytes:'\r'}, {bytes:'\x15'}, {text:'中文'}]
 // text 段要轉 Big5（_convSend），bytes 段原樣送（_send）。未知的 {Token} 直接 throw：
@@ -145,10 +150,14 @@ export function createAgentTools(core, opts = {}) {
   const doc = opts.doc !== undefined ? opts.doc : typeof document !== 'undefined' ? document : null;
   // 「已登入」＝這條連線看過主功能表（同 deep_link_controller 的訊號）。沒登入時
   // 高階工具的逃生前導（←）與板名會被打進登入畫面的帳號欄 ⇒ 一律拒絕。
+  // 重連換了連線物件就重來；新連線還沒清過的畫面是上一條連線的，不算。
   let loggedIn = false;
+  let conn = core.conn;
   const noteScreen = () => {
-    if (core.connectState !== 1) loggedIn = false;
-    else if (isMainMenuRow(core.buf.getRowText(0, 0, core.buf.cols))) loggedIn = true;
+    if (core.connectState !== 1 || core.conn !== conn) loggedIn = false;
+    conn = core.conn;
+    if (core.connectState !== 1 || core.autoLogin?.screenIsStale?.()) return;
+    if (isMainMenuRow(core.buf.getRowText(0, 0, core.buf.cols))) loggedIn = true;
   };
   if (core.buf && core.buf.addEventListener) core.buf.addEventListener('screenSettled', noteScreen);
 
@@ -207,7 +216,17 @@ export function createAgentTools(core, opts = {}) {
   }
 
   // 原生 pmore：自己 PgDn 到 100%，以內容重疊去重（同好讀的 findPageOverlap）。
+  // 整段佔著線路：使用者的鍵、外部連結的跳文插進來，「等下一頁」就會等到別的畫面。
   async function collectNative(timeoutMs) {
+    if (serializedOpHint(core)) return { lines: screenRows(core.buf).slice(0, core.buf.rows - 1), complete: false };
+    try {
+      return await pageThroughNative(timeoutMs);
+    } finally {
+      endInFlight(core, AGENT_READ_FLAG);
+    }
+  }
+
+  async function pageThroughNative(timeoutMs) {
     const buf = core.buf;
     const limit = Date.now() + timeoutMs;
     const pageText = () => screenRows(buf).slice(0, buf.rows - 1);
@@ -219,6 +238,7 @@ export function createAgentTools(core, opts = {}) {
       if (Date.now() >= limit) return { lines, complete: false };
       assertVisible();
       const sig = statusSignature(s);
+      beginInFlight(core, AGENT_READ_FLAG, AGENT_READ_HINT); // 每一頁續約：長文翻完會超過使用權的逾時
       core.sendMachineBytes(KEY_PAGE_DOWN); // 機器翻頁，不走真鍵盤出口（view_send_callers.test.js）
       const moved = await waitUntil(() => {
         const n = status();

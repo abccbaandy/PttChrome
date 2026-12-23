@@ -408,6 +408,8 @@ DeepLinkController.prototype = {
   },
 
   _onSettled: function() {
+    // 重連後還沒清過的畫面是上一條連線的：主功能表的殘影不算登入，跳文會打進代號欄。
+    if (this._core.autoLogin?.screenIsStale?.()) return;
     if (this._atMainMenu()) this._loggedIn = true;
     this._dropIfMailboxDetour();
     this._syncAddressBar();

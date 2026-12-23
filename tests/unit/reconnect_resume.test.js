@@ -121,6 +121,21 @@ function harness({ pageState = 3 } = {}) {
 }
 
 describe("ReconnectResume（何時出發）", () => {
+  // 重連時畫面還是上一條連線的殘影（server 清畫面之前就會先送幾個 byte、觸發一次 settle）。
+  // 當成登入完成 ⇒ 登入途中被 PTT 封鎖時認不出來，自動登入不會停手。
+  test("主功能表是上一條連線的殘影 ⇒ 不算這條連線登入過；真的回到主功能表才算", () => {
+    const h = harness();
+    let stale = true;
+    h.core.autoLogin.screenIsStale = () => stale;
+    h.settle(MAIN_MENU);
+    expect(h.rr.loggedInThisConnection()).toBe(false);
+    stale = false;
+    h.settle("請輸入代號，或以 guest 參觀，或以 new 註冊:");
+    expect(h.rr.loggedInThisConnection()).toBe(false);
+    h.settle(MAIN_MENU);
+    expect(h.rr.loggedInThisConnection()).toBe(true);
+  });
+
   test("登入過 → 斷線 → 重連登入回到主功能表 ⇒ 出發；先停 AutoLogin", () => {
     const h = harness();
     h.settle(MAIN_MENU); // 這條連線登入過

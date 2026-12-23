@@ -189,6 +189,11 @@ AutoLogin.prototype.noteClosed = function() {
   this._residueRecv = '';
 };
 
+// 畫面還是上一條連線的殘影 ⇒ 看到主功能表不算這條連線登入完成（自動登入沒開也準）。
+AutoLogin.prototype.screenIsStale = function() {
+  return this._residue;
+};
+
 // 這條連線有沒有畫出 PTT 的登入封鎖畫面。還有殘影時只看這條連線送來的文字。
 AutoLogin.prototype.loginBlockSeen = function() {
   if (this._residue) return isLoginBlockText(b2u(this._residueRecv.replace(CSI_RE, '')));
@@ -478,8 +483,10 @@ AutoLogin.prototype._tick = function() {
   }
 
   // Reached the main menu → login finished, detach.
+  // 密碼要是我們送的才存：帳號選擇器開著（start 還沒開始輪詢）或等密碼時，使用者可能自己登入完，
+  // 手上這組從沒驗證過（可能是錯的、或別的帳號）。
   if (MAIN_MENU.some(m => screen.includes(m))) {
-    this._maybeMigrate();
+    if (this._sentPass) this._maybeMigrate();
     this.stop();
     return;
   }

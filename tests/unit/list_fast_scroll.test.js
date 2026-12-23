@@ -115,6 +115,35 @@ describe("ListFastScroll（把手的控制器）", () => {
   const handleCenter = (s) =>
     s.top + s.frac * (s.height - FAST_SCROLL_HANDLE_H) + FAST_SCROLL_HANDLE_H / 2;
 
+  // 視窗拖太矮、版面收起時軌道量不到：把手已經不畫（指標事件也跟著沒了），這次拖動要作廢。
+  test("拖到一半軌道消失 ⇒ 這次拖動作廢：不送跳號，軌道回來後照常出現、停下照常收起", () => {
+    const { core, jumps } = makeCore({ v: INFO });
+    const fs = new ListFastScroll(core, { document: null });
+    fs.noteScroll();
+    const y = handleCenter(fs.state);
+    fs.dragStart(y);
+    fs.dragMove(y - 50);
+    const view = core.view;
+    core.view = { mainDisplay: { querySelector: () => null } };
+    fs.refresh();
+    expect(fs.state.visible).toBe(false);
+    fs.dragMove(y - 60);
+    expect(fs.dragEnd(true)).toBe(false);
+    expect(jumps).toEqual([]);
+
+    // 放開的事件沒送到（把手已經從畫面拿掉）。
+    core.view = view;
+    fs.noteScroll();
+    fs.dragStart(handleCenter(fs.state));
+    core.view = { mainDisplay: { querySelector: () => null } };
+    fs.refresh();
+    core.view = view;
+    fs.noteScroll();
+    expect(fs.state).toMatchObject({ visible: true, dragging: false });
+    vi.advanceTimersByTime(FAST_SCROLL_IDLE_MS + 10);
+    expect(fs.state.visible).toBe(false);
+  });
+
   test("點一下把手沒拖 ⇒ 零送出（不管點在把手的哪裡，手抖幾 px 也算點）", () => {
     const info = { board: "C_Chat", lo: 19900, hi: 40000, topNum: 20000, edgeDown: true };
     const { core, jumps, rr } = makeCore({ v: info });

@@ -354,6 +354,20 @@ describe("已登入", () => {
 });
 
 describe("斷線", () => {
+  test("重連後畫面還是上一條連線的主功能表 ⇒ 登入途中來的連結先收著，不打進代號欄", () => {
+    const h = makeHarness();
+    let stale = true;
+    h.autoLogin.screenIsStale = () => stale;
+    h.arriveAtMainMenu();
+    stale = false;
+    h.termBuf.row0 = "請輸入代號，或以 new 註冊:";
+    h.settle();
+    expect(h.ctl.request({ board: "Test", aid: "1gIeu-3A" })).toBe("pending");
+    expect(h.nav.externalCalls).toEqual([]);
+    h.arriveAtMainMenu();
+    expect(h.nav.externalCalls).toHaveLength(1);
+  });
+
   test("reset 清掉待跳目標與登入狀態", () => {
     const h = makeHarness();
     h.arriveAtMainMenu();

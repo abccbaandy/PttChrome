@@ -10,6 +10,7 @@ import {
 } from "../../src/js/board_list_session";
 import { BRD_CMD_PREFIX } from "../../src/js/list_render_owner";
 import { LIST_CARD_ROWS } from "../../src/js/mobile_layout";
+import { serializedOpHint } from "../../src/js/serialized_op_gate";
 
 const pad7 = (n) => String(n).padStart(7, " ");
 const brdRow = (num, name) =>
@@ -1881,5 +1882,38 @@ describe("凍結後盾 × 線路靜默寬限", () => {
     expect(hints).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(hints).toEqual(["指令逾時，已切至原生模式"]);
+  });
+});
+
+// 同 list_read_later.test.js「凍結交易期間線路算佔著」：外部連結等入口只問 serializedOpHint。
+describe("凍結交易期間線路算佔著", () => {
+  const BUSY = "看板列表：指令處理中，請稍候…";
+  const ready = () => {
+    const h = makeSession();
+    h.termBuf.feed(brdScreenRows());
+    seedBuffer(h.termBuf, 1, 20);
+    h.s._selectedNum = 5;
+    h.s._serverNum = 5;
+    h.enqueued.length = 0;
+    expect(serializedOpHint(h.s._core)).toBe(null);
+    return h;
+  };
+
+  test("進板：送出就佔著，落地或逾時都放掉", () => {
+    for (const end of ["onDone", "onFail"]) {
+      const h = ready();
+      h.s.onKeyDown(keyEvent("Enter"));
+      expect(serializedOpHint(h.s._core)).toBe(BUSY);
+      h.enqueued[0][end]("timeout");
+      expect(serializedOpHint(h.s._core)).toBe(null);
+    }
+  });
+
+  test("原地交易（v）：送出就佔著，逾時降級放掉", () => {
+    const h = ready();
+    h.s.onKeyDown(keyEvent("v"));
+    expect(serializedOpHint(h.s._core)).toBe(BUSY);
+    h.enqueued[0].onFail("timeout");
+    expect(serializedOpHint(h.s._core)).toBe(null);
   });
 });

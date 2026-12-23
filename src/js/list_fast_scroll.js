@@ -210,7 +210,11 @@ ListFastScroll.prototype = {
       return this._hide();
     }
     const track = this._track();
-    if (!track) return this._hide();
+    if (!track) {
+      // 把手不畫了，放開的事件不一定送得到；留著 _drag 會把之後的捲動都當成拖動中。
+      this._drag = null;
+      return this._hide();
+    }
     const hi = hiSeen.hi;
     const drag = this._drag;
     const frac = drag ? drag.frac : fastScrollFracOf(info.topNum, hi);
