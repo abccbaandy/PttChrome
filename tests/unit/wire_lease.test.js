@@ -23,6 +23,7 @@ import { HOME_FAV_FETCH_FLAG, HOME_FAV_FETCH_HINT } from "../../src/js/home_dash
 import { MARK_ALL_READ_FLAG, MARK_ALL_READ_HINT } from "../../src/js/mark_all_read";
 import { NATIVE_READ_LATER_FLAG, NATIVE_READ_LATER_HINT } from "../../src/js/native_read_later";
 import { POST_LINK_FLAG, POST_LINK_HINT } from "../../src/js/deep_link_controller";
+import { AGENT_READ_FLAG, AGENT_READ_HINT } from "../../src/js/agent_tools";
 import { REFRESH_FLAG, REFRESH_HINT } from "../../src/js/screen_refresh";
 
 const SRC = path.resolve(__dirname, "../../src");
@@ -112,6 +113,7 @@ describe("各功能拿線路時的提示字與搬家前一致", () => {
     ["稍後再讀（原生列表）", NATIVE_READ_LATER_FLAG, NATIVE_READ_LATER_HINT, "nativeReadLaterInFlight", "讀取文章代碼中，請稍候…"],
     ["首頁抓我的最愛", HOME_FAV_FETCH_FLAG, HOME_FAV_FETCH_HINT, "homeFavFetchInFlight", "正在更新我的最愛，請稍候…"],
     ["複製／分享本篇（按 Q）", POST_LINK_FLAG, POST_LINK_HINT, "postLinkInFlight", "讀取本篇連結中，請稍候…"],
+    ["agent 自己翻頁讀全文", AGENT_READ_FLAG, AGENT_READ_HINT, "agentReadInFlight", "AI 助理讀取文章中，請稍候…"],
   ])("%s", (_name, flag, hint, mirror, expected) => {
     const core = {};
     beginInFlight(core, flag, hint);
