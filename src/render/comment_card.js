@@ -287,8 +287,11 @@ export function modernCommentCardRegions(chars, opAuthor) {
     const contentEndIdx = h.bodyIdx + h.content.length;
     contentStart = h.bodyCol;
     contentEnd = cellColOf(text, contentEndIdx);
-    metaStart = contentEnd;
-    metaEnd = cellColOf(text, seq.index);
+    // 長留言的第一列塞不下時間（右邊只剩「#N」）⇒ 沒有 meta。
+    if (h.time) {
+      metaStart = contentEnd;
+      metaEnd = cellColOf(text, seq.index);
+    }
   } else {
     // 768b172a 之前：「[N] id …… creation」或「[N] id 留言已刪除」，內容在後面的「│」列。
     const t = MODERN_TIME_TAIL_RE.exec(text);

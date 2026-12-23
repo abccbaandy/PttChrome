@@ -64,9 +64,30 @@ export function commentMinute(text) {
 // （comment_parse.parseModernCommentHeader 的 time）；塞不下只剩「HH:MM」時沒有日期 ⇒ null（不標）。
 // opAuthor：原PO 的 id，只有經典醒目主題的原PO 標頭列（沒有 id，標註帶 opBare）需要。
 export function modernCommentMinute(text, opAuthor) {
-  const h = typeof text === 'string' ? parseModernCommentHeader(text, opAuthor) : null;
+  return headerMinute(typeof text === 'string' ? parseModernCommentHeader(text, opAuthor) : null);
+}
+
+function headerMinute(h) {
   const m = h && h.time && /^(\d{2})\/(\d{2})(?:\/\d{4})? (\d{2}):(\d{2})$/.exec(h.time);
   return m ? m[1] + '/' + m[2] + ' ' + m[3] + ':' + m[4] : null;
+}
+
+// 這一則的時間：{ minute, noTime }。noTime ＝長留言的標頭列塞不下時間、只印樓號（parseNoTimeCommentHeader）。
+function commentTimeOf(a, text) {
+  if (!a.modern) return { minute: commentMinute(text), noTime: false };
+  const h = typeof text === 'string' ? parseModernCommentHeader(text, a.opBare ? a.userid : null) : null;
+  return { minute: headerMinute(h), noTime: !!h && h.time == null };
+}
+
+// 樓號照時間遞增 ⇒ 往上第一則看得到時間的若已經在窗裡，這一則一定更晚。
+function followsRecentComment(result, texts, row, minutes) {
+  for (let r = row - 1; r >= 0; --r) {
+    const a = result[r];
+    if (!a || a.type == null) continue;
+    const { minute, noTime } = commentTimeOf(a, texts && texts[r]);
+    if (!noTime) return minutes.indexOf(minute) >= 0;
+  }
+  return false;
 }
 
 // enhance.justPushed ＝ { key, userid, count, minutes }（term_view.justPushedEnhance）。
@@ -75,12 +96,21 @@ export function applyJustPushedMark(result, texts, enhance) {
   const jp = enhance && enhance.justPushed;
   if (!jp || !jp.userid || !(jp.count > 0) || !jp.minutes || !jp.minutes.length) return;
   let left = jp.count;
+  // 到目前為止由下往上的每一則都是剛推的（一開始也算）⇒ 這一則在文章最後面。
+  let atEnd = true;
   for (let r = result.length - 1; r >= 0 && left > 0; --r) {
     const a = result[r];
-    if (!a || a.userid !== jp.userid || a.hidden || a.type == null) continue;
-    const text = texts && texts[r];
-    const minute = a.modern ? modernCommentMinute(text, a.opBare ? a.userid : null) : commentMinute(text);
-    if (!minute || jp.minutes.indexOf(minute) < 0) continue;
+    if (!a || a.type == null) continue;
+    let hit = false;
+    if (a.userid === jp.userid && !a.hidden) {
+      const { minute, noTime } = commentTimeOf(a, texts && texts[r]);
+      // 沒有時間可比：在文章最後面（剛送完、後面沒有別人的），或接在窗內的留言後面，才算剛推的。
+      hit = noTime ? atEnd || followsRecentComment(result, texts, r, jp.minutes) : jp.minutes.indexOf(minute) >= 0;
+    }
+    if (!hit) {
+      atEnd = false;
+      continue;
+    }
     --left;
     const row = a.mergedIntoComment != null ? a.mergedIntoComment : r;
     if (result[row] && !result[row].justPushed) result[row] = { ...result[row], justPushed: true };

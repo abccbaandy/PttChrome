@@ -796,7 +796,7 @@ describe('6b8e3151 之後：經典醒目的原PO 推文是裸文字（沒有「�
 //    mbbsd/pmore.c#mf_display）──────────────────────────────────────────────────────────────────
 //   樓號從「[N]」（改過「[~N]」）改成「#N」（改過「#~N」），右邊是「 MM/DD HH:MM #N」；
 //   max_width 改成 PMORE_TRADITIONAL_FULLCOL ? t_columns : t_columns-1 ＝ 80 ⇒ 樓號貼齊第 80 格（最後一欄）。
-//   時間塞不下就只剩「 #N」（跟以前「[N]」單獨一樣不認，fail-safe）。
+//   時間塞不下就只剩「 #N」（整組指紋齊才認，見 modern_comment_no_time.test.js）。
 //   9dda80e2：經典批兔的 info_mark「推 」塞不下時只丟「推 」、時間照留（以前連時間一起丟）。
 function hashRow(left, right) {
   const w = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
@@ -866,7 +866,7 @@ describe('baf205a5 之後：樓號改成「#N」、貼齊第 80 格', () => {
     expect(parseModernCommentHeader(op.replace('#3', '[3]'), 'nina')).toBeNull();
   });
 
-  test('只剩「#N」（時間塞不下）不認；內文裡的「#12」不認', () => {
+  test('只剩「#N」、內容卻超過一列的 60 欄 ⇒ 不是 PTT 畫的，不認；內文裡的「#12」不認', () => {
     expect(parseModernCommentHeader(hashRow('alice: ' + '長'.repeat(34), '#1'))).toBeNull();
     expect(parseModernCommentHeader('alice: 去看 #12')).toBeNull();
   });

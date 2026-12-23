@@ -193,7 +193,7 @@ export function isBlacklistableUserId(id) {
 //   「月/日 時間」「時間」，再塞不下就整段不印（內容太長時連樓號都不印）。
 // - 續行：前面空白縮到內容起始欄（id 寬＋2；對齊顯示是 14），不再有「│」。
 // 認法：要有列尾 ` [N]` 與它前面的 HH:MM —— 內文裡「someone: 某句話」這類寫法沒有；
-// meta 整段被擠掉的極長推文就不認（fail-safe：當一般內文，最多少藏一則）。
+// meta 整段被擠掉的極長推文就不認（fail-safe：當一般內文，最多少藏一則；「#N」那一代見 parseNoTimeCommentHeader）。
 //
 // upstream 904baa9a／ea9fe3d6（11/28）檔案再換、畫面小改（CONFIRMED，同樣新舊都吃）：
 // - 檔案（engine.go#FormatCommentBlock）："RS[*][-|!]id|[~]N|MM/DD/YYYY HH:MM|[ip]|第一行內容"
@@ -218,7 +218,7 @@ export function isBlacklistableUserId(id) {
 // 缺一就不認。續行沒有指紋 ⇒ 一律不接（bodyCol 0 ＋沒有字首，modernCommentBodyText 回 null）。
 // upstream baf205a5／9dda80e2（12/07）樓號改寫法（CONFIRMED，同樣新舊都吃）：右邊「 MM/DD HH:MM #N」（改過
 // 「#~N」），pmore 的 max_width 改成 t_columns（80）⇒ 樓號貼齊最後一欄、op_bare 整列剛好 80 格（「[N]」那一代
-// 仍是 79，寬度跟著樓號寫法配對）。時間塞不下只剩「 #N」⇒ 照舊不認。經典批兔的「推 」塞不下時只丟「推 」、
+// 仍是 79，寬度跟著樓號寫法配對）。時間塞不下只剩「 #N」⇒ parseNoTimeCommentHeader。經典批兔的「推 」塞不下時只丟「推 」、
 // 時間照留（9dda80e2）⇒「#N」那一代允許沒有「推 」，但只在內容跟時間之間剩 1～3 格空白（真的塞不下）時。
 const PIPE_COMMENT_HEADER_RE =
   /^(推 )?( *)([A-Za-z][0-9A-Za-z]{1,11})( *): (.*?) +(?:(\d{1,3}(?:\.\d{1,3}){3}|[0-9A-Fa-f]*:[0-9A-Fa-f:]+) )?(?:(\d{2}\/\d{2}(?:\/\d{4})?) )?(\d{2}:\d{2}) (\[~?\d+\]|#~?\d+)\s*$/;
@@ -266,12 +266,18 @@ function parseClassic2CommentHeader(text) {
   // 「推 」只有 9dda80e2（「#N」那一代）塞不下時才會單獨被丟、時間照留；「[N]」那一代沒有「推 」就沒有時間。
   // 塞不下＝comments.c 的 room（avail − 樓號寬 − 2）< 11＋3 ⇒ 內容跟時間之間只剩 1～3 格空白。
   if (!m[4] && (!isHashFloorTag(m[7]) || m[3].length > 3)) return null;
-  const id = m[1];
+  return classic2HeaderOf(text, {
+    id: m[1],
+    content: m[2].trimEnd(),
+    tag: m[7],
+    time: m[5] ? m[5] + ' ' + m[6] : m[6],
+  });
+}
+function classic2HeaderOf(text, { id, content, tag, time }) {
   const idIdx = MARK_MORE.length;
   const bodyIdx = idIdx + id.length + 1;
-  const content = m[2].trimEnd();
   const h = {
-    seq: floorTagSeq(m[7]),
+    seq: floorTagSeq(tag),
     userid: id.toLowerCase(),
     user: id,
     idCol: cellColOf(text, idIdx),
@@ -280,27 +286,36 @@ function parseClassic2CommentHeader(text) {
     contPrefix: CLASSIC2_MARK_MORE + id + ':',
     content,
     ip: null,
-    time: m[5] ? m[5] + ' ' + m[6] : m[6],
+    time,
   };
   if (PIPE_TOMBSTONE_RE.test(content)) h.deleted = content;
   return h;
 }
 function parsePipeCommentHeader(text) {
   const m = PIPE_COMMENT_HEADER_RE.exec(text);
-  if (!m) return parseClassic2CommentHeader(text);
-  const mark = m[1] || '';
-  const pad = m[2].length;
-  const id = m[3];
-  const tail = m[4].length;
+  if (!m) return parseClassic2CommentHeader(text) || parseNoTimeCommentHeader(text);
+  return pipeHeaderOf(text, {
+    prefix: m,
+    content: m[5].trimEnd(),
+    tag: m[9],
+    ip: m[6] || null,
+    time: m[7] ? m[7] + ' ' + m[8] : m[8],
+  });
+}
+// prefix：[, 推, id 前的空白, id, id 後的空白]（PIPE_COMMENT_HEADER_RE／PIPE_PREFIX_RE 的前四組）。
+function pipeHeaderOf(text, { prefix, content, tag, ip, time }) {
+  const mark = prefix[1] || '';
+  const pad = prefix[2].length;
+  const id = prefix[3];
+  const tail = prefix[4].length;
   // 對齊顯示：空白剛好把 id 補到 IDLEN 格 —— 0c3e3973 之前補在前面（id 靠右），之後補在後面（id 靠左）；
   // 其他主題從第 0 欄（經典醒目在「推 」之後）、id 後緊接冒號。其餘縮排都不是 pmore 畫的。
   if (pad !== 0 && tail !== 0) return null;
   if (pad + tail !== 0 && (mark || pad + tail + id.length !== PTT_IDLEN)) return null;
   const idIdx = mark.length + pad;
   const bodyIdx = idIdx + id.length + tail + 2;
-  const content = m[5].trimEnd();
   const h = {
-    seq: floorTagSeq(m[9]),
+    seq: floorTagSeq(tag),
     userid: id.toLowerCase(),
     user: id,
     idCol: cellColOf(text, idIdx),
@@ -310,11 +325,50 @@ function parsePipeCommentHeader(text) {
     // ea9fe3d6 之後續行的字首；對齊顯示（補了空白）只有空白縮排。
     contPrefix: mark ? MARK_MORE + id + ': ' : pad + tail === 0 ? id + ': ' : null,
     content,
-    ip: m[6] || null,
-    time: m[7] ? m[7] + ' ' + m[8] : m[8],
+    ip,
+    time,
   };
   if (PIPE_TOMBSTONE_RE.test(content)) h.deleted = content;
   return h;
+}
+
+// 時間塞不下、右邊只剩「 #N」的標頭列（comments.c#comment_render_modern_header 的 room < 11；CONFIRMED @ 552975e）。
+// 一列內容最多 60 欄（commenttext.go#CommentWidth），折行的長留言第一列一定用滿 ⇒ 帳號 4 個字以上就沒有時間。
+// 內文也會有「someone: 某句話 #3」，所以要整組指紋齊才認（缺一就當內文）：
+//   - 某個主題的字首（字首＋id＋冒號，跟有時間的標頭列同一套）；
+//   - 「#N」（改過「#~N」）貼齊第 80 格、前面有空白；
+//   - 內容不超過 60 欄（刪除的那幾種除外：原因可以更長）；
+//   - 內容跟樓號之間真的放不下時間（放得下 pmore 一定會印）。
+// 最後兩條合起來，內容後面只空一格的一般句子幾乎不可能過關：id 要 11 個字以上才湊得滿 80 格。
+// 「[N]」那一代塞不下時整段不印，沒有這種列；連「 #N」都放不下的列（經典醒目 12 字帳號）沒有指紋 ⇒ 不認。
+const PIPE_PREFIX_RE = /^(推 )?( *)([A-Za-z][0-9A-Za-z]{1,11})( *): /;
+const CLASSIC2_PREFIX_RE = /^→ ([A-Za-z][0-9A-Za-z]{1,11}):/;
+const HASH_FLOOR_TAG_RE = /^#~?\d+$/;
+const COMMENT_LINE_LEN = 60;
+// 「MM/DD HH:MM」11 格＋前後各一格空白：內容到樓號之間要有這麼寬才印時間。
+const COMMENT_TIME_ROOM = 13;
+function parseNoTimeCommentHeader(text) {
+  const t = text.trimEnd();
+  const at = t.lastIndexOf('#');
+  if (at < 1 || t.charAt(at - 1) !== ' ') return null;
+  const tag = t.slice(at);
+  if (!HASH_FLOOR_TAG_RE.test(tag) || textCellWidth(t) !== COMMENT_MAX_WIDTH_HASH) return null;
+  const pipe = PIPE_PREFIX_RE.exec(t);
+  const classic2 = pipe ? null : CLASSIC2_PREFIX_RE.exec(t);
+  const prefix = pipe || classic2;
+  if (!prefix) return null;
+  const bodyIdx = prefix[0].length;
+  const content = t.slice(bodyIdx, at).trimEnd();
+  if (!content) return null;
+  const width = textCellWidth(content);
+  if (width > COMMENT_LINE_LEN && !PIPE_TOMBSTONE_RE.test(content)) return null;
+  // 軟折行不去空白 ⇒ 用滿的那一列可能以空白結尾，畫面上看起來短一兩格：照用滿算。
+  const full = width >= COMMENT_LINE_LEN - 2 ? Math.max(width, COMMENT_LINE_LEN) : width;
+  const room = COMMENT_MAX_WIDTH_HASH - textCellWidth(t.slice(0, bodyIdx)) - full - tag.length;
+  if (room >= COMMENT_TIME_ROOM) return null;
+  return pipe
+    ? pipeHeaderOf(text, { prefix, content, tag, ip: null, time: null })
+    : classic2HeaderOf(text, { id: prefix[1], content, tag, time: null });
 }
 
 const MODERN_COMMENT_HEADER_RE =

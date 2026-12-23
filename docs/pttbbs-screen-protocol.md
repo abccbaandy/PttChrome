@@ -1463,7 +1463,11 @@ pmore 只在 `comments_start`（檔案最後一個 `※ ` 開頭行之後）且 
   時間塞不下只剩 ` #N`；pmore 的 `max_width` 改成 `PMORE_TRADITIONAL_FULLCOL ? t_columns : t_columns-1`＝80 ⇒ 樓號貼齊
   最後一欄、op_bare 整列剛好 80 格；推文換行寬從 64 改 60。9dda80e2：經典批兔的 `推 ` 塞不下時只丟 `推 `、時間照留
   （`room`＝avail − 樓號寬 − 2 < 14 ⇒ 內容跟時間之間只剩 1～3 格空白）。client：樓號兩種寫法都吃；op_bare 的寬度跟著
-  寫法配對（`[N]`↔79、`#N`↔80）；經典批兔只在 `#N` 那一代、空白 ≤ 3 格時允許沒有 `推 `；只剩 ` #N` 照舊不認。
+  寫法配對（`[N]`↔79、`#N`↔80）；經典批兔只在 `#N` 那一代、空白 ≤ 3 格時允許沒有 `推 `。
+  **只剩 ` #N` 的標頭列**（`room` < 11）很常見：一列內容最多 60 欄（`commenttext.go#CommentWidth`），折行的長留言第一列
+  一定用滿 ⇒ 帳號 4 個字以上就印不下時間。client（`parseNoTimeCommentHeader`，`time` 給 null）整組指紋齊才認：主題字首＋
+  整列剛好 80 格＋` #[~]N` 貼右緣＋內容 ≤ 60 欄＋剩下的空間真的放不下時間；缺一當內文（突變矩陣 `parse_failure_degrade`）。
+  連 ` #N` 都放不下的列（經典醒目 12 字帳號、內容用滿、樓號兩位數以上）沒有指紋 ⇒ 不認。
   由 `fixtures/ptt_src_screens/modern_comments.json`（3f9e8a77 產）守。
 - **終端推文仍是舊格式**：`bbs.c#comment` → `post.c#CommentAddRecord` 寫的是 `FormatCommentString` 那一列。
   ⇒ 一篇文章可以「上半舊格式、下半新格式」並存；兩種都要認。

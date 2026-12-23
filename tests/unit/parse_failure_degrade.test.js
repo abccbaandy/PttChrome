@@ -75,6 +75,7 @@ import postInfoFx from "./fixtures/ptt_src_screens/post_info.json";
 import modernCommentsFx from "./fixtures/ptt_src_screens/modern_comments.json";
 import modernCommentsOpBareFx from "./fixtures/ptt_src_screens_legacy/modern_comments_6b8e3151.json";
 import { annotateComment, ModernCommentThread, parseModernCommentHeader } from "../../src/js/comment_parse";
+import { cellWidth } from "./helpers/modern_comment_rows";
 import waterballOfoLegacyFx from "./fixtures/ptt_src_screens_legacy/waterball_ofo_c161c6c.json";
 import { promptPanelFromBuf } from "../../src/js/prompt_choices";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
@@ -1347,6 +1348,46 @@ describe.each([
     const [text, author] = make();
     expect(parseModernCommentHeader(text, author)).toBeNull();
     expect(annotate(text, author)).toBeNull();
+  });
+});
+
+// 新留言系統的長留言：第一列用滿、時間印不下，右邊只剩「 #N」（comment_parse.parseNoTimeCommentHeader）。內文也會有
+// 「someone: 某句話 #3」，認錯會把內文藏掉 ⇒ 要素缺一就照原樣當內文。
+describe("只有樓號、沒有時間的長留言：要素缺一就不認（當內文）", () => {
+  const LONG = "一二三四五六七八九十".repeat(3); // 60 欄
+  const fill = (left, right, w = 80) => left + " ".repeat(Math.max(0, w - cellWidth(left) - cellWidth(right))) + right;
+  const annotate = (text) =>
+    annotateComment(text, { blacklist: new Set(["baduser", "abc"]), modernThread: new ModernCommentThread() });
+
+  test.each([
+    ["單純易讀", "baduser: "],
+    ["對齊顯示", "baduser     : "],
+    ["經典醒目", "推 baduser: "],
+    ["經典批兔", "→ baduser:"],
+  ])("對照組：%s 認得出", (_n, prefix) => {
+    expect(annotate(fill(prefix + LONG, "#5"))).toMatchObject({ userid: "baduser", hidden: true });
+  });
+
+  test.each([
+    ["一般句子＋單一空白＋#3", "baduser: 我覺得他說的那句話就在 #3"],
+    ["一般句子寫滿整列、樓號前只有一格空白", "baduser: " + "a".repeat(68) + " #3"],
+    ["內容超過 60 欄", fill("baduser: " + LONG + "a", "#5")],
+    ["右緣少一格", fill("baduser: " + LONG, "#5", 79)],
+    ["右緣多一格", fill("baduser: " + LONG, "#5", 81)],
+    ["明明放得下時間（短句子右邊剛好有 #5）", fill("baduser: 短短一句", "#5")],
+    ["帳號短、用滿也放得下時間", fill("abc: " + LONG, "#5")],
+    ["樓號跟內容黏在一起", "baduser: " + "a".repeat(69) + "#5"],
+    ["樓號不是數字", fill("baduser: " + LONG, "#x")],
+    ["上一代的樓號寫法（那一代塞不下時整段不印）", fill("baduser: " + LONG, "[5]", 79)],
+    ["樓號後面還有字", fill("baduser: " + LONG, "#5 樓")],
+    ["沒有冒號", fill("baduser " + LONG, "#5")],
+    ["帳號不合法（數字開頭）", fill("1baduser: " + LONG, "#5")],
+    ["帳號前面縮排、沒有補到 12 格", fill("  baduser: " + LONG, "#5")],
+    ["噓開頭（不是任何主題的字首）", fill("噓 baduser: " + LONG, "#5")],
+    ["沒有內容", fill("baduser: ", "#5")],
+  ])("%s → 不認", (_n, text) => {
+    expect(parseModernCommentHeader(text)).toBeNull();
+    expect(annotate(text)).toBeNull();
   });
 });
 

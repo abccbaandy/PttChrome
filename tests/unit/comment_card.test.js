@@ -12,6 +12,7 @@ import {
 } from "../../src/render/comment_card";
 import { mountScreen, unmountAll } from "./helpers/mount_screen";
 import { row, seg, color, SCENARIOS } from "./helpers/screen_fixtures";
+import { headRow } from "./helpers/modern_comment_rows";
 
 afterEach(() => unmountAll());
 
@@ -214,6 +215,26 @@ test("原PO 裸文字的卡片：帳號照檔頭的大小寫", () => {
   expect(mounted("MyName")).toBe("MyName");
   expect(mounted(undefined)).toBe("myname");
   expect(mounted("Someone")).toBe("myname"); // 對不上比對用的那個人 ⇒ 不採用
+});
+
+describe("新留言系統的長留言卡片", () => {
+  const cards = (rows, over) => {
+    const m = mountScreen({
+      ...easy,
+      lines: rows.map((t) => row(seg(t))),
+      enhance: { ...easy.enhance, commentCards: true, modernCommentCards: true, ...over },
+    });
+    return Array.from(m.container.querySelectorAll('[type="bbsrow"]'));
+  };
+  test("第一列塞不下時間（右邊只有樓號）⇒ 照畫卡片，樓號不混進內容、沒有時間欄", () => {
+    const long = "一二三四五六七八九十".repeat(3);
+    const [card] = cards([headRow("simple", "gooduser", long, "12/23 10:00", 5)]);
+    expect(card.classList.contains("modernCommentCard")).toBe(true);
+    expect(text(card.querySelector(".commentCardId"))).toBe("gooduser");
+    expect(text(card.querySelector(".floorBadge"))).toBe("5");
+    expect(text(card.querySelector(".commentCardText"))).toBe(long);
+    expect(card.querySelector(".commentCardMeta")).toBeNull();
+  });
 });
 
 // 症狀（使用者回報）：手機上很難複製推文 —— 內容從卡片左緣起，第一個字貼著螢幕邊，
