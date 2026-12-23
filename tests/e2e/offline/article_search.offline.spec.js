@@ -128,6 +128,19 @@ test.describe('搜尋彈窗（離線）', () => {
     await expect.poll(() => sentText(page)).toBe('/\f' + kw + '\r\x1b[4~');
   });
 
+  test('推文數：新留言系統先問留言數 ⇒ 送 V 換成推噓數，換過來才送數字', async ({ page }) => {
+    await boot(page);
+    await collectSent(page);
+    await ptt.sendKey(page, 'Z');
+    await modalInput(page).fill('-10');
+    await modalInput(page).press('Enter');
+    await expect.poll(() => sentText(page)).toBe('Z\f');
+    await drawPrompt(page, '搜尋留言數高於多少的文章 [C留言數 V推噓數]: ');
+    await expect.poll(() => sentText(page)).toBe('Z\fV\f');
+    await drawPrompt(page, '搜尋推噓數高於多少 (<0則低於) 的文章 [C留言數 V推噓數]: ');
+    await expect.poll(() => sentText(page)).toBe('Z\fV\f-10\r');
+  });
+
   test('作者搜尋（a）同樣攔；關鍵字記在本機，下次 ↑ 叫得回來', async ({ page }) => {
     await boot(page);
     await collectSent(page);

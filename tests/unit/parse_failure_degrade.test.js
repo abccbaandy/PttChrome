@@ -50,6 +50,7 @@ import { isMenuScreen } from "../../src/js/menu_items";
 import { MAIN_MENU_ROWS, MAIN_MENU_STATUS, SUBMENU_ROWS } from "./fixtures/main_menu_rows";
 import { isMailListRows, parseMailRow, isMailboxOverLimitNotice, isMailKeyHintRow } from "../../src/js/mail_list";
 import { classifyPushScreen, parseContentDenied } from "../../src/js/push_screen";
+import { isSearchPromptFrame } from "../../src/js/article_search";
 import { isChatWindowScreen } from "../../src/js/waterball_reply";
 import { chatWindowRows, chatRoomRows } from "./fixtures/chat_window_rows";
 import { MAIL_LIST_ROWS, MAIL_HEADER_ROW, MAIL_ITEM_ROWS } from "./fixtures/mail_list_rows";
@@ -591,6 +592,33 @@ describe("禁推板的強制推文詢問：要素缺一就不認", () => {
     ["不在列首", "  此板目前禁推，要以管理身份強制推文嗎？ [y/N]: "],
   ])("%s → 不認", (_n, last) => {
     expect(kindOf(last)).not.toBe("forceComment");
+  });
+});
+
+// 新留言系統的 Z 搜尋提示（read.c#ask_score_predicate）。認得 ⇒ 替使用者送 V 與數字；認錯的話
+// 那幾個字會落在列表上變成指令。
+describe("Z 搜尋的留言數／推噓數提示：要素缺一就不認", () => {
+  const HINT = " [C留言數 V推噓數]: ";
+  const recognised = (last, curY = 23) => {
+    const rowTexts = Array(24).fill("");
+    rowTexts[23] = last;
+    return isSearchPromptFrame("push", { rowTexts, rows: 24, curY });
+  };
+  const REAL = "搜尋留言數高於多少的文章" + HINT;
+  test("對照組：真實字串都認得", () => {
+    expect(recognised(REAL)).toBe(true);
+    expect(recognised("增加條件 推噓數" + HINT)).toBe(true);
+  });
+  test("游標不在底列 → 不認", () => {
+    expect(recognised(REAL, 5)).toBe(false);
+  });
+  test.each([
+    ["不在列首", "推 abc: " + REAL],
+    ["換成別的條件", "搜尋價格高於多少的文章: "],
+    ["增加別的條件", "增加條件 文章價格: "],
+    ["只剩切換鍵", HINT],
+  ])("%s → 不認", (_n, last) => {
+    expect(recognised(last)).toBe(false);
   });
 });
 

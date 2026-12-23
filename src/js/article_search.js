@@ -21,6 +21,7 @@ import { recordFor } from './reading_record';
 import { SLOW_STEP_BUDGET } from './aid_navigation';
 import { serializedOpHint, PROMPT_PENDING_HINT, promptPendingNow } from './serialized_op_gate';
 import { acquireWire, releaseWire } from './wire_lease';
+import { KEY_ABORT } from './screen_dismiss';
 export { PROMPT_PENDING_HINT, promptPendingNow };
 
 // 種類 → PTT 端的按鍵。`?` 與 `/` 是同一個指令（read.c#read_cmds 都綁 read_cmd_search_keyword），送出一律用 `/`。
@@ -39,13 +40,27 @@ export function searchKindOfKey(key) {
 //   read.c#ask_filter_predicate：getdata(b_lines, 0, …)，已在搜尋結果裡
 //   （MODE_SELECT）時改成「增加條件 …」。推文數那句在 CONFIG_OLD_RECOMMEND 下少了
 //   「 (<0則搜噓文數) 」，所以只比前綴。
+//   新留言系統（CONFIG_RATING）的 Z 改由 read.c#ask_score_predicate 問，分「留言數」「推噓數」兩種，
+//   提示尾巴是「 [C留言數 V推噓數]: 」；先問哪一種看列表當時顯示哪一種。
 //   include/common.h#MSG_SELECT_BOARD（bbs.c#do_select、menu 的 s）與
 //   board.c#board_cmd_search_global（看板列表的 s）：兩段式 prompt，輸入在第 1 列。
 const BOTTOM_PROMPTS = {
   title: ['搜尋標題: ', '增加條件 標題: '],
   author: ['搜尋作者: ', '增加條件 作者: '],
-  push: ['搜尋推文數高於多少', '增加條件 推文數: ']
+  push: [
+    '搜尋推文數高於多少',
+    '增加條件 推文數: ',
+    '搜尋留言數高於多少',
+    '增加條件 留言數 ',
+    '搜尋推噓數高於多少',
+    '增加條件 推噓數 '
+  ]
 };
+// 新留言系統的 Z 正在問「留言數」（不收負數）／「推噓數」（意思同舊的推文數，可以打負數）。
+const PUSH_BY_COMMENTS = ['搜尋留言數高於多少', '增加條件 留言數 '];
+const PUSH_BY_SCORE = ['搜尋推噓數高於多少', '增加條件 推噓數 '];
+// 輸入欄裡的單鍵（read.c#score_search_peek）：按下馬上換成推噓數重問，不必 ⏎。
+const KEY_PUSH_BY_SCORE = 'V';
 export const BOARD_PROMPT = '請輸入看板名稱(按空白鍵自動搜尋)';
 
 function startsWithAny(text, prefixes) {
@@ -63,6 +78,10 @@ export function isSearchPromptFrame(kind, facts) {
   const prefixes = BOTTOM_PROMPTS[kind];
   if (!prefixes) return false;
   return facts.curY === rows - 1 && startsWithAny(rowTexts[rows - 1] || '', prefixes);
+}
+
+function isPushPromptOf(prefixes, facts) {
+  return isSearchPromptFrame('push', facts) && startsWithAny(facts.rowTexts[facts.rows - 1], prefixes);
 }
 
 // server 端輸入欄最多收幾個 byte：read.c#ask_filter_predicate 的 getdata 欄寬是
@@ -182,12 +201,15 @@ export function buildSearchSteps(kind, text, cb) {
   const value = normalizeSearchText(kind, text);
   if (!key || !value) return null;
   const c = cb || {};
-  return [
+  let askingComments = false;
+  const steps = [
     {
       keys: key,
       kind: 'search-open',
       expect: function(snapshot, facts) {
-        return isSearchPromptFrame(kind, facts || {});
+        if (!isSearchPromptFrame(kind, facts || {})) return false;
+        askingComments = kind === 'push' && isPushPromptOf(PUSH_BY_COMMENTS, facts);
+        return true;
       },
       // prompt 沒出現＝PTT 不接受（站內信的推文數搜尋、沒權限…）：關鍵字絕不送。
       onFail: c.onFail
@@ -209,6 +231,27 @@ export function buildSearchSteps(kind, text, cb) {
       onDone: c.onDone
     }
   ];
+  if (kind === 'push') {
+    // 新留言系統問的是留言數 ⇒ 先換成推噓數，畫面真的換過來才送數字（留言數不收負號，
+    // 「-10」會變成 10）。已經是推噓數、或舊系統的推文數 ⇒ 第一步落地時把這一步拿掉。
+    steps[0].onDone = function() {
+      if (!askingComments) steps.splice(1, 1);
+    };
+    steps.splice(1, 0, {
+      keys: KEY_PUSH_BY_SCORE,
+      kind: 'search-by-score',
+      fullRepaint: true,
+      expect: function(snapshot, facts) {
+        return isPushPromptOf(PUSH_BY_SCORE, facts || {});
+      },
+      // 換不過來：數字不送，輸入欄也不留著。
+      onFail: function(reason, facts) {
+        if (c.closePrompt) c.closePrompt(facts);
+        if (c.onFail) c.onFail(reason, facts);
+      }
+    });
+  }
+  return steps;
 }
 
 // 兩步在途時拿著線路使用權（wire_lease，owner 'searchInFlight'），由 serialized_op_gate 讀：期間使用者的鍵一律
@@ -277,6 +320,19 @@ export function submitSearch(core, kind, text, cb) {
     bm = null;
   };
   const built = buildSearchSteps(kind, text, {
+    // 中途放棄：^C 收掉 PTT 的輸入欄。只在輸入欄還開著時送（列表上的 ^C 是清掉標記）。
+    // 這一刻佇列是空的 ⇒ enqueue 當場送出，之後列表 session 切原生的 flush 收不回它。
+    closePrompt: function(facts) {
+      if (!core.commandQueue || !isSearchPromptFrame(kind, facts || searchGateFacts(core) || {})) return;
+      core.commandQueue.enqueue({
+        keys: KEY_ABORT,
+        kind: 'search-abort',
+        fullRepaint: true,
+        expect: function(snapshot, now) {
+          return !isSearchPromptFrame(kind, now || {});
+        }
+      });
+    },
     onDone: function(a, b) {
       end('done');
       if (c.onDone) c.onDone(a, b);
