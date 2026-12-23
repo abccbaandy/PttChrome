@@ -14,9 +14,9 @@
   "dependencies": {
     "@mantine/core": "^9",
     "@mantine/hooks": "^9",
-    "@tabler/icons-react": "^3.58.0",
+    "@tabler/icons-react": "^3.59.0",
     "classnames": "^2.5.1",
-    "firebase": "^13.5.0",
+    "firebase": "^13.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -38,7 +38,7 @@
     "prettier": "^3.10.3",
     "ssh2": "^1.17.0",
     "typescript": "7.0.2",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   },
   "lint-staged": {
