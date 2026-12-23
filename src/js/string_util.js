@@ -488,26 +488,14 @@ export function parseWaterball(str) {
   return null;
 };
 
+// 一字雙色（複製時 term_buf.getText 寫成「後半的色差＋`;50m`」緊貼在字前面，本專案自有慣例）
+// → PTT 的 SGR 66。輸入是貼上漏斗的輸出：ESC 已換成 Ctrl-U（編輯器的「插入 ESC」）。
+//   `^U[<後半>;50m<字>` ⇒ `^U[66;<後半>m<字>`
+// pfterm.c#fterm_param 的 66 把當下屬性記成下一個字的前半，後面的參數才改成後半，並一直
+// 留著 ⇒ 與「字前的顏色＝前半、色差＝後半、之後延續後半」逐項相同（空參數＝0＝重設也一樣）。
+// 字的兩個 byte 必須相連：server 一次收一整個字（io.c#vkey_read），中間夾東西前半就被丟掉。
+// 後面不是全形字就不轉：半形字沒有兩半，原序列的顏色本來就對（server 不理 50）。
+const HALF_COLOR_RE = /\x15\[((?:[0-9]*;)+)50m(?=[^\x00-\x7f])/g;
 export function ansiHalfColorConv(it) {
-  var str = '';
-  var regex = new RegExp('\x15\\[(([0-9]+)?;)+50m', 'g');
-  var result = null;
-  var indices = [];
-  while ((result = regex.exec(it))) {
-    indices.push(result.index + result[0].length - 4);
-  }
-
-  if (indices.length === 0) {
-    return it;
-  }
-
-  var curInd = 0;
-  for (var i = 0; i < indices.length; ++i) {
-    var ind = indices[i];
-    var preEscInd = it.substring(curInd, ind).lastIndexOf('\x15') + curInd;
-    str += it.substring(curInd, preEscInd) + '\x00' + it.substring(ind+4, ind+5) + it.substring(preEscInd, ind) + 'm';
-    curInd = ind+5;
-  }
-  str += it.substring(curInd);
-  return str;
+  return it.replace(HALF_COLOR_RE, (_, params) => '\x15[66;' + params.slice(0, -1) + 'm');
 };

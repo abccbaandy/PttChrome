@@ -18,9 +18,6 @@
 // 送（格子編碼 → UTF-8）：
 //   - 一個合法 lead＋trail ⇒ b2u ⇒ UTF-8；Unicode 格 ⇒ 直接 UTF-8（WIDE_TRAIL 丟掉）；
 //     u2b 放行的 emoji（surrogate pair）與組合字元一樣直接 UTF-8。
-//   - lead 與 trail 中間夾的 `\x00`／ESC（或 Ctrl-U）色碼序列原樣先送，字等 trail 到了
-//     再送：這是 string_util.ansiHalfColorConv 的 raw-mode 一字雙色注入。UTF-8 下
-//     server 不能把 ESC 塞進字中間，降級為「整個字用後半色」（同 SGR 66 被忽略時）。
 //   - u2b 的轉不出標記 `\xFF\xFD` 與其他落單的高位元組 ⇒ `?`。UTF-8 不含 0xFF，
 //     所以轉完後的資料流不會再有 IAC 需要加倍。
 //
@@ -30,7 +27,6 @@ import { b2u } from './string_util';
 import {
   WIDE_TRAIL,
   encodeCodePoint,
-  isWideCellCode,
   noteServerCodePoint,
 } from './unicode_cells';
 import { ucsWidth } from './ucs_width';
@@ -103,19 +99,6 @@ function isTrail(c) {
   return (c >= 0x40 && c <= 0x7e) || (c >= 0xa1 && c <= 0xfe);
 }
 
-// ansiHalfColorConv 夾在 lead／trail 之間的東西：`\x00`、或 ESC／Ctrl-U 開頭到 'm' 的色碼。
-// 回傳這段的結束 index（不含），不是則回 -1。
-function interleavedSeqEnd(s, i) {
-  const c = s.charCodeAt(i);
-  if (c === 0x00) return i + 1;
-  if ((c === 0x1b || c === 0x15) && s.charAt(i + 1) === '[') {
-    let j = i + 2;
-    while (j < s.length && /[0-9;]/.test(s.charAt(j))) ++j;
-    if (s.charAt(j) === 'm') return j + 1;
-  }
-  return -1;
-}
-
 const encoder = new TextEncoder();
 function utf8Bytes(text) {
   return String.fromCharCode(...encoder.encode(text));
@@ -150,21 +133,6 @@ export function big5ToUtf8Wire(bytes) {
         ++i;
         continue;
       }
-      // 全形 Unicode 格同樣可能被 raw-mode 一字雙色夾住：字等右半格到了再送。
-      if (isWideCellCode(c)) {
-        let j = i + 1;
-        let between = '';
-        let end;
-        while (j < bytes.length && (end = interleavedSeqEnd(bytes, j)) > 0) {
-          between += bytes.substring(j, end);
-          j = end;
-        }
-        if (bytes.charAt(j) === WIDE_TRAIL) {
-          out += between + utf8Bytes(bytes.charAt(i));
-          i = j + 1;
-          continue;
-        }
-      }
       out += utf8Bytes(bytes.charAt(i));
       ++i;
       continue;
@@ -176,22 +144,12 @@ export function big5ToUtf8Wire(bytes) {
       i += 2;
       continue;
     }
-    if (isLead(c)) {
-      // 先收掉夾在中間的色碼序列，再找 trail。
-      let j = i + 1;
-      let between = '';
-      let end;
-      while (j < bytes.length && (end = interleavedSeqEnd(bytes, j)) > 0) {
-        between += bytes.substring(j, end);
-        j = end;
-      }
-      if (j < bytes.length && isTrail(bytes.charCodeAt(j))) {
-        const u = b2u(bytes.charAt(i) + bytes.charAt(j));
-        // b2u 轉不出時原樣回傳 2 個字元（長度 2）
-        out += between + (u.length === 1 ? utf8Bytes(u) : NARROW_PLACEHOLDER);
-        i = j + 1;
-        continue;
-      }
+    if (isLead(c) && isTrail(bytes.charCodeAt(i + 1))) {
+      const u = b2u(bytes.substr(i, 2));
+      // b2u 轉不出時原樣回傳 2 個字元（長度 2）
+      out += u.length === 1 ? utf8Bytes(u) : NARROW_PLACEHOLDER;
+      i += 2;
+      continue;
     }
     out += NARROW_PLACEHOLDER;
     ++i;

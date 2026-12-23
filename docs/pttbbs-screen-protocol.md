@@ -135,7 +135,7 @@ expect 餘掉）。本專案的實作見 `term_buf.js#beginSyncUpdate` 與 `docs
   ⇒ 收到來回不一致的字＝server 內部是 UTF-8（`unicode_cells.noteServerCodePoint` 立閂，排除探針 U+0121 與 U+FFFD），
   之後 Big5 收得下但 `ucs_width` 1 的字（ｱ、✓、☺…）改存一格。
   已知限制：立閂前已畫的字不回頭改；0x80–0xFF 的半形字（À 等）與 Big5 位元組同值域，存不成 Unicode 格，
-  在 UTF-8 內部的 server 上仍佔 2 格；UTF-8 下送出的一字雙色降級為整字後半色。
+  在 UTF-8 內部的 server 上仍佔 2 格。
   上游已在做 UTF-8 化（`MB_IS_UTF8` 系統、`upgrade/convert_utf8` 站台資料遷移，2026-09 起）。
 
 ### SGR 66 一字雙色（2026-09-20 公告，全部 CONFIRMED）
@@ -156,11 +156,17 @@ expect 餘掉）。本專案的實作見 `term_buf.js#beginSyncUpdate` 與 `docs
 範圍外」），守護 `tests/unit/ansi_parser_sgr66.test.js`。真要做分色渲染的觸發條件與代價見
 `docs/handoff/sgr66-render.md`。
 
-**送出方向另有一個未爆彈**：公告第 3 階段「今年底前 PTT 編輯器關閉 Raw mode，強制新文章
-只能使用 SGR 66」。本專案貼 ASCII art 時走 `string_util.js#ansiHalfColorConv`，用的是
-`\x00` raw-mode 注入（配 `;50m` 這個 PttChrome 自有慣例），那條路屆時會失效。
-**現在不動**（PTT 編輯器的改動還沒進公開 source，照公告文字猜會違反本檔開頭的研究方法規範），
-觸發條件與作法見 `docs/handoff/ansi-half-color-send-raw-mode.md`。
+**送出方向（貼上一字雙色）**：複製時 `term_buf.getText` 把後半的色差寫成 `ESC[<後半>;50m<字>`（本專案自有慣例），
+貼上時 `string_util.js#ansiHalfColorConv` 改送 `^U[66;<後半>m<字>`，兩種線路編碼都一樣。守護 `tests/unit/paste_half_color.test.js`。
+
+| 事實（CONFIRMED） | 出處 |
+|---|---|
+| **一個字的兩個 byte 必須相連**：server 一次收一整個字，前半後面不是合法後半 ⇒ 前半丟掉（`KEY_UNKNOWN`），後面的 byte 重新解讀 ⇒ 把色碼塞進字中間會掉字＋亂碼。跟編輯器有沒有切 raw mode 無關 | `20604ea` `mbbsd/io.c#vkey_read` |
+| 編輯器收 `^U` ＝插入一個 ESC，後面的 `[66;…m` 是一般可印字，全部原樣存進檔案 | `mbbsd/edit.c#edit_cmd_esc_char`、`vedit2` 的 `vkey_isprint` 分支 |
+| 還支援半字上色的舊編輯器（`c5e78b89`～`908bb063`，`edit_dbcs_half`）也收同一串：`^U` 不在半字中間時走同一條插入 ESC，之後的全形字由 `vkey_to_mb` 一次收兩個 byte | `908bb063` `mbbsd/edit.c#edit_vkey`、`vkey_to_mb` |
+| 後半色之後一直留著（只有前半是「下一個字用一次」）；空參數＝0＝重設 | `pfterm.c#fterm_param` |
+
+輸入框（推文、搜尋）不是編輯器，不套這個轉換。
 
 ### ECMA-48 相容性要求（2026-09-20 公告）
 
@@ -520,6 +526,7 @@ client 端自動收掉見 `docs/board-note-skip.md`。
 - 輸入前處理（`read.c:394-399`）：strip 前置空白與**一個** `#` ⇒ 送 `#1gIeu-3A` 與 `1gIeu-3A` 等價。`aidc2aidu()` 遇非法字元回 0。
 - **成功（`read.c:477-481`）：`*pnew_ln = n+1; move(b_lines,0); clrtoeol(); return DONOTHING;`** ⇒ **只把游標移到目標序號、不重繪清單、不自動開文**。畫面指紋與「數字跳號」完全相同（底列留空）⇒ **client 直接沿用 §4 ✚ 的 park 判定**，不可等 clean-list。
 - 失敗（`read.c:464-475`）：`move(21,0); clrtobot(); move(22,0)` ＋ `不合法的文章代碼(AID)，請確定輸入是正確的` / `找不到這個文章代碼(AID)，可能是文章已消失，或是你找錯看板了` ＋ `pressanykey()` ＋ `FULLUPDATE`。
+- **看板與置底都沒有、但收在文摘裡（CONFIRMED @ `20604ea`）**：`select_by_aid` 把檔名首字換成 M 去 `gem_digest_find`（檔名完全相同才算），找到就 `bbs.c#enter_digest_at`：先 `vk_ungetc(KEY_ENTER)` 再進文摘目錄 ⇒ **直接打開文摘裡那一篇**，途中不畫精華區選單。那是精華區文章（不能推文／回文，← 回文摘選單）。client：`aid_navigation._enqueueAidSearch` 把「已經在文章裡」也當落地、不再送 ⏎，並自己標 `pagerFromEssence`（畫面上看不出來）。守護 `tests/unit/aid_digest_copy.test.js`。
 - 拒絕分支：MODE_SELECT（搜尋清單中）或 RMAIL → `此狀態下無法使用搜尋文章代碼(AID)功能` ＋ `pressanykey()`。
 - **`s<board>` 不會離開 MODE_SELECT**（CONFIRMED 讀碼，舊文「currmode 重來」錯）：`enter_board()`（`board.c`）只換 currboard／currdirect、不碰 currmode；新版搜尋條件住在 `read_ctx`（`sr_preds`），NEWDIRECT 後 `read_loader` 以同條件 `search_predicates_window` 篩**新板** ⇒ 落地是「系列《新板》」，可能一篇都沒有（`read_empty_renderer`「    沒有文章...」，不是 clean-list），游標停子列表尾（`sr_locmem.crs_ln = last_line`）。只有主功能表的 `s`（`ReadSelect`→新的 `i_read`，開頭 `currmode &= ~MODE_SELECT`）是乾淨的。
 - **離開 MODE_SELECT＝在列表上按 ←**：`read_cmd_quit` 的 MODE_SELECT 分支 `board_select()`＋游標停同一篇的真實序號（`read_view_real_recno`）＋NEWDIRECT，不離板；MODE_DIGEST 的 ← 是 `board_digest()` 切回；完整列表的 ← 才是離板（DOQUIT）⇒ client 只在認得子列表 caption／標題時送。

@@ -110,12 +110,6 @@ describe("送：內部格子編碼 → UTF-8", () => {
     expect(big5ToUtf8Wire(u2b("ġ") + "ab")).toBe("?ab");
   });
 
-  test("ansiHalfColorConv 的 raw 注入：色碼保留、字在 trail 到時才送", () => {
-    const b5 = u2b("中");
-    const injected = "\x00" + b5[0] + "\x15[1;33m" + b5[1];
-    expect(big5ToUtf8Wire(injected)).toBe("\x00\x15[1;33m" + wire("中"));
-  });
-
   test("Unicode 格直接轉 UTF-8，右半格丟掉", () => {
     expect(big5ToUtf8Wire("한" + WIDE_TRAIL + "ġ")).toBe(wire("한ġ"));
   });
@@ -126,11 +120,6 @@ describe("送：內部格子編碼 → UTF-8", () => {
 
   test("落單的 surrogate ⇒ ?", () => {
     expect(big5ToUtf8Wire("\ud83dA")).toBe("?A");
-  });
-
-  test("全形 Unicode 格被 raw-mode 一字雙色夾住：色碼先送、字等右半格", () => {
-    const injected = "\x00한\x15[1;33m" + WIDE_TRAIL;
-    expect(big5ToUtf8Wire(injected)).toBe("\x00\x15[1;33m" + wire("한"));
   });
 
   test("轉完的線路資料不含 0xFF", () => {

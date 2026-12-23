@@ -61,6 +61,8 @@ import { listPushTarget, listPushFactsOf } from "../../src/js/list_push";
 import searchRefineFx from "./fixtures/ptt_src_screens/search_refine.json";
 import boardListFx from "./fixtures/ptt_src_screens/board_list.json";
 import mailListFx from "./fixtures/ptt_src_screens/mail_list.json";
+import essenceFx from "./fixtures/ptt_src_screens/essence.json";
+import classListFx from "./fixtures/ptt_src_screens/class_list.json";
 import { TermBuf } from "../../src/js/term_buf";
 import { AnsiParser } from "../../src/js/ansi_parser";
 import { u2b } from "../../src/js/string_util";
@@ -1237,6 +1239,71 @@ describe.each([
     const [text, author] = make();
     expect(parseModernCommentHeader(text, author)).toBeNull();
     expect(annotate(text, author)).toBeNull();
+  });
+});
+
+// 精華區／分類看板根目錄不是項目的列不可點（term_buf._isNonItemRow）。這是「少送鍵」的規則：畫面或列的
+// 形狀認不出 ⇒ 回到原生（整列可點），不可以把真的項目變成點不到。
+describe("精華區／分類看板根目錄的滑鼠：認不出 ⇒ 照原生可點", () => {
+  const bufOf = (fx, name) => {
+    loadBig5Tables();
+    const buf = new TermBuf(fx.cols, fx.rows);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    const p = new AnsiParser(buf);
+    for (let i = 0; i <= fx.frames.findIndex((f) => f.name === name); ++i) p.feed(fx.frames[i].bytes);
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    return buf;
+  };
+  const setRow = (buf, row, text) => {
+    const real = buf.getRowText.bind(buf);
+    const y = row < 0 ? buf.rows + row : row;
+    buf.getRowText = (r, ...a) => (r === y ? text : real(r, ...a));
+  };
+  const action = (buf, row) => buf._resolveMouseRegionAt(40, row).action;
+  const BLANK_ROW = 15;
+
+  const SCREENS = [
+    ["精華區", essenceFx, "menu", 3, [["欄位標題列", 2, ""]]],
+    ["分類看板根目錄", classListFx, "root", 7, []],
+  ];
+
+  test.each(SCREENS)("對照組：%s的空列不可點、項目可點", (_n, fx, name, itemRow) => {
+    const buf = bufOf(fx, name);
+    expect(action(buf, BLANK_ROW)).toBe("none");
+    expect(action(buf, itemRow)).toBe("enter");
+  });
+
+  const cases = SCREENS.flatMap(([n, fx, name, , more]) =>
+    [["標題列", 0, "【 投票中心 】"], ["底列 caption", -1, " 請選擇: "], ...more].map(([m, row, text]) => [n, m, fx, name, row, text]),
+  );
+  test.each(cases)("%s：%s換掉 → 照原生", (_n, _m, fx, name, row, text) => {
+    const buf = bufOf(fx, name);
+    setRow(buf, row, text);
+    expect(action(buf, BLANK_ROW)).toBe("enter");
+  });
+
+  test.each([
+    ["日期欄改版", "      1.  ◇ [爆卦] 收進精華區的文章                    judy         09/27/26"],
+    ["沒有編選者", "      1.  ◆ 目錄                                                    [09/27/26]"],
+    ["沒有標題", "●     1X                                                judy         [09/27/26]"],
+  ])("精華區項目：%s → 還是點得到", (_n, text) => {
+    const buf = bufOf(essenceFx, "menu");
+    setRow(buf, 3, text);
+    expect(action(buf, 3)).toBe("enter");
+  });
+
+  test("分類根：形狀認不出的群組列 → 還是點得到", () => {
+    const buf = bufOf(classListFx, "root");
+    const real = buf.getRowText.bind(buf);
+    // 另一列維持原樣，畫面指紋才成立。
+    setRow(buf, 8, real(7, 0, buf.cols));
+    buf.isLineEmpty = (r) => r !== 7 && r !== 8;
+    const both = buf.getRowText;
+    buf.getRowText = (r, ...a) => (r === 7 ? "          >   1a   ◎市民廣場" : both(r, ...a));
+    expect(action(buf, 7)).toBe("enter");
   });
 });
 

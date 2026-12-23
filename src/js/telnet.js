@@ -294,7 +294,7 @@ TelnetConnection.prototype._convSendEscaped = function(unicode_str, opts) {
   // when converting unicode to big5, use UAO.
 
   var s = u2b(unicode_str);
-  // detect ;50m (half color) and then convert accordingly
+  // 複製來的一字雙色（;50m）→ PTT 的 SGR 66
   if (s) {
     s = ansiHalfColorConv(s);
     // u2b 對非 Big5 字元回 '\xFF\xFD' ⇒ 這條路徑最常帶 IAC，必須跳脫。

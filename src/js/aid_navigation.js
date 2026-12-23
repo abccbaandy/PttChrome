@@ -226,6 +226,38 @@ export function aidSearchLanded(facts) {
   return isPinnedListRow(rowTexts[facts.curY] || '');
 }
 
+// 文章已經開在畫面上。底列是狀態列就算，分類器猶豫（短文）也算。
+//
+// `#<aid>⏎` 也可能直接落在這裡：看板與置底都沒有、但收在文摘裡時，read.c#select_by_aid 用同一個
+// 檔名去找（bbs.c#enter_digest_at），找到就塞一個 Enter 打開它。檔名完全相同才會開 ⇒ 開出來的
+// 就是要求的那篇。
+export function articleOpened(facts) {
+  if (!facts) return false;
+  if (facts.kind === 'article') return true;
+  return !!parseStatusRow((facts.rowTexts || [])[(facts.rows || 0) - 1] || '');
+}
+
+// 這一屏裡「※ 發信站」緊接的「※ 文章網址」→ { aid, board }。轉錄文（之後的網址是原文的）、
+// 兩組不同的網址（內文貼了別篇的結尾）都分不出本篇 ⇒ null。
+function visiblePostUrl(rowTexts) {
+  let hit = null;
+  for (let r = 0; r < rowTexts.length; ++r) {
+    if (isCrossPostHeaderLine(rowTexts[r])) return null;
+    const found = r > 0 ? parseOwnArticleUrlLine(rowTexts[r - 1], rowTexts[r]) : null;
+    if (!found) continue;
+    if (hit && hit.aid !== found.aid) return null;
+    hit = found;
+  }
+  return hit;
+}
+
+// 整篇都在這一屏（第 1 行起、100%）才拿網址認身分：還有下文時，看到的可能是內文貼的別篇。
+function wholeArticleUrl(rowTexts, rows) {
+  const status = parseStatusRow(rowTexts[rows - 1] || '');
+  if (!status || status.rowIndexStart !== 1 || status.pagePercent !== 100) return null;
+  return visiblePostUrl(rowTexts);
+}
+
 // `<編號>⏎` 落地：與 list_session open-jump 同一個停靠指紋（舊 server 跳號後底列留空
 // ⇒ 不要求 clean-list，見 protocol §4 ✚）。
 export function numJumpLanded(facts, num) {
@@ -1343,17 +1375,9 @@ AidNavigation.prototype = {
       // 盲點（看不到就不知道），好讀累積頁從第一列掃起才是完整判準。
       this.resetLocalPostAidScan();
       // 同上：一屏裡有兩組不同的「發信站＋網址」⇒ 分不出本篇，退回按 Q。
-      let prev = '';
-      for (let r = 0; r < buf.rows; ++r) {
-        const text = buf.getRowText(r, 0, buf.cols);
-        if (isCrossPostHeaderLine(text)) return null;
-        const found = parseOwnArticleUrlLine(prev, text);
-        if (found) {
-          if (hit && hit.aid !== found.aid) return null;
-          hit = found;
-        }
-        prev = text;
-      }
+      const rowTexts = [];
+      for (let r = 0; r < buf.rows; ++r) rowTexts.push(buf.getRowText(r, 0, buf.cols));
+      hit = visiblePostUrl(rowTexts);
     }
     if (!hit) return null;
     return String(hit.board).toLowerCase() === String(board).toLowerCase()
@@ -2001,14 +2025,29 @@ AidNavigation.prototype = {
       probeTimeoutMs: STEP_PROBE_WINDOW_MS,
       hardTimeoutMs: STEP_HARD_MS,
       expect: function(snapshot, facts) {
-        return aidSearchLanded(facts);
+        if (aidSearchLanded(facts)) return { digest: false };
+        // 看板上沒有、但文摘收了 ⇒ PTT 自己打開文摘裡的副本（articleOpened），不必再 ⏎。
+        return articleOpened(facts) ? { digest: true, rowTexts: facts.rowTexts, rows: facts.rows } : false;
       },
       // PTT 的使用限制整頁（upstream 368f91f5 被拒、f369626a 限速中，activity_alert.js）：馬上停手，
       // 不等逾時送 \f 探路（探回來還是這一頁 ⇒ miss，被拒時報成「找不到／可能已被刪除」，
       // 限速中則報成跳文失敗；使用者看不到真正的原因）。
       bail: activityAlertBail,
-      onDone: function() {
-        self._enqueueOpen(run);
+      onDone: function(result) {
+        if (!result.digest) {
+          self._enqueueOpen(run);
+          return;
+        }
+        // 途中沒有畫出精華區選單 ⇒ setPageState 看不出這是精華區文章，在這裡標：長推文／回文／
+        // 重新整理的守門都看它（TermBuf.pagerContext）。在這裡按 X 不會推文。
+        self._termBuf.pagerFromEssence = true;
+        const shown = wholeArticleUrl(result.rowTexts, result.rows);
+        if (shown && shown.aid !== aid && String(shown.board).toLowerCase() === run.boardLower) {
+          self._fail('開出來的不是 #' + aid);
+          return;
+        }
+        self._onArticleOpened(run);
+        self._hint('這篇已不在看板上，開的是文摘裡的副本', 4000);
       },
       onFail: function(reason, facts, bailed) {
         if (reason === 'bail') {
@@ -2072,11 +2111,7 @@ AidNavigation.prototype = {
       probeTimeoutMs: STEP_PROBE_WINDOW_MS,
       hardTimeoutMs: STEP_HARD_MS,
       expect: function(snapshot, facts) {
-        if (facts.kind === 'article') return true;
-        // Some posts open straight onto a short page whose bottom row is the
-        // reading status row even if the classifier hesitates — accept that too.
-        const lastRow = facts.rowTexts[facts.rows - 1] || '';
-        return !!parseStatusRow(lastRow);
+        return articleOpened(facts);
       },
       // PTT 開文前先問使用者（open_prompt.js：同一篇連開多次問要不要直接進實況）⇒
       // 馬上停手交給使用者答，不等 3 秒逾時、不報成失敗。
@@ -2084,72 +2119,7 @@ AidNavigation.prototype = {
         return openPromptText(self._termBuf);
       },
       onDone: function() {
-        if (run.dir === 'refresh') {
-          // 同下面的 ORDER INVARIANT：_finishRefresh 先解鎖 active 再交給好讀。
-          self._finishRefresh(run);
-          return;
-        }
-        self.active = false;
-        // ORDER INVARIANT: unlock `active` FIRST, then hand over to easy reading.
-        // easy_reading._send's first gate is `if (aidNavigation.active) return`, so
-        // calling enterEasyReading() before the unlock would let the PageDown its
-        // replayed notify queues be swallowed whole — the article would sit on page
-        // one with the paging transaction already marked in-flight.
-        //
-        // And BEFORE requestScrollRestore below: the restore is driven by
-        // _onViewUpdated, which only runs while easy reading is accumulating.
-        //
-        // Why this call is needed at all: the target article arrives on a 0→3
-        // settle edge (the preceding AID-search screen has a blank footer row —
-        // see _enqueueAidSearch — so it settles as pageState 0), which
-        // nextEasyReadingState deliberately does not accept. See
-        // nextEasyReadingExternalLanding.
-        if (self._core.easyReading && self._core.easyReading.ensureEnabledOnArticle)
-          self._core.easyReading.ensureEnabledOnArticle(true);
-        // Only here — with the article really open — does the stack move.
-        if (run.dir === 'back') {
-          const entry = self._history.commitBack(self._articleContext());
-          self._updateBackButton();
-          // Reading position: easy reading re-reads the article from the top
-          // and grows it page by page, so this is a REQUEST that lands once
-          // enough of the post has accumulated (easy_reading#requestScrollRestore).
-          // 決策表 'aid-back' done ＝ 'origin'，列從返回錨帶。身後的列表也換回這篇
-          // 當初的那一份（使用者接著按 ← 回列表時還原）。
-          const rr = recordFor(self._core);
-          if (entry) {
-            rr.end({ feature: 'aid-back' }, 'done', { only: 'article', article: entry });
-            rr.noteBehindList(entry.list || null);
-          }
-          self._hint('已返回 ' + (entry ? entry.label : ''), 1200);
-        } else if (run.dir === 'resume') {
-          self.opHint = null;
-          self._resuming = false;
-          // 決策表 'reconnect-resume' done：文章 'auto'（斷線前在文末就黏回文末，否則
-          // 原列）。好讀的還原是請求，累積到位才套用。
-          recordFor(self._core).end(run.bookmark, 'done', { only: 'article' });
-          self._updateBackButton();
-          self._hint('已回到斷線前的文章', 1500);
-        } else if (run.dir === 'reopen') {
-          self.opHint = null;
-          // 決策表 'aid-board-pick' cancel：回原列（好讀的還原是請求，累積到位才套用）。
-          recordFor(self._core).end(run.bookmark, 'cancel', { only: 'article' });
-          self._updateBackButton();
-          self._hint('已回到原文', 1200);
-        } else if (run.dir === 'goto') {
-          self.opHint = null;
-          self._history.invalidate();
-          self._updateBackButton();
-          self._hint('已開啟第 ' + run.target.num + ' 篇', 1200);
-        } else {
-          self._history.commitJump(self._articleContext());
-          self._updateBackButton();
-          // Replace the long-lived "跳至…" progress banner (15s) with a short
-          // confirmation so it fades right away instead of lingering into the
-          // opened article.
-          self._landHint(run, '已跳至 #' + run.target.aid);
-        }
-        recordFor(self._core).releaseExternal();
-        self._endRun({ ok: true });
+        self._onArticleOpened(run);
       },
       onFail: function(reason, facts, prompt) {
         if (reason === 'bail') {
@@ -2159,6 +2129,76 @@ AidNavigation.prototype = {
         self._fail('開啟文章失敗（' + reason + '）');
       }
     });
+  },
+
+  // 目標文章已經在畫面上：交給好讀、更新返回堆疊與閱讀位置。
+  _onArticleOpened: function(run) {
+    if (run.dir === 'refresh') {
+      // 同下面的 ORDER INVARIANT：_finishRefresh 先解鎖 active 再交給好讀。
+      this._finishRefresh(run);
+      return;
+    }
+    this.active = false;
+    // ORDER INVARIANT: unlock `active` FIRST, then hand over to easy reading.
+    // easy_reading._send's first gate is `if (aidNavigation.active) return`, so
+    // calling enterEasyReading() before the unlock would let the PageDown its
+    // replayed notify queues be swallowed whole — the article would sit on page
+    // one with the paging transaction already marked in-flight.
+    //
+    // And BEFORE requestScrollRestore below: the restore is driven by
+    // _onViewUpdated, which only runs while easy reading is accumulating.
+    //
+    // Why this call is needed at all: the target article arrives on a 0→3
+    // settle edge (the preceding AID-search screen has a blank footer row —
+    // see _enqueueAidSearch — so it settles as pageState 0), which
+    // nextEasyReadingState deliberately does not accept. See
+    // nextEasyReadingExternalLanding.
+    if (this._core.easyReading && this._core.easyReading.ensureEnabledOnArticle)
+      this._core.easyReading.ensureEnabledOnArticle(true);
+    // Only here — with the article really open — does the stack move.
+    if (run.dir === 'back') {
+      const entry = this._history.commitBack(this._articleContext());
+      this._updateBackButton();
+      // Reading position: easy reading re-reads the article from the top
+      // and grows it page by page, so this is a REQUEST that lands once
+      // enough of the post has accumulated (easy_reading#requestScrollRestore).
+      // 決策表 'aid-back' done ＝ 'origin'，列從返回錨帶。身後的列表也換回這篇
+      // 當初的那一份（使用者接著按 ← 回列表時還原）。
+      const rr = recordFor(this._core);
+      if (entry) {
+        rr.end({ feature: 'aid-back' }, 'done', { only: 'article', article: entry });
+        rr.noteBehindList(entry.list || null);
+      }
+      this._hint('已返回 ' + (entry ? entry.label : ''), 1200);
+    } else if (run.dir === 'resume') {
+      this.opHint = null;
+      this._resuming = false;
+      // 決策表 'reconnect-resume' done：文章 'auto'（斷線前在文末就黏回文末，否則
+      // 原列）。好讀的還原是請求，累積到位才套用。
+      recordFor(this._core).end(run.bookmark, 'done', { only: 'article' });
+      this._updateBackButton();
+      this._hint('已回到斷線前的文章', 1500);
+    } else if (run.dir === 'reopen') {
+      this.opHint = null;
+      // 決策表 'aid-board-pick' cancel：回原列（好讀的還原是請求，累積到位才套用）。
+      recordFor(this._core).end(run.bookmark, 'cancel', { only: 'article' });
+      this._updateBackButton();
+      this._hint('已回到原文', 1200);
+    } else if (run.dir === 'goto') {
+      this.opHint = null;
+      this._history.invalidate();
+      this._updateBackButton();
+      this._hint('已開啟第 ' + run.target.num + ' 篇', 1200);
+    } else {
+      this._history.commitJump(this._articleContext());
+      this._updateBackButton();
+      // Replace the long-lived "跳至…" progress banner (15s) with a short
+      // confirmation so it fades right away instead of lingering into the
+      // opened article.
+      this._landHint(run, '已跳至 #' + run.target.aid);
+    }
+    recordFor(this._core).releaseExternal();
+    this._endRun({ ok: true });
   }
 };
 
