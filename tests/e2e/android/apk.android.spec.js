@@ -27,6 +27,7 @@ const {
   sentText,
   imeShown,
   leaveAndReturn,
+  useRealFocus,
   recordKeyboard,
   keyboardLog,
   imeHistory,
@@ -218,14 +219,15 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
     await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('t');
     expect(await imeShown(device)).toBe(false);
 
+    await useRealFocus(page);
     const inFront = () => resumedPackage(device).then((p) => p === apk.pkg);
     const rounds = [
       { name: '一般' },
       { name: '主執行緒忙', busyMs: 1500 },
       { name: '馬上切回', quick: true },
+      { name: '忙又馬上切回', busyMs: 1500, quick: true },
       { name: '一般' },
-      { name: '主執行緒忙', busyMs: 1500 },
-      { name: '馬上切回', quick: true },
+      { name: '主執行緒忙', busyMs: 3000 },
       { name: '一般' },
     ];
     const bad = [];
@@ -261,12 +263,14 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
 
     // 鍵盤開著時離開再回來：還不還原由系統決定，但網頁的狀態要跟系統一致
     // （不一致＝鍵盤蓋住底列，或鍵盤鈕要按兩下）。
+    await recordKeyboard(page);
     const again = await leaveAndReturn(device, {
       component: apk.activity,
       away: () => inFront().then((x) => !x),
       back: inFront,
     });
     console.log(`[android] 鍵盤開著時切出再回來：${JSON.stringify(again)}`);
+    console.log((await keyboardLog(page)).replace(/^/gm, '    '));
     await expect
       .poll(async () => {
         const shown = await imeShown(device);

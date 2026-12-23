@@ -174,6 +174,15 @@ const keyboardCover = (page) =>
 const imeShown = (device) =>
   device.shell('dumpsys input_method').then((b) => /\bmInputShown=true\b/.test(String(b)));
 
+// Playwright 一接上頁面就開焦點模擬（Emulation.setFocusEmulationEnabled）：網頁永遠以為自己有焦點、
+// 看得見，切出 App 時收不到 blur／focus ⇒ 測的不是真手機的行為。關掉它。
+// 關不掉的部分：瀏覽器那邊的「保持可見」握在 Playwright 自己的 session 手上，所以 visibilitychange
+// 仍然不會發生（Chromium EmulationHandler::SetFocusEmulationEnabled）。
+async function useRealFocus(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
+}
+
 // 按 Home 離開、再從桌面圖示那條路回來（launcher intent），然後看一段時間鍵盤有沒有自己跳出來。
 // 回傳觀察期間每次取樣的結果。quick：不等離開完成就叫回來（切出去馬上切回）。
 async function leaveAndReturn(device, { component, away, back, quick }) {
@@ -188,7 +197,7 @@ async function leaveAndReturn(device, { component, away, back, quick }) {
   await expect.poll(back, { timeout: 15000, message: '沒有回到前景' }).toBe(true);
   const seen = [];
   const end = Date.now() + 3000;
-  while (Date.now() < end) {
+  while (Date.now() < end || seen.length < 7) {
     seen.push(await imeShown(device));
     // sleep-ok: 要證明的是「這段時間內都沒有出現」，沒有事件可等；取樣間隔。
     await new Promise((r) => setTimeout(r, 400));
@@ -303,6 +312,7 @@ module.exports = {
   keyboardCover,
   imeShown,
   leaveAndReturn,
+  useRealFocus,
   recordKeyboard,
   keyboardLog,
   imeHistory,
