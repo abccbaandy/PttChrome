@@ -840,6 +840,12 @@ export function parseListTitleRaw(text) {
   return sliceListCells(text, LIST_AUTHOR_COL_END).trim();
 }
 
+// 列表標題區開頭的類型記號（bbs.c#readdoent 的 mark：□ 一般／R: 回文／轉 轉錄／鎖 鎖文／ˇ 連署），
+// 後面固定接一個空白。去掉它＝同一個標題在原文、回文、轉錄上都一樣的那一段；大小寫不動。
+export function stripListTitleMark(title) {
+  return (title || '').replace(/^(?:R:|[□轉鎖ˇ])(?: +|$)/, '');
+}
+
 // Which quick-blacklist region a screen column falls in on a board-list row.
 // Columns are fixed screen cells (欄位表見上方 readdoent 對照)：作者欄 %-13.12s
 // 佔 [17, 30)、標題區（mark 起）從 30。col 29 是作者欄自己的 padding 格，屬

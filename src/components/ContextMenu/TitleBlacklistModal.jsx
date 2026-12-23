@@ -3,7 +3,8 @@ import { Modal, TextInput, Button, Group } from "@mantine/core";
 import { i18n } from "../../js/i18n";
 
 // Quick-add title blacklist prompt (right-click a board-list title → this modal,
-// prefilled with the FULL raw-case title so the user can trim it down to the
+// prefilled with the raw-case title minus its leading type mark — □／R:／轉,
+// context_menu_items.listBlacklistTargets — so the user can trim it down to the
 // keyword they actually want). Confirm hands the edited keyword to the caller
 // (ContextMenu#onTitleBlacklistConfirm → quickAddBlacklist); empty input is a
 // no-op there, so no validation UI is needed here.
