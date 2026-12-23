@@ -291,6 +291,9 @@
   "longPushProgress_note": {
     "message": "取消只會停掉還沒送出的部分，已送出的推文無法收回。"
   },
+  "longPushProgress_preflightTitle": {
+    "message": "長推文：確認能不能推文"
+  },
   "longPushProgress_preflight": {
     "message": "正在向 PTT 確認能不能推文…"
   },
