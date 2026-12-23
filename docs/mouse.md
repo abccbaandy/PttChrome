@@ -257,6 +257,7 @@ term.ptt.cc 原版把畫面切成六個區域；本 client 除了中間的 `ente
    分隔線整列 NONE（含左側退出帶）。判定 `menu_items.isMenuScreen`＋`parseMenuItemRow`（列文字形狀，不寫死列號：
    header_lines 是 12 或 13），`term_buf._resolveMouseRegionAt` 傳 `menuScreen`／`menuItemRow`。
    精華區列表與分類看板根目錄（`gem.c`／`board.c` 都是 psb `wrap`）：不是項目的列中段不可點，左側退出帶照舊。
+   精華區有標記項目時底列 caption 換成「標記項目」（舊版「【已標記(複製) N 項】」），滑鼠用較寬的 `isEssenceMouseFooter`；手機卡片仍用 `isEssenceListFooter`（標記中刻意照舊格線）。
    判定 `term_buf._isNonItemRow`：畫面指紋認不出、或列的形狀認不出 ⇒ 照原生可點。守護 `tests/unit/non_item_row_mouse.test.js`。
 
 3. **左側退出帶優先於底列 End**（與改版前的 row 23 特例相反，刻意的）：

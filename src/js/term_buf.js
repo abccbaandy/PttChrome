@@ -23,7 +23,7 @@ import { classifyPushScreen, isTextAreaPromptRow } from './push_screen';
 import { isChatWindowScreen, isOfoReplyScreen } from './waterball_reply';
 import { parseMenuItemRow, isMenuScreen } from './menu_items';
 import { isMailListFooter, isMailListRows, mailHeaderRow, MAIL_HEADER_SCAN_ROWS } from './mail_list';
-import { isEssenceItemRow, isEssenceListFooter, isEssenceListRows, ESSENCE_HEADER_SCAN_ROWS } from './essence_list';
+import { isEssenceItemRow, isEssenceListFooter, isEssenceMouseFooter, isEssenceListRows, ESSENCE_HEADER_SCAN_ROWS } from './essence_list';
 import { CLASS_ROOT_FIRST_ROW, isClassRootFooter, isClassRootRows } from './class_root';
 import { footerCaption, isArticleListFooter, isBoardListFooter, isEditorFooter } from './screen_captions';
 import {
@@ -1760,15 +1760,17 @@ TermBuf.prototype = {
   },
 
   // 精華區列表（mbbsd/announce.c，判定見 essence_list.js：標題列＋欄位標題列＋底列 caption）。
-  // 跟信件列表一樣，底列 caption 是便宜的第一關，過了才解前幾列。
-  isEssenceListScreen: function() {
+  // 跟信件列表一樣，底列 caption 是便宜的第一關，過了才解前幾列。footerOk：底列判定，
+  // 預設一般瀏覽；滑鼠（_isNonItemRow）傳較寬的 isEssenceMouseFooter（有標記項目時也算）。
+  isEssenceListScreen: function(footerOk) {
+    footerOk = footerOk || isEssenceListFooter;
     var last = this.getRowText(this.rows - 1, 0, this.cols);
-    if (!isEssenceListFooter(last)) return false;
+    if (!footerOk(last)) return false;
     var texts = [];
     for (var y = 0; y < this.rows - 1; ++y)
       texts.push(y < ESSENCE_HEADER_SCAN_ROWS ? this.getRowText(y, 0, this.cols) : '');
     texts.push(last);
-    return isEssenceListRows(texts);
+    return isEssenceListRows(texts, footerOk);
   },
 
   // 分類看板根目錄（P99，mbbsd/board.c 的 IN_CLASSROOT，判定見 class_root.js）：標題、底列、
@@ -1785,7 +1787,7 @@ TermBuf.prototype = {
   // 兩種畫面都認不出 ⇒ false（照原生）；分類根的列只看位置與空白，形狀認不出的群組照樣點得到。
   _isNonItemRow: function(row) {
     if (this.pageState !== PAGE_STATE.MENU || !(row > 0 && row < this.rows - 1)) return false;
-    if (this.isEssenceListScreen()) return !isEssenceItemRow(this.getRowText(row, 0, this.cols));
+    if (this.isEssenceListScreen(isEssenceMouseFooter)) return !isEssenceItemRow(this.getRowText(row, 0, this.cols));
     if (this.isClassRootScreen()) return row < CLASS_ROOT_FIRST_ROW || this.isLineEmpty(row);
     return false;
   },

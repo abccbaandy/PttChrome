@@ -54,7 +54,7 @@ import { isChatWindowScreen } from "../../src/js/waterball_reply";
 import { chatWindowRows, chatRoomRows } from "./fixtures/chat_window_rows";
 import { MAIL_LIST_ROWS, MAIL_HEADER_ROW, MAIL_ITEM_ROWS } from "./fixtures/mail_list_rows";
 import { isEditorFooter } from "../../src/js/screen_captions";
-import { isEssenceListRows, parseEssenceRow } from "../../src/js/essence_list";
+import { isEssenceListRows, isEssenceMouseFooter, parseEssenceRow } from "../../src/js/essence_list";
 import { ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
 import { isClassRootRows, parseClassRootRow } from "../../src/js/class_root";
 import { CLASS_ROOT_ROWS, CLASS_ROOT_ITEM_ROWS } from "./fixtures/class_root_rows";
@@ -953,6 +953,31 @@ describe("手機精華區卡片（P88）：認不出 ⇒ 照舊格線（不畫�
     ["編號欄不是數字", "      -.  ◇ [爆卦] 收進精華區的文章                    judy         [09/27/26]"],
   ])("項目列：%s → 這一列不畫卡片", (_n, row) => {
     expect(parseEssenceRow(row)).toBeNull();
+  });
+});
+
+describe("精華區滑鼠判定（有標記項目也算）：認不出 ⇒ 照原生可點", () => {
+  const mutate = (i, text) => ESSENCE_ROWS.map((r, j) => (j === i ? text : r));
+  const last = ESSENCE_ROWS.length - 1;
+  const MARKED = " 標記項目  (c)標記/複製 (p)貼上       (←)離開 (h)說明  ";
+  const ok = (rows) => isEssenceListRows(rows, isEssenceMouseFooter);
+
+  test("對照組：一般瀏覽、標記項目（新舊兩種底列）都認得；卡片只認一般瀏覽", () => {
+    expect(ok(ESSENCE_ROWS)).toBe(true);
+    for (const foot of [MARKED, " 【已標記(複製) 12 項】   (c)標記/複製 - 無管理權限，無法貼上 "]) {
+      expect(ok(mutate(last, foot))).toBe(true);
+      expect(isEssenceListRows(mutate(last, foot))).toBe(false);
+    }
+  });
+
+  test.each([
+    ["底列 caption 改版", mutate(last, " 標記  (c)標記/複製 (p)貼上 ")],
+    ["caption 只出現在中段", mutate(last, " 其他  標記項目 (p)貼上 ")],
+    ["舊版 caption 沒有項數", mutate(last, " 【已標記(複製) 項】 ")],
+    ["標題列不是【精華文章】", mutate(last, MARKED).map((r, i) => (i ? r : "【板主:sysop】  Gossip  看板《Gossip》"))],
+    ["欄位標題列不見", mutate(last, MARKED).map((r, i) => (i === ESSENCE_HEADER_ROW_INDEX ? "" : r))],
+  ])("%s ⇒ 不認", (_n, rows) => {
+    expect(ok(rows)).toBe(false);
   });
 });
 
