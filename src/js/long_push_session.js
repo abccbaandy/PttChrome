@@ -63,6 +63,7 @@ import { recordFor } from './reading_record';
 import { isLiveRepeatPrompt, LIVE_REPEAT_DECLINE } from './open_prompt';
 import { PAGE_STATE } from './screen_model';
 import { holdWireWhile } from './wire_lease';
+import { serializedOpHint } from './serialized_op_gate';
 import { listPushTarget, listPushFactsOf, sameListPushTarget } from './list_push';
 
 function isLiveScreen(buf) {
@@ -461,6 +462,10 @@ LongPushSession.prototype = {
     // 官方推文實況（pageState 也是 3）：推完留在實況、不回列表，取 AID 的 Q 在實況裡是「離開」
     // ⇒ 整套流程的前提都不成立。留言請用實況自己的 X（long_push_gate.longPushAvailable 同規）。
     if (isLiveScreen(this._termBuf)) return false;
+    // 別的多步序列還在線上（分享／複製連結按 Q 途中、AI 助理讀文章…）：X／Q 會插進它的步驟之間，
+    // 它剩下的鍵就落在別的畫面上（列表上的 ⏎ 開成別篇）。工具列、右鍵選單、手機「更多」、推文列的
+    // Enter 都不經過鍵盤／滑鼠的閘門，只有這裡擋得到。自己這時沒佔線（busy 上面擋掉了）。
+    if (serializedOpHint(this._core)) return false;
     this._reset();
     this._armedLost = false;
     this._phase = 'preflight';

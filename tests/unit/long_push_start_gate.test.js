@@ -1,0 +1,158 @@
+// 長推文／推文列的探路（LongPushSession.startPreflight）出發前的守門：電腦版工具列、右鍵選單、手機「更多」、
+// 推文列按 Enter 都不經過鍵盤／滑鼠的序列閘門，別的按鍵序列還佔著線路時要在這裡停手，
+// 不然 Q／X 會插進走到一半的序列（分享途中的 Q → 空白 → ⏎），最後開成別篇。
+import { CommandQueue } from "../../src/js/command_queue";
+import { AidNavigation } from "../../src/js/aid_navigation";
+import { DeepLinkController } from "../../src/js/deep_link_controller";
+import { LongPushSession } from "../../src/js/long_push_session";
+import { serializedOpHint } from "../../src/js/serialized_op_gate";
+import { acquireWire } from "../../src/js/wire_lease";
+
+const STATUS =
+  "  瀏覽 第 1/2 頁 ( 45%)  目前顯示: 第 1~23 行  (y)回應(X%)推文(h)說明(←)離開 ";
+const ORIGIN = 10;
+
+// 文章 —Q→ 資訊框 —任意鍵→ 列表；列表：空白＝下一頁、⏎＝開游標那篇、Q＝資訊框（同 deep_link_copy_wire.test.js）。
+function makePtt() {
+  const p = {
+    at: "article",
+    cursor: ORIGIN,
+    opened: ORIGIN,
+    wire: [],
+    log: [],
+  };
+  p.key = (k) => {
+    if (k === "\f") return;
+    p.log.push(p.at + ":" + JSON.stringify(k));
+    if (p.at === "box") p.at = "list";
+    else if (p.at === "article") {
+      if (k === "Q") p.at = "box";
+    } else if (k === " ") p.cursor += 20;
+    else if (k === "Q") p.at = "box";
+    else if (k === "\r") {
+      p.at = "article";
+      p.opened = p.cursor;
+    }
+  };
+  p.rows = () => {
+    const r = new Array(24).fill("");
+    if (p.at === "article") {
+      r[0] = "作者  abcUser (安安) 看板 C_Chat";
+      r[1] = "標題  [閒聊] 原本那篇";
+      r[5] = "內文";
+      r[23] = STATUS;
+    } else if (p.at === "box") {
+      r[19] = "│ 文章代碼(AID): #1gKF7GO4 (C_Chat) [ptt.cc] [閒聊] 原本那篇";
+      r[23] = "                              請按任意鍵繼續";
+    } else {
+      r[0] = "【板主:x】  C_Chat  看板《C_Chat》";
+      r[23] = " 文章選讀 ";
+    }
+    return r;
+  };
+  p.facts = () => ({
+    kind: { article: "article", box: "transient", list: "clean-list" }[p.at],
+    boardName: "C_Chat",
+    cursorRowNum: null,
+    rows: 24,
+    rowTexts: p.rows(),
+    curX: 0,
+    curY: 0,
+  });
+  return p;
+}
+
+function setup() {
+  vi.useFakeTimers();
+  const ptt = makePtt();
+  const queue = new CommandQueue({ send: (d) => ptt.wire.push(d) });
+  const view = {
+    flashListHint() {},
+    _articleBoard: "C_Chat",
+    mainDisplay: { scrollTop: 0 },
+    chh: 20,
+    currentLineIndex: () => 0,
+    showBackButton() {},
+    hideBackButton() {},
+  };
+  let screenRows = ptt.rows();
+  const buf = {
+    startedEasyReading: true,
+    rows: 24,
+    cols: 80,
+    pageState: 3,
+    pageLines: null,
+    isPromptPending: () => false,
+    isLiveScreenNow: () => false,
+    inputFieldWidth: () => null,
+    addEventListener() {},
+    getRowText: (r) => screenRows[r] || "",
+  };
+  const core = {
+    connectState: 1,
+    conn: { isConnected: true },
+    view,
+    buf,
+    commandQueue: queue,
+    easyReading: {
+      _enterFunctionMode() {},
+      requestScrollRestore() {},
+      onWireIdle() {},
+    },
+  };
+  core.aidNavigation = new AidNavigation(core, view, buf, queue);
+  const ctl = new DeepLinkController(core, view, buf);
+  ctl._clipboard = () => ({ writeText: () => Promise.resolve() });
+  const push = (core.longPush = new LongPushSession(core, view, buf, queue));
+  const drain = () => {
+    for (let i = 0; i < 20; ++i) {
+      if (ptt.wire.length) {
+        for (const k of ptt.wire.splice(0).join("")) ptt.key(k);
+        screenRows = ptt.rows();
+        queue.onSettle({}, ptt.facts());
+      } else vi.advanceTimersByTime(2500);
+    }
+  };
+  return { ptt, core, ctl, push, drain };
+}
+afterEach(() => vi.useRealTimers());
+
+describe("線路被別的序列佔著", () => {
+  test("對照：只按分享 ⇒ 回到原篇", () => {
+    const h = setup();
+    h.ctl.copyCurrentPostLink("aid");
+    h.drain();
+    expect(h.ptt).toMatchObject({ at: "article", opened: ORIGIN });
+  });
+
+  test("按了分享（按 Q 那條路）還沒走完就按長推文 ⇒ 不接，仍回到原篇", () => {
+    const h = setup();
+    expect(h.ctl.copyCurrentPostLink("aid")).toBe(true);
+    h.push.startPreflight({});
+    h.drain();
+    expect({ at: h.ptt.at, opened: h.ptt.opened }, h.ptt.log.join(" ")).toEqual(
+      { at: "article", opened: ORIGIN },
+    );
+  });
+
+  test("線路被別人佔著 ⇒ startPreflight 回 false、不送鍵", () => {
+    const h = setup();
+    acquireWire(
+      h.core,
+      "agentReadInFlight",
+      "AI 助理讀取文章中，請稍候…",
+      15000,
+    );
+    expect(serializedOpHint(h.core)).toBeTruthy();
+    expect(h.push.startPreflight({})).toBe(false);
+    expect(h.ptt.wire).toEqual([]);
+  });
+
+  test("分享走完之後照常接手", () => {
+    const h = setup();
+    h.ctl.copyCurrentPostLink("aid");
+    h.drain();
+    expect(h.push.startPreflight({})).toBe(true);
+    expect(h.ptt.wire.length).toBeGreaterThan(0);
+  });
+});
