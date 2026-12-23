@@ -527,3 +527,19 @@ describe('installAgentTools', () => {
     expect(appended[0]).toMatchObject({ name: 'ai-agent-tools' });
   });
 });
+
+test('重連後還沒登入（含畫面仍是上一條連線的主功能表）⇒ 高階工具拒絕，不把板名打進代號欄', async () => {
+  const core = fakeCore({ conn: {} });
+  let stale = false;
+  core.autoLogin = { screenIsStale: () => stale };
+  const t = tool(core, 'ptt_list_articles');
+  await t.execute({ board: 'Test' });
+  expect(core.aidNavigation.calls).toHaveLength(1);
+  core.conn = {}; // 重連：新的連線物件，畫面還沒清
+  stale = true;
+  await expect(t.execute({ board: 'Test' })).rejects.toThrow('尚未登入');
+  stale = false;
+  core.buf.lines = ['請輸入代號，或以 new 註冊:', '', ''];
+  await expect(t.execute({ board: 'Test' })).rejects.toThrow('尚未登入');
+  expect(core.aidNavigation.calls).toHaveLength(1);
+});

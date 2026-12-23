@@ -189,6 +189,11 @@ AutoLogin.prototype.noteClosed = function() {
   this._residueRecv = '';
 };
 
+// 畫面還是上一條連線的殘影 ⇒ 看到主功能表不算這條連線登入完成（自動登入沒開也準）。
+AutoLogin.prototype.screenIsStale = function() {
+  return this._residue;
+};
+
 // 這條連線有沒有畫出 PTT 的登入封鎖畫面。還有殘影時只看這條連線送來的文字。
 AutoLogin.prototype.loginBlockSeen = function() {
   if (this._residue) return isLoginBlockText(b2u(this._residueRecv.replace(CSI_RE, '')));

@@ -150,10 +150,14 @@ export function createAgentTools(core, opts = {}) {
   const doc = opts.doc !== undefined ? opts.doc : typeof document !== 'undefined' ? document : null;
   // 「已登入」＝這條連線看過主功能表（同 deep_link_controller 的訊號）。沒登入時
   // 高階工具的逃生前導（←）與板名會被打進登入畫面的帳號欄 ⇒ 一律拒絕。
+  // 重連換了連線物件就重來；新連線還沒清過的畫面是上一條連線的，不算。
   let loggedIn = false;
+  let conn = core.conn;
   const noteScreen = () => {
-    if (core.connectState !== 1) loggedIn = false;
-    else if (isMainMenuRow(core.buf.getRowText(0, 0, core.buf.cols))) loggedIn = true;
+    if (core.connectState !== 1 || core.conn !== conn) loggedIn = false;
+    conn = core.conn;
+    if (core.connectState !== 1 || core.autoLogin?.screenIsStale?.()) return;
+    if (isMainMenuRow(core.buf.getRowText(0, 0, core.buf.cols))) loggedIn = true;
   };
   if (core.buf && core.buf.addEventListener) core.buf.addEventListener('screenSettled', noteScreen);
 

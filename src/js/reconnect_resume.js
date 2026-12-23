@@ -358,6 +358,8 @@ ReconnectResume.prototype = {
   },
 
   _onSettled: function() {
+    // 重連後還沒清過的畫面是上一條連線的，什麼都不能判。
+    if (this._core.autoLogin?.screenIsStale?.()) return;
     if (!this._atMainMenu()) {
       // 登入後不在主功能表 ＝使用者自己走開了（我們只在主功能表出發）。
       if (this._loggedIn) this.discard('moved');
