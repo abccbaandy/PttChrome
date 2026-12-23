@@ -279,6 +279,7 @@ describe("靜態守護", () => {
     expect([...OWNERS].sort()).toEqual(
       expect.arrayContaining([
         "homeFavFetchInFlight",
+        "lightsPrefInFlight",
         "markAllReadInFlight",
         "nativeReadLaterInFlight",
         "postLinkInFlight",

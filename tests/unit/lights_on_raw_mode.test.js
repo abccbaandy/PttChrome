@@ -13,6 +13,7 @@
 import { App } from "../../src/js/pttchrome";
 import { CommandQueue } from "../../src/js/command_queue";
 import { MFDISP_RAW_PLAIN } from "../../src/js/pmore_pref";
+import { serializedOpHint } from "../../src/js/serialized_op_gate";
 import { wireFakeSessions } from "./helpers/session_wire";
 import { guardEscSequence, VK_ESC } from "../../src/js/vtkbd_send_state";
 
@@ -152,6 +153,42 @@ describe("App.onLightsRawMode", () => {
     const h = makeApp();
     h.app.onLightsRawMode(9);
     expect(h.sent).toEqual([]);
+  });
+});
+
+// 設定頁是「任意鍵結束」：`\` 之後、數字之前插進使用者的一鍵 ⇒ 設定頁先收掉，數字落在文章上
+// ＝「跳至第 N 頁」。所以這段要佔著線路（各輸入入口都問 serializedOpHint），收尾一定要放。
+describe("送出 `\\` 到送出數字之間佔著線路", () => {
+  test("設定頁出現、數字送出 ⇒ 放", () => {
+    const h = makeApp();
+    h.app.onLightsRawMode(MFDISP_RAW_PLAIN);
+    expect(serializedOpHint(h.app)).toBeTruthy();
+    settle(h, QUICK_PREF);
+    expect(h.viewSent).toEqual(["3"]);
+    expect(serializedOpHint(h.app)).toBe(null);
+  });
+
+  test("設定頁沒出現（逾時／探針後認不出）⇒ 放", () => {
+    const h = makeApp();
+    h.app.onLightsRawMode(MFDISP_RAW_PLAIN);
+    h.app.commandQueue._inFlight._probed = true;
+    settle(h, { 23: ARTICLE_STATUS_ROW });
+    expect(serializedOpHint(h.app)).toBe(null);
+  });
+
+  test("被別人清掉佇列 ⇒ 放", () => {
+    const h = makeApp();
+    h.app.onLightsRawMode(MFDISP_RAW_PLAIN);
+    h.app.commandQueue.flush();
+    expect(serializedOpHint(h.app)).toBe(null);
+  });
+
+  test("連按兩下 ⇒ 第二下只提示，不多送", () => {
+    const h = makeApp();
+    h.app.onLightsRawMode(MFDISP_RAW_PLAIN);
+    h.app.onLightsRawMode(MFDISP_RAW_PLAIN);
+    expect(h.sent).toEqual(["\\"]);
+    expect(h.hints.length).toBe(1);
   });
 });
 
