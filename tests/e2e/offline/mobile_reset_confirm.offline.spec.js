@@ -98,6 +98,7 @@ test('系統返回只收確認視窗；按下去名單留著、開關回預設�
   expect(await stored(page)).toMatchObject(MINE);
 
   await page.locator('.PrefModal__Grid__Col--right__Reset').tap();
+  await expect(page.locator('.PrefResetConfirm')).toBeVisible();
   await waitRectStable(page, '.PrefResetConfirm');
   await page
     .locator('.PrefResetConfirm button')
