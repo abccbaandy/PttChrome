@@ -75,6 +75,7 @@ function makeHarness(initial) {
     isChatWindowNow: () => false,
     promptKind: TermBuf.prototype.promptKind,
     _isTextArea: TermBuf.prototype._isTextArea,
+    _isAnyKeyAgrees: TermBuf.prototype._isAnyKeyAgrees,
     cur: initial,
     getRowText(r, _start, end) {
       // 只問列首兩格（一個全形字）時別給整列（term_buf#_isTextArea 先看列首）。

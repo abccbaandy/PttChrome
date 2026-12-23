@@ -104,7 +104,8 @@ PTT server 時整張表都不作數，一律回 `NONE`。一條早退同時關�
 真正的游標走、開錯文章），或 chat.c 的聊天畫面（`isChatWindowNow()`，下一段），或舊版一對一水球名單
 （`waterball_reply.isOfoReplyScreen`，row 0「丟<id>:」＋row 1「↑反擊對象↓」；`wmsg.c#ofo_my_write` 的 `vkey`：
 ↑↓ 換人、← 離開，其他鍵一律開始寫訊息給目前那位），或底列指令列 `footerSelect`（`screen_captions.footerSelectCaption`：Ctrl-Z
-「快速切換」、新留言系統的 Q「文章資訊」；`psb.c#cmd_footer_select` 只等一個鍵，沒綁的鍵＝取消並丟掉）。
+「快速切換」、新留言系統的 Q「文章資訊」；`psb.c#cmd_footer_select` 只等一個鍵，沒綁的鍵＝取消並丟掉），或站外信的「確定要寄出嗎? (Y/N) [Y]」
+`anyKeyAgrees`（`screen_dismiss.isAnyKeyAgreesScreen`；N 以外任何鍵都寄出，見 `docs/pttbbs-screen-protocol.md`「任何鍵＝同意」）。
 **`isChatWindowNow()`**（`waterball_reply.isChatWindowScreen`）：水球訊息視窗（^R、「和對方聊天」）與聊天室的輸入欄是
 `VGET_TRANSPARENT`，沒有反白 ⇒ 下面那條顏色判準認不出來，`pageState` 又從前一個畫面黏著。點列送的 ↑ 是叫回輸入歷史
 （一對一選人時是換人）、⏎ 是送出 ⇒ 會把以前打過的字送給對方。認 row 0 標題＋row 1（分頁列／分隔線）＋輸入列上方的
@@ -979,7 +980,7 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 殘影，點了送出的鍵一律被當成「推」、前進到內容列。選單自己那一列的 `[1]` 是真的選項 ⇒ 留著。評分選單（`vote_post_prompt`）同樣處理。
 
 ⇒ `functionKeyRows` 吃 `buf.promptKind()`（`isPromptPending()` 的細分，各種 prompt 的條件只列在那裡）：
-`typeMenu`／`ratingMenu`／`footerSelect` 只掃最後一列（那一列是真的選項），`input`／`chat`／`ofoReply`／`textArea`（多行文字區：留言、修改留言、檢舉理由、投票意見）一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
+`typeMenu`／`ratingMenu`／`footerSelect` 只掃最後一列（那一列是真的選項），`input`／`chat`／`ofoReply`／`textArea`（多行文字區：留言、修改留言、檢舉理由、投票意見）／`anyKeyAgrees` 一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
 （底列是狀態列時不可能是這兩種選單）。**呼叫端不要自己列舉有哪幾種 prompt**。這與 `resolveMouseRegion` 的
 `inputPrompt` 早退、`cursor_highlight` 的 `inputPrompt`、`nav_key_gate` 的同一條判斷
 **是同一個事實**，四處一致才守得住。守護：`tests/unit/fnkeys_input_field_gate.test.js`

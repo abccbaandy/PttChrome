@@ -50,6 +50,8 @@ export function navKeyBlockReason(core) {
     return 'pushTypeMenu';
   // 多行文字區（留言、檢舉理由…）：← 是在草稿裡移動游標，不是離開。
   if (typeof buf.promptKind === 'function' && buf.promptKind() === 'textArea') return 'textArea';
+  // 任何鍵都等於同意的提問（站外信「確定要寄出嗎?」）：← 會把信寄出去。
+  if (typeof buf.promptKind === 'function' && buf.promptKind() === 'anyKeyAgrees') return 'anyKeyAgrees';
   return null;
 }
 

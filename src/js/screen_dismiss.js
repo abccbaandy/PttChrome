@@ -114,6 +114,28 @@ export function emptyAnswerCommits(promptText) {
   return !/^[NnQq]$/.test(def);
 }
 
+// 「任何鍵都等於同意」的提問：畫面印著 (Y/N)，實際只 vkey() 一次、不是輸入欄，N 以外的鍵（含 ←、空白）
+// 一律照做。逐一查過全部的 vkey()／vmsg()（清單見 docs/pttbbs-screen-protocol.md「任何鍵＝同意」），
+// 現行 pttbbs 會做出收不回來的事的只有一處：
+//   mail.c#mail_ui_send_internet（站外信寫完）：clear() 後
+//     prints("信件即將寄給 %s\n標題為：%s\n確定要寄出嗎? (Y/N) [Y]") → vkey()，N／n 以外都寄出。
+// 認三個要素：第 0 列開頭、提問獨佔一列而且後面還沒有答案（回答後會補印「Y」）、它下面直到底列都是空的。
+// 不看游標：水球蓋住底列時游標會停在那裡，PTT 等的仍是這一題。底列是狀態列／編輯器 ⇒ 那是內文，不算。
+//   getRowText(y)、rows；footerFree＝底列是空的或水球（呼叫端給）。
+const MAIL_OUT_HEAD_RE = /^信件即將寄給 \S/;
+const MAIL_OUT_ASK_RE = /^確定要寄出嗎\? \(Y\/N\) \[Y\]\s*$/;
+export function isAnyKeyAgreesScreen(getRowText, rows, footerFree) {
+  if (!MAIL_OUT_HEAD_RE.test(getRowText(0)) || !footerFree) return false;
+  let ask = -1;
+  for (let y = 1; y < rows - 1; ++y) {
+    const t = getRowText(y);
+    if (ask < 0) {
+      if (MAIL_OUT_ASK_RE.test(t)) ask = y;
+    } else if (t.trim()) return false;
+  }
+  return ask > 0;
+}
+
 // 這一幀「有沒有一個滑鼠關得掉的框」。
 //   lastRowText         buf.getRowText(rows - 1, 0, cols)
 //   cursorOnInputField  buf.isCursorOnInputField()
