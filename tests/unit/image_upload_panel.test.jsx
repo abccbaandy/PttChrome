@@ -186,35 +186,35 @@ describe("ImageUploadController 的插入目標", () => {
     setModalOpen: vi.fn(),
   });
 
-  test("註冊目標後插進目標，終端機一個字都收不到", () => {
+  test("註冊目標後插進目標，終端機一個字都收不到", async () => {
     const core = makeCore();
     const c = new ImageUploadController(core);
     const insert = vi.fn();
     c.setInsertTarget({ insert });
-    expect(c.insertUrls(["https://i.urusai.cc/a.png"])).toBe("target");
+    expect(await c.insertUrls(["https://i.urusai.cc/a.png"])).toBe("target");
     expect(insert).toHaveBeenCalledWith("https://i.urusai.cc/a.png");
     expect(core.onPasteDone).not.toHaveBeenCalled();
     expect(core.doCopy).not.toHaveBeenCalled();
   });
 
-  test("清掉目標後退回原本的決策（modal 中途關掉不可以往已卸載的 state 塞字）", () => {
+  test("清掉目標後退回原本的決策（modal 中途關掉不可以往已卸載的 state 塞字）", async () => {
     const core = makeCore();
     const c = new ImageUploadController(core);
     const target = { insert: vi.fn() };
     c.setInsertTarget(target);
     c.clearInsertTarget(target);
-    expect(c.insertUrls(["https://i.urusai.cc/a.png"])).toBe("send");
+    expect(await c.insertUrls(["https://i.urusai.cc/a.png"])).toBe("send");
     expect(core.onPasteDone).toHaveBeenCalled();
     expect(target.insert).not.toHaveBeenCalled();
   });
 
-  test("清別人的目標不會把現任目標清掉", () => {
+  test("清別人的目標不會把現任目標清掉", async () => {
     const core = makeCore();
     const c = new ImageUploadController(core);
     const mine = { insert: vi.fn() };
     c.setInsertTarget(mine);
     c.clearInsertTarget({ insert: () => {} });
-    expect(c.insertUrls(["https://i.urusai.cc/a.png"])).toBe("target");
+    expect(await c.insertUrls(["https://i.urusai.cc/a.png"])).toBe("target");
     expect(mine.insert).toHaveBeenCalled();
   });
 });

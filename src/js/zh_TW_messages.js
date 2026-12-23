@@ -2964,6 +2964,12 @@
   "imageUpload_insertedClipboard": {
     "message": "網址已複製 (目前不在推文列或編輯器)"
   },
+  "imageUpload_copyFailed": {
+    "message": "圖片網址沒複製到"
+  },
+  "imageUpload_copyAgain": {
+    "message": "點這裡複製"
+  },
   "imageUpload_failed": {
     "message": "圖片上傳失敗"
   },

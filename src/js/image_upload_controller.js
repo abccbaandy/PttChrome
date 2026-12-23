@@ -46,6 +46,7 @@ export function ImageUploadController(core) {
     dragging: false,
     uploading: null, // { index, total, filename, percent }
     notice: null,    // { type:'success'|'error', mode, urls, failures }，NOTICE_MS 自己收
+                     // （mode 'copyFailed'＝網址沒進剪貼簿，留著等使用者按「點這裡複製」）
     // 有失敗的那張卡：{ mode, urls, failures:[{ name, reason, file? }] }，不自動收。
     // 帶 file 的＝連線或圖床問題，可以重試；沒帶的（type／size）重試也沒用。
     // 檔案只留在這裡，卡片收掉（✕／新的上傳）就放掉。
@@ -271,7 +272,7 @@ ImageUploadController.prototype._runQueue = async function(files, rejected) {
     }
   }
   this._setState({ uploading: null });
-  const mode = urls.length ? this.insertUrls(urls) : null;
+  const mode = urls.length ? await this.insertUrls(urls) : null;
   if (failures.length || this._state.failed) {
     this.dismissNotice(); // 「上一批還在上傳」已經過時
     this._addFailures(failures, { mode, urls });
@@ -286,8 +287,9 @@ ImageUploadController.prototype._addFailures = function(failures, batch) {
   this._setState({ failed: { ...prev, ...batch, failures: failures.concat(prev.failures) } });
 };
 
-// 插入的唯一入口（批次結束與面板的「插入」鈕共用）。回傳實際採用的模式。
-ImageUploadController.prototype.insertUrls = function(urls) {
+// 插入的唯一入口（批次結束與面板的「插入」鈕共用）。插入本身是同步的，回傳 promise＝實際
+// 採用的模式：剪貼簿要等寫完才知道成不成（切到別的分頁／App 時瀏覽器會拒絕）。
+ImageUploadController.prototype.insertUrls = async function(urls) {
   const text = formatInsertText(urls);
   if (!text) return null;
   const buf = this._core.buf;
@@ -307,20 +309,42 @@ ImageUploadController.prototype.insertUrls = function(urls) {
     // 不可以繞過去直接 view.conn.send。**不補 Enter**，送不送由使用者決定。
     this._core.onPasteDone(text);
   } else {
-    this._core.doCopy(text);
+    return this._copyUrls(urls);
   }
   return mode;
 };
 
+ImageUploadController.prototype._copyUrls = async function(urls) {
+  const ok = await this._core.doCopy(formatInsertText(urls));
+  return ok === true ? 'clipboard' : 'copyFailed';
+};
+
 // 面板的「插入」鈕：單筆，順便讓使用者知道結果落在哪裡。
-ImageUploadController.prototype.insertOne = function(url) {
-  const mode = this.insertUrls([url]);
+ImageUploadController.prototype.insertOne = async function(url) {
+  const mode = await this.insertUrls([url]);
   if (mode) this._notify({ type: 'success', mode, urls: [url], failures: [] });
 };
 
 ImageUploadController.prototype.copyUrl = function(url) {
-  this._core.doCopy(url);
-  this._notify({ type: 'success', mode: 'clipboard', urls: [url], failures: [] });
+  return this._copyAndNotify([url]);
+};
+
+ImageUploadController.prototype._copyAndNotify = async function(urls) {
+  const mode = await this._copyUrls(urls);
+  this._notify({ type: 'success', mode, urls, failures: [] });
+};
+
+// 卡片上的「點這裡複製」。結果寫回原來那張卡；失敗卡還留著沒傳成功的，不可以換成提示。
+ImageUploadController.prototype.copyNoticeAgain = function() {
+  const notice = this._state.notice;
+  return notice ? this._copyAndNotify(notice.urls) : Promise.resolve();
+};
+
+ImageUploadController.prototype.copyFailedAgain = async function() {
+  const card = this._state.failed;
+  if (!card) return;
+  const mode = await this._copyUrls(card.urls);
+  if (this._state.failed === card) this._setState({ failed: { ...card, mode } });
 };
 
 // 寫回前一律以 storage 現值為準（readHistory），不拿記憶體裡的快照：_state.history 只在
@@ -375,7 +399,9 @@ ImageUploadController.prototype._restoreHistory = function(entries) {
 
 ImageUploadController.prototype._notify = function(notice) {
   if (this._noticeTimer) window.clearTimeout(this._noticeTimer);
+  this._noticeTimer = null;
   this._setState({ notice });
+  if (notice.mode === 'copyFailed') return;
   const self = this;
   this._noticeTimer = window.setTimeout(function() {
     self._noticeTimer = null;

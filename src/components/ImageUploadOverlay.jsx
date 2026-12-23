@@ -25,7 +25,12 @@ const insertedText = (mode) =>
     ? i18n("imageUpload_insertedTarget")
     : mode === "send"
       ? i18n("imageUpload_insertedSend")
-      : i18n("imageUpload_insertedClipboard");
+      : mode === "copyFailed"
+        ? i18n("imageUpload_copyFailed")
+        : i18n("imageUpload_insertedClipboard");
+
+const noticeColor = ({ type, mode }) =>
+  type !== "success" ? "red" : mode === "copyFailed" ? "yellow" : "teal";
 
 // 按卡片上的按鈕不搶焦點：手機軟鍵盤不收起來、長推文輸入框的游標還在。
 // 只擋按鈕，網址文字照樣選得起來。
@@ -40,6 +45,7 @@ const ResultCard = ({
   urls,
   failures,
   onRetry,
+  onCopy,
   onOpenPanel,
   onClose,
 }) => (
@@ -88,6 +94,15 @@ const ResultCard = ({
           {i18n("imageUpload_retry")}
         </Button>
       )}
+      {onCopy && (
+        <Button
+          size="compact-xs"
+          className="ImageUploadCard__Copy nomouse_command"
+          onClick={onCopy}
+        >
+          {i18n("imageUpload_copyAgain")}
+        </Button>
+      )}
       <Button
         size="compact-xs"
         variant="light"
@@ -119,6 +134,8 @@ export const ImageUploadOverlay = ({
   onDismiss,
   onRetry,
   onDismissFailed,
+  onCopyNotice,
+  onCopyFailed,
 }) => (
   <div className="nomouse_command">
     {dragging && (
@@ -143,6 +160,7 @@ export const ImageUploadOverlay = ({
             urls={failed.urls}
             failures={failed.failures}
             onRetry={failed.failures.some((f) => f.file) ? onRetry : null}
+            onCopy={failed.mode === "copyFailed" ? onCopyFailed : null}
             onOpenPanel={onOpenPanel}
             onClose={onDismissFailed}
           />
@@ -174,9 +192,10 @@ export const ImageUploadOverlay = ({
                 ? insertedText(notice.mode)
                 : i18n("imageUpload_failed")
             }
-            color={notice.type === "success" ? "teal" : "red"}
+            color={noticeColor(notice)}
             urls={notice.urls}
             failures={notice.failures}
+            onCopy={notice.mode === "copyFailed" ? onCopyNotice : null}
             onOpenPanel={onOpenPanel}
             onClose={onDismiss}
           />

@@ -53,7 +53,8 @@ body.mobile-layout .ImageUploadCard button {
   min-width: 40px;
 }
 
-body.mobile-layout .ImageUploadCard__Retry {
+body.mobile-layout .ImageUploadCard__Retry,
+body.mobile-layout .ImageUploadCard__Copy {
   padding-inline: 20px;
 }
 

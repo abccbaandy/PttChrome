@@ -43,7 +43,7 @@ CORS **CONFIRMED**：preflight `OPTIONS` 回 `204` + `Access-Control-Allow-Origi
 | 頁面上有註冊的文字輸入框 | `hasTextTarget`（controller 的 `_insertTarget`） | `target`：`target.insert(text)`。**最優先**，贏過下面兩條 |
 | 編輯文章（含 Markdown 格式） | `pageState === 6`（`term_buf.js#setPageState`）＋底列本幀仍是編輯器（`screen_captions.isEditorFooter`；6 會黏住，^Q 確認列底下還是 6） | `send`：`App.onPasteDone(text)` |
 | 推文**內容輸入列** | `classifyPushScreen([lastRowText], 1).kind === 'inputPrompt'`（`push_screen.js`） | `send` |
-| 其他（列表／選單／閱讀／推文流程的其餘各步） | — | `clipboard`：`App.doCopy(text)` + 提示 |
+| 其他（列表／選單／閱讀／推文流程的其餘各步） | — | `clipboard`：`App.doCopy(text)` + 提示；寫不進去（回 false）⇒ `copyFailed` |
 
 **底列分類只有一套：`push_screen.js#classifyPushScreen`**（已逐字對過 `bbs.c#recommend`，
 見 `docs/pttbbs-screen-protocol.md` §11.3），長推文送出序列（`long_push_session.js`）吃的是
@@ -73,6 +73,8 @@ LongPushModal **不註冊**——註冊了會判成 `target` 卻沒東西可插�
 ## 失敗與重試
 
 - 狀態分兩份：`_state.failed`（有失敗的卡片，**不自動收**）與 `_state.notice`（全部成功／「上一批還在上傳」／複製／插入單筆，6 秒收）。
+  例外：mode `copyFailed`（剪貼簿寫不進去，多半是人切到別的分頁或 App）**不自動收**，卡片多一顆「點這裡複製」，
+  複製成功就換成平常的提示。一定要等 `App.doCopy` 的結果，不可以先說「已複製」。
   兩張與進度卡疊在 `.ImageUploadStack` 一欄 ⇒ 6 秒的提示不會把還能重試的卡片蓋掉或換掉。
 - 可不可以重試＝那筆 failure **帶不帶 `file`**：`_runQueue` 裡失敗的（network／timeout／http_*／invalid_response／圖床原文）都帶；
   `pickUploadFiles` 擋下的（type／size）不帶。不要改成比對原因字串：圖床的訊息是任意文字。
