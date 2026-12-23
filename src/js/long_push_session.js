@@ -1460,18 +1460,19 @@ LongPushSession.prototype = {
   // 按 ⏎ 回到原文章並還原閱讀位置。三個消費者：送完全部推文的收工、探路之後的歸位（被擋下來的人
   // 也要回得去），以及送到一半使用者取消。land(facts) 的 facts 在回不去時是 null。
   // opts.toBottom：送完推文的收工 ⇒ 落在文末看自己剛推的，而不是推之前的位置。
-  // opts.cancelled：使用者取消 ⇒ 真的落在文章才還原，回不去（逾時、斷線、被 flush）就照取消收工。
+  // opts.cancelled：使用者取消 ⇒ 回不去（逾時、斷線、被 flush）就照取消收工。
   _enqueueReopen: function(onLanded, opts) {
     const self = this;
     const toBottom = !!(opts && opts.toBottom);
     const cancelled = !!(opts && opts.cancelled);
     const land = function(facts) {
-      // 決策表 'long-push'：送完（done）落在文末；探路／被擋／取消（cancel）回原列；
-      // 取消了但沒回到文章（fail）不還原。
+      // 決策表 'long-push'：送完（done）落在文末；探路／被擋／取消（cancel）回原列。
+      // 沒有真的落在文章（逾時、還停在列表）一律 fail、不還原：還原要求會掛著等下一次
+      // 進文章，套到使用者接著開的別篇（一打開就跳到第 N 列／文末）。
       // 按 Q 取 AID 會把使用者踢出文章（view_postinfo 也 return FULLUPDATE），
       // 不還原閱讀位置等於把他的進度吃掉。
-      const missed = cancelled && !(facts && facts.kind === 'article');
-      self._endBookmark(toBottom ? 'done' : missed ? 'fail' : 'cancel', {
+      const inArticle = !!facts && facts.kind === 'article';
+      self._endBookmark(!inArticle ? 'fail' : toBottom ? 'done' : 'cancel', {
         only: 'article',
         article: { lineIndex: self._readLineIndex }
       });
