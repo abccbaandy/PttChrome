@@ -526,6 +526,7 @@ client 端自動收掉見 `docs/board-note-skip.md`。
 - 輸入前處理（`read.c:394-399`）：strip 前置空白與**一個** `#` ⇒ 送 `#1gIeu-3A` 與 `1gIeu-3A` 等價。`aidc2aidu()` 遇非法字元回 0。
 - **成功（`read.c:477-481`）：`*pnew_ln = n+1; move(b_lines,0); clrtoeol(); return DONOTHING;`** ⇒ **只把游標移到目標序號、不重繪清單、不自動開文**。畫面指紋與「數字跳號」完全相同（底列留空）⇒ **client 直接沿用 §4 ✚ 的 park 判定**，不可等 clean-list。
 - 失敗（`read.c:464-475`）：`move(21,0); clrtobot(); move(22,0)` ＋ `不合法的文章代碼(AID)，請確定輸入是正確的` / `找不到這個文章代碼(AID)，可能是文章已消失，或是你找錯看板了` ＋ `pressanykey()` ＋ `FULLUPDATE`。
+- **看板與置底都沒有、但收在文摘裡（CONFIRMED @ `20604ea`）**：`select_by_aid` 把檔名首字換成 M 去 `gem_digest_find`（檔名完全相同才算），找到就 `bbs.c#enter_digest_at`：先 `vk_ungetc(KEY_ENTER)` 再進文摘目錄 ⇒ **直接打開文摘裡那一篇**，途中不畫精華區選單。那是精華區文章（不能推文／回文，← 回文摘選單）。client：`aid_navigation._enqueueAidSearch` 把「已經在文章裡」也當落地、不再送 ⏎，並自己標 `pagerFromEssence`（畫面上看不出來）。守護 `tests/unit/aid_digest_copy.test.js`。
 - 拒絕分支：MODE_SELECT（搜尋清單中）或 RMAIL → `此狀態下無法使用搜尋文章代碼(AID)功能` ＋ `pressanykey()`。
 - **`s<board>` 不會離開 MODE_SELECT**（CONFIRMED 讀碼，舊文「currmode 重來」錯）：`enter_board()`（`board.c`）只換 currboard／currdirect、不碰 currmode；新版搜尋條件住在 `read_ctx`（`sr_preds`），NEWDIRECT 後 `read_loader` 以同條件 `search_predicates_window` 篩**新板** ⇒ 落地是「系列《新板》」，可能一篇都沒有（`read_empty_renderer`「    沒有文章...」，不是 clean-list），游標停子列表尾（`sr_locmem.crs_ln = last_line`）。只有主功能表的 `s`（`ReadSelect`→新的 `i_read`，開頭 `currmode &= ~MODE_SELECT`）是乾淨的。
 - **離開 MODE_SELECT＝在列表上按 ←**：`read_cmd_quit` 的 MODE_SELECT 分支 `board_select()`＋游標停同一篇的真實序號（`read_view_real_recno`）＋NEWDIRECT，不離板；MODE_DIGEST 的 ← 是 `board_digest()` 切回；完整列表的 ← 才是離板（DOQUIT）⇒ client 只在認得子列表 caption／標題時送。
