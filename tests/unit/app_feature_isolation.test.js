@@ -6,6 +6,8 @@
 // **檔案層級 import**：載入 App 會拖進整條主程式（見 tests/unit/module_load_cost.test.js）。
 import { App } from "../../src/js/pttchrome";
 import { setListenerErrorPolicy } from "../../src/js/event";
+import { AidNavigation } from "../../src/js/aid_navigation";
+import { CommandQueue } from "../../src/js/command_queue";
 
 const inert = () => new Proxy({}, { get: () => () => {} });
 
@@ -60,6 +62,22 @@ describe("onClose 逐功能收攤", () => {
   test("dev／測試（strict）：照樣丟出", () => {
     expect(() => App.prototype.onClose.call(fakeApp())).toThrow("list boom");
   });
+});
+
+// REGRESSION：列表 session 收攤時清佇列，跳文當場收到「被清掉」；那時 App 還說自己連著 ⇒ 原因說成「畫面已變更」。
+test("onClose：收攤清掉途中的 AID 跳文 ⇒ 提示說的是連線已中斷", () => {
+  const hints = [];
+  const app = Object.assign(Object.create(App.prototype), fakeApp(), { connectState: 1 });
+  const queue = new CommandQueue({ send() {} });
+  app.listSession = { disable: () => queue.flush() };
+  const view = { flashListHint: (msg) => hints.push(msg) };
+  app.aidNavigation = new AidNavigation(app, view, { rows: 24, cols: 80, getRowText: () => "" }, queue);
+  app.aidNavigation.active = true;
+  app.aidNavigation._enqueueEscape({ target: { board: "Android" } }, 0, "");
+  expect(app.isConnected()).toBe(true);
+  app.onClose();
+  expect(app.aidNavigation.active).toBe(false);
+  expect(hints).toEqual([expect.stringContaining("連線已中斷")]);
 });
 
 // 斷線期間才排進佇列的命令（關掉的線路吃掉它的鍵）留到新連線，下一步就會打進登入畫面。

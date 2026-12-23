@@ -756,6 +756,9 @@ App.prototype.onClose = function(e) {
     this.timerEverySec.cancel();
   }
   this.conn.isConnected = false;
+  // 要在下面的收攤之前：收攤會清佇列，被清掉的操作（AID 跳文…）當場就問 isConnected() 決定
+  // 失敗原因怎麼說，晚翻會說成「畫面已變更」。
+  this.connectState = 2;
   // 見 onConnect：斷線當下就把 per-connection 的終端機模式清掉，別讓卡住的 BSU
   // 撐到下一條連線。
   this.buf.resetTerminalModes();
@@ -790,7 +793,6 @@ App.prototype.onClose = function(e) {
 
   iso('mbTimer', () => this.cancelMbTimer());
 
-  this.connectState = 2;
   this._keepAliveProbeAt = null;
 
   // 連線失敗診斷：直連從未 open ⇒ 經 proxy 探測，分辨「Origin 偽裝沒設好」與
