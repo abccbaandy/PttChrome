@@ -1008,7 +1008,7 @@ describe("底列被水球蓋住的滑鼠判定：認不出 ⇒ 照原生可點",
     ["信件列表：欄位標題列改版", () => isMailListRows(covered(MAIL_LIST_ROWS, MAIL_HEADER_ROW, "  # Date From Subject"), anyFooter)],
     ["子選單：沒有【標題】", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i ? r : "個人設定"))))],
     ["子選單：標題是看板列表", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i ? r : "【看板列表】"))))],
-    ["子選單：沒有游標記號", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i === CUR ? r.replace(/[>●]/, " ") : r))))],
+    ["子選單：沒有游標記號", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i === CUR ? r.replace(/[>●]/g, " ") : r))))],
     ["子選單：只剩一個選單項", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (ITEMS.includes(i) && i !== CUR ? "" : r))))],
     ["pageState 不是選單", () => isMenuUnderWaterball(menuBuf(SUB, 2))],
   ])("%s ⇒ 不認", (_n, recognised) => {
