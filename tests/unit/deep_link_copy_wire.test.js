@@ -251,6 +251,32 @@ describe("別人佔著線路", () => {
   });
 });
 
+// 點連結／返回鈕不經過鍵盤那道閘門。跳文出發會清掉這邊的佇列、把 s<板名> 打在資訊框上：
+// s 被當成關框的任意鍵，板名剩下的字母在文章列表上變成一個個指令。
+describe("途中從別的地方出發跳文", () => {
+  test.each([
+    ["點 #AID 連結", (nav) => nav.start("1gIeu-3A", "Android")],
+    [
+      "← 返回",
+      (nav) => {
+        nav._history.beginBack = () => ({ kind: "aid", board: "Android", aid: "1gIeu-3A", label: "x" });
+        nav.back();
+      },
+    ],
+  ])("%s ⇒ 不出發，提示；這一趟照樣走完", (_name, go) => {
+    const h = setup();
+    h.ctl.copyCurrentPostLink("aid");
+    h.hints.length = 0;
+    go(h.nav);
+    expect(h.nav.active).toBe(false);
+    expect(h.hints).toEqual([POST_LINK_HINT]);
+    expect(h.ptt.wire).toEqual(["Q"]);
+    h.drain();
+    expect(h.ptt).toMatchObject({ at: "article", opened: ORIGIN });
+    expect(h.copied).toHaveLength(1);
+  });
+});
+
 test("途中經過列表時電腦版工具列不換項目（第二下不會按到「全部已讀」）", () => {
   const h = setup();
   document.body.innerHTML =
