@@ -741,6 +741,15 @@ describe("CommentBar 列表模式（P90）", () => {
     expect(h.bar.state).toMatchObject({ visible: false, arrowOnly: false, modern: false });
   });
 
+  test("斷線後按送出 ⇒ 說是斷線、不交給長推文，列與字都留著", () => {
+    const h = makeListCore();
+    h.settle();
+    h.core.isConnected = () => false;
+    expect(h.bar.submitList({ text: "補充", type: "push" })).toMatchObject({ ok: false, reason: "disconnected" });
+    expect(h.session.startFromList).not.toHaveBeenCalled();
+    expect(h.bar.state).toMatchObject({ visible: true, mode: "list" });
+  });
+
   test("takesOverListPrompt：推文列接手的那一幀才是 true（手機工具列靠它讓位）", () => {
     const h = makeListCore();
     expect(h.bar.takesOverListPrompt()).toBe(true);

@@ -363,6 +363,9 @@
   "longPushError_busy": {
     "message": "目前正在處理另一個操作，請稍候。"
   },
+  "longPushError_disconnected": {
+    "message": "連線已中斷，沒有送出。請重新連線後再推文。"
+  },
   "longPushError_notArticle": {
     "message": "請先打開要推文的文章，再按長推文。"
   },

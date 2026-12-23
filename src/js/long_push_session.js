@@ -63,7 +63,7 @@ import { recordFor } from './reading_record';
 import { isLiveRepeatPrompt, LIVE_REPEAT_DECLINE } from './open_prompt';
 import { PAGE_STATE } from './screen_model';
 import { holdWireWhile, wireLeaseHint } from './wire_lease';
-import { serializedOpHint, promptPendingNow, PROMPT_PENDING_HINT } from './serialized_op_gate';
+import { serializedOpHint, disconnectedNow, promptPendingNow, PROMPT_PENDING_HINT } from './serialized_op_gate';
 import { parseArticleTitle } from './comment_parse';
 import { listPushTarget, listPushFactsOf, sameListPushTarget } from './list_push';
 
@@ -485,8 +485,11 @@ LongPushSession.prototype = {
 
   // 現在探不了路的原因；null ＝ 可以探。startPreflight 用它守門，入口用它選提示
   // （long_push_gate.longPushBlockedKey）：不在文章裡等再久也不會好，不可以叫使用者「稍候」。
-  //   'notArticle' 不在文章裡｜'live' 推文實況｜'busy' 線路或輸入欄被佔著
+  //   'disconnected' 斷線了（畫面還停在文章）｜'notArticle' 不在文章裡｜'live' 推文實況｜
+  //   'busy' 線路或輸入欄被佔著
   preflightBlock: function() {
+    // 最先問：X 送不上線，照探就是乾等逾時、再說成「PTT 沒有回應」。
+    if (disconnectedNow(this._core)) return 'disconnected';
     if (this.busy) return 'busy';
     // 只在文章裡探。列表上按 X 推的是游標所指的文章，而錨點要從文章標頭取
     // （long_push_gate 的攔截判準也是同一條線）。

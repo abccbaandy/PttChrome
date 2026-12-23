@@ -258,6 +258,26 @@ describe("探不了路的原因與提示", () => {
     expect(h.session.startPreflight({})).toBe(true);
   });
 
+  test("斷線後（畫面還停在文章）⇒ 不探路、不送鍵，馬上說連線已中斷", () => {
+    const h = harness();
+    h.core.isConnected = () => false;
+    const results = [];
+    h.session.onPreflight = (r) => results.push(r);
+    expect(h.session.startPreflight({})).toBe(false);
+    expect(h.sent).toEqual([]);
+    expect(h.session.busy).toBe(false);
+    expect(results).toEqual([]);
+    // 斷線前正在打字（PTT 的輸入欄還在畫面上）也一樣是斷線，不是「忙碌」。
+    h.setPrompt(true);
+    const key = longPushBlockedKey(h.session.preflightBlock(), true);
+    expect(key).toBe("longPushError_disconnected");
+    expect(zh_TW[key].message).toContain("連線已中斷");
+    expect(en_US[key].message).toContain("Disconnected");
+    h.setPrompt(false);
+    h.core.isConnected = () => true;
+    expect(h.session.startPreflight({})).toBe(true);
+  });
+
   test("別的入口：不在文章裡、在實況裡各說各的；線路被佔著才是忙碌", () => {
     const h = harness({ pageState: 2 });
     expect(longPushBlockedKey(h.session.preflightBlock())).toBe("longPushError_notArticle");

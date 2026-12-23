@@ -93,6 +93,7 @@ export function shouldInterceptPushKey(opts) {
 // 「改成只送剩下的」：送了幾則才失敗的人一定停在文章列表（推完 PTT 就退出文章）⇒ 告訴他怎麼接著送。
 // 'busy' 的實際原因（在等誰、PTT 在等輸入）由 article_search.submitBlockedHint 換成更準的字。
 export function longPushBlockedKey(block, resume) {
+  if (block === 'disconnected') return 'longPushError_disconnected';
   if (block === 'live') return 'longPushError_live';
   if (block !== 'notArticle') return 'longPushError_busy';
   return resume ? 'longPushError_resumeNotArticle' : 'longPushError_notArticle';

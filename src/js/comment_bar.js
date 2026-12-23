@@ -14,6 +14,7 @@ import { readEffectivePrefs } from './pref_storage';
 import { stripNonBig5, splitCommentSegments, big5ByteLength, pushMaxBytes, modernCommentRoom } from './long_push';
 import { detectIpLogged, detectAlignedComments } from './push_screen';
 import { screenOf, SCREEN_KIND } from './screen_model';
+import { disconnectedNow } from './serialized_op_gate';
 import { listPushTarget, listPushFactsOf, sameListPushTarget } from './list_push';
 import { measureContentEdge, stackFloorOf, stackClearOf, publishStackClear } from './bottom_stack';
 
@@ -499,6 +500,7 @@ CommentBar.prototype = {
   // 列表模式按送出（components/CommentBar）。回 { ok, reason }：ok ＝長推文狀態機接手了。
   submitList: function(quick) {
     const st = this._state;
+    if (disconnectedNow(this._core)) return { ok: false, reason: 'disconnected' };
     if (st.mode !== 'list' || !st.listTarget) return { ok: false, reason: 'gone' };
     const maxBytes = this.maxBytes();
     const plan = listPushPlan(quick, maxBytes, st.modern);
