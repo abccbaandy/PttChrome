@@ -213,6 +213,8 @@ export function CommentBar(core) {
   this._listText = '';
   this._listConn = null;
   this._draftKept = null;
+  // 這一篇的字已經存成草稿、而且斷線提示框說過了。
+  this._draftTold = false;
   const self = this;
   // 故障停用（docs/feature-isolation.md）：settle 出錯 ⇒ 列收起、這次連線不再派發。列表上蓋著的
   // 推文類型選單露出來給使用者原生回答（_hide 會解除擋鍵、交還系統返回）。其他入口（resize、
@@ -364,13 +366,22 @@ CommentBar.prototype = {
     return !!kept;
   },
 
-  // 列表模式的目標要沒了（元件會跟著清字，免得推到別篇）。是斷線造成的 ⇒ 字進草稿並說去哪裡找；
-  // 使用者自己換到別篇、取消、送出去了 ⇒ 不留。
+  // 斷線（App.onClose，經 features.js 的 onClose）：打到一半的字當下就存，回傳要寫進斷線提示框的那句。
+  // 不能等重連後第一幀才說：自動登入很快，提示會被「回到斷線前的位置…」蓋掉（同一個元素）。
+  // 列與字都留著：提示框開著時還能繼續改，改過的由 submitList／_leaveListTarget 換掉這一版。
+  onDisconnect: function() {
+    if (this._state.mode !== 'list' || !this._keepListText(this._listText)) return null;
+    this._draftTold = true;
+    return i18n('commentBar_listLostDraft');
+  },
+
+  // 列表模式的目標要沒了（元件會跟著清字，免得推到別篇）。是斷線造成的 ⇒ 字進草稿並說去哪裡找
+  // （斷線提示框說過就不再說）；使用者自己換到別篇、取消、送出去了 ⇒ 不留。
   _leaveListTarget: function() {
     if (this._state.mode !== 'list') return;
     const text = this._listText;
     this._listText = '';
-    if (!this._listLineLost() || !this._keepListText(text)) return;
+    if (!this._listLineLost() || !this._keepListText(text) || this._draftTold) return;
     const view = this._core.view;
     if (view && view.flashListHint) view.flashListHint(i18n('commentBar_listLostDraft'), 8000, HINT_ERROR);
   },
@@ -484,6 +495,7 @@ CommentBar.prototype = {
       this._leaveListTarget();
       this._listConn = core.conn;
       this._draftKept = null;
+      this._draftTold = false;
       this._holdTerminalKeys(true);
       this._releaseBack();
       if (core.registerSheetDismiss) this._unregisterBack = core.registerSheetDismiss(() => this.cancelList());

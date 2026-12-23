@@ -43,8 +43,8 @@ import { DesktopToolbar } from './desktop_toolbar';
  * `settle: false`＝這個功能沒有 screenSettled 監聽者（只掛 DOM 事件或給別人呼叫），所以也沒有故障停用登記；
  * features_table.test.js 改查「它的檔案裡真的沒有 settle 監聽」。
  * `onClose`＝斷線收攤（選填）：App.onClose 經 closeFeatures 照表順序呼叫，每一個各自隔離（一個丟例外其餘照收）。
- * 跟著連線走的狀態才需要；其餘功能靠下一幀 settle 自己收起。
- * @typedef {{ name: string, pref: string, create: (app: any) => any, after?: ReadonlyArray<string>, settle?: false, onClose?: (feature: any) => void }} FeatureDecl
+ * 跟著連線走的狀態才需要；其餘功能靠下一幀 settle 自己收起。可以回一句話，寫進斷線提示框。
+ * @typedef {{ name: string, pref: string, create: (app: any) => any, after?: ReadonlyArray<string>, settle?: false, onClose?: (feature: any) => (string | null | void) }} FeatureDecl
  */
 
 /**
@@ -100,7 +100,7 @@ export const READING_FEATURES = Object.freeze([
 /** 建構子裡手機找字（articleFind）之後那一段。 @type {ReadonlyArray<FeatureDecl>} */
 export const PERIPHERAL_FEATURES = Object.freeze([
   // 好讀文章底部常駐推文列（送出走長推文管線，App.openQuickPush）。
-  { name: 'commentBar', pref: 'enableCommentBar', create: (app) => construct(CommentBar, app) },
+  { name: 'commentBar', pref: 'enableCommentBar', create: (app) => construct(CommentBar, app), onClose: (bar) => bar.onDisconnect() },
   // 搜尋狀態列（搜尋結果列表上方的條件與筆數）。
   { name: 'searchStatus', pref: 'enableSearchStatus', create: (app) => construct(SearchStatus, app) },
   // 只看關注（文章列表右上角的切換鈕）。
@@ -158,16 +158,24 @@ export function createFeatures(app, list) {
 
 /**
  * 斷線收攤：照表順序呼叫有 onClose 的功能，每一個交給 run(name, fn) 包起來（App.onClose 傳 runIsolated 的包裝）。
- * 沒建起來的（app[name] 不在）略過。
+ * 沒建起來的（app[name] 不在）略過。回傳各功能要寫進斷線提示框的話。
  * @param {any} app
  * @param {(label: string, fn: () => void) => void} run
+ * @returns {string[]}
  */
 export function closeFeatures(app, run) {
+  /** @type {string[]} */
+  const notices = [];
   for (const table of ALL_FEATURE_TABLES) {
     for (const f of table) {
       const close = f.onClose;
       const feature = app[f.name];
-      if (close && feature != null) run(f.name, () => close(feature));
+      if (close && feature != null)
+        run(f.name, () => {
+          const notice = close(feature);
+          if (notice) notices.push(notice);
+        });
     }
   }
+  return notices;
 }

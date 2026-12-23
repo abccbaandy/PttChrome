@@ -33,6 +33,8 @@ const modalOpenNow = (isModalOpen) =>
 // 換成藍色的「已登出」標題，只留重新連線。
 // loginBlocked：斷線前畫面是 PTT 的登入封鎖（js/login_block.js）⇒ 寫明封鎖規則與「本頁自動登入
 // 已暫停」，不跑診斷（連得上，是 PTT 不讓登入）。
+// notices：斷線收攤的功能要告訴使用者的話（js/features.js#closeFeatures，例：打到一半的推文存成草稿了）。
+// 寫在這裡而不是畫面底下的提示：這個框要使用者按了才會關。
 // 位址開不了與 SSH 載體的失敗原因 → 說明文字（verdict 見 connection_probe.js#adviseConnectFailure）。
 const VERDICT_TEXT = {
   badAddress: "alert_connectionBadAddress",
@@ -72,6 +74,7 @@ export const ConnectionAlert = ({
   onSwitchProtocol,
   loggedOut,
   loginBlocked,
+  notices,
   isModalOpen,
 }) => {
   const [mounted, setMounted] = useState(false);
@@ -199,6 +202,9 @@ export const ConnectionAlert = ({
               </Group>
             ))}
           {loginBlocked && <p>{i18n("alert_connectionLoginBlocked")}</p>}
+          {(notices || []).map((text) => (
+            <p key={text}>{text}</p>
+          ))}
           <p>{i18n("alert_connectionText")}</p>
           <Button color={loggedOut ? "blue" : "red"} onClick={onDismiss}>
             {i18n("alert_connectionReconnect")}

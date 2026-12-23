@@ -124,6 +124,11 @@ test("沒有 loginBlocked ⇒ 不出現封鎖說明", async () => {
   expect(screen.queryByText(i18n("alert_connectionLoginBlocked"))).toBeNull();
 });
 
+test("notices ⇒ 斷線收攤的功能要說的話寫在提示框裡", async () => {
+  mount({ notices: [i18n("commentBar_listLostDraft")] });
+  expect(await screen.findByText(i18n("commentBar_listLostDraft"))).toBeTruthy();
+});
+
 // 「改用另一個協議」（docs/ssh.md「失敗提示」）：只有建議清單裡有、且 App 給了 onSwitchProtocol 才出現，
 // 按了才切（不自動切）。被 PTT 封鎖時 App 不給 diagnose ⇒ 不會有任何建議（下面最後一條）。
 describe("switch protocol suggestions", () => {

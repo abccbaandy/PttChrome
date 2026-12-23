@@ -800,14 +800,48 @@ describe("CommentBar 列表模式（P90）", () => {
       expect(h.hints).toEqual([i18n("commentBar_listLostDraft")]);
     });
 
-    test("沒按送出：重連後第一幀才存，並提示草稿在哪裡", () => {
+    // REGRESSION：以前重連後第一幀才存、才提示，自動登入時馬上被「回到斷線前的位置…」蓋掉。
+    test("沒按送出：斷線當下就存、那句交給斷線提示框；重連後不再存一次、也不再提示", () => {
+      writeDraft("上次沒送完的");
       const h = open();
       h.bar.noteListText("打到一半");
       h.drop();
-      expect(readDraft()).toBe("");
+      expect(h.bar.onDisconnect()).toBe(i18n("commentBar_listLostDraft"));
+      expect(readDraft()).toBe("上次沒送完的\n打到一半");
+      expect(h.bar.state).toMatchObject({ visible: true, mode: "list" });
+      h.reconnect();
+      expect(readDraft()).toBe("上次沒送完的\n打到一半");
+      expect(h.bar.state).toMatchObject({ visible: false, listTarget: null });
+      expect(h.hints).toEqual([]);
+    });
+
+    test("斷線提示框開著時又改了字 ⇒ 草稿換成改過的那一版，不會兩版都留", () => {
+      const h = open();
+      h.bar.noteListText("第一版");
+      h.drop();
+      h.bar.onDisconnect();
+      h.bar.noteListText("第二版");
+      h.reconnect();
+      expect(readDraft()).toBe("第二版");
+    });
+
+    test("斷線後才開始打字（提示框沒說過）⇒ 重連後第一幀存、並提示草稿在哪裡", () => {
+      const h = open();
+      h.drop();
+      expect(h.bar.onDisconnect()).toBeNull();
+      h.bar.noteListText("打到一半");
       h.reconnect();
       expect(readDraft()).toBe("打到一半");
       expect(h.hints).toEqual([i18n("commentBar_listLostDraft")]);
+    });
+
+    test("斷線前就取消了、或在文章裡斷線 ⇒ 不存、斷線提示框不提草稿", () => {
+      const h = open();
+      h.bar.noteListText("不要了");
+      h.bar.cancelList();
+      h.drop();
+      expect(h.bar.onDisconnect()).toBeNull();
+      expect(readDraft()).toBe("");
     });
 
     test("草稿裡有別的內容 ⇒ 接在後面、不蓋掉；同一段改過再存只換自己那一段", () => {

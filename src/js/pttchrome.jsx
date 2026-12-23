@@ -756,6 +756,9 @@ App.prototype.onClose = function(e) {
     this.timerEverySec.cancel();
   }
   this.conn.isConnected = false;
+  // 要在下面的收攤之前：收攤會清佇列，被清掉的操作（AID 跳文…）當場就問 isConnected() 決定
+  // 失敗原因怎麼說，晚翻會說成「畫面已變更」。
+  this.connectState = 2;
   // 見 onConnect：斷線當下就把 per-connection 的終端機模式清掉，別讓卡住的 BSU
   // 撐到下一條連線。
   this.buf.resetTerminalModes();
@@ -786,11 +789,10 @@ App.prototype.onClose = function(e) {
   // the user does next is worse than making them click the link again.
   iso('deepLinkController', () => this.deepLinkController.reset());
   // 週邊功能的斷線收攤（宣告表的 onClose，例：水球收件匣跟著連線走、斷線清空）。
-  closeFeatures(this, iso);
+  const notices = closeFeatures(this, iso);
 
   iso('mbTimer', () => this.cancelMbTimer());
 
-  this.connectState = 2;
   this._keepAliveProbeAt = null;
 
   // 連線失敗診斷：直連從未 open ⇒ 經 proxy 探測，分辨「Origin 偽裝沒設好」與
@@ -835,7 +837,7 @@ App.prototype.onClose = function(e) {
   if (loggedOut) {
     // 正常登出：不是連線失敗，不跑診斷，只給「已登出／重新連線」。
     renderInto(container, <MantineRoot><ConnectionAlert
-      onDismiss={onDismiss} loggedOut isModalOpen={isModalOpen} /></MantineRoot>);
+      onDismiss={onDismiss} loggedOut notices={notices} isModalOpen={isModalOpen} /></MantineRoot>);
     this.updateTabIcon('disconnect');
     return;
   }
@@ -845,7 +847,7 @@ App.prototype.onClose = function(e) {
   renderInto(container, <MantineRoot><ConnectionAlert
     onDismiss={onDismiss} diagnose={loginBlocked ? undefined : diagnose}
     onEnableProxy={onEnableProxy} onSwitchProtocol={onSwitchProtocol}
-    loginBlocked={loginBlocked} isModalOpen={isModalOpen} /></MantineRoot>);
+    loginBlocked={loginBlocked} notices={notices} isModalOpen={isModalOpen} /></MantineRoot>);
   this.updateTabIcon('disconnect');
 };
 
