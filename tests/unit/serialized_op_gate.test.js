@@ -211,6 +211,8 @@ function makeApp(busy) {
   const hints = [];
   const app = Object.create(App.prototype);
   app.modalShown = false;
+  app.connectState = 1;
+  app.conn = {};
   app.aidNavigation = { active: busy === "aid" };
   app.longPush = { active: busy === "longPush" };
   app.commandQueue = { inFlightKind: null };
@@ -265,7 +267,7 @@ describe("入口 4／4：App.onPasteDone（所有貼上路由的漏斗）", () =
     ["longPush", PUSH_HINT],
   ])("%s 在途 → 不送出、不交給列表好讀，且必有提示", (busy, hint) => {
     const { app, hints } = makeApp(busy);
-    app.onPasteDone("#1gIeu-3A");
+    expect(app.onPasteDone("#1gIeu-3A")).toBe(false);
     expect(app.view.onTextInput).not.toHaveBeenCalled();
     // 守門排在 listSession.onPaste 之前：那條會排進 CommandQueue，在途時同樣是競態。
     expect(app.listSession.onPaste).not.toHaveBeenCalled();
@@ -275,10 +277,18 @@ describe("入口 4／4：App.onPasteDone（所有貼上路由的漏斗）", () =
 
   test("線路空著 → 照舊走原路", () => {
     const { app, hints } = makeApp(null);
-    app.onPasteDone("安安");
+    expect(app.onPasteDone("安安")).toBe(true);
     expect(app.listSession.onPaste).toHaveBeenCalledWith("安安");
     expect(app.view.onTextInput).toHaveBeenCalledWith("安安", true);
     expect(hints).toEqual([]);
+  });
+
+  test("已斷線 → 回 false、不往死掉的連線送", () => {
+    const { app } = makeApp(null);
+    app.connectState = 2;
+    expect(app.onPasteDone("安安")).toBe(false);
+    expect(app.listSession.onPaste).not.toHaveBeenCalled();
+    expect(app.view.onTextInput).not.toHaveBeenCalled();
   });
 });
 

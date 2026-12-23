@@ -1168,6 +1168,12 @@
   "editorInput_notEditor": {
     "message": "目前不在編輯器畫面，沒有送出（內容還留著）。"
   },
+  "editorInput_disconnected": {
+    "message": "連線已中斷，沒有送出（內容還留著）。重新連線、回到編輯器後再按「插入」。"
+  },
+  "editorInput_busy": {
+    "message": "目前正在處理另一個操作，沒有送出（內容還留著），請稍候再按「插入」。"
+  },
   "listFastScroll_label": {
     "message": "快速捲動：拖動選編號，放開跳過去"
   },
@@ -2966,6 +2972,12 @@
   },
   "imageUpload_copyFailed": {
     "message": "圖片網址沒複製到"
+  },
+  "imageUpload_offline": {
+    "message": "連線已中斷，圖片網址沒有插入"
+  },
+  "imageUpload_notInserted": {
+    "message": "正在處理另一個操作，圖片網址沒有插入"
   },
   "imageUpload_copyAgain": {
     "message": "點這裡複製"

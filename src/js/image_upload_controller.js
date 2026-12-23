@@ -11,7 +11,8 @@
 import { createElement } from 'react';
 import { renderInto, unmountFrom } from './react_root';
 import { readValuesWithDefault } from './pref_storage';
-import { decideInsertMode, formatInsertText, pickUploadFiles, uploadImage } from './image_upload';
+import { decideInsertMode, formatInsertText, isUndelivered, pickUploadFiles, uploadImage } from './image_upload';
+import { disconnectedNow } from './serialized_op_gate';
 import {
   addHistoryEntry,
   clearHistory,
@@ -46,7 +47,7 @@ export function ImageUploadController(core) {
     dragging: false,
     uploading: null, // { index, total, filename, percent }
     notice: null,    // { type:'success'|'error', mode, urls, failures }，NOTICE_MS 自己收
-                     // （mode 'copyFailed'＝網址沒進剪貼簿，留著等使用者按「點這裡複製」）
+                     // （image_upload.isUndelivered 的 mode ＝網址沒送到，留著等使用者按「點這裡複製」）
     // 有失敗的那張卡：{ mode, urls, failures:[{ name, reason, file? }] }，不自動收。
     // 帶 file 的＝連線或圖床問題，可以重試；沒帶的（type／size）重試也沒用。
     // 檔案只留在這裡，卡片收掉（✕／新的上傳）就放掉。
@@ -307,7 +308,7 @@ ImageUploadController.prototype.insertUrls = async function(urls) {
   } else if (mode === 'send') {
     // 既有的貼上漏斗：列表好讀接管、文章好讀 functionMode 都在裡面處理過了，
     // 不可以繞過去直接 view.conn.send。**不補 Enter**，送不送由使用者決定。
-    this._core.onPasteDone(text);
+    if (this._core.onPasteDone(text) === false) return disconnectedNow(this._core) ? 'offline' : 'busy';
   } else {
     return this._copyUrls(urls);
   }
@@ -401,7 +402,7 @@ ImageUploadController.prototype._notify = function(notice) {
   if (this._noticeTimer) window.clearTimeout(this._noticeTimer);
   this._noticeTimer = null;
   this._setState({ notice });
-  if (notice.mode === 'copyFailed') return;
+  if (isUndelivered(notice.mode)) return;
   const self = this;
   this._noticeTimer = window.setTimeout(function() {
     self._noticeTimer = null;

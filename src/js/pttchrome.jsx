@@ -47,7 +47,7 @@ import { colFromClientX, gridOriginY, rowFromClientY, rowHeight } from './mouse_
 import { encodeClick, encodeWheel } from './mouse_report';
 import { dismissClickAllowed } from './screen_dismiss';
 import { functionKeyClickPlan, LEFT_ARROW } from './function_key_plan';
-import { serializedOpHint } from './serialized_op_gate';
+import { serializedOpHint, disconnectedNow } from './serialized_op_gate';
 import { beginInFlight, endInFlight } from './article_search';
 import { HINT_ERROR } from './status_hint';
 import { decideKeepAlive, KEEP_ALIVE_TIMEOUT_MS } from './keep_alive';
@@ -1445,6 +1445,8 @@ App.prototype.showPasteUnimplemented = function() {
 
 // Single funnel for every paste route (DOM paste on #t, Ctrl-Shift-V, context
 // menu, middle click) — so both easy-reading modes only have to be taught here.
+// 回 false ＝ 一個 byte 都沒送（序列在途、已斷線）；手上有使用者內容的呼叫端（編輯器輸入框、
+// 圖片上傳）靠它決定要不要留著內容。
 App.prototype.onPasteDone = function(content) {
   // 序列化操作（AID 跳文／長推文）在途：貼上的 bytes 會插進程式化的鍵序列中間。
   // **排在 listSession.onPaste 之前**——那條會把內容排進同一條 CommandQueue。
@@ -1454,8 +1456,9 @@ App.prototype.onPasteDone = function(content) {
   if (busyHint) {
     if (this.view.flashListHint)
       this.view.flashListHint(busyHint);
-    return;
+    return false;
   }
+  if (disconnectedNow(this)) return false;
 
   // List easy reading owns the wire while it renders the buffer: a raw convSend
   // would race its serialized commands AND land on a screen the user can't see.
@@ -1463,7 +1466,7 @@ App.prototype.onPasteDone = function(content) {
   this.noteListNativeInput(); // 原生鏡像下 activeListSession() 回 null，見該函式
   const pasteOwner = this.activeListSession();
   if (pasteOwner && pasteOwner.onPaste(content))
-    return;
+    return true;
 
   // Article easy reading: the same blind spot in miniature. _onKeyDown enters
   // functionMode for any single character it doesn't handle, precisely so the
@@ -1475,6 +1478,7 @@ App.prototype.onPasteDone = function(content) {
     this.easyReading._enterFunctionMode();
 
   this.view.onTextInput(content, true);
+  return true;
 };
 
 // 點畫面上功能鍵按鈕的**唯一**漏斗。形狀比照 onPasteDone —— 那是這個 app 已經

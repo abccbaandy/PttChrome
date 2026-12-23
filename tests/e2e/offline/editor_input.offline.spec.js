@@ -4,6 +4,7 @@
 // unit（editor_input.test.js）釘死出現條件、濾字、不在編輯器不送；這裡守 unit 碰不到的：
 //   - 編輯器畫面右下角真的出現「輸入框」鈕，真滑鼠點開 ⇒ 對話框收鍵盤（打字不漏給 PTT）
 //   - 打一段（含換行）按「插入」⇒ 整段走貼上漏斗送出（換行＝Enter），框收起
+//   - 框開著時斷線再按「插入」⇒ 框與字都留著，寫明連線已中斷
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline, feedScreensUntil, LIST_TAKEOVER_OFF } = require('../helpers/replay');
@@ -50,6 +51,27 @@ test.describe('編輯器輸入框（離線）', () => {
     expect(await takeCapture(page)).toBe('hello\rworld');
     await expect(box).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => window.__app.modalShown)).toBe(false);
+  });
+
+  test('框開著時斷線 ⇒ 按「插入」字不會不見，框裡寫明沒有送出', async ({ page }) => {
+    test.setTimeout(60000);
+    await bootOffline(page, ptt);
+    await enterEditor(page);
+    const r = await waitRectStable(page, CHIP);
+    await page.mouse.click(r.left + r.width / 2, r.top + r.height / 2);
+    const box = page.locator('textarea[name="editorInputText"]');
+    await expect(box).toBeFocused();
+    await page.keyboard.type('hello');
+
+    await page.evaluate(() => window.__stubWS.close());
+    await expect.poll(() => page.evaluate(() => window.__app.isConnected())).toBe(false);
+    await expect(box).toHaveValue('hello');
+    await box.focus();
+    await page.keyboard.press('Control+Enter');
+    await expect(
+      page.getByText(await page.evaluate(() => window.__i18n('editorInput_disconnected')))
+    ).toBeVisible();
+    await expect(box).toHaveValue('hello');
   });
 
   test('功能開關關掉 ⇒ 編輯器畫面也沒有鈕', async ({ page }) => {

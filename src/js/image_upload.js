@@ -104,6 +104,13 @@ export function decideInsertMode({ pageState, lastRowText, promptRowText, cursor
   return 'clipboard';
 }
 
+// 網址沒有到使用者手上的結果（insertUrls 回的 mode）：卡片不自動收、給「點這裡複製」。
+//   copyFailed 剪貼簿寫不進去；offline／busy 該送進終端機，但斷線了／別的序列佔著線路。
+const UNDELIVERED = ['copyFailed', 'offline', 'busy'];
+export function isUndelivered(mode) {
+  return UNDELIVERED.includes(mode);
+}
+
 // 多檔：一次插入、空白分隔（推文列一行、編輯器也讀得順）。
 export function formatInsertText(urls) {
   return (urls || []).filter(Boolean).join(' ');

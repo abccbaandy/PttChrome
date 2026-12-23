@@ -1169,6 +1169,12 @@ export const en_US = {
   "editorInput_notEditor": {
     "message": "Not on the editor screen, nothing was sent (your text is kept)."
   },
+  "editorInput_disconnected": {
+    "message": "Disconnected, nothing was sent (your text is kept). Reconnect, go back to the editor, then press Insert."
+  },
+  "editorInput_busy": {
+    "message": "Another operation is in progress, nothing was sent (your text is kept). Try Insert again in a moment."
+  },
   "listFastScroll_label": {
     "message": "Fast scroll: drag to pick a number, release to jump"
   },
@@ -2967,6 +2973,12 @@ export const en_US = {
   },
   "imageUpload_copyFailed": {
     "message": "Image URL was not copied"
+  },
+  "imageUpload_offline": {
+    "message": "Disconnected, the image URL was not inserted"
+  },
+  "imageUpload_notInserted": {
+    "message": "Another operation is in progress, the image URL was not inserted"
   },
   "imageUpload_copyAgain": {
     "message": "Click to copy"
