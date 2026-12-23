@@ -309,6 +309,28 @@ describe("DebugRecorder", () => {
     v.remove();
   });
 
+  it("觸控記下還按著的每一根：id、座標、碰到的節點還在不在文件裡（只有數字與旗標）", () => {
+    const { app } = makeApp();
+    const rec = new DebugRecorder(app);
+    rec.start();
+    const gone = document.createElement("div");
+    document.body.appendChild(gone);
+    const touch = (identifier, target, x, y) => new window.Touch({ identifier, target, clientX: x, clientY: y });
+    const stuck = touch(3, gone, 60, 500);
+    gone.remove();
+    const mine = touch(4, document.body, 200, 100.4);
+    document.body.dispatchEvent(
+      new window.TouchEvent("touchstart", { bubbles: true, touches: [stuck, mine], changedTouches: [mine] }),
+    );
+    const { info } = rec.events.find((e) => e.tag === "touch");
+    rec.stop();
+    expect(info).toMatchObject({ n: 2, id: 4 });
+    expect(info.pts).toEqual([
+      { id: 3, x: 60, y: 500, on: false },
+      { id: 4, x: 200, y: 100, on: true },
+    ]);
+  });
+
   it("未錄製時 log() no-op；重複 stop 回 null", () => {
     const { app } = makeApp();
     const rec = new DebugRecorder(app);

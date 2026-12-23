@@ -367,7 +367,16 @@ export class DebugRecorder {
         n: e.touches ? e.touches.length : 0,
         x: p ? Math.round(p.clientX) : null,
         y: p ? Math.round(p.clientY) : null,
+        id: p ? p.identifier : null,
         inList: !!v,
+        // 此刻還按著的每一根（on＝它碰到的節點還在不在文件裡）：看得出是哪一根放開了
+        // 卻沒有離開 touches（single_touch.js 的幽靈手指）。
+        pts: Array.from(e.touches || [], (c) => ({
+          id: c.identifier,
+          x: Math.round(c.clientX),
+          y: Math.round(c.clientY),
+          on: !!(c.target && c.target.isConnected),
+        })),
       };
       if (v) Object.assign(info, listViewSample(app, v));
       this.log('touch', info);

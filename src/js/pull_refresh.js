@@ -16,6 +16,7 @@
 // 被動監聽、從不 preventDefault ⇒ 捲動與點擊完全不受影響。
 
 import { HOME_DASHBOARD_ID } from './home_dashboard';
+import { installSingleTouch } from './single_touch';
 
 // 拉動阻尼（指示器位移 = 手指位移 × RESISTANCE），門檻與上限都以指示器位移計。
 export const PULL_RESISTANCE = 0.5;
@@ -50,7 +51,7 @@ export function scrollParentOf(el, win) {
   return null;
 }
 
-// 不該起手的觸控：工具列／App Bar／sheet／對話框裡的東西，以及多指。
+// 不該起手的觸控：工具列／App Bar／sheet／對話框裡的東西（多指由 single_touch.js 擋）。
 // 首頁儀表板整片都是卡片按鈕：在它上面拉照樣算（點一下不會走出 slop，不影響點擊）。
 function ignoredTarget(t) {
   if (!t || !t.closest) return true;
@@ -100,65 +101,35 @@ export function installPullRefresh(core, doc) {
     indicator.style.opacity = '0';
   };
 
-  const onStart = function(e) {
-    track = null;
-    if (!core.mobile || core.mobileSelectMode || core.modalShown) return;
-    if (!e.touches || e.touches.length !== 1) return;
-    if (ignoredTarget(e.target)) return;
-    const refresh = core.screenRefresh;
-    if (!refresh || !refresh.target()) return;
-    const sp = scrollParentOf(e.target);
-    if (sp && sp.scrollTop > 0) return;
-    const t = e.touches[0];
-    track = { x: t.clientX, y: t.clientY, scroller: sp, state: 'idle' };
-  };
-
-  const onMove = function(e) {
-    if (!track) return;
-    if (!e.touches || e.touches.length !== 1) {
-      track = null;
+  const uninstallTouch = installSingleTouch(d, {
+    start(t, e) {
+      if (!core.mobile || core.mobileSelectMode || core.modalShown) return false;
+      if (ignoredTarget(e.target)) return false;
+      const refresh = core.screenRefresh;
+      if (!refresh || !refresh.target()) return false;
+      const sp = scrollParentOf(e.target);
+      if (sp && sp.scrollTop > 0) return false;
+      track = { x: t.clientX, y: t.clientY, scroller: sp, state: 'idle' };
+      return true;
+    },
+    move(t) {
+      // 視口在拉的途中被捲動了（例如先往上捲再往下）⇒ 不是從頂端拉。
+      if (track.scroller && track.scroller.scrollTop > 0) return false;
+      const r = pullState(t.clientX - track.x, t.clientY - track.y);
+      if (r.state === 'cancel') return false;
+      track.state = r.state;
+      if (r.state !== 'idle') paint(r.offset, r.state === 'armed');
+    },
+    end() {
+      const armed = track.state === 'armed';
       hide();
-      return;
-    }
-    // 視口在拉的途中被捲動了（例如先往上捲再往下）⇒ 不是從頂端拉。
-    if (track.scroller && track.scroller.scrollTop > 0) {
-      track = null;
-      hide();
-      return;
-    }
-    const t = e.touches[0];
-    const r = pullState(t.clientX - track.x, t.clientY - track.y);
-    if (r.state === 'cancel') {
-      track = null;
-      hide();
-      return;
-    }
-    track.state = r.state;
-    if (r.state !== 'idle') paint(r.offset, r.state === 'armed');
-  };
+      if (armed && core.screenRefresh) core.screenRefresh.refresh('pull');
+    },
+    cancel: hide,
+  });
 
-  const onEnd = function() {
-    const armed = track && track.state === 'armed';
-    track = null;
-    hide();
-    if (armed && core.screenRefresh) core.screenRefresh.refresh('pull');
-  };
-
-  const onCancel = function() {
-    track = null;
-    hide();
-  };
-
-  const opts = { passive: true, capture: true };
-  d.addEventListener('touchstart', onStart, opts);
-  d.addEventListener('touchmove', onMove, opts);
-  d.addEventListener('touchend', onEnd, opts);
-  d.addEventListener('touchcancel', onCancel, opts);
   return function uninstall() {
-    d.removeEventListener('touchstart', onStart, opts);
-    d.removeEventListener('touchmove', onMove, opts);
-    d.removeEventListener('touchend', onEnd, opts);
-    d.removeEventListener('touchcancel', onCancel, opts);
+    uninstallTouch();
     if (indicator && indicator.parentNode) indicator.parentNode.removeChild(indicator);
     indicator = null;
   };

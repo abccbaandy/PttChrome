@@ -33,7 +33,7 @@
 - [`mobile.md`](mobile.md)：手機版面：分階段狀態／runtime 覆寫不寫回 prefs／`#t` inputmode／底部導覽送鍵規則與黏滯 Ctrl／App Bar／收起標頭列與列表視口幾何／bottom sheet 與系統返回；動 mobile_layout.js、MobileToolbar、MobileAppBar、MobileSheet 或任何觸控相關前先讀
 - [`article-search.md`](article-search.md)：搜尋彈窗：PTT 輸入記憶被跳號污染的根因／攔截決策表／prompt 指紋／送出兩條路；動 article_search.js、search_history.js、SearchModal 前先讀
 - [`board-note-skip.md`](board-note-skip.md)：跳過進板畫面：arm 條件／畫面決策表／動畫送 q；動 board_note_skip.js 前先讀
-- [`screen-refresh.md`](screen-refresh.md)：重新整理：PTT 無原生重整鍵的讀碼依據／三種畫面各自的原生路徑（s<板>⏎、/⏎、AID 重開）／F5 攔截範圍／手機下拉重整為何是「原生不准模擬」的例外；動 screen_refresh.js、pull_refresh.js、aid_navigation.refresh 前先讀
+- [`screen-refresh.md`](screen-refresh.md)：重新整理：PTT 無原生重整鍵的讀碼依據／三種畫面各自的原生路徑（s<板>⏎、/⏎、AID 重開）／F5 攔截範圍／手機下拉重整為何是「原生不准模擬」的例外；動 screen_refresh.js、pull_refresh.js、single_touch.js、aid_navigation.refresh 前先讀
 - [`reading-record.md`](reading-record.md)：閱讀紀錄：使用者眼睛看到的位置（文章讀到哪／列表視野）的唯一擁有者＋凍結＋功能×結果的還原決策表＋身後的列表；新增或修改任何會切原生／改畫面的功能、動 reading_record.js 或列表的待還原錨前先讀
 - [`agent-tools.md`](agent-tools.md)：AI agent 工具：`window.pttAgent`＋WebMCP 同一份定義／高階工具一律走 aid_navigation／背景分頁必拒；要用 agent 操作 PTT 或動 agent_tools.js、agent_parse.js、aid_navigation 的 startBoard/startNum 前先讀
 - [`unread-jump.md`](unread-jump.md)：跳到第一篇未讀：判定規則／End→PgUp 序列／收手條件／過程回饋（進度卡、取消、落地分界）；動 unread_jump.js、unread_jump_ui.js 前先讀
