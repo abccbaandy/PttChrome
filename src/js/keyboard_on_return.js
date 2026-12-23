@@ -29,7 +29,7 @@ import { keyboardSample } from './debug_recorder';
 export const SETTLE_MS = 1000;
 export const PUT_BACK_MS = 1000;
 export const MAX_CLOSES = 2;
-// 上次收掉之後安靜了這麼久，才算另一次。放回焦點若會再引出鍵盤，一兩百毫秒內就看得到；
+// 沒人要的鍵盤多久沒再出現，才算另一次。放回焦點若會再引出鍵盤，一兩百毫秒內就看得到；
 // 設太長的話，使用者幾秒內切出切回第三次就沒人收了。
 export const QUIET_MS = 1500;
 // 實體鍵盤剛按過鍵：這時出現的是輸入法自己的視窗（選字列）。
@@ -54,7 +54,7 @@ export function installKeyboardOnReturn(app, win, doc) {
   let lastInset = 0;
   let suspect = false; // 鍵盤剛出現，還沒確定是誰叫的
   let closes = 0;
-  let closedAt = -Infinity;
+  let seenAt = -Infinity; // 上次看到沒人要的鍵盤
   let keyAt = -Infinity;
   let recheckTimer = null;
   let settling = null; // 正在等 WebView 回報、還沒放回焦點（App._focusSettling 同步）
@@ -95,10 +95,11 @@ export function installKeyboardOnReturn(app, win, doc) {
     if (!suspect) return;
     // 正在放回焦點時 WebView 自己就會收 ⇒ 這次先不動，晚點再看。
     if (!settling) {
-      if (Date.now() - closedAt > QUIET_MS) closes = 0;
-      if (wanted() || closes >= MAX_CLOSES) return clearSuspect();
+      if (wanted()) return clearSuspect();
+      if (Date.now() - seenAt > QUIET_MS) closes = 0;
+      seenAt = Date.now(); // 這次不收也要記：一直冒出來就一直不算安靜
+      if (closes >= MAX_CLOSES) return clearSuspect();
       closes++;
-      closedAt = Date.now();
       app.debugRecorder?.log('keyboard', keyboardSample(app, 'close', d));
       if (d.activeElement === app.inputArea) app.inputArea.blur();
       settleThenFocus(0);
