@@ -699,6 +699,33 @@ describe("promptKind 的多行文字區：要素缺一就不認", () => {
     expect(kindOf()).toBe("textArea");
     expect(kindOf({ prompt: PROMPT.replace("留言", "推文") })).toBe("textArea");
   });
+  // 同一個 vtextarea 的其他用途（檢舉理由、修改留言、投票意見、預設提示）。
+  const OTHERS = [
+    PROMPT.replace("留言", "檢舉理由"),
+    PROMPT.replace("請輸入留言", "請編輯留言內容"),
+    PROMPT.replace("留言", "內容"),
+    "請問您對這次投票有什麼寶貴的意見？(最多三行) (Enter換行, ^Y刪行, ^X送出)",
+  ];
+  test.each(OTHERS)("對照組：%s 也認得，但不當成留言流程", (prompt) => {
+    expect(kindOf({ prompt, last: " 檢舉理由 " })).toBe("textArea");
+    const rows = Array(24).fill("");
+    rows[20] = prompt;
+    rows[23] = " 檢舉理由 ";
+    expect(classifyPushScreen(rows, 24).kind).toBe("other");
+  });
+  test.each(
+    OTHERS.flatMap((p) => [
+      ["提示列不在列首", { prompt: "→ tester: " + p }],
+      ["按鍵說明改字", { prompt: p.replace("^X送出", "^X完成") }],
+      ["按鍵說明後面還有字", { prompt: p + "。" }],
+      ["單行輸入的提示", { prompt: p.replace(/\(Enter.*$/, "(Tab/Ctrl-I 改為多行)") }],
+      ["游標在提示列上面", { prompt: p, cursor: "5;1" }],
+      ["底列是閱讀狀態列", { prompt: p, last: STATUS, cursor: "24;80" }],
+      ["底列是列表底列", { prompt: p, last: " 文章選讀  (y)回應(X)推文(^X)轉錄 " }],
+    ]),
+  )("其他用途：%s ⇒ 不認（%o）", (_n, o) => {
+    expect(kindOf(o)).toBeNull();
+  });
   test.each([
     ["提示列不在列首", { prompt: "推 tester: " + PROMPT }],
     ["提示列改字", { prompt: PROMPT.replace("^X送出", "^X完成") }],

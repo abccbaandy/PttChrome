@@ -8,7 +8,7 @@
 // 舊版一對一水球名單（wmsg.c#ofo_my_write，row 0「丟<id>:」等 vkey）：↑／^T、↓／^R 換人，← 離開，
 // 其他鍵（PgUp／PgDn、字母…）一律開始回覆目前那位，可印的字直接成為訊息的第一個字。
 //
-// 新留言系統的多行文字區（bbs.c#comment 的 CONFIG_NEST 分支 → vtuikit.c#vtextarea）：游標停在已打文字後面的
+// 多行文字區（vtuikit.c#vtextarea；新留言系統的 bbs.c#comment，另有檢舉理由、修改留言、投票意見）：游標停在已打文字後面的
 // 普通空白上，不是反白輸入欄；↑ 在草稿裡移動、⏎ 換行、← 移動游標。畫面照 push_screen.js 檔頭的序列手建。
 import fs from "node:fs";
 import path from "node:path";
@@ -223,6 +223,31 @@ describe("新留言系統的多行文字區（游標在已打文字後面）", (
 
   test("返回手勢不送 ←：在這裡是移動草稿裡的游標，不是離開", () => {
     const buf = bufAt(pushFlow, "list", AREA);
+    expect(navKeyBlockReason({ modalShown: false, conn: { isConnected: true }, buf })).toBe("textArea");
+  });
+
+  // 同一個 vtextarea 的其他三個用途：提示字不是「請輸入留言」，按鍵說明一樣。畫面照原始碼手建。
+  const KEYS = "(Enter換行, ^Y刪行, ^X送出, ^C取消)";
+  const area = ([row0, title, keys, caption]) =>
+    u2b(
+      "\x1b[H\x1b[2J" + row0 + "\x1b[3;1H文章: [問卦] 測試" +
+        "\x1b[21;1H\x1b[K\x1b[1;36m" + title + "\x1b[m " + keys +
+        "\x1b[22;1H\x1b[K  第一行打到一半\x1b[23;1H\x1b[K\x1b[24;1H\x1b[K" + caption + "\x1b[22;17H",
+    );
+  const OTHERS = [
+    ["檢舉理由（bbs.c#report_post）", " 檢舉文章  Test", "請輸入檢舉理由", KEYS, " 檢舉理由 "],
+    ["修改留言（psb.c#pvcm_cmd_edit）", " 留言管理  Test", "請編輯留言內容", KEYS, " 修改留言 "],
+    [
+      "投票意見（poll.c）", " 投票箱", "請問您對這次投票有什麼寶貴的意見？(最多三行)",
+      "(Enter換行, ^Y刪行, ^X送出)", " 投票意見 ",
+    ],
+  ].flatMap(([name, ...screen]) => ["list", "article"].map((from) => [name, from, screen]));
+
+  test.each(OTHERS)("%s，從 %s 開的：滑鼠、換板／搜尋／跳文、返回手勢都不送", (_n, from, screen) => {
+    const buf = bufAt(pushFlow, from, area(screen));
+    expect(buf.isCursorOnInputField()).toBe(false);
+    expect(mouseSends(buf)).toEqual(NOTHING);
+    expect(serializedSends(buf)).toEqual(BLOCKED);
     expect(navKeyBlockReason({ modalShown: false, conn: { isConnected: true }, buf })).toBe("textArea");
   });
 });
