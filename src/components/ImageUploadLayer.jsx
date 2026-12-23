@@ -11,8 +11,11 @@ export const ImageUploadLayer = ({ controller, state }) => (
       dragging={state.dragging}
       uploading={state.uploading}
       notice={state.notice}
+      failed={state.failed}
       onOpenPanel={() => controller.openPanel()}
       onDismiss={() => controller.dismissNotice()}
+      onRetry={() => controller.retryFailed()}
+      onDismissFailed={() => controller.dismissFailed()}
     />
     {state.panelOpen && (
       <ImageUploadPanel

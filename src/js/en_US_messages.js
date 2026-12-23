@@ -2860,6 +2860,15 @@ export const en_US = {
   "imageUpload_failed": {
     "message": "Image upload failed"
   },
+  "imageUpload_partial": {
+    "message": "{n} uploaded, {m} failed"
+  },
+  "imageUpload_retry": {
+    "message": "Retry"
+  },
+  "imageUpload_retryHint": {
+    "message": "The images are kept. Press \"Retry\" once you are back online."
+  },
   "imageUpload_openHistory": {
     "message": "Open upload history"
   },

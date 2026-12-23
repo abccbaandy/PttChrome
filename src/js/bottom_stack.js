@@ -71,7 +71,7 @@ const BAR_SLOT = 40;
 /**
  * 貼視窗底的浮層的 CSS `bottom`：讓開手機底部導覽＋軟鍵盤再 px，也讓開推文列（上緣再往上至少 STACK_GAP）。
  * px＝以前寫在 `--term-bottom-inset` 之上的距離；疊在一般提示上面的那層（88）照舊比提示高 40。
- * CSS 檔裡的同一條式子（#resumeLastPlace、.ImageUploadCard）由 bottom_stack.test.js 對照。
+ * CSS 檔裡的同一條式子（#resumeLastPlace、.ImageUploadStack）由 bottom_stack.test.js 對照。
  * @param {number} px
  * @returns {string}
  */

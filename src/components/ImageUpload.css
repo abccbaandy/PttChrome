@@ -18,21 +18,48 @@
   text-align: center;
 }
 
-/* 進度／結果卡：右下角，不擋畫面中央的終端機。底部讓開終端機的底部 inset（手機的
+/* 失敗卡／進度／結果卡疊成一欄：右下角，不擋畫面中央的終端機。底部讓開終端機的底部 inset（手機的
    底部工具列＋軟鍵盤，App._onVisualViewport 寫 --term-bottom-inset；工具列 z-index
    比卡片高，不讓開就蓋住卡片下緣的按鈕）。推文列畫著時也讓開它（--bottom-stack-clear，式子同
    bottom_stack.aboveStackCss(16)，bottom_stack.test.js 對照）。 */
-.ImageUploadCard {
+.ImageUploadStack {
   position: fixed;
   right: 16px;
-  bottom: max(calc(var(--term-bottom-inset, 0px) + 16px), calc(var(--bottom-stack-clear, 0px) + 8px));
+  bottom: max(
+    calc(var(--term-bottom-inset, 0px) + 16px),
+    calc(var(--bottom-stack-clear, 0px) + 8px)
+  );
   width: 340px;
   max-width: calc(100vw - 32px);
   z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none; /* 卡片之間的空隙點得到底下的畫面 */
 }
 
-.ImageUploadCard--notice {
-  bottom: max(calc(var(--term-bottom-inset, 0px) + 16px), calc(var(--bottom-stack-clear, 0px) + 8px));
+.ImageUploadCard {
+  pointer-events: auto;
+}
+
+/* 不用 dimmed：灰字在紅底上看不清楚。 */
+.ImageUploadCard__Hint {
+  opacity: 0.8;
+}
+
+/* 手機：按鈕好按（桌機維持小顆）。 */
+body.mobile-layout .ImageUploadCard button {
+  min-height: 40px;
+  min-width: 40px;
+}
+
+body.mobile-layout .ImageUploadCard__Retry {
+  padding-inline: 20px;
+}
+
+/* ✕ 變大之後還是對齊標題那一行。 */
+body.mobile-layout .ImageUploadCard .mantine-Alert-closeButton {
+  margin: -10px -8px 0 0;
 }
 
 .ImageUploadCard__Urls {
@@ -43,6 +70,9 @@
   margin: 4px 0 0;
   padding-left: 18px;
   font-size: 12px;
+  /* 失敗卡不自動收：一次失敗很多張也不可以蓋掉整個畫面。 */
+  max-height: 20vh;
+  overflow-y: auto;
 }
 
 /* 紀錄面板：右上角浮動，與右下角的進度卡不重疊。 */

@@ -2859,6 +2859,15 @@
   "imageUpload_failed": {
     "message": "圖片上傳失敗"
   },
+  "imageUpload_partial": {
+    "message": "{n} 張已上傳，{m} 張失敗"
+  },
+  "imageUpload_retry": {
+    "message": "重試"
+  },
+  "imageUpload_retryHint": {
+    "message": "圖片還留著，網路恢復後按「重試」就好。"
+  },
   "imageUpload_openHistory": {
     "message": "開啟上傳紀錄"
   },

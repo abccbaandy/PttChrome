@@ -126,11 +126,12 @@ describe("aboveStackCss／stackClearOf", () => {
     const root = path.resolve(__dirname, "../..");
     const read = (p) => fs.readFileSync(path.join(root, p), "utf8").replace(/\s+/g, " ");
     expect(read("src/css/main.css")).toContain("#resumeLastPlace { position: fixed; left: 50%; bottom: " + aboveStackCss(48) + ";");
-    const upload = read("src/components/ImageUpload.css");
-    expect(upload.split("bottom: " + aboveStackCss(16) + ";").length - 1).toBe(2);
-    expect(upload).not.toMatch(/bottom: calc\(var\(--term-bottom-inset/);
     // prettier 會把長的 max() 折成多行 ⇒ 括號內側的空白不算差異。
-    const undo = read("src/components/BlacklistUndo/BlacklistUndo.css").replace(/\( /g, "(").replace(/ \)/g, ")");
+    const readFolded = (p) => read(p).replace(/\( /g, "(").replace(/ \)/g, ")");
+    const upload = readFolded("src/components/ImageUpload.css");
+    expect(upload.split("bottom: " + aboveStackCss(16) + ";").length - 1).toBe(1);
+    expect(upload).not.toMatch(/bottom: calc\(var\(--term-bottom-inset/);
+    const undo = readFolded("src/components/BlacklistUndo/BlacklistUndo.css");
     expect(undo).toContain("bottom: " + aboveStackCss(16) + ";");
   });
 });
