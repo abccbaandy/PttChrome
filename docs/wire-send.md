@@ -46,12 +46,15 @@ byte 會被 PTT 的 typeahead 吃掉或打進 prompt。
 
 ### 自己有 session 的序列（`holdWireWhile`）
 
-AID 跳文、長推文、登出、略過進板畫面的「佔著線路」由 session 自己的狀態決定（`active`／`busy`），狀態轉換散在
+AID 跳文、長推文、登出、略過進板畫面、兩種列表的凍結交易，「佔著線路」由 session 自己的狀態決定（`active`／`busy`／凍結），狀態轉換散在
 十幾條收尾路徑上 ⇒ 不走 acquire／release（漏一條就永久吞鍵），而是**建構時登記一次「怎麼問我」**
 （`holdWireWhile(core, owner, hintOf)`），閘門每次現算。`hintOf` 是各 session 模組 export 的
 `xxxWireHint(session)`（長推文看 `active` 不看 `busy`：armed 時使用者在打字；略過進板只看 `busy`：arm 等待期不擋）。
 
 - 名次固定在 `SESSION_WIRE_RANK`（AID → 長推文 → 登出 → 略過進板），排在 `acquireWire` 的使用權前面；沒有名次的 owner 直接丟。
+- **列表好讀／看板列表平滑捲動的凍結交易**（開文、稍後閱讀、前已讀後未讀、離開…）排在使用權**後面**：搜尋、重新整理在列表上
+  就是交給凍結交易跑，提示要說使用者按的那件事。鍵盤分派用 `{ exceptLists: true }` 略過它們，交給列表自己的 `onKeyDown`
+  （吞鍵＋同一句提示，另外放行複製、作廢忙時點的那一下）。其他入口（外部連結、AID 跳文、找未讀…）照樣看得到。
 - `serialized_op_gate` 不准再認識任何功能（靜態守護 `wire_lease.test.js`）。
 - 測試的假 session（`{ aidNavigation: { active: true } }`）沒跑建構子：用 `tests/unit/helpers/session_wire.js#wireFakeSessions(core)` 代登記。
 

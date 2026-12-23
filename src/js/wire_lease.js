@@ -88,8 +88,15 @@ export const SESSION_WIRE_RANK = Object.freeze({
   aidNavigation: 10,
   longPush: 20,
   logout: 30,
-  boardNoteSkip: 40
+  boardNoteSkip: 40,
+  listSession: 100,
+  boardListSession: 110
 });
+
+// 名次從這裡起＝列表好讀／看板列表平滑捲動的凍結交易：排在 acquireWire 的使用權**後面**
+// （搜尋、重新整理、前已讀後未讀在列表上就是交給凍結交易跑，提示要說使用者按的那件事），
+// 而且鍵盤分派可以略過它們（exceptLists）。
+const LIST_RANK = 100;
 
 /**
  * @typedef {{ owner: string, rank: number, hintOf: () => (string | null | undefined) }} WireHolder
@@ -120,21 +127,27 @@ export function holdWireWhile(core, owner, hintOf) {
 
 /**
  * 現在拿著線路的人的提示字；沒人拿著回 null。session 型持有者先問（照名次），再來是使用權
- * （照先來後到）。
+ * （照先來後到），最後是列表的凍結交易。
  * @param {(LeaseCore & { _wireHolders?: WireHolder[] }) | null | undefined} core
+ * @param {{ exceptLists?: boolean }} [opts] exceptLists＝不問列表的凍結交易（只給鍵盤分派用：
+ *   列表自己的 onKeyDown 會吞鍵＋提示，還要放行複製這類瀏覽器快捷鍵、作廢忙時點的那一下）
  * @returns {string | null}
  */
-export function wireLeaseHint(core) {
+export function wireLeaseHint(core, opts) {
   if (!core) return null;
-  const holders = core._wireHolders;
-  if (holders) {
-    for (const h of holders) {
-      const hint = h.hintOf();
-      if (hint) return hint;
-    }
+  /** @type {WireHolder[]} */
+  const holders = core._wireHolders || [];
+  for (const h of holders) {
+    const hint = h.rank < LIST_RANK && h.hintOf();
+    if (hint) return hint;
   }
   const leases = core._wireLeases;
-  if (!leases) return null;
-  const first = leases.values().next();
-  return first.done ? null : first.value.hint;
+  const first = leases && leases.values().next();
+  if (first && !first.done) return first.value.hint;
+  if (opts && opts.exceptLists) return null;
+  for (const h of holders) {
+    const hint = h.rank >= LIST_RANK && h.hintOf();
+    if (hint) return hint;
+  }
+  return null;
 }

@@ -13,6 +13,7 @@ import { serializedOpHint } from "../../src/js/serialized_op_gate";
 import { TermView } from "../../src/js/term_view";
 import { App } from "../../src/js/pttchrome";
 import { wireFakeSessions } from "./helpers/session_wire";
+import { holdWireWhile } from "../../src/js/wire_lease";
 
 const AID_HINT = "AID 跳文中，請稍候…";
 const PUSH_HINT = "長推文送出中，請稍候…";
@@ -120,6 +121,22 @@ describe("入口 1／4：term_view.onKeyDown", () => {
     const { ctx, hints, keyboard } = keyCtx(null);
     TermView.prototype.onKeyDown.call(ctx, keyEvent("a"));
     expect(keyboard.onKeyDown).toHaveBeenCalled();
+    expect(hints).toEqual([]);
+  });
+
+  // 列表的凍結交易也佔著線路，但鍵盤要交給列表自己吞（複製照放行、忙時點的那一下會作廢）。
+  test("列表凍結交易在途 → 交給列表自己處理，不在這裡先吞掉", () => {
+    const { ctx, hints, keyboard } = keyCtx(null);
+    const list = { onKeyDown: vi.fn((e) => (e.defaultPrevented = true)), cancelPendingClick: vi.fn() };
+    ctx.buf.listRenderMode = "frozen";
+    ctx.bbscore.listSession = list;
+    ctx.bbscore.activeListSession = () => list;
+    holdWireWhile(ctx.bbscore, "listSession", () => "列表忙");
+    expect(serializedOpHint(ctx.bbscore)).toBe("列表忙");
+    TermView.prototype.onKeyDown.call(ctx, keyEvent("a"));
+    expect(list.onKeyDown).toHaveBeenCalled();
+    expect(list.cancelPendingClick).toHaveBeenCalled();
+    expect(keyboard.onKeyDown).not.toHaveBeenCalled();
     expect(hints).toEqual([]);
   });
 });

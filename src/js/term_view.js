@@ -1928,7 +1928,8 @@ TermView.prototype = {
       e.preventDefault();
       return;
     }
-    var busyHint = serializedOpHint(this.bbscore);
+    // 列表的凍結交易留給下面列表自己的 onKeyDown（同一句提示，另放行複製、作廢忙時點的那一下）。
+    var busyHint = serializedOpHint(this.bbscore, { exceptLists: true });
     if (busyHint) {
       e.preventDefault();
       this.flashListHint(busyHint);

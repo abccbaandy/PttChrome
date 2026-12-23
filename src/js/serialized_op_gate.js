@@ -19,13 +19,13 @@
 // 本身有語意，搬進來會改行為。
 import { wireLeaseHint } from './wire_lease';
 
-export function serializedOpHint(core) {
+export function serializedOpHint(core, opts) {
   if (!core) return null;
   // 誰佔著線路、提示字是什麼，都由功能自己告訴 wire_lease：自己有 session 的（AID 跳文、
   // 長推文、登出、略過進板畫面）建構時登記 holdWireWhile，名次固定、AID 最前；其餘替使用者送
   // 多步序列的（搜尋、重新整理、跳到第一篇未讀…）跑的時候 acquireWire。這裡不必認識任何
   // 一個功能，新功能也不必回來改這個閘門。
-  return wireLeaseHint(core);
+  return wireLeaseHint(core, opts);
 }
 
 // PTT 正等著一個 prompt（輸入欄、推文型別選單；term_buf.isPromptPending，本幀事實）。
