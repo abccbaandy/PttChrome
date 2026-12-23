@@ -13,7 +13,7 @@
 | 文章 | `board`、`lineIndex`（文章的絕對列索引＋列內比例）、`atBottom`、`easy`（好讀或原生 pmore） | `term_view.currentLineIndex`：量節點，所以圖片／預覽高度、手機換行版面、收起的列都算對。反向讀取（End）未接合時 tail 的 srow 換算成 `tailStartLine-1+(srow-J)`：消費端都是從頭重讀後才還原 |
 | 文章列表 | `board`（看板身分鍵）、`mode`（`plain`／`select`）、`topNum` 或 `topPinnedKey`、`scrollFrac`（px）、`cursorNum` | `list_session.readingPosition`：視口在 DOM 上就從 scrollTop 現場換算（不改欄位），否則用 session 的錨；idle 時回原生列表的身分 |
 | 看板列表 | `variant`、`topNum`、`scrollFrac`、`cursorNum` | `board_list_session.readingPosition` |
-| 首頁儀表板 | `key`（面板頂端那張卡片：`board:<板>`／`recent:<板>`）、`offset`（它離面板上緣幾 px）、`scrollTop` | `home_dashboard.readingPosition`：面板畫著才有；不切原生，不凍結 |
+| 首頁儀表板 | `key`（面板頂端那張卡片：`board:<板>`／`recent:<板>`，或那一列文章：`later:`／`read:`／`saved:<板>/<AID>`）、`offset`（它離面板上緣幾 px）、`scrollTop`；`read:` 另帶 `rows`（它和下面各列的 key／offset／index：讀完的那篇會排到最前面，還原時用第一個沒往前移的） | `home_dashboard.readingPosition`：面板畫著才有；不切原生，不凍結 |
 
 `mode`：底列 caption 是「系列文章」或「文摘列表」時為 `select`（MODE_SELECT／MODE_DIGEST，獨立的編號空間，見 `docs/pttbbs-screen-protocol.md` §8）。舊版 caption 一律是「文章選讀」，分不出來，當成 `plain`（已知限制，與重新整理相同）。
 
@@ -42,7 +42,7 @@
 | `aid-board-pick` 無看板 AID 指定看板 | 不還原（跳文） | 取消：重開原文、文章原列（`reopenPicked` 落地時下）；失敗：不還原 |
 | `article-refresh` 文章重新整理 | 文章：`auto`（在文末就黏回文末，否則原列） | 不還原 |
 | `deep-link-copy` 複製連結（Q 路徑） | 文章：原列 | 文章：原列 |
-| `deep-link-jump` 外部帶進來的連結 | 不還原（出發點推進返回堆疊） | 不還原 |
+| `deep-link-jump` 外部帶進來的連結（含首頁點一篇文章） | 首頁：原處（回到首頁時）；其餘不還原（出發點推進返回堆疊） | 首頁：原處；其餘不還原 |
 | `list-refresh` 列表重新整理（F5／工具列／下拉） | 列表：原處 | 列表：原處 |
 | `board-list-refresh` 看板列表重新整理 | 看板列表：原處 | 看板列表：原處 |
 | `mark-read-before` 前已讀後未讀 | 列表：原處 | 列表：原處 |
@@ -144,7 +144,8 @@ N1 本身沒有變：探針仍然不碰 external，只有序列的擁有者能�
 |---|---|---|
 | unit | `tests/unit/reading_record.test.js` | 決策表逐格（含首頁欄）、比對規則突變、凍結語意、分派、deep link 返回錨 |
 | unit（真 Chromium） | `tests/unit/home_dashboard_ui.test.jsx`「閱讀紀錄」 | 首頁：捲到中段點看板、離開、清單變了回來仍停在同一張卡片；卡片不在了不動 |
-| offline e2e（手機） | `mobile_home_dashboard.offline.spec.js`「閱讀紀錄」 | 真觸控捲動 → 點卡片 → 進板 → 回首頁捲回原處 |
+| unit（真 Chromium） | `tests/unit/home_show_all.test.jsx` | 首頁文章三區展開後離開再回來停在同一列；最近讀過換了順序也不跟著跳 |
+| offline e2e（手機） | `mobile_home_dashboard.offline.spec.js`「閱讀紀錄」「看全部」 | 真觸控捲動 → 點卡片（或最近讀過的一篇）→ 進板（讀完）→ 回首頁捲回原處 |
 | unit（真 Chromium） | `tests/unit/reading_record_list.test.js` | 文章列表：設全部已讀、重新整理、`s` 取消或送出、說明選單離開／執行、文章搜尋找不到／有結果、使用者移過游標、身後的列表、外部 hold 出口（含斷線重連從 idle 停泊）、編號空間 |
 | unit（真 Chromium） | `tests/unit/reading_record_board_list.test.js` | 看板列表：重新整理後還原、說明選單離開後還原、認不出、使用者按鍵作廢、外部 hold 出口 |
 | unit | `tests/unit/aid_navigation.test.js`「閱讀紀錄」各條、`deep_link_controller.test.js`「原生 pmore 讀文」 | 返回錨帶列表、看板錨返回還原、失敗交回 hold、deep link 從列表或原生 pager 出發 |

@@ -258,23 +258,35 @@ export function withFavPageUnread(boards, entries) {
 // 閱讀紀錄：面板的捲動位置（reading_record 的 home 紀錄，docs/reading-record.md）
 // ---------------------------------------------------------------------------
 //
-// 首頁紀錄：{ kind:'home', key, offset, scrollTop }。key ＝ 視窗頂端那張卡片
-// （'board:<板>'／'recent:<板>'），offset ＝ 它的上緣離面板上緣幾 px。只存身分＋列錨：
+// 首頁紀錄：{ kind:'home', key, offset, scrollTop, rows? }。key ＝ 視窗頂端那張卡片或那一列
+// 文章（ANCHORS 的種類＋身分），offset ＝ 它的上緣離面板上緣幾 px。只存身分＋列錨：
 // 清單更新後順序、張數會變，視窗寬度不同時一列放幾張也不同，像素對不上。
-const ANCHOR_SELECTOR = '[data-home-board], [data-home-recent]';
+// 同一篇可能同時在稍後閱讀、最近讀過、離線文章裡 ⇒ key 要分得出是哪一區。剛移除等「復原」的列
+// 幾秒後就收掉，不當錨。
+const ANCHORS = {
+  board: { within: '', attr: 'data-home-board' },
+  recent: { within: '', attr: 'data-home-recent' },
+  later: { within: '[data-home-articles="later"] ', attr: 'data-home-article' },
+  read: { within: '[data-home-articles="recent"] ', attr: 'data-home-article' },
+  saved: { within: '', attr: 'data-home-saved' }
+};
+const ANCHOR_KINDS = Object.keys(ANCHORS);
+const kindSelector = (kind) => ANCHORS[kind].within + '[' + ANCHORS[kind].attr + ']';
+const ANCHOR_SELECTOR = ANCHOR_KINDS.map(kindSelector).join(', ');
+
+const anchorKindOf = (el) => ANCHOR_KINDS.find((k) => el.matches(kindSelector(k)));
 
 function anchorKeyOf(el) {
-  const b = el.getAttribute('data-home-board');
-  if (b != null) return 'board:' + b;
-  return 'recent:' + el.getAttribute('data-home-recent');
+  const kind = anchorKindOf(el);
+  return kind + ':' + el.getAttribute(ANCHORS[kind].attr);
 }
 
 function anchorSelector(key) {
   const i = key.indexOf(':');
-  const attr = key.slice(0, i) === 'board' ? 'data-home-board' : 'data-home-recent';
+  const { within, attr } = ANCHORS[key.slice(0, i)];
   const v = key.slice(i + 1);
   const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : v.replace(/["\\]/g, '\\$&');
-  return '[' + attr + '="' + esc + '"]';
+  return within + '[' + attr + '="' + esc + '"]';
 }
 
 export function homeAnchorOf(container) {
@@ -288,10 +300,22 @@ export function homeAnchorOf(container) {
     if (r.bottom > top + 1) {
       record.key = anchorKeyOf(items[i]);
       record.offset = r.top - top;
+      if (anchorKindOf(items[i]) === 'read') record.rows = readRowsFrom(container, items[i], top);
       return record;
     }
   }
   return record;
+}
+
+// 最近讀過：讀完的那篇會排到最前面。頂端那一列剛好就是點進去的那篇時，跟著它就跳到清單開頭
+// ⇒ 連同它下面的各列一起記，還原時用第一個沒往前移的（別人排到前面只會讓它往後移）。
+function readRowsFrom(container, el, top) {
+  const all = Array.from(container.querySelectorAll(kindSelector('read')));
+  return all.slice(all.indexOf(el)).map((x, i) => ({
+    key: anchorKeyOf(x),
+    offset: x.getBoundingClientRect().top - top,
+    index: all.indexOf(el) + i
+  }));
 }
 
 // 認不出（那張卡片不在了）⇒ 不動，回 false。key 為 null ＝ 量的時候還在卡片之上
@@ -302,12 +326,15 @@ export function applyHomeAnchor(container, record) {
     container.scrollTop = record.scrollTop || 0;
     return true;
   }
-  const el = container.querySelector(anchorSelector(record.key));
-  if (!el) return false;
-  const delta =
-    el.getBoundingClientRect().top - container.getBoundingClientRect().top - (record.offset || 0);
-  container.scrollTop += delta;
-  return true;
+  const read = record.rows ? Array.from(container.querySelectorAll(kindSelector('read'))) : [];
+  for (const c of record.rows || [record]) {
+    const el = container.querySelector(anchorSelector(c.key));
+    if (!el || (record.rows && read.indexOf(el) < c.index)) continue;
+    container.scrollTop +=
+      el.getBoundingClientRect().top - container.getBoundingClientRect().top - (c.offset || 0);
+    return true;
+  }
+  return false;
 }
 
 // 使用者按的這個鍵要不要收起面板。純修飾鍵、F 鍵（我們自己的快捷鍵，送不到 PTT）不算；

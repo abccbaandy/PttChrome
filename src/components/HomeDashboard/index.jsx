@@ -57,7 +57,7 @@ function Button({ className, onClick, children, ...rest }) {
   );
 }
 
-// 儀表板上「稍後再讀」「最近讀過」各列幾篇（完整清單在指令面板 F4 打字找）。
+// 儀表板的文章三區收起時各列幾篇（超過的按「看全部」原地展開）。
 export const HOME_ARTICLE_LIMIT = 8;
 
 // 剛按 ✕ 的那幾筆（js/removed_rows.js）：每一區一份，儀表板卸載就放掉。
@@ -93,9 +93,65 @@ function RemovedRow({ id, title, onUndo }) {
 const titleOf = (e) => e.title || "#" + e.aid;
 const NO_ROWS = [];
 
+// 文章三區共用的外框：標題＋總篇數、清單、超過 HOME_ARTICLE_LIMIT 時的「看全部」／「收起」。
+// 篇數只算還在的；要不要有那顆按鈕看畫出來的列（含剛移除、等復原的）⇒ 9 篇移除 1 篇時，
+// 按鈕跟那一列一起留到收掉，等的期間版面不動。
+function ArticleGroup({
+  titleKey,
+  source,
+  rows,
+  expanded,
+  onToggle,
+  renderRow,
+}) {
+  const headRef = useRef(null);
+  const wasExpanded = useRef(expanded);
+  // 收起後標題在視窗上面（剛才捲在長清單中段）⇒ 捲回看得到標題；看得到就不動。
+  useLayoutEffect(() => {
+    if (wasExpanded.current && !expanded)
+      headRef.current.scrollIntoView({ block: "nearest" });
+    wasExpanded.current = expanded;
+  }, [expanded]);
+  const total = rows.filter((r) => !r.removed).length;
+  return (
+    <section className="homeSection">
+      <div className="homeSectionHead" ref={headRef}>
+        <h3>{i18n(titleKey)}</h3>
+        <span className="homeArticleCount" data-home-article-count={source}>
+          {fmt("home_articleCount", { n: total })}
+        </span>
+      </div>
+      <div className="homeArticles" data-home-articles={source}>
+        {(expanded ? rows : rows.slice(0, HOME_ARTICLE_LIMIT)).map(renderRow)}
+      </div>
+      {rows.length > HOME_ARTICLE_LIMIT && (
+        <Button
+          className="homeShowAll"
+          data-home-show-all={source}
+          aria-expanded={expanded}
+          onClick={() => onToggle(source)}
+        >
+          {expanded
+            ? i18n("home_collapseArticles")
+            : fmt("home_showAllArticles", { n: total })}
+        </Button>
+      )}
+    </section>
+  );
+}
+
 // 最近讀過／稍後再讀（P34，js/recent_articles.js）的一區。點一列 ＝ deep link 開回那篇；
 // 稍後再讀的每一列多一顆 ✕（只移出清單，不送鍵）。
-function ArticleSection({ titleKey, list, source, recent, onFail, removed }) {
+function ArticleSection({
+  titleKey,
+  list,
+  source,
+  recent,
+  onFail,
+  removed,
+  expanded,
+  onToggle,
+}) {
   const keyOf = (e) => recentKey(e.board, e.aid);
   const rows = mergeRemovedRows(
     list,
@@ -111,60 +167,58 @@ function ArticleSection({ titleKey, list, source, recent, onFail, removed }) {
     removed.drop(key);
   };
   return (
-    <section className="homeSection">
-      <div className="homeSectionHead">
-        <h3>{i18n(titleKey)}</h3>
-      </div>
-      <div className="homeArticles" data-home-articles={source}>
-        {rows
-          .slice(0, HOME_ARTICLE_LIMIT)
-          .map(({ key, item: e, removed: gone }) => {
-            if (gone)
-              return (
-                <RemovedRow
-                  key={key}
-                  id={key}
-                  title={titleOf(e)}
-                  onUndo={() => undo(key)}
-                />
-              );
-            return (
-              <div key={key} className="homeArticleRow">
-                <Button
-                  className="homeArticle"
-                  data-home-article={key}
-                  title={titleOf(e)}
-                  onClick={() => {
-                    if (!recent.open(e)) onFail();
-                  }}
-                >
-                  <span className="homeArticleTitle">{titleOf(e)}</span>
-                  <span className="homeArticleBoard">{e.board}</span>
-                </Button>
-                {source === "later" && (
-                  <Button
-                    className="homeArticleRemove"
-                    data-home-article-remove={key}
-                    aria-label={i18n("recent_remove")}
-                    title={i18n("recent_remove")}
-                    onClick={() => {
-                      removed.add(key, e);
-                      recent.removeLater(key);
-                    }}
-                  >
-                    ✕
-                  </Button>
-                )}
-              </div>
-            );
-          })}
-      </div>
-    </section>
+    <ArticleGroup
+      titleKey={titleKey}
+      source={source}
+      rows={rows}
+      expanded={!!expanded[source]}
+      onToggle={onToggle}
+      renderRow={({ key, item: e, removed: gone }) => {
+        if (gone)
+          return (
+            <RemovedRow
+              key={key}
+              id={key}
+              title={titleOf(e)}
+              onUndo={() => undo(key)}
+            />
+          );
+        return (
+          <div key={key} className="homeArticleRow">
+            <Button
+              className="homeArticle"
+              data-home-article={key}
+              title={titleOf(e)}
+              onClick={() => {
+                if (!recent.open(e)) onFail();
+              }}
+            >
+              <span className="homeArticleTitle">{titleOf(e)}</span>
+              <span className="homeArticleBoard">{e.board}</span>
+            </Button>
+            {source === "later" && (
+              <Button
+                className="homeArticleRemove"
+                data-home-article-remove={key}
+                aria-label={i18n("recent_remove")}
+                title={i18n("recent_remove")}
+                onClick={() => {
+                  removed.add(key, e);
+                  recent.removeLater(key);
+                }}
+              >
+                ✕
+              </Button>
+            )}
+          </div>
+        );
+      }}
+    />
   );
 }
 
 // 離線文章（P64，js/saved_articles.js）的一區。點一列＝在這一頁疊唯讀頁（不連線）；✕＝刪掉這台的存檔。
-function SavedSection({ list, saved, removed }) {
+function SavedSection({ list, saved, removed, expanded, onToggle }) {
   const rows = mergeRemovedRows(
     list || NO_ROWS,
     removed.list,
@@ -188,46 +242,44 @@ function SavedSection({ list, saved, removed }) {
     else removed.add(key, row.item, row.data);
   };
   return (
-    <section className="homeSection">
-      <div className="homeSectionHead">
-        <h3>{i18n("saved_section")}</h3>
-      </div>
-      <div className="homeArticles" data-home-articles="saved">
-        {rows
-          .slice(0, HOME_ARTICLE_LIMIT)
-          .map(({ key, item: e, removed: gone }) =>
-            gone ? (
-              <RemovedRow
-                key={key}
-                id={key}
-                title={titleOf(e)}
-                onUndo={() => undo(key)}
-              />
-            ) : (
-              <div key={e.key} className="homeArticleRow">
-                <Button
-                  className="homeArticle"
-                  data-home-saved={e.key}
-                  title={titleOf(e)}
-                  onClick={() => saved.open(e.key)}
-                >
-                  <span className="homeArticleTitle">{titleOf(e)}</span>
-                  <span className="homeArticleBoard">{e.board}</span>
-                </Button>
-                <Button
-                  className="homeArticleRemove"
-                  data-home-saved-remove={e.key}
-                  aria-label={i18n("saved_remove")}
-                  title={i18n("saved_remove")}
-                  onClick={() => remove(e)}
-                >
-                  ✕
-                </Button>
-              </div>
-            ),
-          )}
-      </div>
-    </section>
+    <ArticleGroup
+      titleKey="saved_section"
+      source="saved"
+      rows={rows}
+      expanded={!!expanded.saved}
+      onToggle={onToggle}
+      renderRow={({ key, item: e, removed: gone }) =>
+        gone ? (
+          <RemovedRow
+            key={key}
+            id={key}
+            title={titleOf(e)}
+            onUndo={() => undo(key)}
+          />
+        ) : (
+          <div key={e.key} className="homeArticleRow">
+            <Button
+              className="homeArticle"
+              data-home-saved={e.key}
+              title={titleOf(e)}
+              onClick={() => saved.open(e.key)}
+            >
+              <span className="homeArticleTitle">{titleOf(e)}</span>
+              <span className="homeArticleBoard">{e.board}</span>
+            </Button>
+            <Button
+              className="homeArticleRemove"
+              data-home-saved-remove={e.key}
+              aria-label={i18n("saved_remove")}
+              title={i18n("saved_remove")}
+              onClick={() => remove(e)}
+            >
+              ✕
+            </Button>
+          </div>
+        )
+      }
+    />
   );
 }
 
@@ -308,6 +360,10 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
   const rootRef = useRef(null);
   const laterRemoved = useRemovedRows();
   const savedRemoved = useRemovedRows();
+  // 哪幾區按了「看全部」。放在這裡而不是各區：離開首頁時各區會卸載，回來要仍是展開的。
+  const [expanded, setExpanded] = useState({});
+  const toggleExpanded = (source) =>
+    setExpanded((s) => ({ ...s, [source]: !s[source] }));
 
   useEffect(() => {
     if (!home || typeof home.onChange !== "function") return undefined;
@@ -470,10 +526,18 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
             recent={recent}
             onFail={onArticleFail}
             removed={laterRemoved}
+            expanded={expanded}
+            onToggle={toggleExpanded}
           />
         )}
         {saved && saved.enabled() && (
-          <SavedSection list={savedList} saved={saved} removed={savedRemoved} />
+          <SavedSection
+            list={savedList}
+            saved={saved}
+            removed={savedRemoved}
+            expanded={expanded}
+            onToggle={toggleExpanded}
+          />
         )}
         {showArticles && (
           <ArticleSection
@@ -482,6 +546,8 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
             source="recent"
             recent={recent}
             onFail={onArticleFail}
+            expanded={expanded}
+            onToggle={toggleExpanded}
           />
         )}
         {!mobile && <p className="homeHint">{i18n("home_hint")}</p>}

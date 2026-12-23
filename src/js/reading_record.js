@@ -82,8 +82,13 @@ export const RESTORE_TABLE = {
     cancel: cell('origin'),
     fail: cell('origin')
   },
-  // 外部帶進來的連結：目的地就是結果；出發點進返回堆疊，返回時走 'aid-back'。
-  'deep-link-jump': { done: NONE, cancel: NONE, fail: NONE },
+  // 外部帶進來的連結：目的地就是結果；出發點進返回堆疊，返回時走 'aid-back'。從首頁儀表板
+  // 點一篇文章也走這條：不論結果，回到首頁時面板捲回點的那裡。
+  'deep-link-jump': {
+    done: cell(null, null, null, 'origin'),
+    cancel: cell(null, null, null, 'origin'),
+    fail: cell(null, null, null, 'origin')
+  },
   // 列表重新整理（F5／工具列／下拉）：游標原地（getkeep），視野也回原處。
   'list-refresh': {
     done: cell(null, 'origin'),

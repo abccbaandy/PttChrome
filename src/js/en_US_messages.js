@@ -1739,6 +1739,15 @@ export const en_US = {
   "home_unread": {
     "message": "New posts"
   },
+  "home_articleCount": {
+    "message": "{n} total"
+  },
+  "home_showAllArticles": {
+    "message": "Show all {n}"
+  },
+  "home_collapseArticles": {
+    "message": "Show less"
+  },
   "home_hint": {
     "message": "Typing works on the main menu as usual (any key switches back to the native screen)."
   },

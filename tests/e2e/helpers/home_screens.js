@@ -69,4 +69,17 @@ async function drawBoardPrompt(page) {
   await waitScreenSettled(page, { 1: '請輸入看板名稱' });
 }
 
-module.exports = { drawFavorites, drawArticleList, drawBoardPrompt };
+// 一頁就讀完的文章：標頭、文末網址列（最近讀過靠它認出本篇）、pmore 狀態列。
+async function drawArticle(page, board, title, url) {
+  const footer = '  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X/%)推文(h)說明(←)離開 ';
+  let d = '\x1b[H\x1b[2J';
+  d += at(1) + '作者  someone (某人) 看板 ' + board;
+  d += at(2) + '標題  ' + title;
+  d += at(20) + '※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4 (臺灣)';
+  d += at(21) + '※ 文章網址: ' + url;
+  d += at(24) + footer;
+  await feed(page, d);
+  await waitScreenSettled(page, { 0: '看板 ' + board, 23: '瀏覽 第' });
+}
+
+module.exports = { drawFavorites, drawArticleList, drawBoardPrompt, drawArticle };

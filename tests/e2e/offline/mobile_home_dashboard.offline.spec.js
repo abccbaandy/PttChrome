@@ -1,14 +1,15 @@
 // 手機的首頁儀表板（docs/home-dashboard.md、docs/screen-refresh.md）：
 //   - 下拉重整：在面板（整片都是卡片按鈕）上往下拉過門檻放手 ⇒ 重抓我的最愛，不會變成點卡片；
 //   - 工具列「重整」在首頁＝重抓我的最愛；
-//   - 閱讀紀錄：面板捲到中段點看板 → 進板 → 回首頁時捲回同一張卡片。
+//   - 閱讀紀錄：面板捲到中段點看板 → 進板 → 回首頁時捲回同一張卡片；
+//   - 文章清單「看全部」：展開後捲到中段點一篇 → 讀完回首頁仍是展開的、停在原處；收起時標題留在畫面內。
 // 只在 `offline-mobile` project 跑（Pixel 7 模擬，hasTouch）。下拉與捲動走 CDP 觸控
 // （helpers/real_input.touchDrag），點卡片走 locator.tap（真觸控）。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline } = require('../helpers/replay');
 const { drawMainMenu } = require('../helpers/main_menu');
-const { drawFavorites, drawArticleList, drawBoardPrompt } = require('../helpers/home_screens');
+const { drawFavorites, drawArticleList, drawBoardPrompt, drawArticle } = require('../helpers/home_screens');
 const { startCapture, peekCapture, takeCapture } = require('../helpers/capture');
 const { touchDrag } = require('../helpers/real_input');
 const { waitRectStable, waitScrollStable } = require('../helpers/layout');
@@ -164,5 +165,75 @@ test.describe('手機首頁儀表板（離線重放）', () => {
     await expect(dashboard(page)).toBeVisible();
     await expect.poll(() => offsetOf(page, before.name)).toBeCloseTo(before.offset, 0);
     expect((await topCard(page)).name).toBe(before.name);
+  });
+
+  test('最近讀過「看全部」：捲到中段點一篇 → 讀完回首頁仍展開、停在原處；收起時標題留在畫面內', async ({ page }) => {
+    // M.<1756700000+i>.A.ABC 的 AID（aid_codec.fnToAid，差一秒＝第 6 個字往後一格）：點進去的那篇
+    // 要跟文末網址列對得起來，才會排到最近讀過的最前面。
+    const AID_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_';
+    const aidOf = (i) => '1ejHr' + AID_CHARS[32 + i] + 'gy';
+    const sel = (i) => '[data-home-articles="recent"] [data-home-article="test/' + aidOf(i) + '"]';
+    await bootHome(page);
+    await page.evaluate(
+      (aids) =>
+        localStorage.setItem(
+          'pttchrome.recentArticles.v1',
+          JSON.stringify({ recent: aids.map((aid, i) => ({ board: 'Test', aid, title: '[心得] 第 ' + i + ' 篇', at: 1000 - i })) })
+        ),
+      Array.from({ length: 25 }, (_, i) => aidOf(i))
+    );
+    await drawMainMenu(page);
+    await answerFetch(page);
+    const rows = page.locator('[data-home-articles="recent"] [data-home-article]');
+    const toggle = page.locator('[data-home-show-all="recent"]');
+    await expect(page.locator('[data-home-article-count="recent"]')).toHaveText('25 篇');
+    await expect(rows).toHaveCount(8);
+    await expect(toggle).toHaveText('看全部 25 篇');
+    await toggle.tap();
+    await expect(rows).toHaveCount(25);
+    await expect(toggle).toHaveText(await page.evaluate(() => window.__i18n('home_collapseArticles')));
+
+    // 真觸控捲到清單中段，點視窗頂端那一列（讀完會排到最前面，不能跟著它跳到清單開頭）。
+    const box = await waitRectStable(page, '#homeDashboard');
+    const x = box.left + box.width / 3;
+    await touchDrag(page, { x, y: box.top + box.height - 60 }, { x, y: box.top + 160 });
+    await waitScrollStable(page, '#homeDashboard');
+    const relTop = (css) =>
+      page.evaluate((c) => {
+        const root = document.getElementById('homeDashboard').getBoundingClientRect();
+        return document.querySelector(c).getBoundingClientRect().top - root.top;
+      }, css);
+    const { index, visible } = await page.evaluate(() => {
+      const top = document.getElementById('homeDashboard').getBoundingClientRect().top;
+      const all = [...document.querySelectorAll('[data-home-articles="recent"] [data-home-article]')];
+      const index = all.findIndex((el) => el.getBoundingClientRect().bottom > top + 1);
+      return { index, visible: all[index].getBoundingClientRect().bottom - top };
+    });
+    expect(index).toBeGreaterThan(0);
+    const before = await relTop(sel(index + 1));
+
+    await page.touchscreen.tap(x, box.top + visible / 2);
+    await expect.poll(() => peekCapture(page)).toContain('sTest\r');
+    await drawArticleList(page, 'Test', [[1, ' '], [2, ' ']]);
+    await expect.poll(() => peekCapture(page)).toContain('#' + aidOf(index) + '\r');
+    await drawArticleList(page, 'Test', [[1, ' ']]);
+    await drawArticle(page, 'Test', '[心得] 第 ' + index + ' 篇', `https://www.ptt.cc/bbs/Test/M.${1756700000 + index}.A.ABC.html`);
+    await expect.poll(() => page.evaluate(() => window.__app.aidNavigation.active)).toBe(false);
+    await expect.poll(() => page.evaluate(() => window.__app.recentArticles.state.recent[0].aid)).toBe(aidOf(index));
+    await drawArticleList(page, 'Test', [[1, ' ']]);
+    await takeCapture(page);
+
+    await drawMainMenu(page);
+    await expect(dashboard(page)).toBeVisible();
+    await expect(rows).toHaveCount(25);
+    await expect.poll(() => relTop(sel(index + 1))).toBeCloseTo(before, 0);
+
+    // 收起：標題本來在視窗上面 ⇒ 捲回看得到；全程沒有替展開／收起送鍵。
+    await toggle.tap();
+    await expect(rows).toHaveCount(8);
+    const head = await relTop('[data-home-article-count="recent"]');
+    expect(head).toBeGreaterThanOrEqual(0);
+    expect(head).toBeLessThan(box.height);
+    expect(await takeCapture(page)).toBe('');
   });
 });
