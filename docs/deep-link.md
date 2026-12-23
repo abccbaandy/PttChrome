@@ -78,6 +78,11 @@ rewrite: https://abccbaandy.github.io/PttChrome/#$1
    那段也滿足第 4 條；系統寫的只有一組 ⇒ 看到第二組就分不出誰是本篇。好讀累積頁命中後繼續掃新載入的列。
    已知盲點：只載到（或只看得到）貼來的那一組時仍會認錯，跟第 3 條的原生盲點同類。
 
+**複製／分享按 Q 那條路佔著線路**（`wire_lease`，owner `postLinkInFlight`）：從 Q 到文章重新開好。
+少了它，第一個 Q 還沒回應就再按一次，第二個 Q 會搶在關框的 `␣` 前送出 ⇒ `␣` 落在列表（翻頁）、`⏎` 開成別篇；
+電腦版工具列也會在途中換項目。再按一次、別的序列佔著線、CommandQueue 不閒 ⇒ 不送，給提示。
+免費路徑不問、不佔。每條收尾都要放，守護 `tests/unit/deep_link_copy_wire.test.js`。
+
 > `※ 文章網址:` 那行是 ptt.cc 私有 patch，不在開源 pttbbs 快照裡 ⇒ 一律當
 > best-effort，取不到就退回按 Q（行為與這條路徑不存在時完全相同）。
 
