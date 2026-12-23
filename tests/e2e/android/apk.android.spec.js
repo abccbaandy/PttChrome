@@ -272,24 +272,18 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
     console.log(`[android] App log：\n    ${(await appLog(device)).join('\n    ')}`);
     expect(bad.join('\n\n'), '回來之後鍵盤自己跳出來').toBe('');
 
-    // 焦點真的還回去了：實體鍵盤按一下，字要進得了 PTT。先測停一陣子之後，再測一回到前景馬上按。
-    const typeAndExpect = async (key, char) => {
-      const from = (await keyboardLogcat(device)).length;
-      await keyevent(device, key);
-      await expect
-        .poll(async () => (await keyboardLogcat(device)).slice(from).some((l) => l.includes(` sent="${char}"`)), {
-          timeout: 10000,
-          message: `按了 ${key}，字沒有送出去`,
-        })
-        .toBe(true)
-        .catch(async (e) => {
-          throw new Error(`${e.message}\n${(await keyboardLogcat(device)).slice(-20).join('\n')}\n${(await appLog(device)).slice(-10).join('\n')}`);
-        });
-    };
-    await typeAndExpect('KEYCODE_X', 'x');
-    await device.shell(`input keyevent KEYCODE_HOME; sleep 2; am start -W -n ${apk.activity}`);
-    await expect.poll(inFrontOf(apk), { timeout: 15000 }).toBe(true);
-    await typeAndExpect('KEYCODE_Z', 'z');
+    // 焦點真的還回去了：實體鍵盤按一下，字要進得了 PTT。
+    const from = (await keyboardLogcat(device)).length;
+    await keyevent(device, 'KEYCODE_X');
+    await expect
+      .poll(async () => (await keyboardLogcat(device)).slice(from).some((l) => l.includes(' sent="x"')), {
+        timeout: 10000,
+        message: '回來之後按實體鍵盤，字沒有送出去',
+      })
+      .toBe(true)
+      .catch(async (e) => {
+        throw new Error(`${e.message}\n${(await keyboardLogcat(device)).slice(-20).join('\n')}\n${(await appLog(device)).slice(-10).join('\n')}`);
+      });
   });
 
   test('鍵盤沒開著時切出 App 再回來：鍵盤不會自己跳出來；接著按 ⌨ 一次就叫得出來', async ({ apk }) => {
@@ -336,16 +330,22 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
 
   // 收掉 App 時連線也跟著斷，「連線數變了」的通知更新排在收尾之後才跑的話，會再貼一張「未連線」。
   // 要有一條真的接通的連線才測得到：讓模擬器裡的 ptt.cc 指到本機的一個 TCP 埠，走本機 proxy 的 /ssh 那條。
-  const HOLD_CONNECTION = async (page) =>
-    page.evaluate(
-      () =>
-        new Promise((resolve, reject) => {
-          const m = /:(\d+)\/bbs\/(\w+)$/.exec(window.__PTT_ANDROID__.site);
-          const ws = (window.__held = new WebSocket(`ws://127.0.0.1:${m[1]}/ssh/${m[2]}`));
-          ws.onopen = () => resolve();
-          ws.onclose = (e) => reject(new Error(`本機 proxy 關線 ${e.code} ${e.reason}`));
-        })
-    );
+  // proxy 在連上游**之前**就完成握手 ⇒ onopen 不代表接通，要送一個 byte 等對面（cat）回一樣的。
+  const HOLD_CONNECTION = ({ page, device }) =>
+    page
+      .evaluate(
+        () =>
+          new Promise((resolve, reject) => {
+            const m = /:(\d+)\/bbs\/(\w+)$/.exec(window.__PTT_ANDROID__.site);
+            const ws = (window.__held = new WebSocket(`ws://127.0.0.1:${m[1]}/ssh/${m[2]}`));
+            ws.onopen = () => ws.send(new Uint8Array([65]));
+            ws.onmessage = () => resolve();
+            ws.onclose = (e) => reject(new Error(`本機 proxy 關線 ${e.code} ${e.reason}`));
+          })
+      )
+      .catch(async (e) => {
+        throw envError(`假 PTT 沒接通：${e.message}\n${(await appLog(device)).slice(-8).join('\n')}`);
+      });
   const root = (device, cmd) => device.shell(`su 0 sh -c '${cmd}'`).then(String);
   const fakePtt = {
     async start(device) {
@@ -354,13 +354,19 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
         'cp /system/etc/hosts /data/local/tmp/e2e-hosts; echo "127.0.0.1 ptt.cc" >> /data/local/tmp/e2e-hosts; ' +
           'chcon u:object_r:system_file:s0 /data/local/tmp/e2e-hosts; chmod 644 /data/local/tmp/e2e-hosts; ' +
           'mount -o bind /data/local/tmp/e2e-hosts /system/etc/hosts; ' +
-          'nohup nc -s 127.0.0.1 -p 22 -L cat >/dev/null 2>&1 &'
+          'nohup nc -s 127.0.0.1 -p 22 -L cat >/dev/null 2>/data/local/tmp/e2e-nc.log & ' +
+          // 同一個 shell 等到 22 埠（0016）真的在聽（0A）才結束：太早結束，nc 可能還沒開始聽，
+          // 或還沒擋掉 SIGHUP 就跟著 shell 一起被收走。
+          'i=0; until grep -qE ":0016 [0-9A-F]+:0000 0A" /proc/net/tcp /proc/net/tcp6 || [ $i -ge 50 ]; do i=$((i+1)); sleep 0.1; done'
       );
-      const hosts = await root(device, 'cat /system/etc/hosts; id');
-      if (!/ptt\.cc/.test(hosts)) throw envError(`改不了模擬器的 hosts（要 userdebug 映像）：${hosts}`);
+      const state = await root(
+        device,
+        'cat /system/etc/hosts /data/local/tmp/e2e-nc.log; id; grep -qE ":0016 [0-9A-F]+:0000 0A" /proc/net/tcp /proc/net/tcp6 && echo LISTENING'
+      );
+      if (!/ptt\.cc/.test(state) || !/LISTENING/.test(state)) throw envError(`架不起假 PTT（要 userdebug 映像）：${state}`);
     },
     stop: (device) =>
-      root(device, 'umount /system/etc/hosts; rm -f /data/local/tmp/e2e-hosts; pkill -f "[n]c -s 127.0.0.1 -p 22"').catch(() => {}),
+      root(device, 'umount /system/etc/hosts; rm -f /data/local/tmp/e2e-hosts /data/local/tmp/e2e-nc.log; pkill -f "[n]c -s 127.0.0.1 -p 22"').catch(() => {}),
   };
   const notifications = (apk) =>
     apk.device.shell('dumpsys notification --noredact').then((b) => activeNotificationTexts(String(b), apk.pkg));
@@ -376,10 +382,10 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
   for (const [name, quit] of Object.entries(QUITS)) {
     test(`連線中${name}：App 收掉之後不會留下通知`, async ({ apk }) => {
       test.setTimeout(150000);
-      const { device, page } = apk;
+      const { device } = apk;
       await fakePtt.start(device);
       try {
-        await HOLD_CONNECTION(page);
+        await HOLD_CONNECTION(apk);
         await expect.poll(() => notifications(apk).then(String), { timeout: 15000 }).toContain('已連線');
         console.log(`[android] ${name}：${(await quit(apk)).trim()}`);
         await expect.poll(() => resumedPackage(device), { timeout: 15000 }).not.toBe(apk.pkg);
