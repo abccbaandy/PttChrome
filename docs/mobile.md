@@ -42,7 +42,7 @@
   （AOSP `ImeVisibilityStateComputer.computeState` 的 `SHOW_AUTO_EDITOR_FORWARD_NAV`；WebView 的 `onCheckIsTextEditor`
   只看輸入框類型、不看 inputmode）⇒ `#t` 停著焦點離開，從桌面點圖示回來鍵盤就在了，網頁還以為沒開。所以：
   - 離開時鍵盤沒開著 ⇒ 讓輸入框失去焦點，順便把沒跟上的 `softKeyboard` 歸零。掛 window `blur` 與 `visibilitychange` 兩個：
-    **App 裡切出去網頁收不到 `blur`**（WebView 的 `ActivityWindowAndroid` 不聽 Activity 狀態，`AwContents.java` 的
+    **App 裡切出去系統不會讓網頁收到 `blur`**（WebView 的 `ActivityWindowAndroid` 不聽 Activity 狀態，`AwContents.java` 的
     `listenToActivityState = false`，113 與 143 都是），只有 `visibilitychange`；瀏覽器版才有比較早的 `blur`。
   - 回來要等**頁面看得見而且 `document.hasFocus()`** 才放回 `#t`；期間 `setInputAreaFocus` 看 `_focusParked` 不動作
     （斷線、重連都會呼叫它）；頁面看不見時手機一律不放（App 裡切出去後 `hasFocus()` 仍是 true）。擋下的由回來那一刻補：
@@ -55,12 +55,14 @@
   - 最後一道（`onKeyboardInset`）：鍵盤高度從 0 變成有，而 `softKeyboard` 為假、焦點不在別的輸入框、沒在組字、實體鍵盤 2 秒內
     沒按過鍵 ⇒ 失焦、兩幀、放回，讓 WebView 收掉；連續最多兩次，不會反覆開關。走到這一道時鍵盤會閃一下。
   - 模擬器測試要分兩種（`apk.android.spec.js`）：Playwright 接著網頁時會開焦點模擬，瀏覽器那邊因此一直當它看得見，
-    `visibilitychange` 不會發生（只驗得到最後一道）；要驗離開／回來那段就得先斷開 Playwright，從系統與 logcat 看結果。
+    `visibilitychange` 不會發生；要驗離開／回來那段就得先斷開 Playwright，從系統與 logcat 看結果（判準：八次裡系統一次都沒叫鍵盤）。
   - 離開時鍵盤開著 ⇒ 不動，由系統還原；途中鍵盤消失不算使用者收的（`_keyboardAway`），回來 1 秒後照實際狀況結算。
     這只在收到離開通知時鍵盤還在才成立：App 裡系統常先把鍵盤收掉、網頁才變成看不見，分不出是不是使用者自己收的
     ⇒ 當成沒開，回來鍵盤是收著的，要再按一次鍵盤鈕（寧可少還原，不可以自己跳出來）。
-  - 殼的 `windowSoftInputMode` 刻意沒改：網頁這邊就擋得住，不必等使用者更新 APK；改成 `stateHidden` 還會連
-    「打字到一半切出去」的還原一起關掉。
+  - **App 的殼從源頭擋**（`MainActivity.releaseWebViewFocus`／`restoreWebViewFocus`）：上面幾道在 App 裡仍偶爾閃一下（模擬器八次有一兩次
+    系統已經叫了鍵盤）。`onPause` 時 WebView 是文字輸入而鍵盤沒開 ⇒ 焦點先交給不能打字的 root，視窗拿回焦點、系統決定完才還；
+    鍵盤開著就不動，由系統還原。這樣離開時網頁也會收到 `blur`。網頁那幾道留著：瀏覽器版與舊版 App 靠它。
+  - 殼的 `windowSoftInputMode` 刻意沒改：改成 `stateHidden` 會連「打字到一半切出去」的還原一起關掉。
   - 錄製檔的 `keyboard`（`debug_recorder.js#keyboardSample`）記每次視窗／頁面／輸入框焦點變化、鍵盤高度變化與按鍵盤鈕當下的狀態。
 - 底部導覽（`src/components/MobileToolbar`，掛在 ContextMenu 內，`modalOpen` 時隱藏；Material bottom navigation，icon＝`@tabler/icons-react`）：
   - 固定貼底（`bottom: var(--kb-inset)`、`padding-bottom: var(--safe-bottom)`），bar 高 `MOBILE_TOOLBAR_PX`（48，與 CSS `.mobileToolbarBar` 一致，unit 守）。
