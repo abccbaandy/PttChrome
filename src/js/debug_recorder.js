@@ -176,7 +176,7 @@ export function screenKeyframe(buf) {
 
 // 「鍵盤為什麼自己跳出來」要看的東西（tag `keyboard`）。焦點只記標籤與 id，不記內容。
 //   ev    什麼事觸發的（blur／focus＝視窗；hidden／visible＝頁面；focusin／focusout＝輸入框；
-//         inset＝鍵盤高度變了；toggle＝按了鍵盤鈕；start＝錄製開始時的現況）
+//         inset＝鍵盤高度變了；toggle＝按了鍵盤鈕；close＝鍵盤自己出現、我們把它收掉；start＝錄製開始時的現況）
 //   el    現在的焦點；win＝視窗有沒有焦點；vis＝頁面看不看得見
 //   soft  App.softKeyboard；mode＝#t 的 inputmode；kb＝鍵盤高度 px；away＝切出去時的處置
 export function keyboardSample(app, ev, doc) {

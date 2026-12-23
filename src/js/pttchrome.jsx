@@ -403,6 +403,8 @@ export const App = function() {
   this._keyboardAway = false;
   //   _focusParked    ：切出去時把 #t 的焦點收起來了，回來才放回（同上）。
   this._focusParked = false;
+  //   _focusSettling  ：回來了，但要等 WebView 告訴系統「沒有輸入框」才放回 #t（同上）。
+  this._focusSettling = false;
   //   _keysPanelInset ：底部工具列的按鍵面板展開時蓋住的高度。暫態 ⇒ 不改列數，
   //                     併進 view.setKeyboardInset（同軟鍵盤），見 setMobileKeysPanelInset。
   this._keysPanelInset = 0;
@@ -554,7 +556,7 @@ export const App = function() {
   if (isAndroidApp()) onAndroidIme(() => this._onVisualViewport());
   // Android APK：行動數據／計費網路 ⇒ 好讀改成點了才開圖（js/image_load_gate.js）。
   watchAndroidMeteredNetwork(setNetworkMetered);
-  this._uninstallKeyboardOnReturn = installKeyboardOnReturn(this);
+  this._keyboardOnReturn = installKeyboardOnReturn(this);
   this.applyMobileLayout();
 };
 
@@ -949,7 +951,7 @@ App.prototype.setInputAreaFocus = function() {
   if (this.modalShown)
     return;
   // 手機切出去的期間不放回焦點，不然回來時系統會自己叫出鍵盤（keyboard_on_return.js）。
-  if (this._focusParked && !document.hasFocus())
+  if (this._focusSettling || (this._focusParked && !document.hasFocus()))
     return;
   //this.DocInputArea.disabled="";
   this.inputArea.focus({ preventScroll: true });
@@ -1175,6 +1177,8 @@ App.prototype._onVisualViewport = function() {
   if (anyInset !== (this._keyboardInset || 0)) {
     this._keyboardInset = anyInset;
     this.debugRecorder?.log('keyboard', keyboardSample(this, 'inset'));
+    // 沒有人要的鍵盤自己出現 ⇒ 收掉（keyboard_on_return.js）。
+    this._keyboardOnReturn?.onKeyboardInset();
   }
   if (inset > 0) {
     this._keyboardSeen = true;

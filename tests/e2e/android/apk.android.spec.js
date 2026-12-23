@@ -206,8 +206,8 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
 
   // 殼的視窗是 adjustResize：Android 在「往前進到這個視窗」時，只要有焦點的 View 說自己是
   // 文字輸入（WebView 不看 inputmode="none"），就會自己把鍵盤叫出來（docs/mobile.md「切出去再回來」）。
-  // 網頁擋不擋得住要看離開前後有沒有出幀 ⇒ 連做幾次，其中幾次讓主執行緒忙到離開前一定出不了幀、
-  // 幾次切出去馬上切回。判準：取樣（約 0.4 秒一次）中不可以連兩次都開著、最後三次一定要是關的
+  // 網頁擋不擋得住要看離開前有沒有出幀、甚至有沒有收到 blur ⇒ 連做幾次，其中幾次讓主執行緒忙到
+  // 離開前一定出不了幀、幾次切出去馬上切回。判準：取樣（約 0.4 秒一次）中不可以連兩次都開著、最後三次一定要是關的
   // ——系統真的叫了鍵盤、網頁馬上收掉的那一瞬間可以被拍到一次，停在畫面上不行。
   test('鍵盤沒開著時切出 App 再回來：鍵盤不會自己跳出來；接著按 ⌨ 一次就叫得出來', async ({ apk }) => {
     test.setTimeout(240000);
@@ -238,9 +238,11 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
         quick: round.quick,
       });
       console.log(`[android] 第 ${i + 1} 次切出再回來（${round.name}）：${JSON.stringify(seen)}`);
+      const log = await keyboardLog(page);
+      console.log(log.replace(/^/gm, '    '));
       const stuck = seen.slice(-3).includes(true) || seen.some((v, k) => v && seen[k + 1]);
       if (stuck) {
-        bad.push(`第 ${i + 1} 次（${round.name}）${JSON.stringify(seen)}\n網頁：\n${await keyboardLog(page)}\n系統：\n${await imeHistory(device)}`);
+        bad.push(`第 ${i + 1} 次（${round.name}）${JSON.stringify(seen)}\n網頁：\n${log}\n系統：\n${await imeHistory(device)}`);
       }
       // 下一輪從「焦點在 #t、鍵盤關著」開始（這一輪紅了也一樣，後面幾輪才各自作數）。
       if (await imeShown(device)) await keyevent(device, 'KEYCODE_BACK');

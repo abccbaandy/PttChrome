@@ -45,6 +45,14 @@
     順便把沒跟上的 `softKeyboard` 歸零。通知列之類只是失去視窗焦點也走這條，無害。
   - 回來要等**頁面看得見而且 `document.hasFocus()`** 才放回 `#t`；期間 `setInputAreaFocus` 看 `_focusParked` 不動作
     （斷線、重連都會呼叫它）。畫面上選著字就不搶焦點。別的輸入框（推文列、搜尋）只收不放：文字都留著，要再點一下。
+  - 離開時機器忙、切得快 ⇒ 失焦後可能一幀都沒出，系統記得的仍是「有輸入框」，回來照樣叫鍵盤。所以放回前**先過兩個畫面幀**
+    （`_focusSettling`，期間 `setInputAreaFocus` 不動作）：WebView 在幀的結尾回報「沒有輸入框」，並因此主動收鍵盤
+    （`WidgetBase::DidBeginMainFrame` → `ImeAdapterImpl.updateState` → `hideKeyboard`）。拿到視窗焦點就立刻放回的話，
+    WebView 看不出焦點離開過 ⇒ 鍵盤一直開著。這種情況鍵盤可能閃一下就收。
+  - 切出去馬上切回，App 的視窗可能一路沒收到「失去焦點」（`ViewRootImpl` 只處理最新的一次，失去、拿回合成一次）⇒ 網頁沒有
+    `blur` 也沒有 `visibilitychange`，系統卻照樣叫出鍵盤（模擬器實測：網頁只收到 `pttandroid:ime`，焦點一直在 `#t`）。
+    這種只能看結果（`onKeyboardInset`）：鍵盤高度從 0 變成有，而 `softKeyboard` 為假、焦點不在別的輸入框、沒在組字、
+    實體鍵盤 2 秒內沒按過鍵 ⇒ 失焦、兩幀、放回，讓 WebView 收掉；連續最多兩次，不會反覆開關。鍵盤會閃一下。
   - 離開時鍵盤開著 ⇒ 不動，由系統還原；途中鍵盤消失不算使用者收的（`_keyboardAway`），回來 1 秒後照實際狀況結算。
   - 殼的 `windowSoftInputMode` 刻意沒改：網頁這邊就擋得住，不必等使用者更新 APK；改成 `stateHidden` 還會連
     「打字到一半切出去」的還原一起關掉。
