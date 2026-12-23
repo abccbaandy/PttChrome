@@ -2031,7 +2031,7 @@ export const en_US = {
     "message": "Proxy address"
   },
   "tooltip_proxyUrl": {
-    "message": "e.g. ptt-proxy.example.workers.dev, or a full wsstelnet:// URL"
+    "message": "e.g. ptt-proxy.example.workers.dev, or a full URL starting with wss://, https:// or wsstelnet://"
   },
   "options_connectionProtocol": {
     "message": "Protocol (applies on reconnect)"
@@ -2049,7 +2049,7 @@ export const en_US = {
     "message": "SSH relay address"
   },
   "tooltip_sshRelayUrl": {
-    "message": "Leave empty to use the project's relay. For a self-hosted one, enter the full address, e.g. wssh://127.0.0.1:<port>/ssh/<token>"
+    "message": "Leave empty to use the project's relay. For a self-hosted one, enter the full address, e.g. wssh://127.0.0.1:<port>/ssh/<token>; wss:// and https:// also work"
   },
   "tooltip_sshLocalOnly": {
     "message": "The protocol and relay address stay on this device and are not synced."
@@ -2904,6 +2904,9 @@ export const en_US = {
   },
   "alert_connectionOriginHelp": {
     "message": "Setup guide"
+  },
+  "alert_connectionBadAddress": {
+    "message": "The connection address is not valid, so nothing was contacted. Check the proxy address (or the SSH relay address when using SSH) in Settings → Connection for typos, spaces or a wrong port; to reach another computer, use an address starting with wss://. Then press Reconnect."
   },
   "alert_connectionLoginBlocked": {
     "message": "PTT has temporarily blocked logins for this account. Per PTT, it lifts within 12 hours after all login attempts stop; logging in again meanwhile extends the block. Auto login is stopped for this page."

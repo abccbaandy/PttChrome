@@ -2030,7 +2030,7 @@
     "message": "Proxy 位址"
   },
   "tooltip_proxyUrl": {
-    "message": "如 ptt-proxy.example.workers.dev，或完整 wsstelnet:// 位址"
+    "message": "如 ptt-proxy.example.workers.dev，或 wss://、https://、wsstelnet:// 開頭的完整位址"
   },
   "options_connectionProtocol": {
     "message": "連線協議 (重新連線後生效)"
@@ -2048,7 +2048,7 @@
     "message": "SSH relay 位址"
   },
   "tooltip_sshRelayUrl": {
-    "message": "留空＝用專案提供的 relay。自架的填 wssh://127.0.0.1:<port>/ssh/<token> 這類完整位址"
+    "message": "留空＝用專案提供的 relay。自架的填 wssh://127.0.0.1:<port>/ssh/<token> 這類完整位址，wss://、https:// 開頭的也可以"
   },
   "tooltip_sshLocalOnly": {
     "message": "協議與 relay 位址只存在這台裝置，不會同步到其他裝置。"
@@ -2903,6 +2903,9 @@
   },
   "alert_connectionOriginHelp": {
     "message": "設定教學"
+  },
+  "alert_connectionBadAddress": {
+    "message": "連線位址不正確，沒有連出去。請到「設定 → 連線」檢查 Proxy 位址 (用 SSH 時是 SSH relay 位址)：有沒有打錯字、多了空白，或連接埠不對；要連別台電腦，請用 wss:// 開頭的位址。改好後按「重新連線」。"
   },
   "alert_connectionLoginBlocked": {
     "message": "PTT 暫時禁止這個帳號登入。依 PTT 的說明，停止所有登入嘗試最多 12 小時後會恢復，期間再登入會延長暫停時間。本頁的自動登入已停止。"

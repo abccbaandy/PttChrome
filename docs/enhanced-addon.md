@@ -596,7 +596,7 @@ index.jsx#onContextMenu` 開選單當下 `readValuesWithDefault()` 現讀，**�
 | pref | 預設 | 角色 |
 |---|---|---|
 | `useProxy` | false | BBS 連線走 relay。套用在 `main.jsx` 啟動時（`util.js#proxySiteFromPrefs`），故標「重新整理後生效」 |
-| `proxyUrl` | `""` | 裸 host 或完整 `ws(s)telnet://`；**空＝`util.js#DEFAULT_PROXY_HOST`**。容錯全在 `proxySiteFromPrefs` |
+| `proxyUrl` | `""` | 裸 host、`wss://`／`https://`（`ws://`／`http://`）或完整 `ws(s)telnet://`；**空＝`util.js#DEFAULT_PROXY_HOST`**。容錯全在 `proxySiteFromPrefs` |
 | `useImgurProxy` | **true** | **圖片代理總開關**（`proxy/imgur-worker`）。key 名沿用 imgur 單站時代：無 pref 遷移機制，改名會讓以前為隱私關掉的人被新 key 預設值打開。預設開：多數人不翻設定；額度計費單位是回源次數，快取命中不計 |
 | `imageProxyImgur`／`Twimg`／`Catbox`／`Tenor` | **true** | 各站開關，清單＝`image_proxy.js#IMAGE_PROXY_SITES`（UI 逐項寫死 `name="…"` 給設定搜尋靜態掃描；註冊表↔畫面一致性由 `pref_modal_connection_tab.test.jsx` 守）。總開關關閉時反灰、值保留 |
 | `imgurProxyUrl` | `""` | 所有站台共用的 Worker 位址。裸 host 或完整 URL；**空＝`image_proxy.js#DEFAULT_IMGUR_PROXY_BASE`**。容錯在 `normalizeImgurProxyBase` |

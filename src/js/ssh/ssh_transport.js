@@ -6,6 +6,7 @@
 // 本檔只留在主 bundle 的部分（介面＋relay 合約），所以刻意很薄。
 //
 // 'open' 要等 KEX、host key 驗證、pty、shell 都完成才發；'close' 的 detail.reason：
+//   'address'     relay 位址開不了（new WebSocket 同步丟例外；同 transport.js 的 BadAddressTransport）
 //   'relay'       relay 連不上／拒絕（Origin、token、限流…）
 //   'tcp'         relay 連上了，但 relay → ptt.cc:22 的 TCP 失敗
 //   'hostkey'     host key 不在指紋表（可能被中間人攔截）⇒ 不要自動重連
@@ -66,7 +67,7 @@ export function SshTransport(wsUrl, opts = {}) {
   try {
     this._ws = new WS(wsUrl);
   } catch (e) {
-    setTimeout(() => this._finish('relay', String(e)), 0);
+    setTimeout(() => this._finish('address', String(e)), 0);
     return;
   }
   this._ws.binaryType = 'arraybuffer';

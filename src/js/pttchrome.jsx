@@ -589,11 +589,7 @@ App.prototype.connect = function(url) {
       return { cols: self.buf.cols, rows: self.buf.rows };
     }
   });
-  if (!transport) {
-    console.log('unsupport connect url: ' + url);
-    return;
-  }
-  var parsed = this._parseURLSimple(url);
+  var parsed = this._parseURLSimple(url) || {};
   // connectedUrl 先於 _attachConn 建立：連線失敗的 close 可能早於任何
   // 使用者動作，onClose 要讀得到這次的 url/opened。
   this.connectedUrl = {
@@ -604,7 +600,7 @@ App.prototype.connect = function(url) {
     // 這次連線是否 open 過：連線失敗診斷分辨「從未連上」與「中途斷線」
     //（connection_probe.js#diagnoseConnectFailure）。
     opened: false,
-    // 載體回報的斷線原因（SSH 載體才有：relay／tcp／hostkey…），onClose 填。
+    // 載體回報的斷線原因（SSH 載體的 relay／tcp／hostkey…，或位址開不了的 address），onClose 填。
     closeReason: null
   };
   this._attachConn(new TelnetConnection(transport));
@@ -741,7 +737,7 @@ App.prototype.onData = function(data) {
 App.prototype.onClose = function(e) {
   console.info("pttchrome onClose");
   this.debugRecorder?.log('app.onClose');
-  // 載體回報的斷線原因（SSH：relay／tcp／hostkey…；WebSocket 沒有）。失敗提示用。
+  // 載體回報的斷線原因（SSH：relay／tcp／hostkey…；位址開不了：address；其餘 WebSocket 沒有）。失敗提示用。
   if (this.connectedUrl) this.connectedUrl.closeReason = (e && e.detail && e.detail.reason) || null;
   // 先問：這次斷線是不是我們自己登出造成的（要在下面 disable 清佇列之前收攤）。
   const { loggedOut, quitApp } = this.logout.onConnectionClosed();
@@ -816,7 +812,9 @@ App.prototype.onClose = function(e) {
   };
   const onDismiss = () => {
     unmountFrom(container);
-    this.connect(this.connectedUrl.url);
+    // 位址開不了 ⇒ 照現在的設定重算：提示要使用者去改位址，改好按重新連線就要生效。
+    const values = readValuesWithDefault();
+    this.connect(failed.closeReason === 'address' ? bootSite(values, '') : this.connectedUrl.url);
   };
   const onEnableProxy = () => {
     unmountFrom(container);

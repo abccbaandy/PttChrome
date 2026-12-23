@@ -112,6 +112,43 @@ test.describe('連線失敗（從未連上）', () => {
   });
 });
 
+// Proxy 位址打錯：主機有空白（parseSite 自己認）、port 超出範圍（new WebSocket 同步丟例外）。開站不可以
+// 因此中斷：提示要出現、設定頁打得開，改好位址按「重新連線」就用新的（不必重新整理）。
+for (const badUrl of ['my relay.example', 'relay.example:99999'])
+test(`Proxy 位址不正確（${badUrl}）⇒ 提示去哪裡改；設定頁改好後按重新連線就連上`, async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await installReplay(page);
+  await installOfflineNetwork(page);
+  await page.addInitScript((proxyUrl) => {
+    const KEY = 'pttchrome.pref.v1';
+    const cur = JSON.parse(window.localStorage.getItem(KEY) || '{}');
+    const values = Object.assign({}, cur.values, { useProxy: true, proxyUrl });
+    window.localStorage.setItem(KEY, JSON.stringify({ values }));
+  }, badUrl);
+  await page.goto('/');
+
+  const alert = page
+    .locator('.PageTopAlert')
+    .filter({ hasText: await label(page, 'alert_connectionHeader') });
+  await expect(alert.getByText(await label(page, 'alert_connectionBadAddress'))).toBeVisible();
+  expect(await page.evaluate(() => window.__app.isConnected())).toBe(false);
+
+  await openSettings(page);
+  await page
+    .locator('.PrefModal__Grid__Col--left')
+    .getByText(await label(page, 'options_connection'), { exact: true })
+    .click();
+  await page.locator('.PrefModal input[name="proxyUrl"]').fill('https://relay.example');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('.PrefModal')).toBeHidden();
+
+  await alert.getByRole('button', { name: await label(page, 'alert_connectionReconnect') }).click();
+  await expect.poll(() => page.evaluate(() => window.__app.isConnected())).toBe(true);
+  expect(await page.evaluate(() => window.__app.connectedUrl.url)).toBe('wsstelnet://relay.example/bbs');
+  expect(errors).toEqual([]);
+});
+
 // 連線失敗診斷（src/js/connection_probe.js）：直連從未 open ⇒ 經 proxy 探測。
 // 決策表的每一列在 unit 守護；這裡驗真瀏覽器／完整 boot 鏈上的整條路：
 // onClose → 探測 → 提示 → 「是」⇒ 寫入 useProxy 並直接連上 proxy（不必重新整理）。

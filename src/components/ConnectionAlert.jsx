@@ -33,8 +33,9 @@ const modalOpenNow = (isModalOpen) =>
 // 換成藍色的「已登出」標題，只留重新連線。
 // loginBlocked：斷線前畫面是 PTT 的登入封鎖（js/login_block.js）⇒ 寫明封鎖規則與「本頁自動登入
 // 已暫停」，不跑診斷（連得上，是 PTT 不讓登入）。
-// SSH 載體的失敗原因 → 說明文字（verdict 見 connection_probe.js#adviseConnectFailure）。
-const SSH_VERDICT_TEXT = {
+// 位址開不了與 SSH 載體的失敗原因 → 說明文字（verdict 見 connection_probe.js#adviseConnectFailure）。
+const VERDICT_TEXT = {
+  badAddress: "alert_connectionBadAddress",
   sshHostKey: "alert_connectionSshHostKey",
   sshRelay: "alert_connectionSshRelay",
   sshUnreachable: "alert_connectionSshUnreachable",
@@ -163,9 +164,7 @@ export const ConnectionAlert = ({
           {verdict === "unreachable" && (
             <p>{i18n("alert_connectionUnreachable")}</p>
           )}
-          {SSH_VERDICT_TEXT[verdict] && (
-            <p>{i18n(SSH_VERDICT_TEXT[verdict])}</p>
-          )}
+          {VERDICT_TEXT[verdict] && <p>{i18n(VERDICT_TEXT[verdict])}</p>}
           {suggestions.includes("checkRelay") && (
             <p>{i18n("alert_connectionCheckRelay")}</p>
           )}

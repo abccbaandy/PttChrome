@@ -66,35 +66,46 @@ export function defaultSshSite() {
 // 協議 pref 的值（pref_storage.js#connectionProtocol）。
 export const PROTOCOL_PREF_SSH = 'ssh';
 
+// 使用者填的中繼位址 → 站台 URL（SSH relay 與 telnet proxy 共用）。裸 host 補加密的那種 scheme；
+// 常直接貼的 wss／https、ws／http 換成對應的內部 scheme（加密的仍是加密的）；內部 scheme 與認不得的
+// 原樣留著（認不得的由 transport.js 走斷線流程告訴使用者）。沒有路徑就補 path——網頁網址複製
+// 出來會多一個結尾的 /，http(s) 的單獨 / 也當沒有路徑。
+function relaySite(address, secure, plain, path) {
+  var s = address;
+  var web = /^(wss|https|ws|http):\/\//i.exec(s);
+  if (web) {
+    if (/^http/i.test(web[1])) s = s.replace(/^([^:]+:\/\/[^/]*)\/$/, '$1');
+    s = (/^(wss|https)$/i.test(web[1]) ? secure : plain) + '://' + s.slice(web[0].length);
+  } else if (!/:\/\//.test(s)) {
+    s = secure + '://' + s;
+  }
+  var afterScheme = s.split('://')[1] || '';
+  if (afterScheme.indexOf('/') === -1) s += path;
+  return s;
+}
+
 // 協議選 SSH 時的 connect() 目標；不是 SSH 回 ''。sshRelayUrl 可以是：
 //  - 空白          -> defaultSshSite()
 //  - 裸 host       -> wsssh://<host>/ssh
-//  - wss:// / ws:// -> 換成 wsssh:// / wssh://（使用者常直接貼 WebSocket 網址）
+//  - wss://、https:// / ws://、http:// -> 換成 wsssh:// / wssh://（relaySite）
 //  - wsssh:// / wssh:// 原樣；沒有路徑就補 /ssh
 export function sshSiteFromPrefs(prefs) {
   if (!prefs || prefs.connectionProtocol !== PROTOCOL_PREF_SSH) return '';
   var s = (prefs.sshRelayUrl || '').trim();
   if (!s) return defaultSshSite();
-  if (/^wss:\/\//i.test(s)) s = 'wsssh://' + s.slice(6);
-  else if (/^ws:\/\//i.test(s)) s = 'wssh://' + s.slice(5);
-  else if (!/:\/\//.test(s)) s = 'wsssh://' + s;
-  var afterScheme = s.split('://')[1] || '';
-  if (afterScheme.indexOf('/') === -1) s += '/ssh';
-  return s;
+  return relaySite(s, 'wsssh', 'wssh', '/ssh');
 }
 
 // Build a connect() target from the proxy prefs, or '' when proxy is off.
 // Accepts a bare host (ptt-proxy.example.dev) or a full ws(s)telnet:// URL:
 //  - empty       -> DEFAULT_PROXY_HOST (the placeholder the user sees)
 //  - no scheme   -> prepend wsstelnet:// (secure WebSocket)
+//  - wss/https   -> wsstelnet://, ws/http -> wstelnet:// (relaySite)
 //  - no path     -> append /bbs (where PTT relays serve the telnet stream)
 export function proxySiteFromPrefs(prefs) {
   if (!prefs || !prefs.useProxy) return '';
   var s = (prefs.proxyUrl || '').trim() || DEFAULT_PROXY_HOST;
-  if (!/:\/\//.test(s)) s = 'wsstelnet://' + s;
-  var afterScheme = s.split('://')[1] || '';
-  if (afterScheme.indexOf('/') === -1) s += '/bbs';
-  return s;
+  return relaySite(s, 'wsstelnet', 'wstelnet', '/bbs');
 }
 
 // 觸發瀏覽器下載一段文字內容（Blob + a[download]）。
