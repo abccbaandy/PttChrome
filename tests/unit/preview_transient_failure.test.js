@@ -104,3 +104,38 @@ describe.each(KINDS)("%s", (_name, freshUrl, json, want) => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+// 無副檔名的 imgur 連結：型別靠 HEAD 探測（imgur_probe.js）。沒問到時先開 .jpg 頂著，不能就此認定是靜態圖。
+describe("imgur 無副檔名的動圖", () => {
+  const head = (type) => ({ ok: true, status: 200, headers: { get: () => type } });
+  const online = async (u) => head(/\.mp4$/.test(u) ? "video/mp4" : "image/jpeg");
+  const freshUrl = () => "https://imgur.com/probe" + ++seq;
+
+  test("探測當下斷網 ⇒ 先開圖片；過一陣子再看到就重新探測、開成影片", async () => {
+    const url = freshUrl();
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    expect(await settle(request(url))).toMatchObject({ type: "image" });
+    fetchMock.mockImplementation(online);
+
+    vi.advanceTimersByTime(PREVIEW_RETRY_AFTER_MS - 1);
+    const p = request(url);
+    expect(request(url)).toBe(p); // 重畫拿到同一個 promise（畫面上的圖不重掛）
+    expect(await settle(p)).toMatchObject({ type: "image" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(1);
+    expect(await settle(request(url))).toMatchObject({ type: "video" });
+    vi.advanceTimersByTime(PREVIEW_RETRY_AFTER_MS * 10);
+    expect(await settle(request(url))).toMatchObject({ type: "video" });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  test("問到了、只是認不出（不是圖片）⇒ 只問一次", async () => {
+    const url = freshUrl();
+    fetchMock.mockResolvedValue(head("text/html"));
+    expect(await settle(request(url))).toMatchObject({ type: "image" });
+    vi.advanceTimersByTime(PREVIEW_RETRY_AFTER_MS * 10);
+    await settle(request(url));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

@@ -98,7 +98,12 @@ API `/3/image/lP0NHpE` 佐證：`type: "video/mp4"`, `animated: true`。`<img>` 
 | `image/gif` | 任意 | gif 原檔 | `{image, .gif}`（**不得** webp） |
 | 其他 `image/*` | 200 | 影片型動圖 | `{video, .mp4}` |
 | 其他 `image/*` | 400 | 真靜態圖 | `{image, .webp + .jpg 候選}` |
-| 非圖片／探測失敗 | — | unknown | `{image, .jpg}`（舊行為） |
+| 非圖片 | — | unknown | `{image, .jpg}`（舊行為） |
+| 連不上／逾時／5xx／429 | — | unreachable | 同 unknown，但之後重問 |
+| 其他 `image/*` | 逾時／5xx／429 | maybeStatic | 同靜態圖，但之後重問 |
+
+後兩種是「這次沒問到」，不是答案：不進 `probeCache`，`requestPreview` 也只留 `PREVIEW_RETRY_AFTER_MS`，
+之後再捲到就重新探測（descriptor 照開，不會空著等）。圖片回得來、`.mp4` 立刻被拒（擋廣告、CORS）照舊當靜態圖。
 
 只有「無副檔名／`gif`／`gifv`／未知副檔名」走探測；明寫 `mp4`/`webm`/`ogg` 或
 `jpg`/`jpeg`/`png`/`webp` 走原本的快速路徑（imgur 為影片型資產產的直連本來就是 `.mp4`）。
