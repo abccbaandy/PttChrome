@@ -428,7 +428,7 @@ function commentFilterTargetOf(pttchrome, prefs, normalEnabled, rowElement) {
   if (!pusher || !isBlacklistableUserId(pusher)) return null;
   const row = Number(rowElement.getAttribute("srow"));
   return {
-    pusher: displayUserId(rowElement.textContent, pusher),
+    pusher: pusherIdOf(pttchrome, rowElement, pusher),
     op: view.articleAuthorId() || null,
     row: isNaN(row) ? null : row,
     active: false,
@@ -446,6 +446,12 @@ function flashLongPushBlocked(pttchrome, resume) {
     submitBlockedHint(pttchrome, i18n(key)),
     ...(key === "longPushError_busy" ? [3000] : [8000, HINT_ERROR]),
   );
+}
+
+// 推文列的帳號，照畫面上的大小寫；原PO 用檔頭那份（有的留言主題不把原PO 的帳號印在推文列上）。
+function pusherIdOf(pttchrome, rowElement, pusher) {
+  const byline = pttchrome.view && pttchrome.view._articleByline;
+  return displayUserId(rowElement.textContent, pusher, byline && byline.author);
 }
 
 // 手機「選取文字」頁（P81）的長按目標：長按的那一列的 data-row（＝畫面那一份 lines 的索引，
@@ -851,10 +857,7 @@ export const ContextMenu = ({ pttchrome }) => {
               parseInt(rowElement.getAttribute("data-pusher-id-col"), 10),
             )
           ) {
-            blacklistAuthorTarget = displayUserId(
-              rowElement.textContent,
-              pusher,
-            );
+            blacklistAuthorTarget = pusherIdOf(pttchrome, rowElement, pusher);
           }
         } else {
           // 手機卡片（view.listCards）：整張卡片＝同一組，作者與標題一起給
@@ -902,7 +905,7 @@ export const ContextMenu = ({ pttchrome }) => {
         replyPusher &&
         isBlacklistableUserId(replyPusher) &&
         pttchrome.commentBar?.state?.available
-          ? displayUserId(rowElement.textContent, replyPusher)
+          ? pusherIdOf(pttchrome, rowElement, replyPusher)
           : null;
 
       // 「前已讀後未讀」（列表好讀）：只要列號，可行與否由 listSession 判定

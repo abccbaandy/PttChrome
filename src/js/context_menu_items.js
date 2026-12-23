@@ -178,9 +178,12 @@ export function listBlacklistTargets({ cards, region, listAuthor, listTitle }) {
 // 選單上顯示、回覆與加入名單用的帳號：data-pusher／data-list-author 是小寫過的（比對用），
 // 照畫面上的大小寫寫（PTT 帳號不分大小寫，但看起來要跟畫面一樣）。推文列、文章列裡帳號前面
 // 只有記號與數字，第一個不分大小寫相符的位置就是它；找不到就用原值。
-export function displayUserId(rowText, userid) {
+// knownName：已經知道寫法的帳號（檔頭的原PO）。同一個人就直接用它——經典醒目主題的原PO 推文那一列
+// 根本沒有帳號，在內文裡找到的也不可信。
+export function displayUserId(rowText, userid, knownName) {
   const id = String(userid || "");
   if (!id) return null;
+  if (knownName && String(knownName).toLowerCase() === id.toLowerCase()) return String(knownName);
   const text = String(rowText || "");
   const i = text.toLowerCase().indexOf(id.toLowerCase());
   return i >= 0 ? text.substr(i, id.length) : id;

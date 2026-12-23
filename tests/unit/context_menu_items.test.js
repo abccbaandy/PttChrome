@@ -24,6 +24,12 @@ describe("displayUserId", () => {
     expect(displayUserId(" 351360 + 2 8/12 RQMW         R: [閒聊] rqmw", "rqmw")).toBe("RQMW");
     expect(displayUserId("RQMW", "rqmw")).toBe("RQMW");
   });
+  test("畫面上沒有帳號的原PO 推文 ⇒ 用檔頭的寫法（內文裡剛好出現的不算）；別人的不受影響", () => {
+    expect(displayUserId("原PO回覆            12/03 12:05 #3", "nina", "Nina")).toBe("Nina");
+    expect(displayUserId("我是 NINA 本人      12/03 12:05 #3", "nina", "Nina")).toBe("Nina");
+    expect(displayUserId("BigCat: hi          12/03 12:05 #4", "bigcat", "Nina")).toBe("BigCat");
+    expect(displayUserId("BigCat: hi          12/03 12:05 #4", "bigcat", null)).toBe("BigCat");
+  });
   test("找不到 ⇒ 用原值；沒有帳號 ⇒ null", () => {
     expect(displayUserId("", "abc")).toBe("abc");
     expect(displayUserId("推 x", null)).toBe(null);

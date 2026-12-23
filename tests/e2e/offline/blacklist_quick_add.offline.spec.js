@@ -415,11 +415,25 @@ test.describe('黑名單快速新增 · 文章推文列（離線重放）', () =
 
 // 新格式推文的帳號位置依留言主題不同（單純易讀從第 0 欄起），右鍵要點在帳號上才有這幾項。
 test.describe('黑名單快速新增 · 新格式推文（離線重放）', () => {
-  async function openArticle(page, theme) {
+  async function openArticle(page, theme, screens = modernComments) {
     await bootOffline(page, ptt);
     await ptt.applyPrefs(page, { ...LIST_TAKEOVER_OFF, enableEasyReading: false });
-    await feedScreensUntil(page, modernComments, theme);
+    await feedScreensUntil(page, screens, theme);
   }
+
+  // 經典醒目主題不印原PO 的帳號（「原PO回覆 … #3」），選單上的帳號取檔頭的寫法。
+  test('經典醒目主題：右鍵點原PO 的推文 ⇒ 帳號照檔頭的大小寫', async ({ page }) => {
+    // 素材的原PO 全小寫，換成有大寫的才看得出來（同長度，版面不動）。
+    const frames = modernComments.frames.map((f) => ({ ...f, bytes: f.bytes.replaceAll('nina', 'Nina') }));
+    await openArticle(page, 'classic', { ...modernComments, frames });
+    const t = await targetAt(page, 'data-pusher', 4, 'nina');
+    expect(t).not.toBeNull();
+    await rightClickTarget(page, t);
+    const item = menuItem(page, await label(page, 'cmenu_addAuthorBlacklist'));
+    await expect(item).toContainText('Nina');
+    await item.click();
+    await expect.poll(async () => String(await readPref(page, 'blacklist')).trim()).toBe('Nina');
+  });
 
   for (const [where, col, hit] of [
     ['帳號第一個字', 0, true],
