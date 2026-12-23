@@ -95,6 +95,15 @@ pref `refreshMinIntervalSec`（預設 5 秒，0 ＝不限制），只在**真的
   3. Android 沒有關掉 pull-to-refresh 的系統設定可違反。
   原生那條一定要關，否則兩個一起跑：`main.css` 在手機版面給 `html`／`body` **`overscroll-behavior-y: contain`**
   （只動 y 軸；x 軸返回導航照舊放行，守護 `native_gesture_css.test.js`＋`pull_refresh.test.js`）。
+- **幽靈手指：「單指」不能只看 `e.touches.length === 1`**（`single_touch.js`，往上拉開下一篇共用）。Android WebView 裡實際發生過：
+  某根手指早就放開、頁面沒收到它的 touchend，之後每一次觸控的 `touches` 都多一根、座標永遠不變，直到重開 App ⇒ 只看數量的話
+  兩個手勢從此都起不了手。起手時另一根符合任一條就不算數：①它碰到的節點已不在文件裡；②靜止超過 1 秒（縮放的兩指幾乎同時落下）；
+  ③它靜止的期間別的手指完整按下又放開過（不看時間，保證頂多失敗一次）。起手後它只要動了就是真手指 ⇒ 放棄這次手勢。
+  位移只看起手那一根的 `identifier`，放手也只認那一根。已知取捨：一根手指按著不動一秒以上，另一根再拉，會當成單指。
+  為什麼會卡住沒有查到（瀏覽器的 `touches` 由它自己維護，節點被換掉不會讓它少收放開）；錄製檔的 `touch` 有
+  `pts`（每一根的 id、座標、`on`＝節點還在不在文件裡）可以對時間。
+- 手指底下的節點在途中被重畫換掉時，之後的 touchmove／touchend 只送到那個脫離文件的節點、傳不到 document ⇒ `single_touch.js`
+  起手時在它身上也掛一份監聽，放手照樣算。
 
 ## live 文小幫手（對照）
 
@@ -106,7 +115,8 @@ pref `refreshMinIntervalSec`（預設 5 秒，0 ＝不限制），只在**真的
 ## 守護
 
 - unit：`screen_refresh.test.js`（判準、按鍵、冷卻、送出序列、忙碌）、`aid_navigation.test.js`「refresh」
-  （序列、免費路徑、站內信不接、位置還原、無 AID 退路、失敗訊息）、`mobile_toolbar.test.js(x)`、`pull_refresh.test.js`。
+  （序列、免費路徑、站內信不接、位置還原、無 AID 退路、失敗訊息）、`mobile_toolbar.test.js(x)`、`pull_refresh.test.js`、
+  `single_touch.test.js`（幽靈手指、兩指、別根放開、途中換節點）。
 - offline e2e：`screen_refresh.offline.spec.js`（真 F5：預設動作被擋、冷卻提示、關 pref 交還）、
   `mobile_refresh.offline.spec.js`（工具列鈕、CDP 觸控下拉）、`mobile_toolbar.offline.spec.js`（分享在更多裡）、
   `home_dashboard.offline.spec.js`「F5」、`mobile_home_dashboard.offline.spec.js`（首頁的下拉與工具列重整）。

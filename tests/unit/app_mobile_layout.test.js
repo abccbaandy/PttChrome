@@ -396,6 +396,46 @@ describe('App 手機模式：軟鍵盤與 visualViewport', () => {
     expect(app.view.setKeyboardInset).toHaveBeenLastCalledWith(MOBILE_TOOLBAR_PX);
   });
 
+  test('切出 App 途中鍵盤不見 ⇒ 不當成使用者收的；回來結算：還在就照舊，不在才歸零', () => {
+    const app = makeApp();
+    app.toggleSoftKeyboard();
+    setVV(480);
+    app._keyboardAway = true; // 切出去（keyboard_on_return.js）
+    setVV(800);
+    expect(app.softKeyboard).toBe(true);
+    setVV(480); // 回來，系統還原鍵盤
+    app.settleKeyboard();
+    expect(app.softKeyboard).toBe(true);
+    app._keyboardAway = true;
+    setVV(800);
+    app.settleKeyboard(); // 回來了鍵盤沒有還原
+    expect(app.softKeyboard).toBe(false);
+    expect(input.getAttribute('inputmode')).toBe('none');
+  });
+
+  test('回來了鍵盤沒有還原、還沒結算就按鍵盤鈕 ⇒ 一次就叫得出來', () => {
+    const app = makeApp();
+    app.toggleSoftKeyboard();
+    setVV(480);
+    app._keyboardAway = true;
+    setVV(800);
+    expect(app.toggleSoftKeyboard()).toBe(true);
+    expect(input.getAttribute('inputmode')).toBe('text');
+  });
+
+  test('切出去的期間（焦點收起來了、視窗沒有焦點）不把焦點放回 #t；回到前景就照常', () => {
+    const app = makeApp();
+    input.blur();
+    app._focusParked = true;
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    app.setInputAreaFocus();
+    expect(document.activeElement).not.toBe(input);
+    hasFocus.mockReturnValue(true);
+    app.setInputAreaFocus();
+    expect(document.activeElement).toBe(input);
+    hasFocus.mockRestore();
+  });
+
   test('剛按下鍵盤鈕、鍵盤還沒升起（inset 0）不可誤判成已收起', () => {
     const app = makeApp();
     app.toggleSoftKeyboard();

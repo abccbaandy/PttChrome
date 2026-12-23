@@ -169,6 +169,28 @@ const keyboardCover = (page) =>
     return Math.max(0, Math.round(document.documentElement.clientHeight - (vv.offsetTop + vv.height)));
   });
 
+// 系統此刻有沒有顯示軟鍵盤（OS 層的答案）。網頁自己的 softKeyboard／--kb-inset 不能用來證明
+// 「鍵盤沒出現」：系統自己叫出來的鍵盤，網頁以為沒開、那兩個都還是關的。
+const imeShown = (device) =>
+  device.shell('dumpsys input_method').then((b) => /\bmInputShown=true\b/.test(String(b)));
+
+// 按 Home 離開、再從桌面圖示那條路回來（launcher intent），然後看一段時間鍵盤有沒有自己跳出來。
+// 回傳觀察期間每次取樣的結果。
+async function leaveAndReturn(device, { component, away, back }) {
+  await device.shell('input keyevent KEYCODE_HOME');
+  await expect.poll(away, { timeout: 15000, message: '按 Home 後沒有離開' }).toBe(true);
+  await device.shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${component}`);
+  await expect.poll(back, { timeout: 15000, message: '沒有回到前景' }).toBe(true);
+  const seen = [];
+  const end = Date.now() + 4000;
+  while (Date.now() < end) {
+    seen.push(await imeShown(device));
+    // sleep-ok: 要證明的是「這段時間內都沒有出現」，沒有事件可等；取樣間隔。
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  return seen;
+}
+
 // 底部工具列的按鍵（MobileToolbar 的 data-key）。
 const byKey = (k) => `[data-key="${k}"]`;
 const rectOf = (page, sel) =>
@@ -232,4 +254,6 @@ module.exports = {
   collectSent,
   sentText,
   keyboardCover,
+  imeShown,
+  leaveAndReturn,
 };

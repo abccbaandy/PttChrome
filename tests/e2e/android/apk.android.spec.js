@@ -25,6 +25,8 @@ const {
   keyevent,
   collectSent,
   sentText,
+  imeShown,
+  leaveAndReturn,
 } = require('./screen');
 
 // 左鍵關掉：真 tap 落在終端機上時不可以自己送鍵（左側退出帶、邊緣翻頁）。
@@ -197,5 +199,50 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
     await tap(page, device, byKey('Escape'));
     await expect.poll(() => sentText(page)).toContain('\x1b');
     expect(await sentText(page)).toBe('\x1b');
+  });
+
+  // 殼的視窗是 adjustResize：Android 在「往前進到這個視窗」時，只要有焦點的 View 說自己是
+  // 文字輸入（WebView 不看 inputmode="none"），就會自己把鍵盤叫出來（docs/mobile.md「切出去再回來」）。
+  test('鍵盤沒開著時切出 App 再回來：鍵盤不會自己跳出來；接著按 ⌨ 一次就叫得出來', async ({ apk }) => {
+    test.setTimeout(150000);
+    const { device, page } = apk;
+    await openScreen(page, PREFS, { reload: true });
+    await recordTouches(page);
+    await tap(page, device, 'blank-terminal');
+    await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('t');
+    expect(await imeShown(device)).toBe(false);
+
+    const inFront = () => resumedPackage(device).then((p) => p === apk.pkg);
+    const seen = await leaveAndReturn(device, {
+      component: apk.activity,
+      away: () => inFront().then((x) => !x),
+      back: inFront,
+    });
+    expect(seen, '回來之後鍵盤自己跳出來').not.toContain(true);
+
+    // 焦點回到 #t（實體鍵盤打得了字），鍵盤鈕照常。
+    await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('t');
+    await tap(page, device, byKey('__keys'));
+    await expect(page.locator('#mobileKeypad')).toBeVisible();
+    await tap(page, device, byKey('__keyboard'));
+    await expect.poll(() => imeShown(device), { timeout: 10000 }).toBe(true);
+    await expect.poll(() => kbInset(page), { timeout: 10000 }).toBeGreaterThan(100);
+
+    // 鍵盤開著時離開再回來：還不還原由系統決定，但網頁的狀態要跟系統一致
+    // （不一致＝鍵盤蓋住底列，或鍵盤鈕要按兩下）。
+    const again = await leaveAndReturn(device, {
+      component: apk.activity,
+      away: () => inFront().then((x) => !x),
+      back: inFront,
+    });
+    console.log(`[android] 鍵盤開著時切出再回來：${JSON.stringify(again)}`);
+    await expect
+      .poll(async () => {
+        const shown = await imeShown(device);
+        const soft = await page.evaluate(() => window.__app.softKeyboard);
+        const inset = await kbInset(page);
+        return shown === soft && shown === inset > 100;
+      })
+      .toBe(true);
   });
 });

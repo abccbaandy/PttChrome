@@ -188,7 +188,7 @@ pref `enableEasyReadingList`（**2026-09-16 起預設 on**）＋`easyReadingList
   邊界旗標（`_edgeDown` 會放出置底文），重建緩衝或那端被 evict 時解除。看板列表沒有隱藏列，維持原規則。
   守護：`list_accumulate.test.js`「刪除文大量隱藏時往上補頁不得卡死」、`list_session.test.js`「隱藏列不計入上限」「成長停滯」。
 - **錄製檔的列表捲動 tag**（debug 錄製期間才有）：`list.scroll`／`touch`／`list.wheel`（`debug_recorder.js#_watchList`，
-  document capture 層收，視口晚建也收得到；欄位見 `listViewSample` 註解）、`listView.write`（每次程式寫 scrollTop，
+  document capture 層收，視口晚建也收得到；欄位見 `listViewSample` 註解；`touch` 另有 `id` 與 `pts`＝此刻還按著的每一根）、`listView.write`（每次程式寫 scrollTop，
   `busy`＝寫入當下在捲／觸控中）、`listView.absorb`、`listView.reserve`（applied／deferred／detached）、
   `listView.overflow`（hidden＝使用者捲不動）、`listSession.prefetch`（每次補頁的 origin 與當下 top/B）、
   `listSession.scrollApply`（吸收或寫入的決策）、`listSession.loading`；看板列表對應 `boardList.fetch`／`boardList.scrollApply`。

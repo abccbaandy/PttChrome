@@ -37,6 +37,18 @@
   內同步呼叫**（user activation）。被別的方式收起（Android 返回鍵）由 `App._onVisualViewport`
   偵測：看過 inset>0 之後回到 0 ⇒ `softKeyboard` 歸零、通知工具列（`onMobileChange(fn(mobile, kb, sel, ctrl))`）。
   「看過出現」是必要條件：剛按鍵盤鈕那幾幀鍵盤還沒升起。
+- **切出去再回來，鍵盤不可以自己跳出來**（`keyboard_on_return.js`）。`inputmode="none"` 只管得住瀏覽器，管不住系統：
+  Android 在使用者「往前進到」`adjustResize` 的視窗、而有焦點的 View 是文字輸入時，會自己叫出鍵盤
+  （AOSP `ImeVisibilityStateComputer.computeState` 的 `SHOW_AUTO_EDITOR_FORWARD_NAV`；WebView 的 `onCheckIsTextEditor`
+  只看輸入框類型、不看 inputmode）⇒ `#t` 停著焦點離開，從桌面點圖示回來鍵盤就在了，網頁還以為沒開。所以：
+  - 離開時鍵盤沒開著 ⇒ window `blur` 當下讓輸入框失去焦點（等 visibilitychange 就太晚：WebView 要到下一幀才告訴系統），
+    順便把沒跟上的 `softKeyboard` 歸零。通知列之類只是失去視窗焦點也走這條，無害。
+  - 回來要等**頁面看得見而且 `document.hasFocus()`** 才放回 `#t`；期間 `setInputAreaFocus` 看 `_focusParked` 不動作
+    （斷線、重連都會呼叫它）。畫面上選著字就不搶焦點。別的輸入框（推文列、搜尋）只收不放：文字都留著，要再點一下。
+  - 離開時鍵盤開著 ⇒ 不動，由系統還原；途中鍵盤消失不算使用者收的（`_keyboardAway`），回來 1 秒後照實際狀況結算。
+  - 殼的 `windowSoftInputMode` 刻意沒改：網頁這邊就擋得住，不必等使用者更新 APK；改成 `stateHidden` 還會連
+    「打字到一半切出去」的還原一起關掉。
+  - 錄製檔的 `keyboard`（`debug_recorder.js#keyboardSample`）記每次視窗／頁面／輸入框焦點變化、鍵盤高度變化與按鍵盤鈕當下的狀態。
 - 底部導覽（`src/components/MobileToolbar`，掛在 ContextMenu 內，`modalOpen` 時隱藏；Material bottom navigation，icon＝`@tabler/icons-react`）：
   - 固定貼底（`bottom: var(--kb-inset)`、`padding-bottom: var(--safe-bottom)`），bar 高 `MOBILE_TOOLBAR_PX`（48，與 CSS `.mobileToolbarBar` 一致，unit 守）。
     **常駐 ⇒ 從列數扣**：`App._applyMobileGeometry` 用 `mobile_layout.mobileRowsHeight(h, safe)`（扣 App Bar＋工具列＋safe-area）算 rows；

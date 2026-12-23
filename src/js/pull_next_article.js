@@ -15,6 +15,7 @@
 
 import { pullState, PULL_THRESHOLD_PX } from './pull_refresh';
 import { NEXT_ARTICLE_ID, NEXT_THREAD_ROW_ID } from './next_article';
+import { installSingleTouch } from './single_touch';
 import { isHorizontalWheel, wheelDeltaYPx } from './swipe_gesture';
 
 // 相隔這麼久的 wheel 事件才算新的手勢（觸控板慣性、連續轉滾輪的間隔都遠小於它）。
@@ -81,57 +82,36 @@ export function installPullNextArticle(core, doc) {
     track = null;
   };
 
-  const onStart = function(e) {
-    reset();
-    const na = core.nextArticle;
-    if (!core.mobile || core.mobileSelectMode || core.modalShown || !na) return;
-    if (!e.touches || e.touches.length !== 1) return;
-    const st = na.state;
-    if (!st.visible || !st.entry || st.pending) return;
-    if (ignoredTarget(e.target)) return;
-    const sp = scrollerOf(e.target);
-    if (!atScrollBottom(sp)) return;
-    const t = e.touches[0];
-    track = { x: t.clientX, y: t.clientY, scroller: sp, state: 'idle', progress: 0 };
-  };
-
-  const onMove = function(e) {
-    if (!track) return;
-    if (!e.touches || e.touches.length !== 1 || !atScrollBottom(track.scroller)) {
+  return installSingleTouch(d, {
+    start(t, e) {
+      const na = core.nextArticle;
+      if (!core.mobile || core.mobileSelectMode || core.modalShown || !na) return false;
+      const st = na.state;
+      if (!st.visible || !st.entry || st.pending) return false;
+      if (ignoredTarget(e.target)) return false;
+      const sp = scrollerOf(e.target);
+      if (!atScrollBottom(sp)) return false;
+      track = { x: t.clientX, y: t.clientY, scroller: sp, state: 'idle', progress: 0 };
+      return true;
+    },
+    move(t) {
+      if (!atScrollBottom(track.scroller)) return false;
+      // 往上拉＝手指往上走（dy 為負）⇒ 鏡像成 pullState 的「往下」。
+      const r = pullState(t.clientX - track.x, track.y - t.clientY);
+      if (r.state === 'cancel') return false;
+      const progress = r.offset / PULL_THRESHOLD_PX;
+      if (r.state === track.state && Math.abs(progress - track.progress) < 0.05) return;
+      track.state = r.state;
+      track.progress = progress;
+      if (r.state !== 'idle') core.nextArticle.setPull(r.state, progress);
+    },
+    end() {
+      const armed = track.state === 'armed';
       reset();
-      return;
-    }
-    const t = e.touches[0];
-    // 往上拉＝手指往上走（dy 為負）⇒ 鏡像成 pullState 的「往下」。
-    const r = pullState(t.clientX - track.x, track.y - t.clientY);
-    if (r.state === 'cancel') {
-      reset();
-      return;
-    }
-    const progress = r.offset / PULL_THRESHOLD_PX;
-    if (r.state === track.state && Math.abs(progress - track.progress) < 0.05) return;
-    track.state = r.state;
-    track.progress = progress;
-    if (r.state !== 'idle') core.nextArticle.setPull(r.state, progress);
-  };
-
-  const onEnd = function() {
-    const armed = track && track.state === 'armed';
-    reset();
-    if (armed && core.nextArticle) core.nextArticle.open();
-  };
-
-  const opts = { passive: true, capture: true };
-  d.addEventListener('touchstart', onStart, opts);
-  d.addEventListener('touchmove', onMove, opts);
-  d.addEventListener('touchend', onEnd, opts);
-  d.addEventListener('touchcancel', reset, opts);
-  return function uninstall() {
-    d.removeEventListener('touchstart', onStart, opts);
-    d.removeEventListener('touchmove', onMove, opts);
-    d.removeEventListener('touchend', onEnd, opts);
-    d.removeEventListener('touchcancel', reset, opts);
-  };
+      if (armed && core.nextArticle) core.nextArticle.open();
+    },
+    cancel: reset,
+  });
 }
 
 // 桌機：捲到底、停一下、再往下捲過門檻 ⇒ 開下一篇（判準在 wheelPullStep）。掛在 window 的
