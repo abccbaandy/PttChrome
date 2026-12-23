@@ -17,11 +17,15 @@ export const ImageUploadLayer = ({ controller, state }) => (
     {state.panelOpen && (
       <ImageUploadPanel
         history={state.history}
+        removed={state.removed}
+        cleared={state.cleared}
         uploading={state.uploading}
         onInsert={(url) => controller.insertOne(url)}
         onCopy={(url) => controller.copyUrl(url)}
         onRemove={(url) => controller.removeHistory(url)}
         onClear={() => controller.clearHistoryAll()}
+        onUndoRemove={(url) => controller.undoRemoveHistory(url)}
+        onUndoClear={() => controller.undoClearHistory()}
         onClose={() => controller.closePanel()}
       />
     )}

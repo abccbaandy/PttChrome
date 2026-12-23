@@ -30,6 +30,7 @@ pref `enableRecentArticles`，預設開。
 | 形狀 | 一個 map，key＝`看板小寫:AID`，value＝`{ board, aid, title, at, mt, del? }`；本機（`pttchrome.readLater.v2`）與雲端（`users/{uid}.readLater`）同一個形狀 | 每台只 `set`／`deleteField` 自己動到的那幾篇（`setDoc` merge:true 逐 key 合併），兩台同時改不會互蓋整份 |
 | 合併 | 每篇各自 last-writer-wins：`mt`（最後一次增刪）新的贏；一樣新時活的贏墓碑、有標題的贏沒標題的（`newerEntry`） | 跟設定的「最後寫的為準」同一種直覺，不必整份比 |
 | 刪除 | 不拿掉那筆，改成墓碑 `del: true`（`mt`＝刪的時間） | 沒有墓碑分不出「別台刪了」跟「這台還沒傳上去」，下次同步又被加回來 |
+| 首頁 ✕ 的「復原」 | `restoreLater`：`at` 照舊（回到原來的位置）、`mt` 比墓碑新 | `mt` 不比墓碑新，別台不會一起恢復，下次同步還會被墓碑蓋掉 |
 | 補標題 | 從連結收的沒標題，讀到那篇時補上，**不動 `mt`** | 補標題不是增刪，不可以蓋掉別台在這之後的刪除 |
 | 上限 | 活的 50 篇（`READ_LATER_LIMIT`）：超過的最舊那篇變墓碑，跟使用者刪一樣同步出去 | 每台照同一規則做 ⇒ 收斂到同一份 |
 | 墓碑回收 | 超過 60 天（`READ_LATER_TOMBSTONE_MS`）或超過 300 筆（新的優先）就整筆拿掉，雲端跟著 `deleteField`；`firestore.rules` 擋 400 筆 | 離線超過 60 天才回來的裝置，手上別台已刪的會被加回來（可接受） |

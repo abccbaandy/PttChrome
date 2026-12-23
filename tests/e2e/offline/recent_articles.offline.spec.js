@@ -53,6 +53,33 @@ async function drawList(page) {
 }
 
 test.describe('最近讀過／稍後再讀', () => {
+  test('首頁 ✕ 連點兩下 ⇒ 只移除那一篇、下面的列不動；「復原」回到原位', async ({ page }) => {
+    await bootOffline(page, ptt, { homeDashboard: true });
+    await page.evaluate(() => {
+      const e = (aid, at) => ['test:' + aid, { board: 'Test', aid, title: '[心得] 文章 ' + aid, at, mt: at }];
+      localStorage.setItem(
+        'pttchrome.readLater.v2',
+        JSON.stringify(Object.fromEntries([e('1aaaaaaa', 300), e('1bbbbbbb', 200), e('1ccccccc', 100)]))
+      );
+    });
+    await drawMainMenu(page);
+    const later = async () => (await readStore(page)).later.map((e) => e.aid);
+    const last = page.locator('[data-home-article="test/1ccccccc"]');
+    await expect(last).toBeVisible();
+    const before = await last.boundingBox();
+    await page.locator('[data-home-article-remove="test/1bbbbbbb"]').dblclick();
+    const undo = page.locator('[data-home-removed="test/1bbbbbbb"] .homeArticleUndo');
+    await expect(undo).toBeVisible();
+    expect(await later()).toEqual(['1aaaaaaa', '1ccccccc']);
+    expect(await last.boundingBox()).toEqual(before);
+    // 剛移除的頭 UNDO_GUARD_MS 不收（擋連點的第二下）⇒ 按到成功為止，列本身 6 秒後才收。
+    await expect(async () => {
+      await undo.click({ timeout: 500 });
+      expect(await later()).toEqual(['1aaaaaaa', '1bbbbbbb', '1ccccccc']);
+    }).toPass({ timeout: 5000 });
+    await expect(undo).toHaveCount(0);
+  });
+
   test('讀一篇 ⇒ 記進最近讀過；右鍵「稍後再讀」⇒ 收進清單、零送鍵', async ({ page }) => {
     test.setTimeout(90000);
     await bootOffline(page, ptt);

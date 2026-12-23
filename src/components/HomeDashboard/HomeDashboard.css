@@ -282,6 +282,36 @@
   color: #aaa;
 }
 
+/* 剛移除的那一列：跟文章列同高（padding 在文字上，按鈕不撐高）。 */
+.homeArticleRemoved {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0 4px 0 10px;
+  border: 1px solid #2c2c34;
+  border-radius: 6px;
+}
+
+.homeArticleRemovedText {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 0;
+  color: #999;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.homeArticleUndo {
+  flex: none;
+  padding: 1px 14px;
+  background: #2a2a33;
+  color: #eee;
+}
+
 .homeEmpty,
 .homeHint {
   margin: 0;
@@ -299,6 +329,14 @@
 
 .homeDashboard[data-mobile] .homeButton {
   min-height: 40px;
+}
+
+.homeDashboard[data-mobile] .homeArticleRemoved {
+  min-height: 40px;
+}
+
+.homeDashboard[data-mobile] .homeArticleUndo {
+  min-height: 34px;
 }
 
 .homeDashboard[data-mobile] .homeArticles {

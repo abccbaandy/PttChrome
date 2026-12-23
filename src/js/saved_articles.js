@@ -135,8 +135,23 @@ SavedArticles.prototype = {
     return this._store.list();
   },
 
+  // 整篇紀錄（首頁按 ✕ 前先留一份，復原要用）；讀不到回 null。
+  load: function (key) {
+    return this._store.get(key);
+  },
+
   remove: async function (key) {
     const res = await this._store.remove(key);
+    await this.refresh();
+    return res;
+  },
+
+  // 首頁剛按 ✕ 的「復原」：整篇原樣寫回（savedAt 照舊 ⇒ 回到原來的位置）。這段時間內又存了一次
+  // ⇒ 留新的那份。寫不回去照存檔失敗提示，不裝作成功。
+  restore: async function (rec) {
+    if (await this._store.has(rec.key)) return { ok: true };
+    const res = await this._store.put(rec);
+    if (!res.ok) return this._hint(res);
     await this.refresh();
     return res;
   },

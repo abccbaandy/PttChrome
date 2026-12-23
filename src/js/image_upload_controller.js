@@ -17,13 +17,16 @@ import {
   clearHistory,
   readHistory,
   removeHistoryEntry,
+  restoreHistoryEntries,
   writeHistory
 } from './upload_history';
+import { RemovedRows } from './removed_rows';
 import { MantineRoot } from '../components/MantineRoot';
 import { ImageUploadLayer } from '../components/ImageUploadLayer';
 
 const CONTAINER_ID = 'imageUploadReact';
 const NOTICE_MS = 6000;
+const CLEARED_KEY = 'all';
 
 // 滑鼠事件落在上傳浮層上時，終端機的滑鼠處理必須整條讓開（否則點「插入」會順便
 // 送出一次終端機動作、在面板裡滾動會變成 PTT 翻頁——滾輪是註冊在 window 的
@@ -44,10 +47,14 @@ export function ImageUploadController(core) {
     uploading: null, // { index, total, filename, percent }
     notice: null,    // { type:'success'|'error', mode, urls, failures }
     panelOpen: false,
-    history: readHistory()
+    history: readHistory(),
+    removed: [],     // 剛移除、還能復原的（removed_rows.js）
+    cleared: []      // 剛「清除全部」的那一批，同上（最多一筆，item＝整份清單）
   };
 
   const self = this;
+  this._removed = new RemovedRows(function(list) { self._setState({ removed: list }); });
+  this._cleared = new RemovedRows(function(list) { self._setState({ cleared: list }); });
   // dragover 不 preventDefault 就不會有 drop（瀏覽器預設是「不接受」），
   // 而 drop 的預設行為是「用這個分頁打開這張圖」——那會把整個 BBS session 沖掉。
   window.addEventListener('dragenter', function(e) { self._onDragEnter(e); });
@@ -295,14 +302,41 @@ ImageUploadController.prototype._pushHistory = function(entry) {
 };
 
 ImageUploadController.prototype.removeHistory = function(url) {
-  const next = removeHistoryEntry(readHistory(), url);
+  const current = readHistory();
+  const entry = current.find(function(it) { return it.url === url; });
+  const next = removeHistoryEntry(current, url);
   writeHistory(next);
+  // 圖床給的刪除連結只存在這份紀錄裡，按錯就拿不回來 ⇒ 留一下可以復原。
+  if (entry) this._removed.add(url, entry);
   this._setState({ history: next });
 };
 
 ImageUploadController.prototype.clearHistoryAll = function() {
+  const current = readHistory();
   clearHistory();
+  this._removed.clear();
+  if (current.length) this._cleared.add(CLEARED_KEY, current);
   this._setState({ history: [] });
+};
+
+ImageUploadController.prototype.undoRemoveHistory = function(url) {
+  const row = this._removed.pick(url);
+  if (!row) return;
+  this._restoreHistory([row.item]);
+  this._removed.drop(url);
+};
+
+ImageUploadController.prototype.undoClearHistory = function() {
+  const row = this._cleared.pick(CLEARED_KEY);
+  if (!row) return;
+  this._restoreHistory(row.item);
+  this._cleared.drop(CLEARED_KEY);
+};
+
+ImageUploadController.prototype._restoreHistory = function(entries) {
+  const next = restoreHistoryEntries(readHistory(), entries);
+  writeHistory(next);
+  this._setState({ history: next });
 };
 
 ImageUploadController.prototype._notify = function(notice) {

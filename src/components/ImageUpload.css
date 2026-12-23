@@ -81,6 +81,14 @@
   background: rgba(128, 128, 128, 0.2);
 }
 
+.ImageUploadPanel__Item--removed .ImageUploadPanel__Thumb {
+  opacity: 0.35;
+}
+
+.ImageUploadPanel__Cleared {
+  padding: 6px 0;
+}
+
 .ImageUploadPanel__Meta {
   min-width: 0;
   flex: 1;
