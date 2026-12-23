@@ -80,6 +80,7 @@ PTT server 時整張表都不作數，一律回 `NONE`。一條早退同時關�
 | 1（MENU／看板列表） | `0 < row < rows-1` 且 `col < 7` | `exit` | `back`（PNG） | 不上色 |
 | 1 | `0 < row < rows-1` | `col >= S` → `enter(row)`，否則 `none` | 可點區 `pointer` | `[S, 行尾)` |
 | 1（信件列表） | 欄位標題列以上、或該列是空的 | `none`（read.c 的 ↓ 夾在最後一封、第一封 ↑ 繞到最後一封 ⇒ 點了會打開最後一封） | `auto` | 不上色 |
+| 1（精華區列表、分類看板根目錄） | `col >= 7` 且該列不是項目（空列、說明列、ANSI 圖） | `none`（游標會繞回頭 ⇒ 點了會打開不相干的項目） | `auto` | 不上色 |
 | 3（READING） | 指標在推文列且 `col ∈ pusherRange` | `none`（點擊由推文高亮分支接手） | `pointer` | 不上色 |
 | 3（READING） | `col < 7` | `exitArticle` | `back`（PNG） | 不上色 |
 | 3 | 其餘 | `none` | `auto` | 不上色 |
@@ -255,6 +256,8 @@ term.ptt.cc 原版把畫面切成六個區域；本 client 除了中間的 `ente
    選單（主功能表與 domenu 子選單）另有一條：**只有選單項列可點／上底色**，上半的 ANSI 圖／心情點播／
    分隔線整列 NONE（含左側退出帶）。判定 `menu_items.isMenuScreen`＋`parseMenuItemRow`（列文字形狀，不寫死列號：
    header_lines 是 12 或 13），`term_buf._resolveMouseRegionAt` 傳 `menuScreen`／`menuItemRow`。
+   精華區列表與分類看板根目錄（`gem.c`／`board.c` 都是 psb `wrap`）：不是項目的列中段不可點，左側退出帶照舊。
+   判定 `term_buf._isNonItemRow`：畫面指紋認不出、或列的形狀認不出 ⇒ 照原生可點。守護 `tests/unit/non_item_row_mouse.test.js`。
 
 3. **左側退出帶優先於底列 End**（與改版前的 row 23 特例相反，刻意的）：
    `#exitHintBand` 是整片高度的一條帶子，讓 End 吃掉它最底下那一格的話，帶子會在

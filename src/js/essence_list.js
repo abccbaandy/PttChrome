@@ -53,6 +53,12 @@ export function parseEssenceRow(text) {
   };
 }
 
+// 這一列是不是項目（滑鼠用）：只看編號欄（announce_renderer 的 `%6d%c%c`），比 parseEssenceRow 寬
+// ⇒ 標題、編選者、日期欄認不出的項目照樣點得到。畫面要先確認是精華區列表。
+export function isEssenceItemRow(text) {
+  return /^[>●]?\s*\d+[.X)]/.test(text || '');
+}
+
 // 點卡片前的游標檢查：游標列本身是項目列、而且畫著游標記號（`>`／`●`）。不是 ⇒ 不送
 // （_sendRowEnter 用 cur_y 算 ↑↓ 次數，游標不在項目上就會開到別項）。
 export function essenceCursorRowOk(cursorRowText) {
