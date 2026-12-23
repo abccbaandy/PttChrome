@@ -319,6 +319,13 @@ const pickInlineCandidates = (descriptor) => {
     : { candidates: full, fullCandidates: null };
 };
 
+// 載不到時留在原地的提示，點了重新載入。
+const PreviewError = ({ label, onRetry }) => (
+  <div className="previewError" onClick={onRetry} title="點擊重試">
+    {label}載入失敗，點擊重試
+  </div>
+);
+
 const InlineImage = function InlineImage({ descriptor }) {
   const [pick] = React.useState(() => pickInlineCandidates(descriptor));
   return (
@@ -426,11 +433,7 @@ const FallbackImage = React.memo(function FallbackImage({
   );
   const src = fullSrc || candidates[index];
   if (failed || src == null) {
-    return (
-      <div className="previewError" onClick={handleRetry} title="點擊重試">
-        圖片載入失敗，點擊重試
-      </div>
-    );
+    return <PreviewError label="圖片" onRetry={handleRetry} />;
   }
   return (
     <React.Fragment>
@@ -504,15 +507,20 @@ const useFullscreenScrollRestore = (videoRef) => {
 //
 // `gif` 模式（目前只有 tenor）：來源本質是動圖，使用者期待「一到畫面就自己動」，
 // 故自動循環播放、靜音、不給控制列。一般影片（imgur mp4 等）維持有控制列、不自動播。
+// 載不到（<video> 只發 error，loadeddata 永遠不來）⇒ 同圖片的失敗提示，點了重掛。
+// 已經載好、播到一半才出錯的不換掉：畫面留著，由播放器自己處理。
 const InlineVideo = React.memo(function InlineVideo({ src, gif }) {
   const [loaded, setLoaded] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
   const videoRef = React.useRef(null);
   useFullscreenScrollRestore(videoRef);
   // muted 必須是 **property** 為真，瀏覽器才不擋自動播放；只寫 JSX 上的 muted
   // 屬性在部分情境不會反映到 property（React 的既知落差），故補這一手。
   React.useEffect(() => {
     if (gif && videoRef.current) videoRef.current.muted = true;
-  }, [gif]);
+  }, [gif, failed]);
+  if (failed)
+    return <PreviewError label="影片" onRetry={() => setFailed(false)} />;
   return (
     <React.Fragment>
       {!loaded && <LoadingOverlay />}
@@ -526,6 +534,7 @@ const InlineVideo = React.memo(function InlineVideo({ src, gif }) {
         muted={!!gif}
         playsInline={!!gif}
         onLoadedData={() => setLoaded(true)}
+        onError={() => !loaded && setFailed(true)}
         style={loaded ? null : { display: "none" }}
       />
     </React.Fragment>
