@@ -130,6 +130,7 @@ export function annotationsKey(input) {
     stable(e.showFloorNumbers),
     stable(e.highlightAuthor),
     stable(e.articleAuthor),
+    stable(e.articleAuthorName),
     stable(e.selfId),
     stable(e.pageState),
     stable(e.autoFixUrl),

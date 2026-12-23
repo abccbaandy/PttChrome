@@ -1078,7 +1078,7 @@ export const ContextMenu = ({ pttchrome }) => {
       // 接不下來（線路上已經有別的序列化操作）就要說一聲，不能默默沒反應。
       if (!openLongPush())
         pttchrome.view?.flashListHint?.(
-          serializedOpHint(pttchrome) || i18n("longPushError_busy"),
+          submitBlockedHint(pttchrome, i18n("longPushError_busy")),
           3000,
         );
     },
@@ -1107,7 +1107,7 @@ export const ContextMenu = ({ pttchrome }) => {
       if (!openLongPush()) {
         quickPushRef.current = null;
         pttchrome.view?.flashListHint?.(
-          serializedOpHint(pttchrome) || i18n("longPushError_busy"),
+          submitBlockedHint(pttchrome, i18n("longPushError_busy")),
           3000,
         );
         return false;
@@ -1145,7 +1145,7 @@ export const ContextMenu = ({ pttchrome }) => {
       writeDraft(rest);
       if (!openLongPush())
         pttchrome.view?.flashListHint?.(
-          serializedOpHint(pttchrome) || i18n("longPushError_busy"),
+          submitBlockedHint(pttchrome, i18n("longPushError_busy")),
           3000,
         );
     },
@@ -1550,7 +1550,7 @@ export const ContextMenu = ({ pttchrome }) => {
         case "longPush":
           if (!openLongPush())
             pttchrome.view?.flashListHint?.(
-              serializedOpHint(pttchrome) || i18n("longPushError_busy"),
+              submitBlockedHint(pttchrome, i18n("longPushError_busy")),
               3000,
             );
           return;

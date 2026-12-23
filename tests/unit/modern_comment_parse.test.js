@@ -18,6 +18,8 @@ import {
 } from '../../src/js/comment_parse';
 import { groupSameAuthorRuns } from '../../src/js/comment_merge';
 import { parseArticleLines } from '../../src/js/agent_parse';
+import { computeAnnotations } from '../../src/js/screen_annotations';
+import { row, seg } from './helpers/screen_fixtures';
 
 // pmore 的右靠：headerw 78（80 欄），creation 靠右貼齊 col 77。
 function header(n, id, creation) {
@@ -750,6 +752,20 @@ describe('6b8e3151 之後：經典醒目的原PO 推文是裸文字（沒有「�
     expect(annotateComment(OP_BARE, ctxOf({ highlightAuthor: false })).authorIdBare).toBeUndefined();
     // 不知道原PO（沒有檔頭的頁）⇒ 不認
     expect(annotateComment(OP_BARE, ctxOf({ articleAuthor: null }))).toBeNull();
+  });
+
+  // 手機卡片要自己寫上 id（畫面上沒有）：顯示照檔頭的大小寫，比對用的 userid 仍是小寫。
+  test('顯示用的帳號保留檔頭的大小寫；跟比對用的不是同一人就不採用', () => {
+    const of = (articleAuthorName) =>
+      computeAnnotations(
+        [row(seg(opBareHeader('OP reply', '12/03 12:05', '3')))],
+        { easyReading: true, pageState: 3, articleAuthor: 'nina', articleAuthorName },
+        false, false, {}, {}, {}, null, null,
+      ).annotations[0];
+    expect(of('Nina')).toMatchObject({ opBare: true, userid: 'nina', opName: 'Nina' });
+    expect(of('Other')).toMatchObject({ opBare: true, userid: 'nina' });
+    expect(of('Other').opName).toBeUndefined();
+    expect(of(null).opName).toBeUndefined();
   });
 
   test('提到我：標在原PO 的裸文字標頭', () => {

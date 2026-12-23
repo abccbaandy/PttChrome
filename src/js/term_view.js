@@ -1588,6 +1588,8 @@ TermView.prototype = {
           desktopToolbar: this.desktopToolbar,
           highlightAuthor: this.highlightAuthorComments,
           articleAuthor: this._articleAuthor,
+          // 同一個人、保留大小寫（檔頭同一列解析）：畫面上沒有 id 的原PO 留言，卡片要自己寫上去。
+          articleAuthorName: this._articleByline ? this._articleByline.author : null,
           selfId: this.highlightSelfComments ? this._selfId : null,
           // 高亮本身**不由這條路生效**（它不進 annotationsKey，見
           // js/screen_annotate_cache.js）。這裡帶進去是給 ScreenController 當

@@ -252,8 +252,10 @@ IME 那條非補不可：IME 開著時 keydown 的 `keyCode` 是 229，被 `keyE
 `App.prototype.openLongPushModal`，預設 `noop`，由 `ContextMenu` 的 `useEffect` 注入
 真實作（比照 `onLiveHelperEndKey`）。**回傳值就是合約**：`true` ＝
 **我接手了這次按鍵**，呼叫端才可以 `preventDefault()`／不送 byte。ContextMenu 還沒
-mount、已 unmount、以及 `startPreflight` 接不下來（線路上已經有別的序列化操作）都回
-falsy ⇒ 三條入口自動退回原生推文。
+mount、已 unmount、以及 `startPreflight` 接不下來（線路上已經有別的序列化操作、PTT 正在等使用者輸入）都回
+falsy ⇒ 三條入口自動退回原生推文。工具列、右鍵選單、手機「更多」、推文列的 Enter 不經過鍵盤／滑鼠的
+序列閘門，**只有 `startPreflight` 擋得到**；提示用 `submitBlockedHint`。`startFromList`／`dismissListMenu`
+接手的就是 PTT 開著的 prompt，不加 prompt 那道。
 
 **`true` 不等於「輸入框已經開了」**：接手之後先跑探路，輸入框或錯誤框
 要等答案回來才開，中間蓋一層遮罩。線路上仍然只有那一個 X。右鍵選單那條入口拿到
@@ -411,6 +413,9 @@ term.ptt.cc 送來的實錄（`\e[1m` 已開著所以選單上
     真的空著、使用者正在打字（`serializedOpHint` 吞掉他的鍵就是 bug）；後者是因為
     `easy_reading._wireBusy()` 只看 `inFlightKind` 會漏掉這段（以及冷卻倒數那段最長
     240 秒的空窗），自動翻頁會插進線路。
+    線路空著也代表外部連結跳文、AI 助理可能在這段時間把畫面帶走 ⇒ `start()` 出發前再確認一次：線路被佔、
+    PTT 在等輸入、文章檔頭三列（`headKey`）跟探路時不同，都不送鍵、內容交給錯誤框（`_refuseStart`）；
+    人在列表上就走 `_enqueueOrient` 過守門。守護 `long_push_start_gate.test.js`。
 13. **剩餘內容不得自動覆寫剪貼簿**。交給 `LongPushErrorModal` 的唯讀 Textarea，
     使用者按了「複製剩餘內容」才走 `App.doCopy`。
 14. **草稿只有整段成功送完才清**（`_finish({kind:'done'})` → `onSent`）。送到一半失敗、

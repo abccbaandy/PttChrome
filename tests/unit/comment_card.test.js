@@ -190,6 +190,32 @@ describe("ScreenController：只在 enhance.commentCards 時畫卡片", () => {
   });
 });
 
+// 經典醒目主題的原PO 留言畫面上沒有 id，卡片自己寫：大小寫照檔頭，不是比對用的小寫。
+test("原PO 裸文字的卡片：帳號照檔頭的大小寫", () => {
+  const line = "OP reply".padEnd(65) + " 12/03 12:05 #3";
+  expect(line).toHaveLength(80);
+  const mounted = (articleAuthorName) => {
+    const m = mountScreen({
+      ...easy,
+      lines: [row(seg(line))],
+      enhance: {
+        ...easy.enhance,
+        commentCards: true,
+        modernCommentCards: true,
+        highlightAuthor: true,
+        articleAuthor: "myname",
+        articleAuthorName,
+      },
+    });
+    const id = text(m.container.querySelector(".modernCommentCard .commentCardId"));
+    unmountAll();
+    return id;
+  };
+  expect(mounted("MyName")).toBe("MyName");
+  expect(mounted(undefined)).toBe("myname");
+  expect(mounted("Someone")).toBe("myname"); // 對不上比對用的那個人 ⇒ 不採用
+});
+
 // 症狀（使用者回報）：手機上很難複製推文 —— 內容從卡片左緣起，第一個字貼著螢幕邊，
 // 選取把手拉不過去。長按選單直接給「複製這則推文」，文字由這支從卡片讀出來。
 describe("commentCardCopyText（長按選單的複製推文）", () => {

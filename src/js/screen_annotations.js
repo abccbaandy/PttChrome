@@ -404,6 +404,7 @@ export function computeAnnotations(
     showFloorNumbers,
     highlightAuthor,
     articleAuthor,
+    articleAuthorName,
     selfId,
     pageState,
     autoFixUrl,
@@ -523,6 +524,7 @@ export function computeAnnotations(
         : undefined,
       highlightAuthor,
       articleAuthor,
+      articleAuthorName,
       selfId,
       followAuthors:
         followAuthors && followAuthors.size > 0 ? followAuthors : undefined,

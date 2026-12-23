@@ -413,6 +413,50 @@ describe('ptt_read_article', () => {
     expect(r.comments.length).toBe(1);
   });
 
+  // after(core)：讀到一半（已經有 3 列）時畫面怎麼變。
+  const readInterrupted = (after) => {
+    const core = fakeCore();
+    core.view.useEasyReadingMode = true;
+    core.view._articleInstanceId = 1;
+    core.aidNavigation.onStart = () => {
+      core.easyReading._enabled = true;
+      core.easyReading.easyReadingReachedPageEnd = false;
+      core.view._articleInstanceId = 2;
+      core.buf.pageLines = ARTICLE.slice(0, 4);
+      setTimeout(() => after(core), 20);
+    };
+    return tool(core, 'ptt_read_article').execute({ board: 'Gossiping', num: 780297, timeoutMs: 1000 });
+  };
+
+  test('好讀讀到一半使用者自己開了別篇 ⇒ 停手，只交出要求的那篇已讀到的部分、complete: false', async () => {
+    const r = await readInterrupted((core) => {
+      core.buf.pageLines = [
+        ' 作者  other (別人)                                          看板  Gossiping',
+        ' 標題  [閒聊] 使用者點開的別篇',
+        ' 時間  Thu Oct 15 08:00:00 2026',
+        '別篇內文',
+      ];
+      core.view._articleInstanceId = 3;
+      core.easyReading.easyReadingReachedPageEnd = true;
+    });
+    expect(r).toMatchObject({ title: '[問卦] 測試', author: 'someuser', complete: false });
+    expect(r.content).toContain('內文 A');
+    expect(r.content).not.toContain('別篇內文');
+  });
+
+  test('好讀自己從頭重讀同一篇（文章 id 也會換）⇒ 照常讀完', async () => {
+    const r = await readInterrupted((core) => {
+      core.buf.pageLines = [];
+      setTimeout(() => {
+        core.buf.pageLines = ARTICLE.slice();
+        core.view._articleInstanceId = 3;
+        core.easyReading.easyReadingReachedPageEnd = true;
+      }, 20);
+    });
+    expect(r).toMatchObject({ title: '[問卦] 測試', complete: true });
+    expect(r.comments).toHaveLength(1);
+  });
+
   test('num／aid／pinned 都沒給 ⇒ 拒絕', async () => {
     await expect(tool(fakeCore(), 'ptt_read_article').execute({ board: 'Gossiping' })).rejects.toThrow('擇一');
   });

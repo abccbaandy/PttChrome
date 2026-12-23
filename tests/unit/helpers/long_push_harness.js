@@ -82,6 +82,7 @@ export function harness(opts) {
   const queue = new CommandQueue({ send: (d) => sent.push(d) });
   let rowTexts = new Array(ROWS).fill("");
   let fieldWidth = null;
+  let promptPending = false;
   // start() 在「還在文章裡」的時候讀標頭當錨點基準（long_push_anchor 檔頭：
   // 落地幀已經是 i_read 重讀 headers 之後的畫面，不能當基準）。
   (o.articleRows === undefined ? ARTICLE_HEAD : o.articleRows).forEach(
@@ -99,6 +100,8 @@ export function harness(opts) {
     // 推文輸入欄的反白寬度（term_buf.inputFieldWidth）。每一幀由 settle 的
     // over.fieldWidth 設定，預設 null ＝ 量不到 ⇒ session 退回公式。
     inputFieldWidth: () => fieldWidth,
+    // PTT 正在等使用者輸入（term_buf.isPromptPending）：測試用 api.setPrompt 設。
+    isPromptPending: () => promptPending,
   };
   const view = {
     flashListHint: (m) => hints.push(m),
@@ -209,6 +212,7 @@ export function harness(opts) {
 
   const api = {
     paintListMenu,
+    setPrompt: (on) => (promptPending = on),
     session,
     sent,
     copied,

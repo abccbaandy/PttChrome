@@ -63,6 +63,8 @@ import { recordFor } from './reading_record';
 import { isLiveRepeatPrompt, LIVE_REPEAT_DECLINE } from './open_prompt';
 import { PAGE_STATE } from './screen_model';
 import { holdWireWhile } from './wire_lease';
+import { serializedOpHint, promptPendingNow, PROMPT_PENDING_HINT } from './serialized_op_gate';
+import { parseArticleTitle } from './comment_parse';
 import { listPushTarget, listPushFactsOf, sameListPushTarget } from './list_push';
 
 function isLiveScreen(buf) {
@@ -114,6 +116,7 @@ const MSG = {
   cancelled: '長推文已取消',
   screenChanged: '畫面已變更',
   articleMoved: '文章位置已變動',
+  articleChanged: '畫面已經換成別篇文章',
   cursorUnreadable: '讀不出游標所在的文章',
   aidUnreadable: '讀不到文章代碼',
   unknownScreen: '看不出現在的畫面',
@@ -199,6 +202,7 @@ LongPushSession.prototype = {
     // aid 由 aidNavigation.resolvePostAid 提供（重新定位用的權威鍵）；
     // author/subject 是列表上比對得到的欄位（bbs.c#readdoent 只印這些）。
     this._anchor = null;
+    this._headKey = null; // 探路那一刻的文章檔頭（_articleHeadKey）
     this._relocations = 0;
     // 按 Q 會把使用者踢出文章（view_postinfo 也 return FULLUPDATE），收工回文章
     // 時要把閱讀位置還回去。來源是閱讀紀錄的書籤（_bookmark，reading_record）。
@@ -394,6 +398,7 @@ LongPushSession.prototype = {
     recordFor(this._core).releaseExternal();
     this._armed = {
       anchor: this._anchor,
+      headKey: this._headKey,
       readLineIndex: this._readLineIndex,
       bookmark: this._bookmark,
       startedInArticle: this._startedInArticle,
@@ -461,6 +466,14 @@ LongPushSession.prototype = {
     // 官方推文實況（pageState 也是 3）：推完留在實況、不回列表，取 AID 的 Q 在實況裡是「離開」
     // ⇒ 整套流程的前提都不成立。留言請用實況自己的 X（long_push_gate.longPushAvailable 同規）。
     if (isLiveScreen(this._termBuf)) return false;
+    // 別的多步序列還在線上（分享／複製連結按 Q 途中、AI 助理讀文章…）：X／Q 會插進它的步驟之間，
+    // 它剩下的鍵就落在別的畫面上（列表上的 ⏎ 開成別篇）。工具列、右鍵選單、手機「更多」、推文列的
+    // Enter 都不經過鍵盤／滑鼠的閘門，只有這裡擋得到。自己這時沒佔線（busy 上面擋掉了）。
+    if (serializedOpHint(this._core)) return false;
+    // PTT 正在等使用者輸入（自己在原生畫面打留言、文章裡的 / 搜尋、: 跳行；pageState 黏在文章）：X 會
+    // 打進他的字裡，收尾的 ^C、y⏎ 再把整份草稿放棄掉。startFromList／dismissListMenu 不加這道：
+    // 它們接手的就是 PTT 開著的那個 prompt。
+    if (promptPendingNow({ buf: this._termBuf })) return false;
     this._reset();
     this._armedLost = false;
     this._phase = 'preflight';
@@ -494,6 +507,15 @@ LongPushSession.prototype = {
       this._finish({ kind: 'fail', message: MSG.disconnected, keepRest: true });
       return false;
     }
+    // 輸入框開著時線路是空的（active=false）：外部連結跳文、AI 助理都可能把畫面帶走。別的序列還在跑、
+    // PTT 在等輸入、或畫面已經是別篇 ⇒ 一個鍵都不送（X 會推到別篇），打好的字交給錯誤框。
+    const refused = promptPendingNow({ buf: this._termBuf })
+      ? PROMPT_PENDING_HINT
+      : serializedOpHint(this._core) || (this._articleReplaced(armed) ? MSG.articleChanged : null);
+    if (refused) {
+      this._refuseStart(refused);
+      return false;
+    }
     this._maxBytes = (armed && armed.maxBytes) || o.maxBytes || pushMaxBytes({});
     this._recount();
     if (!this._total) return false;
@@ -516,7 +538,8 @@ LongPushSession.prototype = {
           : null;
       this._fieldWidth = (armed.screen && armed.screen.fieldWidth) || null;
       this._modern = !!(armed.screen && armed.screen.modern);
-      const landed = armed.landedInArticle;
+      // 期間被帶到列表 ⇒ X 推的是游標那篇，要先看清楚再過守門。
+      const landed = armed.landedInArticle && this._termBuf.pageState === PAGE_STATE.READING;
       this.disarm();
       this._prologue();
       // 探完路人已經回到文章 ⇒ X 推的就是這篇，沒有歧義。回不去（reopen 失敗）
@@ -534,6 +557,40 @@ LongPushSession.prototype = {
     this._prologue();
     this._enqueueResolveAid();
     return true;
+  },
+
+  // 送出前就停手：一個鍵都沒送、畫面不是我們的 ⇒ 不收外部導覽（_finish 的 releaseExternal 會動到
+  // 別人正在跑的序列），只放手並把內容還給使用者。
+  _refuseStart: function(message) {
+    const rest = this._rest();
+    this.disarm();
+    this._phase = 'idle';
+    this._reset();
+    if (this.onResult)
+      this.onResult({
+        blocked: true,
+        phase: 'sending',
+        source: 'client',
+        message: message,
+        reason: null,
+        sent: 0,
+        rest: rest,
+        fromList: false
+      });
+  },
+
+  // 文章檔頭三列（作者／標題／時間）；第二列不是標題列 ⇒ null（捲到中間、列表、沒有檔頭的公告）。
+  // 跟探路那一刻比對用原文，不用 _anchor：那個會被 #AID 重新定位換成列表上的作者（轉錄文不同人）。
+  _articleHeadKey: function() {
+    const rows = this._articleHeadRows();
+    if (!rows || rows.length < 3 || !parseArticleTitle(rows[1])) return null;
+    return rows.slice(0, 3).map((t) => String(t).trimEnd()).join('\n');
+  },
+
+  _articleReplaced: function(armed) {
+    if (!armed || !armed.headKey || this._termBuf.pageState !== PAGE_STATE.READING) return false;
+    const now = this._articleHeadKey();
+    return now !== null && now !== armed.headKey;
   },
 
   // P90：列表上 PTT 已經畫出推文類型選單（使用者自己按的 X），底部推文列按送出時從這裡接手。
@@ -630,6 +687,7 @@ LongPushSession.prototype = {
     if (this._phase === 'preflight') {
       this._takeBookmark();
       this._anchor = articleAnchor(this._articleHeadRows());
+      this._headKey = this._articleHeadKey();
     }
     // 把**真的**原生畫面放到台面上再開始驅動它：文章好讀的 functionMode 是既有的
     // 即時鏡像機制（先例 deep_link_controller / aid_navigation），列表好讀則停到

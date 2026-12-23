@@ -1574,7 +1574,7 @@ export class ScreenController {
       // 原PO 裸文字（ann.opBare，畫面上沒有 id）：用 annotation 認出的 id 重認同一列。
       const regions = modernCommentCardRegions(
         chars,
-        ann.opBare ? ann.userid : null,
+        ann.opBare ? ann.opName || ann.userid : null,
       );
       return regions ? buildModernCommentCard({ ...o, regions }) : null;
     }

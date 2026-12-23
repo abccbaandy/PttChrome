@@ -207,6 +207,11 @@ export function parseContentDenied(rowTexts, rows) {
 const MODERN_LINE_PROMPT_RE = /^請輸入(?:留言|推文) \(Tab\/Ctrl-I 改為多行\)\s*$/;
 // 多行文字區的提示（bbs.c#comment 的 prompt）。畫在文字區上方，列號隨行數變。
 const MODERN_AREA_PROMPT_RE = /^請輸入(?:留言|推文) \(Enter換行, \^Y刪行, \^X送出, \^C取消\)\s*$/;
+// 同一個 vtextarea 的其他用途（bbs.c#report_post「請輸入檢舉理由」、psb.c#pvcm_cmd_edit「請編輯留言內容」、
+// poll.c「請問您對這次投票有什麼寶貴的意見？(最多三行)」（沒有 ^C取消）、預設的「請輸入內容」）：說明的按鍵串
+// 都一樣。只給 term_buf.promptKind 用（使用者正在打字 ⇒ 不替他送鍵）；classifyPushScreen 不認這些，
+// 長推文在那裡不可以當成留言流程來收尾。
+const TEXT_AREA_PROMPT_RE = /^請\S.* \(Enter換行, \^Y刪行, \^X送出(?:, \^C取消)?\)\s*$/;
 // vta_ask（單行模式按 Enter 之後，畫在底列的上一列）。
 const MODERN_CONFIRM_TEXT = '確定要送出嗎？[y/N]:';
 // 多行文字區 ^X 之後的 vans（底列）。
@@ -264,8 +269,12 @@ function hasModernAreaPrompt(rowTexts, n) {
   return false;
 }
 
-export function isModernAreaPromptRow(rowText) {
+function isModernAreaPromptRow(rowText) {
   return MODERN_AREA_PROMPT_RE.test(String(rowText || ''));
+}
+
+export function isTextAreaPromptRow(rowText) {
+  return TEXT_AREA_PROMPT_RE.test(String(rowText || ''));
 }
 
 // server 這一幀在等我們做什麼？rowTexts ＝ 原生 24 列的純文字（facts.rowTexts）。

@@ -545,10 +545,10 @@ AidNavigation.prototype = {
   // 不必等好讀開著。
   // opts.quietLanding：落地不閃「已跳至 #AID」（只收掉進度提示），見 _landHint。
   // 原生文章（含好讀切到原生鏡像）也畫 #AID 連結、F9／「← 返回」、雙欄閱讀左欄、agent
-  // 工具都不看畫面上有沒有 prompt：使用者按出「:」跳行、「/」搜尋、X 推文型別選單之後
-  // 還按得到。出發的第一個鍵（離開文章的 q／Q、逃生前導的 ←）會被打進輸入欄、或被型別
+  // 工具（含用 AID 開文的 startExternal）都不看畫面上有沒有 prompt：使用者按出「:」跳行、「/」搜尋、
+  // X 推文型別選單之後還按得到。出發的第一個鍵（離開文章的 q／Q、逃生前導的 ←）會被打進輸入欄、或被型別
   // 選單當成「推」⇒ 本幀有 prompt 就不出發（同 submitSerializedSteps）。外部連結
-  // （startExternal）由 DeepLinkController._canNavigate 收著等下一次 settle；重整
+  // 先由 DeepLinkController._canNavigate 收著等下一次 settle，不會走到這裡才被擋；重整
   // （refresh）的 refreshTargetFromFacts 遇輸入欄就不給目標；回到原處（startResume）
   // 從新登入的畫面出發。
   _cannotStart: function() {
@@ -714,6 +714,7 @@ AidNavigation.prototype = {
   startExternal: function(aid, board, onEnd, opts) {
     if (this.active) return false;
     if (!aid || !board) return false;
+    if (this._cannotStart()) return false;
     const rr = recordFor(this._core);
     const bm = rr.begin('deep-link-jump', this._ctx());
     // 收尾交回閱讀紀錄：從首頁儀表板出發的，回到首頁時捲回原處（其餘畫面的決策都是不動）。

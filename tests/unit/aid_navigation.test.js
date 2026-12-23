@@ -17,7 +17,7 @@ import {
 } from "../../src/js/aid_navigation";
 import { subjectOfListText } from "../../src/js/list_session";
 import { parseStatusRow } from "../../src/js/string_util";
-import { serializedOpHint } from "../../src/js/serialized_op_gate";
+import { serializedOpHint, PROMPT_PENDING_HINT } from "../../src/js/serialized_op_gate";
 import { fnToAid } from "../../src/js/aid_codec";
 
 vi.useFakeTimers();
@@ -2951,6 +2951,18 @@ describe("isJumpingTo（連點的第二下認得出是同一篇）", () => {
     nav.startBoard("Android");
     expect(nav.active).toBe(true);
     expect(nav.isJumpingTo("Android", "1gIeu-3A")).toBe(false);
+  });
+});
+
+// AI 助理用 AID 開文走 startExternal：跟 startNum／startPinned 一樣，第一個鍵會打進使用者正在輸入的欄位。
+describe("startExternal 出發前的守門", () => {
+  test("PTT 正在等使用者輸入 ⇒ 不出發、不送鍵、提示先完成輸入", () => {
+    const { nav, sent, hints, termBuf } = makeHarness({ pageState: 3, articleBoard: "C_Chat" });
+    termBuf.isPromptPending = () => true;
+    expect(nav.startExternal("1gIeu-3A", "Android")).toBe(false);
+    expect(nav.active).toBe(false);
+    expect(sent).toEqual([]);
+    expect(hints).toEqual([PROMPT_PENDING_HINT]);
   });
 });
 
