@@ -119,7 +119,7 @@ function activeNotificationTexts(text, pkg) {
   return String(text || '')
     .split(/^\s*NotificationRecord\(/m)
     .slice(1)
-    .filter((r) => new RegExp(`\\bpkg=${pkg.replace(/\./g, '\\.')}(?![\\w.])`).test(r.split('\n')[0]))
+    .filter((r) => (/\bpkg=([\w.]+)/.exec(r.split('\n')[0]) || [])[1] === pkg)
     .map((r) => (/android\.text=\w+ \((.*)\)/.exec(r) || [])[1] || '');
 }
 
