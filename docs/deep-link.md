@@ -135,7 +135,8 @@ rewrite: https://abccbaandy.github.io/PttChrome/#$1
 ## 排程（`DeepLinkController`）
 
 ```
-request(target) → _canNavigate() ? _dispatch : _hold（存記憶體，等 screenSettled）
+request(target) → 正在跳往同一篇（aidNavigation.isJumpingTo）? 'already'（不送、不收，連點的第二下）
+                : _canNavigate() ? _dispatch : _hold（存記憶體，等 screenSettled）
 _canNavigate  = connectState===1 && _loggedIn && !aidNavigation.active && !serializedOpHint(core) && !promptPendingNow(buf)
 _loggedIn     = 這次連線的 screenSettled 看過 row0 是主功能表（`aid_navigation.isMainMenuRow`，【X】與 ` X ` 兩種形狀都吃）
 _dispatch     = autoLogin.stop()

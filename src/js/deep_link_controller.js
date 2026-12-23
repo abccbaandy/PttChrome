@@ -48,7 +48,8 @@ export function DeepLinkController(core, view, termBuf) {
 
 DeepLinkController.prototype = {
   // 外部入口（啟動時的 URL、hashchange、PWA launchQueue、其他分頁的交接）。
-  // 回傳 'navigating'（已經開跳）或 'pending'（收下了，等登入）。
+  // 回傳 'navigating'（已經開跳）、'pending'（收下了，等登入／等別的操作做完）或
+  // 'already'（正在跳往同一篇，不再送）。
   //
   // opts.source === 'handoff'：**別的分頁**把連結交給我們（deep_link_entry 的
   // serveHandoff）。那代表使用者的眼睛在另一個分頁上，這個分頁得主動出聲；其餘
@@ -67,6 +68,12 @@ DeepLinkController.prototype = {
     if (opts && opts.source === 'handoff' && this._view &&
         this._view.notifyDeepLinkHandoff)
       this._view.notifyDeepLinkHandoff(target);
+    // 連點兩下：第一下已經在跳這一篇。照「正在忙」收著的話，落地後會對同一篇再跳一次。
+    const nav = this._core.aidNavigation;
+    if (nav && nav.isJumpingTo && nav.isJumpingTo(target.board, target.aid)) {
+      this._pending = null;
+      return 'already';
+    }
     if (this._canNavigate()) {
       this._pending = null;
       return this._dispatch(target, opts) ? 'navigating' : this._hold(target);

@@ -383,6 +383,8 @@ export function AidNavigation(core, view, termBuf, queue, history) {
   holdWireWhile(core, 'aidNavigation', function() {
     return aidNavigationWireHint(self);
   });
+  // 目前（或上一輪）的 run，只給 isJumpingTo 問；要搭配 active 看。
+  this._run = null;
   // 目前這一輪是 refresh()（失敗訊息與收尾不同於跳文）。
   this._refreshing = false;
   // 目前這一輪是 startResume()（斷線重連後回到原處）。
@@ -1088,8 +1090,16 @@ AidNavigation.prototype = {
 
   // Shared entry for every run: lock input, put the REAL native screen on
   // screen, then pick the fast (in-article s) or slow (escape preamble) path.
+  // 正在跳往這一篇嗎（連點的第二下、同一條連結又送進來）。終點是同一篇就算，不分從哪個入口出發。
+  isJumpingTo: function(board, aid) {
+    if (!this.active || !this._run || !board || !aid) return false;
+    const t = this._run.target;
+    return t.kind === 'aid' && t.aid === aid && String(t.board).toLowerCase() === String(board).toLowerCase();
+  },
+
   _begin: function(run) {
     this.active = true;
+    this._run = run;
     this._updateBackButton(); // active → hidden: no second run mid-flight
     // Claim the leaveCurrentPost that our own landing will produce — see
     // noteLeftPost. Armed here (not on success) so a failed run's exit is

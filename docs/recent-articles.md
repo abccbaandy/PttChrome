@@ -72,6 +72,7 @@ pref `enableRecentArticles`，預設開。
 - 使用者自己按的 ⇒ 不在安全模式名單內（同「設為全部已讀」）。
 
 ## 接著上次讀到的地方
+- **連點同一篇**：`request` 回 `'already'`（已經在跳那一篇）⇒ `open` 不動第一下設好的 `_resume`。
 
 pref `resumeRecentArticles`（設定 → 一般，在「最近讀過／稍後閱讀」下面），預設開；只捲視口 ⇒ 不在安全模式名單內。
 

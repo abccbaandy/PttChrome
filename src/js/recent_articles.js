@@ -651,6 +651,8 @@ RecentArticles.prototype = {
     // 落地不閃「已跳至 #AID」（P51）：開回自己清單上的那篇，文章出現就是回應；讀到一半的
     // 還有頂端「接著上次讀到的地方」，兩張提示疊在內文上（手機一上一下）只是噪音。
     const res = dl.request({ board: entry.board, aid: entry.aid }, { quietLanding: true });
+    // 連點的第二下：第一下設好的「接著讀」還在等落地，不要動它。
+    if (res === 'already') return true;
     const key = recentKey(entry.board, entry.aid);
     const line = key ? this.savedLine(key) : null;
     this._resume =
