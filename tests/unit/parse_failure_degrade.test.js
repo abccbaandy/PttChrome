@@ -53,6 +53,7 @@ import { classifyPushScreen, parseContentDenied } from "../../src/js/push_screen
 import { isChatWindowScreen } from "../../src/js/waterball_reply";
 import { chatWindowRows, chatRoomRows } from "./fixtures/chat_window_rows";
 import { MAIL_LIST_ROWS, MAIL_HEADER_ROW, MAIL_ITEM_ROWS } from "./fixtures/mail_list_rows";
+import { isEditorFooter } from "../../src/js/screen_captions";
 import { isEssenceListRows, parseEssenceRow } from "../../src/js/essence_list";
 import { ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
 import { isClassRootRows, parseClassRootRow } from "../../src/js/class_root";
@@ -903,6 +904,25 @@ describe("列表好讀 session：認不出 ⇒ 原生", () => {
       }
     );
   }
+});
+
+describe("編輯器底列：要素缺一就不認（認錯會把使用者的字送進別的畫面）", () => {
+  const BOX = "(^Z)說明║插入│aipr║  1:  1 ";
+  test("對照組：一般與 Markdown 兩種 caption 都認得", () => {
+    expect(isEditorFooter(" 編輯文章  (^X)檔案處理 (^G)格式       " + BOX)).toBe(true);
+    expect(isEditorFooter(" 編輯 Markdown  (^X)檔案處理 (^G)格式  " + BOX)).toBe(true);
+  });
+  test.each([
+    ["Markdown 沒有右側狀態框", " 編輯 Markdown 的心得分享"],
+    ["Markdown 狀態框沒有行:欄", " 編輯 Markdown  (^X)檔案處理     ║插入│aipr║"],
+    ["caption 只剩「編輯」", " 編輯  (^X)檔案處理 (^G)格式  " + BOX],
+    ["caption 改成別的格式", " 編輯 HTML  (^X)檔案處理 (^G)格式  " + BOX],
+    ["caption 後面黏著別的字", " 編輯 Markdown格式  (^X)檔案處理  " + BOX],
+    ["caption 不在列首", " 預覽 編輯 Markdown  (^X)檔案處理  " + BOX],
+    ["文章狀態列", "  瀏覽 第 1/2 頁 ( 50%)  目前顯示: 第 01~22 行  (h)說明 (←)離開 "],
+  ])("%s ⇒ 不認", (_n, row) => {
+    expect(isEditorFooter(row)).toBe(false);
+  });
 });
 
 describe("手機精華區卡片（P88）：認不出 ⇒ 照舊格線（不畫卡片、點擊照原生）", () => {
