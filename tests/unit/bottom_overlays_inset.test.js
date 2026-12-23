@@ -42,17 +42,17 @@ test("T2 說明列與輸入框排在底部 inset 上方", () => {
   expect(view._listInputWrap.getBoundingClientRect().bottom).toBeLessThanOrEqual(coveredLine());
 });
 
-test("圖片上傳的進度／結果卡（兩種）排在底部 inset 上方", () => {
-  for (const cls of ["ImageUploadCard", "ImageUploadCard ImageUploadCard--notice"]) {
-    const card = document.createElement("div");
-    card.className = cls;
-    card.style.height = "80px";
-    document.body.appendChild(card);
-    try {
-      expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(coveredLine());
-    } finally {
-      card.remove();
-    }
+test("圖片上傳的卡片（失敗／進度／結果疊一欄）排在底部 inset 上方", () => {
+  const stack = document.createElement("div");
+  stack.className = "ImageUploadStack";
+  stack.innerHTML = '<div class="ImageUploadCard" style="height:80px"></div>'.repeat(2);
+  document.body.appendChild(stack);
+  try {
+    const [a, b] = [...stack.children].map((el) => el.getBoundingClientRect());
+    expect(b.bottom).toBeLessThanOrEqual(coveredLine());
+    expect(a.bottom).toBeLessThanOrEqual(b.top);
+  } finally {
+    stack.remove();
   }
 });
 

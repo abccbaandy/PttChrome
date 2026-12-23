@@ -70,6 +70,17 @@ LongPushModal **不註冊**——註冊了會判成 `target` 卻沒東西可插�
   **不可**改成 `view.conn.send`。**不補 Enter**，送不送由使用者決定。
 - 多檔：空白分隔、整批結束才插入一次（`formatInsertText`）。
 
+## 失敗與重試
+
+- 狀態分兩份：`_state.failed`（有失敗的卡片，**不自動收**）與 `_state.notice`（全部成功／「上一批還在上傳」／複製／插入單筆，6 秒收）。
+  兩張與進度卡疊在 `.ImageUploadStack` 一欄 ⇒ 6 秒的提示不會把還能重試的卡片蓋掉或換掉。
+- 可不可以重試＝那筆 failure **帶不帶 `file`**：`_runQueue` 裡失敗的（network／timeout／http_*／invalid_response／圖床原文）都帶；
+  `pickUploadFiles` 擋下的（type／size）不帶。不要改成比對原因字串：圖床的訊息是任意文字。
+- 「重試」（`retryFailed`）只把帶 `file` 的再丟進同一條 `_runQueue`；其他原因留在卡片上，傳完與新結果併成一張。
+  只插入這一輪的網址，之前成功的不重插。**不自動重傳**：逾時／回應異常時圖床可能已經收到，重傳會多一份。
+- 只有被擋下的檔（沒有新上傳）⇒ 併進現有卡片，不丟掉留著的檔案。
+- 檔案只在記憶體；按 ✕、開始新的上傳就放掉。
+
 ## 入口
 
 | 入口 | 接線點 |
@@ -107,6 +118,7 @@ DeepLinkHandoffAlert 輪流獨占（共用同一個 react root cache），上傳
 - `tests/unit/image_upload.test.js`（決策表、驗檔、回應解析）
 - `tests/unit/upload_history.test.js`（順序／去重／上限／壞 JSON）
 - `tests/unit/image_upload_panel.test.jsx`（渲染、`nomouse_command` 守護、`isUploadLayerTarget`）
+- `tests/unit/image_upload_retry.test.js`（重試只傳失敗的、失敗卡不自動收、✕ 後放掉檔案、不被別的提示蓋掉）
 - `tests/unit/long_push_modal.test.jsx`（註冊／解除目標、插在游標處、貼上轉給 `tryClipboardImage`）
 - `tests/e2e/offline/long_push_image_upload.offline.spec.js`：modal 開著時拖圖 → 網址進
   Textarea、**stub WS 一個 byte 都沒送**、點「開啟上傳紀錄」modal 不關

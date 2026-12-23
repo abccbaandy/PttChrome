@@ -19,14 +19,106 @@ export const uploadErrorText = (reason) => {
   return known.indexOf(String(reason)) >= 0 ? i18n(key) : String(reason);
 };
 
-// 拖曳遮罩／上傳進度／結果提示。三者都是**非 modal** 浮層：終端機要能繼續打字，
+// 三種目的地（image_upload.js#decideInsertMode）：頁面上的輸入框（長推文）／終端機／剪貼簿。
+const insertedText = (mode) =>
+  mode === "target"
+    ? i18n("imageUpload_insertedTarget")
+    : mode === "send"
+      ? i18n("imageUpload_insertedSend")
+      : i18n("imageUpload_insertedClipboard");
+
+// 按卡片上的按鈕不搶焦點：手機軟鍵盤不收起來、長推文輸入框的游標還在。
+// 只擋按鈕，網址文字照樣選得起來。
+const keepFocus = (e) => {
+  if (e.target.closest("button")) e.preventDefault();
+};
+
+const ResultCard = ({
+  title,
+  color,
+  where,
+  urls,
+  failures,
+  onRetry,
+  onOpenPanel,
+  onClose,
+}) => (
+  <Alert
+    color={color}
+    className="ImageUploadCard ImageUploadCard--notice nomouse_command"
+    withCloseButton
+    onClose={onClose}
+    onMouseDown={keepFocus}
+    closeButtonLabel={i18n("imageUpload_close")}
+    title={title}
+  >
+    {where && (
+      <Text size="xs" className="nomouse_command">
+        {where}
+      </Text>
+    )}
+    {urls && urls.length > 0 && (
+      <Text size="xs" className="ImageUploadCard__Urls nomouse_command">
+        {urls.join(" ")}
+      </Text>
+    )}
+    {failures && failures.length > 0 && (
+      <ul className="ImageUploadCard__Failures nomouse_command">
+        {failures.map((f, i) => (
+          <li key={i} className="nomouse_command">
+            {f.name ? f.name + "：" : ""}
+            {uploadErrorText(f.reason)}
+          </li>
+        ))}
+      </ul>
+    )}
+    {onRetry && (
+      <Text size="xs" mt={4} className="ImageUploadCard__Hint nomouse_command">
+        {i18n("imageUpload_retryHint")}
+      </Text>
+    )}
+    <Group gap="xs" mt="xs" className="nomouse_command">
+      {onRetry && (
+        <Button
+          size="compact-xs"
+          color="red"
+          className="ImageUploadCard__Retry nomouse_command"
+          onClick={onRetry}
+        >
+          {i18n("imageUpload_retry")}
+        </Button>
+      )}
+      <Button
+        size="compact-xs"
+        variant="light"
+        className="nomouse_command"
+        onClick={onOpenPanel}
+      >
+        {i18n("imageUpload_openHistory")}
+      </Button>
+    </Group>
+  </Alert>
+);
+
+const failedTitle = ({ urls, failures }) =>
+  urls.length
+    ? i18n("imageUpload_partial")
+        .replace("{n}", () => String(urls.length))
+        .replace("{m}", () => String(failures.length))
+    : i18n("imageUpload_failed");
+
+// 拖曳遮罩／上傳進度／結果提示。都是**非 modal** 浮層：終端機要能繼續打字，
 // 而且插入動作本來就需要焦點留在終端機（見 docs/image-upload.md）。
+// failed（不自動收）、進度、notice（6 秒）會同時在 ⇒ 疊成一欄，誰也不蓋住誰。
 export const ImageUploadOverlay = ({
   dragging,
   uploading,
   notice,
+  failed,
   onOpenPanel,
   onDismiss,
+  onRetry,
+  onDismissFailed,
 }) => (
   <div className="nomouse_command">
     {dragging && (
@@ -41,70 +133,55 @@ export const ImageUploadOverlay = ({
         </div>
       </div>
     )}
-    {uploading && (
-      <Paper
-        shadow="md"
-        p="sm"
-        withBorder
-        className="ImageUploadCard nomouse_command"
-      >
-        <Text size="sm" className="nomouse_command">
-          {i18n("imageUpload_uploading")} {uploading.index}/{uploading.total}
-          {uploading.filename ? " — " + uploading.filename : ""}
-        </Text>
-        <Progress
-          value={uploading.percent}
-          size="sm"
-          mt="xs"
-          className="nomouse_command"
-        />
-      </Paper>
-    )}
-    {notice && (
-      <Alert
-        color={notice.type === "success" ? "teal" : "red"}
-        className="ImageUploadCard ImageUploadCard--notice nomouse_command"
-        withCloseButton
-        onClose={onDismiss}
-        closeButtonLabel={i18n("imageUpload_close")}
-        title={
-          notice.type === "success"
-            ? // 三種目的地（image_upload.js#decideInsertMode）：頁面上的輸入框
-              // （長推文）／終端機／剪貼簿。
-              notice.mode === "target"
-              ? i18n("imageUpload_insertedTarget")
-              : notice.mode === "send"
-                ? i18n("imageUpload_insertedSend")
-                : i18n("imageUpload_insertedClipboard")
-            : i18n("imageUpload_failed")
-        }
-      >
-        {notice.urls && notice.urls.length > 0 && (
-          <Text size="xs" className="ImageUploadCard__Urls nomouse_command">
-            {notice.urls.join(" ")}
-          </Text>
+    {(failed || uploading || notice) && (
+      <div className="ImageUploadStack nomouse_command">
+        {failed && (
+          <ResultCard
+            title={failedTitle(failed)}
+            color="red"
+            where={failed.urls.length ? insertedText(failed.mode) : null}
+            urls={failed.urls}
+            failures={failed.failures}
+            onRetry={failed.failures.some((f) => f.file) ? onRetry : null}
+            onOpenPanel={onOpenPanel}
+            onClose={onDismissFailed}
+          />
         )}
-        {notice.failures && notice.failures.length > 0 && (
-          <ul className="ImageUploadCard__Failures nomouse_command">
-            {notice.failures.map((f, i) => (
-              <li key={i} className="nomouse_command">
-                {f.name ? f.name + "：" : ""}
-                {uploadErrorText(f.reason)}
-              </li>
-            ))}
-          </ul>
-        )}
-        <Group gap="xs" mt="xs" className="nomouse_command">
-          <Button
-            size="compact-xs"
-            variant="light"
-            className="nomouse_command"
-            onClick={onOpenPanel}
+        {uploading && (
+          <Paper
+            shadow="md"
+            p="sm"
+            withBorder
+            className="ImageUploadCard nomouse_command"
           >
-            {i18n("imageUpload_openHistory")}
-          </Button>
-        </Group>
-      </Alert>
+            <Text size="sm" className="nomouse_command">
+              {i18n("imageUpload_uploading")} {uploading.index}/
+              {uploading.total}
+              {uploading.filename ? " — " + uploading.filename : ""}
+            </Text>
+            <Progress
+              value={uploading.percent}
+              size="sm"
+              mt="xs"
+              className="nomouse_command"
+            />
+          </Paper>
+        )}
+        {notice && (
+          <ResultCard
+            title={
+              notice.type === "success"
+                ? insertedText(notice.mode)
+                : i18n("imageUpload_failed")
+            }
+            color={notice.type === "success" ? "teal" : "red"}
+            urls={notice.urls}
+            failures={notice.failures}
+            onOpenPanel={onOpenPanel}
+            onClose={onDismiss}
+          />
+        )}
+      </div>
     )}
   </div>
 );

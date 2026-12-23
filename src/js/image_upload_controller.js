@@ -45,7 +45,11 @@ export function ImageUploadController(core) {
   this._state = {
     dragging: false,
     uploading: null, // { index, total, filename, percent }
-    notice: null,    // { type:'success'|'error', mode, urls, failures }
+    notice: null,    // { type:'success'|'error', mode, urls, failures }，NOTICE_MS 自己收
+    // 有失敗的那張卡：{ mode, urls, failures:[{ name, reason, file? }] }，不自動收。
+    // 帶 file 的＝連線或圖床問題，可以重試；沒帶的（type／size）重試也沒用。
+    // 檔案只留在這裡，卡片收掉（✕／新的上傳）就放掉。
+    failed: null,
     panelOpen: false,
     history: readHistory(),
     removed: [],     // 剛移除、還能復原的（removed_rows.js）
@@ -201,8 +205,8 @@ ImageUploadController.prototype.uploadFiles = function(fileList) {
   if (!this.enabled()) return Promise.resolve();
   const picked = pickUploadFiles(fileList);
   if (!picked.accepted.length) {
-    if (picked.rejected.length)
-      this._notify({ type: 'error', urls: [], failures: picked.rejected });
+    // 不是新的上傳：併進現有的失敗卡，不把還能重試的檔案蓋掉。
+    if (picked.rejected.length) this._addFailures(picked.rejected);
     return Promise.resolve();
   }
   if (this._busy) {
@@ -210,9 +214,25 @@ ImageUploadController.prototype.uploadFiles = function(fileList) {
     this._notify({ type: 'error', urls: [], failures: [{ name: '', reason: 'busy' }] });
     return Promise.resolve();
   }
+  this._setState({ failed: null });
+  return this._start(picked.accepted, picked.rejected);
+};
+
+// 失敗卡的「重試」：只重傳帶 file 的那幾張；其他原因留在卡片上繼續看得到。
+ImageUploadController.prototype.retryFailed = function() {
+  const failed = this._state.failed;
+  if (!failed || this._busy || !this.enabled()) return Promise.resolve();
+  const files = failed.failures.filter(function(f) { return f.file; }).map(function(f) { return f.file; });
+  if (!files.length) return Promise.resolve();
+  const rest = failed.failures.filter(function(f) { return !f.file; });
+  this._setState({ failed: rest.length ? { mode: null, urls: [], failures: rest } : null });
+  return this._start(files, []);
+};
+
+ImageUploadController.prototype._start = function(files, rejected) {
   this._busy = true;
   const self = this;
-  return this._runQueue(picked.accepted, picked.rejected).then(
+  return this._runQueue(files, rejected).then(
     function() { self._busy = false; },
     function() { self._busy = false; }
   );
@@ -247,12 +267,23 @@ ImageUploadController.prototype._runQueue = async function(files, rejected) {
         at: Date.now()
       });
     } else {
-      failures.push({ name: file.name || '', reason: result.message || 'invalid_response' });
+      failures.push({ name: file.name || '', reason: result.message || 'invalid_response', file });
     }
   }
   this._setState({ uploading: null });
   const mode = urls.length ? this.insertUrls(urls) : null;
-  this._notify({ type: urls.length ? 'success' : 'error', mode, urls, failures });
+  if (failures.length || this._state.failed) {
+    this.dismissNotice(); // 「上一批還在上傳」已經過時
+    this._addFailures(failures, { mode, urls });
+  } else {
+    this._notify({ type: 'success', mode, urls, failures });
+  }
+};
+
+// 新的失敗排在前面，還沒按 ✕ 的舊原因接在後面。batch＝這一批的結果（沒給就沿用卡片上的）。
+ImageUploadController.prototype._addFailures = function(failures, batch) {
+  const prev = this._state.failed || { mode: null, urls: [], failures: [] };
+  this._setState({ failed: { ...prev, ...batch, failures: failures.concat(prev.failures) } });
 };
 
 // 插入的唯一入口（批次結束與面板的「插入」鈕共用）。回傳實際採用的模式。
@@ -355,6 +386,10 @@ ImageUploadController.prototype.dismissNotice = function() {
   this._setState({ notice: null });
 };
 
+ImageUploadController.prototype.dismissFailed = function() {
+  this._setState({ failed: null });
+};
+
 ImageUploadController.prototype._setState = function(patch) {
   this._state = { ...this._state, ...patch };
   this._render();
@@ -368,7 +403,7 @@ ImageUploadController.prototype._render = function() {
   const container = document.getElementById(CONTAINER_ID);
   if (!container) return;
   const s = this._state;
-  if (!s.dragging && !s.uploading && !s.notice && !s.panelOpen) {
+  if (!s.dragging && !s.uploading && !s.notice && !s.failed && !s.panelOpen) {
     unmountFrom(container);
     return;
   }

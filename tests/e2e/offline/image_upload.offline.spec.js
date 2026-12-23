@@ -179,6 +179,23 @@ test.describe('圖片上傳（離線）', () => {
     expect(await sentText(page)).toBe('');
   });
 
+  test('連不到圖床 ⇒ 卡片留著，按「重試」把網址送進推文列', async ({ page }) => {
+    await drawPushPrompt(page);
+    // 後註冊的 route 先跑：第一次上傳斷線，之後交回圖床 stub。
+    await page.route('**api-v1-t2-upload.urusai.cc**', (route) => route.abort(), { times: 1 });
+    await realDropFiles(page, ['a.png']);
+    const retry = page.locator('.ImageUploadCard__Retry');
+    await expect(retry).toBeVisible({ timeout: 15000 });
+    expect(await sentText(page)).toBe('');
+
+    await page.locator('#t').focus();
+    await retry.click();
+    // 按鈕不搶焦點：手機軟鍵盤不收、傳完可以直接接著打。
+    expect(await page.evaluate(() => document.activeElement.id)).toBe('t');
+    await expect.poll(() => sentText(page), { timeout: 15000 }).toBe('https://i.urusai.cc/img1.png');
+    await expect(retry).toHaveCount(0);
+  });
+
   // 回歸（2026-08-21「Ctrl+V 貼不上，Shift+Insert 正常」）：Ctrl+V 必須讓給瀏覽器。
   // unit（tests/unit/term_keyboard_paste.test.js）只能證明 TermKeyboard 回 false；
   // 「keydown 真的沒被 cancel、瀏覽器才生得出 paste 事件」這層要真瀏覽器＋完整
