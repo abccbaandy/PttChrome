@@ -1,15 +1,28 @@
 /* 可拖曳浮動面板（非阻擋，邊打字邊插入色彩/符號）。位置由 JS 拖曳改寫 inline
    top/left；初始值在元件 style 設定。 */
 /* top/left 由元件 state 以 inline style 控制（拖曳）；此處只定 fixed 與尺寸。
-   寬度 RWD：空間夠就變寬，但有上下限（min 340 / max 560），符號格會自動多排幾欄。 */
+   寬度 RWD：空間夠就變寬，但有上下限（min 340 / max 560），符號格會自動多排幾欄；
+   不超過視窗寬。高度同理，放不下時縮內容區（自己捲），標題列恆在。 */
 .InputHelperModal__Dialog {
   position: fixed;
   z-index: 1000;
-  width: clamp(340px, 40vw, 560px);
+  width: min(clamp(340px, 40vw, 560px), 100vw);
+  max-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+/* 手機：頂部 App Bar 與底部導覽疊在面板上面（mobile_layout.floatVerticalBounds 同一範圍）。 */
+.mobile-layout .InputHelperModal__Dialog {
+  max-height: calc(
+    100vh - 48px - var(--safe-top, 0px) - var(--term-bottom-inset, 0px)
+  );
 }
 
 .InputHelperModal__Header {
+  flex: none;
   cursor: move;
+  /* 觸控拖標題列＝拖面板，不讓瀏覽器接去捲頁。 */
+  touch-action: none;
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
 
@@ -17,6 +30,7 @@
   padding: 8px;
   /* 符號／表情清單可能很長 → 限高並捲動，避免面板撐到超出畫面。 */
   max-height: 70vh;
+  min-height: 0;
   overflow-y: auto;
 }
 

@@ -19,6 +19,8 @@ import {
   MOBILE_TOOLBAR_PX,
   mobileCtrlKey,
   clampFloatPos,
+  clampPanelPos,
+  floatVerticalBounds,
   loadFloatPos,
   saveFloatPos,
   FLOAT_TOOLS_DEFAULT_POS,
@@ -309,6 +311,31 @@ describe("MOBILE_KEYPAD_EXTRA_ROW（手機鍵盤打不出來的鍵）", () => {
   test("與前兩列不重複", () => {
     const names = [...MOBILE_KEYPAD_ROWS.flat(), ...MOBILE_KEYPAD_EXTRA_ROW].map((k) => k.key);
     expect(new Set(names).size).toBe(names.length);
+  });
+});
+
+describe("可拖曳面板的範圍（輸入小幫手）", () => {
+  const win = (mobile, vars = {}) => ({
+    innerHeight: 800,
+    document: {
+      body: { classList: { contains: (c) => mobile && c === "mobile-layout" } },
+      documentElement: { style: { getPropertyValue: (n) => vars[n] || "" } },
+    },
+  });
+
+  test("桌機＝整個視窗；手機扣掉 App Bar、上緣 safe-area 與底部導覽", () => {
+    const vars = { "--safe-top": "30px", "--term-bottom-inset": "56px" };
+    expect(floatVerticalBounds(win(false, vars))).toEqual({ top: 0, bottom: 800 });
+    expect(floatVerticalBounds(win(true, vars))).toEqual({ top: MOBILE_APPBAR_PX + 30, bottom: 744 });
+    expect(floatVerticalBounds(win(true))).toEqual({ top: MOBILE_APPBAR_PX, bottom: 800 });
+  });
+
+  test("夾回範圍內；在範圍內不動；放不下時對齊左上", () => {
+    const b = { vw: 400, top: 50, bottom: 700, w: 300, h: 200 };
+    expect(clampPanelPos({ top: 80, left: 60 }, b)).toEqual({ top: 80, left: 60 });
+    expect(clampPanelPos({ top: 900, left: 360 }, b)).toEqual({ top: 500, left: 100 });
+    expect(clampPanelPos({ top: -9, left: -9 }, b)).toEqual({ top: 50, left: 0 });
+    expect(clampPanelPos({ top: 80, left: 60 }, { ...b, w: 500, h: 900 })).toEqual({ top: 50, left: 0 });
   });
 });
 

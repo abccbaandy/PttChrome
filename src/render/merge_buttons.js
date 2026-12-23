@@ -17,8 +17,8 @@ import { el, applyStyle } from "./dom";
 import {
   FLOAT_TOOLS_DEFAULT_POS,
   KEYPAD_DRAG_THRESHOLD_PX,
-  MOBILE_APPBAR_PX,
   clampFloatPos,
+  floatVerticalBounds,
   loadFloatPos,
   saveFloatPos,
 } from "../js/mobile_layout";
@@ -72,11 +72,7 @@ export function createFloatingTools(storage, { onHidden } = {}) {
   // 手機：拖不進頂部 App Bar 底下（它疊在「⋯」上面，進去就抓不回來）。
   const limits = () => {
     const v = viewport();
-    if (!document.body.classList.contains("mobile-layout")) return v;
-    const safeTop = parseFloat(
-      document.documentElement.style.getPropertyValue("--safe-top"),
-    );
-    return { ...v, vh: v.vh - MOBILE_APPBAR_PX - (safeTop || 0) };
+    return { ...v, vh: v.vh - floatVerticalBounds().top };
   };
   // 畫面上實際離底多遠：被底部堆疊（工具列／推文列）往上推時比 pos.bottom 大。
   const shownBottom = () => {
