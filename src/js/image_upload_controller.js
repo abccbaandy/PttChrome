@@ -346,7 +346,10 @@ ImageUploadController.prototype.clearHistoryAll = function() {
   const current = readHistory();
   clearHistory();
   this._removed.clear();
-  if (current.length) this._cleared.add(CLEARED_KEY, current);
+  // 「復原」只有一個：上一批還能復原時再清一次，兩批併在一起，不然上一批（連同刪除連結）就沒了。
+  const prev = this._cleared.list.find(function(r) { return r.key === CLEARED_KEY; });
+  if (current.length)
+    this._cleared.add(CLEARED_KEY, prev ? restoreHistoryEntries(current, prev.item) : current);
   this._setState({ history: [] });
 };
 
