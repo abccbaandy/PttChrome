@@ -28,12 +28,14 @@
 |---|---|---|---|
 | title | `/` | b_lines | `搜尋標題: `／`增加條件 標題: `（MODE_SELECT） |
 | author | `a` | b_lines | `搜尋作者: `／`增加條件 作者: ` |
-| push | `Z` | b_lines | `搜尋推文數高於多少`（CONFIG_OLD_RECOMMEND 少了「 (<0則搜噓文數) 」）／`增加條件 推文數: `；LCECHO 欄寬 7，`atoi==0` 當取消 |
+| push | `Z` | b_lines | `搜尋推文數高於多少`（CONFIG_OLD_RECOMMEND 少了「 (<0則搜噓文數) 」）／`增加條件 推文數: `；LCECHO 欄寬 7，`atoi==0` 當取消。新留言系統（`read.c#ask_score_predicate`）：`搜尋留言數高於多少`／`搜尋推噓數高於多少`／`增加條件 留言數 `／`增加條件 推噓數 `，尾巴 `[C留言數 V推噓數]: ` |
 | board | `s` | 1（兩段式，row0 是反白標題） | `請輸入看板名稱(按空白鍵自動搜尋)`（`common.h` MSG_SELECT_BOARD；看板列表 `board_cmd_search_global` 同字串）；`VGET_ASCII_ONLY` |
 
 收尾：Enter 送出；取消＝Ctrl-C 或空字串（`vtuikit.c` 只認這兩個，**ESC 不是取消鍵**：KEY_ESC 非可列印 ⇒ bell）。
 
 ## 送出（`submitSearch`）
+
+推文數在新留言系統多一步：提示問的是留言數（先問哪一種看列表顯示哪一種）就先送 `V`（輸入欄裡的單鍵，不必 ⏎，`score_search_peek`）換成推噓數，**看到推噓數的提示才送數字**——意思跟舊的推文數相同，留言數也不收負號。已經是推噓數或舊系統就沒有這一步；換不過來 ⇒ 送 `^C` 收掉輸入欄，數字不送。
 
 兩步，第二步只在第一步 `expect`（prompt 幀）成立後才排；prompt 沒出現 ⇒ `onFail`，關鍵字**絕不送**（字母會落回列表按鍵）。
 - **PTT 正等著 prompt 時不出發**：`submitSearch`／`submitSerializedSteps`（F5 重整、找未讀、全部已讀、首頁抓我的最愛也走它）

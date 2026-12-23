@@ -41,6 +41,8 @@ export const vmsg = (msg) => " ◆ " + msg + "          [按任意鍵繼續]";
 export const LIST_FOOTER = " 文章選讀  (y)回應(X)推文(^X)轉錄 ";
 // more.c#live_check_repeat 的 vans（同一篇連開 10 次後，第 11 次開文前問）。
 export const LIVE_REPEAT_PROMPT = "要直接進入實況模式看新推文嗎？ [Y/n]: ";
+// 新留言系統的同一題（livepost.c：COMMENT_STR＝留言）。
+export const LIVE_REPEAT_PROMPT_MODERN = "要直接進入實況模式看新留言嗎？ [Y/n]: ";
 export const AID = "1_abcDEF";
 // 長推文綁定的那一篇，文章標頭與列表列都用它。
 export const ANCHOR_AUTHOR = "abcUser";

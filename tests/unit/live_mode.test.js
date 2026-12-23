@@ -48,6 +48,11 @@ describe("實況狀態列", () => {
     expect(parseLiveStatusRow(old)).toMatchObject({ received: 0, canComment: false });
   });
 
+  test("舊留言系統（COMMENT_STR＝推文）的「(X)推文」也算可以留言", () => {
+    const row = " 實況中 01:02 [+3]  (X)推文 (B)鈴聲[關閉] (T/M/S)調時 (←/q)離開   09/27 09:06 ";
+    expect(parseLiveStatusRow(row)).toMatchObject({ received: 3, canComment: true });
+  });
+
   test("pmore 狀態列、3c7d9af 舊版「實況 第 x 頁」、空列都不是", () => {
     expect(isLiveStatusRow("  瀏覽 第 1/3 頁 ( 50%)  目前顯示: 第 01~22 行 (y)回應")).toBe(false);
     expect(isLiveStatusRow("  實況 第 1/1 頁 (100%)  目前顯示: 第 01~07 行")).toBe(false);

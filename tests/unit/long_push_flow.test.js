@@ -30,6 +30,7 @@ import {
   PINNED_ANCHOR_ROW,
   OTHER_ROW,
   LIVE_REPEAT_PROMPT,
+  LIVE_REPEAT_PROMPT_MODERN,
   MODERN_INPUT,
   LEGACY_RATING_MENU,
   modernInputRows,
@@ -958,7 +959,10 @@ describe("送完之後的落地", () => {
   // 「要直接進入實況模式看新推文嗎？ [Y/n]: 」。長推文每段都要重開文章（探路一次、收工一次），
   // 推幾段就撞上它。那個 ⏎ 是我們替使用者按的、目的是「回到文章」⇒ 答 n 繼續開文；
   // 以前停在提示上等到逾時，畫面留著問題、使用者以為是長推文壞了。
-  test("重開文章時 PTT 問要不要進實況 → 答 n、照常回到文章", () => {
+  test.each([
+    ["看新推文嗎", LIVE_REPEAT_PROMPT],
+    ["看新留言嗎（新留言系統）", LIVE_REPEAT_PROMPT_MODERN],
+  ])("重開文章時 PTT 問要不要進實況（%s）→ 答 n、照常回到文章", (_n, prompt) => {
     const h = harness();
     h.session.start({ text: "內容", type: "push" });
     h.settle(TYPE_MENU);
@@ -966,7 +970,7 @@ describe("送完之後的落地", () => {
     h.settle(CONFIRM);
     h.settleList([OTHER_ROW(1233), ANCHOR_ROW(1234, true)], 1);
     expect(h.sent[h.sent.length - 1]).toBe("\r");
-    h.settle(LIVE_REPEAT_PROMPT, { kind: "other" });
+    h.settle(prompt, { kind: "other" });
     // vans 讀的是 vgets(buf, 3)：要帶 ⏎ 才送出；不是 n 就會進實況。
     expect(h.sent[h.sent.length - 1]).toBe("n\r");
     expect(h.session.active).toBe(true);

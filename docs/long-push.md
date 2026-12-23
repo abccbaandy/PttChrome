@@ -188,7 +188,7 @@ upstream `bbs.c#comment` 的 CONFIG_NEST 分支與 `vtuikit.c#vtextarea`（畫�
 
 **重開文章撞上實況提示 ⇒ 替使用者答 `n⏎`**（`open_prompt.isLiveRepeatPrompt`／`LIVE_REPEAT_DECLINE`）：
 `more.c#live_check_repeat` 數「同一篇連續開幾次」（每個 session、換篇歸零），滿 10 次的下一次開文前
-在列表殘影底列 vans「要直接進入實況模式看新推文嗎？ [Y/n]: 」。長推文每段都要開回去一次（探路一次、收工一次），
+在列表殘影底列 vans「要直接進入實況模式看新推文嗎？ [Y/n]: 」（新留言系統是「看新留言嗎」）。長推文每段都要開回去一次（探路一次、收工一次），
 推幾段就撞上。那個 `⏎` 是我們按的、目的就是回文章 ⇒ 答 n 繼續落地（答過計數歸零，同一趟只答一次，
 再問就當回不去）。使用者自己的開文（列表好讀、AID 跳文／重新整理）仍照 `open_prompt.js` 停手讓他答。
 守護 `long_push_flow.test.js`／`long_push_preflight.test.js`「要不要進實況」。

@@ -351,7 +351,7 @@ describe("classifyListBurst", () => {
 });
 
 // v5/M4 T4：水球/廣播指紋（protocol §9 outmsg：只寫底列（msg_occupied>0 時
-// 上移一列），該列以反白 ◆ 起頭）。caller 先排除 in-flight 交易再問。
+// 上移一列），該列從第 0 欄起是 ★寄件人，chat.c#format_msg_alert）。caller 先排除 in-flight 交易再問。
 describe("isWaterballSettle (T4 非請自來指紋)", () => {
   const rows = 24;
   const texts = msgRow => {
@@ -359,11 +359,11 @@ describe("isWaterballSettle (T4 非請自來指紋)", () => {
     Object.keys(msgRow).forEach(r => (t[r] = msgRow[r]));
     return t;
   };
-  test("底列 ◆userid 訊息 → true", () => {
+  test("底列 ★userid 訊息 → true", () => {
     expect(
       isWaterballSettle({
         changedRows: new Set([23]),
-        rowTexts: texts({ 23: " ◆someuser 安安你好" }),
+        rowTexts: texts({ 23: "★someuser 安安你好 " }),
         rows,
       })
     ).toBe(true);
@@ -372,7 +372,7 @@ describe("isWaterballSettle (T4 非請自來指紋)", () => {
     expect(
       isWaterballSettle({
         changedRows: new Set([22, 23]),
-        rowTexts: texts({ 22: "◆other 第二顆", 23: " ◆someuser 第一顆" }),
+        rowTexts: texts({ 22: "★other 第二顆 ", 23: "★someuser 第一顆 " }),
         rows,
       })
     ).toBe(true);
@@ -381,16 +381,16 @@ describe("isWaterballSettle (T4 非請自來指紋)", () => {
     expect(
       isWaterballSettle({
         changedRows: new Set([5, 23]),
-        rowTexts: texts({ 23: "◆someuser hi" }),
+        rowTexts: texts({ 23: "★someuser hi " }),
         rows,
       })
     ).toBe(false);
   });
-  test("底列非 ◆ 起頭 → false（一般 vmsg 訊息列）", () => {
+  test("底列非 ★ 起頭 → false（一般 vmsg 訊息列）", () => {
     expect(
       isWaterballSettle({
         changedRows: new Set([23]),
-        rowTexts: texts({ 23: "【功能鍵】按任意鍵繼續" }),
+        rowTexts: texts({ 23: " ◆ 抱歉, 禁止推文   [按任意鍵繼續]" }),
         rows,
       })
     ).toBe(false);

@@ -75,6 +75,9 @@ const SAVE_FILE_PROMPT_RE = /確定要儲存檔案嗎/;
 // 提示裡最後一個 [..]：getdata 慣例把預設答案寫在這裡（`[y/N]`、`[Q]`、`[S]`、`[0]`）。
 const DEFAULT_BRACKET_RE = /\[([^\[\]]{1,16})\][^\[\]]*$/;
 
+// 提示尾巴的 [..] 是切換鍵、不是預設答案：read.c#ask_score_predicate（新留言系統的 Z 搜尋），空答案＝取消。
+const SCORE_SEARCH_KEYS_RE = /\[C留言數 V推噓數\]:?\s*$/;
+
 // 圓括號的 y/n 選擇題：`(Y/n)`、`(y/N)`、`(Y/N/Q)`。只收 y/n[/q]，`(N:目錄)`、`(0-9)` 這類說明不算。
 // 方括號 `[..]` 沒命中時才看它（`(Y/N)？[N]` 以 `[N]` 為準）。
 const YES_NO_PAREN_RE = /\(\s*([yY])\s*\/\s*([nN])(?:\s*\/\s*[qQ])?\s*\)/g;
@@ -96,6 +99,7 @@ export function yesNoDefault(y, n) {
 export function emptyAnswerCommits(promptText) {
   const p = String(promptText == null ? '' : promptText);
   if (SAVE_FILE_PROMPT_RE.test(p)) return true;
+  if (SCORE_SEARCH_KEYS_RE.test(p)) return false;
   const m = DEFAULT_BRACKET_RE.exec(p);
   if (!m) {
     let yn = null;
