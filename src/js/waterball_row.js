@@ -50,12 +50,10 @@ const MENU_CURSOR_RE = /^ *[>●] *\([0-9A-Za-z]\)/;
 const CLASS_ROOT_CURSOR_RE = /^ {10}[>●]/;
 const LIST_CURSOR_RE = /^[>●]/;
 
-// PTT 列表／選單的游標在第幾列。平常就是 cur_y；cur_y 在底列時（水球、廣播的 outmsg 之後）改讀
-// 列首的游標記號（stuff.c#cursor_show，`>` 或 `●`：分類根第 10 欄、選單在 `(X)` 前、其餘第 0 欄）。
-// 找不到或不只一個 ⇒ -1（不知道，呼叫端不送鍵）。
-export function nativeCursorRow(buf) {
+// PTT 列表／選單的游標在第幾列，讀列首的游標記號（stuff.c#cursor_show，`>` 或 `●`：分類根第 10 欄、選單在
+// `(X)` 前、其餘第 0 欄）。找不到或不只一個 ⇒ -1（不知道，呼叫端不送鍵）。
+export function markedCursorRow(buf) {
   const last = buf.rows - 1;
-  if (buf.cur_y !== last) return buf.cur_y;
   const text = (y) => buf.getRowText(y, 0, buf.cols);
   const only = (re, from) => {
     let found = -1;
@@ -71,17 +69,30 @@ export function nativeCursorRow(buf) {
   return menu >= 0 ? menu : only(LIST_CURSOR_RE, 1);
 }
 
-// 點第 targetRow 列要送的鍵（移游標＋⏎）；不該送回 ''。
+// 終端機游標此刻真的停在那個記號上（cursor_show 收尾：`>` 停在記號上，`●` 停在它的右半）。
+export function cursorOnMark(buf) {
+  if (buf.cur_y === buf.rows - 1 || markedCursorRow(buf) !== buf.cur_y) return false;
+  const x = buf.cur_x;
+  return buf.getRowText(buf.cur_y, x, x + 1) === '>' || (x > 0 && buf.getRowText(buf.cur_y, x - 1, x + 1) === '●');
+}
+
+const isCoveredHelp = (buf) => isFooterWaterball(buf) && buf.getRowText(0, 0, buf.cols).indexOf(HELP_TITLE) >= 0;
+
+// 游標還停在底列（outmsg 之後）、列表還在 ⇒ 不知道 PTT 是不是在等輸入，要先把游標叫回來才能送 ↑↓⏎
+// （row_enter_sync.js）。說明選單除外（見 rowEnterKeys）。
+export function needsCursorSync(buf) {
+  return buf.cur_y === buf.rows - 1 && !isCoveredHelp(buf) && markedCursorRow(buf) >= 0;
+}
+
+// 點第 targetRow 列要送的鍵（移游標＋⏎）；不該送回 ''。游標在底列時算不出來，先問 needsCursorSync。
 export function rowEnterKeys(buf, targetRow) {
   if (!(targetRow >= 0)) return '';
   // 說明選單（psb.c#cmd_show_help_layers_inner）：沒綁的鍵一律離開 ⇒ 不能墊 F12。游標還在底列
   // （可能在等）就只送 Home：關掉水球，或把游標放回第一項，下一次點就算得出來。
   const covered = isFooterWaterball(buf);
-  const help = covered && buf.getRowText(0, 0, buf.cols).indexOf(HELP_TITLE) >= 0;
-  if (help && buf.cur_y === buf.rows - 1) return KEY_HOME;
-  const from = nativeCursorRow(buf);
-  if (from < 0) return '';
-  const delta = targetRow - from;
+  const help = isCoveredHelp(buf);
+  if (buf.cur_y === buf.rows - 1) return help ? KEY_HOME : '';
+  const delta = targetRow - buf.cur_y;
   return (covered && !help ? KEY_ABSORB : '') + (delta > 0 ? '\x1b[B' : '\x1b[A').repeat(Math.abs(delta)) + '\r';
 }
 
