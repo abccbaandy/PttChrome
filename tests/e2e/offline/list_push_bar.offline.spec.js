@@ -76,6 +76,25 @@ test('✕ ⇒ 替你取消（PTT 原生：Ctrl-C 進內容列、再 Ctrl-C 放�
   await expect(page.locator('.mantine-Modal-content')).toHaveCount(0);
 });
 
+test('打到一半斷線 ⇒ 字當下就存成草稿，斷線提示框寫著去哪裡找', async ({ page }) => {
+  await openMenu(page, []);
+  await expect(input(page)).toBeFocused();
+  await page.keyboard.type('hello');
+  await expect(input(page)).toHaveValue('hello');
+
+  await page.evaluate(() => window.__stubWS.close());
+  await expect.poll(() => page.evaluate(() => window.__app.isConnected())).toBe(false);
+  const saved = await page.evaluate(() => window.__i18n('commentBar_listLostDraft'));
+  await expect(page.locator('.PageTopAlert').getByText(saved)).toBeVisible();
+  // 字還在輸入列裡；按送出不會再存一份。
+  await expect(input(page)).toHaveValue('hello');
+  await input(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(await page.evaluate(() => window.__i18n('commentBar_listOfflineSaved')))).toBeVisible();
+  expect(await page.evaluate(() => window.localStorage.getItem('pttchrome.longPush.draft.v1'))).toBe('hello');
+  expect(await page.evaluate(() => window.__replay.sent.slice())).toEqual(['X']);
+});
+
 test('「按推文鍵開長推文」關掉 ⇒ 照舊原生類型選單，不出推文列', async ({ page }) => {
   await bootScenario(page, ptt, cassette([]), {
     commentBar: true,

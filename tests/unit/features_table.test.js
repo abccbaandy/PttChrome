@@ -103,9 +103,13 @@ describe("週邊功能宣告表", () => {
 
   test("closeFeatures 照表順序呼叫 onClose、每一個各自經 run 包起來、沒建的略過", () => {
     const calls = [];
-    const app = { messageInbox: { reset: () => calls.push("inbox") } };
+    const app = {
+      messageInbox: { reset: () => void calls.push("inbox") },
+      commentBar: { onDisconnect: () => "存成草稿了" },
+    };
     const labels = [];
-    closeFeatures(app, (label, fn) => (labels.push(label), fn()));
+    // 功能回的話交給斷線提示框；沒話說的不佔一行。
+    expect(closeFeatures(app, (label, fn) => (labels.push(label), fn()))).toEqual(["存成草稿了"]);
     expect(calls).toEqual(["inbox"]);
     expect(labels).toEqual(ALL.filter((f) => f.onClose).map((f) => f.name).filter((n) => n in app));
   });
