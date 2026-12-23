@@ -96,7 +96,7 @@ import {
   isOwnContextMenuTarget,
 } from "../../js/preview_targets";
 import { pushMaxBytes } from "../../js/long_push";
-import { longPushAvailable } from "../../js/long_push_gate";
+import { longPushAvailable, longPushBlockedKey } from "../../js/long_push_gate";
 import { clearDraft, writeDraft } from "../../js/long_push_draft";
 import {
   inputHelperSendAllowed,
@@ -433,6 +433,19 @@ function commentFilterTargetOf(pttchrome, prefs, normalEnabled, rowElement) {
     row: isNaN(row) ? null : row,
     active: false,
   };
+}
+
+// 長推文接不下來時說明原因。忙碌是等一下就好的一般提示；其餘要使用者自己動手才行 ⇒ 用失敗級
+// （關掉狀態提示的人也看得到）、多留一會。
+function flashLongPushBlocked(pttchrome, resume) {
+  const key = longPushBlockedKey(
+    pttchrome.longPush?.preflightBlock?.(),
+    resume,
+  );
+  pttchrome.view?.flashListHint?.(
+    submitBlockedHint(pttchrome, i18n(key)),
+    ...(key === "longPushError_busy" ? [3000] : [8000, HINT_ERROR]),
+  );
 }
 
 // 手機「選取文字」頁（P81）的長按目標：長按的那一列的 data-row（＝畫面那一份 lines 的索引，
@@ -1129,12 +1142,8 @@ export const ContextMenu = ({ pttchrome }) => {
     (event) => {
       event.stopPropagation();
       pttchrome.contextMenuShown = false;
-      // 接不下來（線路上已經有別的序列化操作）就要說一聲，不能默默沒反應。
-      if (!openLongPush())
-        pttchrome.view?.flashListHint?.(
-          submitBlockedHint(pttchrome, i18n("longPushError_busy")),
-          3000,
-        );
+      // 接不下來就要說一聲，不能默默沒反應。
+      if (!openLongPush()) flashLongPushBlocked(pttchrome);
     },
     [pttchrome, openLongPush],
   );
@@ -1160,10 +1169,7 @@ export const ContextMenu = ({ pttchrome }) => {
         quickPushRef.current = { text: body, type: type || "push" };
       if (!openLongPush()) {
         quickPushRef.current = null;
-        pttchrome.view?.flashListHint?.(
-          submitBlockedHint(pttchrome, i18n("longPushError_busy")),
-          3000,
-        );
+        flashLongPushBlocked(pttchrome);
         return false;
       }
       return true;
@@ -1193,15 +1199,11 @@ export const ContextMenu = ({ pttchrome }) => {
   );
   // 「改成只送剩下的」（P43）：使用者按了才把草稿換成剩餘內容（不變量 14 不自動改寫），
   // 再走同一條入口重開推文框（探路送 X；開框讀回草稿、型別照規矩回到推）。錯誤框由
-  // openLongPush 的 initialState 收掉；接不下來 ⇒ 錯誤框留著、閃提示。
+  // openLongPush 的 initialState 收掉；接不下來 ⇒ 錯誤框留著、閃提示（人在列表時說明要先打開原來那篇）。
   const onLongPushResumeRest = useCallback(
     (rest) => {
       writeDraft(rest);
-      if (!openLongPush())
-        pttchrome.view?.flashListHint?.(
-          submitBlockedHint(pttchrome, i18n("longPushError_busy")),
-          3000,
-        );
+      if (!openLongPush()) flashLongPushBlocked(pttchrome, true);
     },
     [pttchrome, openLongPush],
   );
@@ -1602,11 +1604,7 @@ export const ContextMenu = ({ pttchrome }) => {
           return;
         }
         case "longPush":
-          if (!openLongPush())
-            pttchrome.view?.flashListHint?.(
-              submitBlockedHint(pttchrome, i18n("longPushError_busy")),
-              3000,
-            );
+          if (!openLongPush()) flashLongPushBlocked(pttchrome);
           return;
         case "inputHelper":
           update({ ...initialState, showsInputHelper: true });

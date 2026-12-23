@@ -6,6 +6,9 @@ import { AidNavigation } from "../../src/js/aid_navigation";
 import { DeepLinkController } from "../../src/js/deep_link_controller";
 import { LongPushSession } from "../../src/js/long_push_session";
 import { serializedOpHint } from "../../src/js/serialized_op_gate";
+import { longPushBlockedKey } from "../../src/js/long_push_gate";
+import { zh_TW } from "../../src/js/zh_TW_messages";
+import { en_US } from "../../src/js/en_US_messages";
 import { acquireWire } from "../../src/js/wire_lease";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 import {
@@ -15,7 +18,9 @@ import {
   MODERN_INPUT,
   MODERN_GIVE_UP,
   PROMPT,
+  CONFIRM,
   TYPE_MENU,
+  vmsg,
   ANCHOR_ROW,
   OTHER_ROW,
   ARTICLE_HEAD,
@@ -210,6 +215,62 @@ describe("PTT 正在等使用者輸入", () => {
     h.setPrompt(false);
     expect(h.session.startPreflight({})).toBe(true);
     expect(h.sent).toEqual(["X"]);
+  });
+});
+
+// 推完一則 PTT 一定把人丟回文章列表（bbs.c#read_post：RP_COMMENT 後 return FULLUPDATE）⇒ 送了幾則才失敗的人
+// 都停在列表。錯誤框的「改成只送剩下的」在那裡探不了路，提示不可以叫他「稍候」：等再久也不會好。
+describe("探不了路的原因與提示", () => {
+  test("第 1 則送出、第 2 則被擋 ⇒ 人在列表：說明要先打開原來那篇，不說正在忙", () => {
+    const h = harness();
+    const buf = h.session._termBuf;
+    const list = () => {
+      buf.pageState = 2;
+      h.settleList([ANCHOR_ROW(1234, true), OTHER_ROW(1235)], 0);
+    };
+    h.session.startPreflight({});
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    list();
+    buf.pageState = 3;
+    h.settle(ARTICLE_FOOTER, { rows: { ...ARTICLE_HEAD } });
+    h.session.start({ text: "第一段\n第二段", type: "push" });
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    h.settle(CONFIRM);
+    list();
+    h.settle(vmsg("本文已達回應上限"));
+    expect(h.results[0]).toMatchObject({ phase: "sending", sent: 1, rest: "第二段" });
+
+    list(); // 按掉橫幅
+    h.sent.length = 0;
+    expect(h.session.startPreflight({})).toBe(false);
+    expect(h.sent).toEqual([]);
+    const key = longPushBlockedKey(h.session.preflightBlock(), true);
+    expect(key).toBe("longPushError_resumeNotArticle");
+    expect(zh_TW[key].message).toContain("打開原來那篇");
+    expect(en_US[key].message).toContain("original post");
+
+    // 照著做：打開那一篇 ⇒ 探得了路。
+    buf.pageState = 3;
+    h.settle(ARTICLE_FOOTER, { rows: { ...ARTICLE_HEAD } });
+    expect(h.session.preflightBlock()).toBeNull();
+    expect(h.session.startPreflight({})).toBe(true);
+  });
+
+  test("別的入口：不在文章裡、在實況裡各說各的；線路被佔著才是忙碌", () => {
+    const h = harness({ pageState: 2 });
+    expect(longPushBlockedKey(h.session.preflightBlock())).toBe("longPushError_notArticle");
+    const live = harness({ live: true });
+    expect(longPushBlockedKey(live.session.preflightBlock())).toBe("longPushError_live");
+    const busy = harness();
+    acquireWire(busy.core, "agentReadInFlight", "AI 助理讀取文章中，請稍候…", 0);
+    expect(longPushBlockedKey(busy.session.preflightBlock(), true)).toBe("longPushError_busy");
+    const typing = harness();
+    typing.setPrompt(true);
+    expect(longPushBlockedKey(typing.session.preflightBlock())).toBe("longPushError_busy");
+    for (const key of ["longPushError_notArticle", "longPushError_live", "longPushError_busy"])
+      for (const t of [zh_TW, en_US]) expect(t[key].message).toBeTruthy();
   });
 });
 

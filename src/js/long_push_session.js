@@ -464,21 +464,7 @@ LongPushSession.prototype = {
   // 回 true ＝ 我接手了這次按鍵（呼叫端才可以 preventDefault）。
   startPreflight: function(opts) {
     const o = opts || {};
-    if (this.busy) return false;
-    // 只在文章裡探。列表上按 X 推的是游標所指的文章，而錨點要從文章標頭取
-    // （long_push_gate 的攔截判準也是同一條線）。
-    if (!this._termBuf || this._termBuf.pageState !== PAGE_STATE.READING) return false;
-    // 官方推文實況（pageState 也是 3）：推完留在實況、不回列表，取 AID 的 Q 在實況裡是「離開」
-    // ⇒ 整套流程的前提都不成立。留言請用實況自己的 X（long_push_gate.longPushAvailable 同規）。
-    if (isLiveScreen(this._termBuf)) return false;
-    // 別的多步序列還在線上（分享／複製連結按 Q 途中、AI 助理讀文章…）：X／Q 會插進它的步驟之間，
-    // 它剩下的鍵就落在別的畫面上（列表上的 ⏎ 開成別篇）。工具列、右鍵選單、手機「更多」、推文列的
-    // Enter 都不經過鍵盤／滑鼠的閘門，只有這裡擋得到。自己這時沒佔線（busy 上面擋掉了）。
-    if (serializedOpHint(this._core)) return false;
-    // PTT 正在等使用者輸入（自己在原生畫面打留言、文章裡的 / 搜尋、: 跳行；pageState 黏在文章）：X 會
-    // 打進他的字裡，收尾的 ^C、y⏎ 再把整份草稿放棄掉。startFromList／dismissListMenu 不加這道：
-    // 它們接手的就是 PTT 開著的那個 prompt。
-    if (promptPendingNow({ buf: this._termBuf })) return false;
+    if (this.preflightBlock()) return false;
     this._reset();
     this._armedLost = false;
     this._phase = 'preflight';
@@ -489,6 +475,27 @@ LongPushSession.prototype = {
     this._emit({ phase: 'preflight' });
     this._enqueueResolveAid();
     return true;
+  },
+
+  // 現在探不了路的原因；null ＝ 可以探。startPreflight 用它守門，入口用它選提示
+  // （long_push_gate.longPushBlockedKey）：不在文章裡等再久也不會好，不可以叫使用者「稍候」。
+  //   'notArticle' 不在文章裡｜'live' 推文實況｜'busy' 線路或輸入欄被佔著
+  preflightBlock: function() {
+    if (this.busy) return 'busy';
+    // 只在文章裡探。列表上按 X 推的是游標所指的文章，而錨點要從文章標頭取
+    // （long_push_gate 的攔截判準也是同一條線）。
+    if (!this._termBuf || this._termBuf.pageState !== PAGE_STATE.READING) return 'notArticle';
+    // 官方推文實況（pageState 也是 3）：推完留在實況、不回列表，取 AID 的 Q 在實況裡是「離開」
+    // ⇒ 整套流程的前提都不成立。留言請用實況自己的 X（long_push_gate.longPushAvailable 同規）。
+    if (isLiveScreen(this._termBuf)) return 'live';
+    // 別的多步序列還在線上（分享／複製連結按 Q 途中、AI 助理讀文章…）：X／Q 會插進它的步驟之間，
+    // 它剩下的鍵就落在別的畫面上（列表上的 ⏎ 開成別篇）。工具列、右鍵選單、手機「更多」、推文列的
+    // Enter 都不經過鍵盤／滑鼠的閘門，只有這裡擋得到。自己這時沒佔線（busy 上面擋掉了）。
+    if (serializedOpHint(this._core)) return 'busy';
+    // PTT 正在等使用者輸入（自己在原生畫面打留言、文章裡的 / 搜尋、: 跳行；pageState 黏在文章）：X 會
+    // 打進他的字裡，收尾的 ^C、y⏎ 再把整份草稿放棄掉。startFromList／dismissListMenu 不加這道：
+    // 它們接手的就是 PTT 開著的那個 prompt。
+    return promptPendingNow({ buf: this._termBuf }) ? 'busy' : null;
   },
 
   // text 必須是已過 stripNonBig5 的內容；type ∈ 'push' | 'boo' | 'arrow'。

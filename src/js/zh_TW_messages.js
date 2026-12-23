@@ -363,6 +363,15 @@
   "longPushError_busy": {
     "message": "目前正在處理另一個操作，請稍候。"
   },
+  "longPushError_notArticle": {
+    "message": "請先打開要推文的文章，再按長推文。"
+  },
+  "longPushError_resumeNotArticle": {
+    "message": "剩下的已存成草稿。請關掉這個視窗，從列表打開原來那篇，再按長推文。"
+  },
+  "longPushError_live": {
+    "message": "推文實況裡不能用長推文，請直接按 X 留言。"
+  },
   "longPushProgress_cancel": {
     "message": "取消"
   },
