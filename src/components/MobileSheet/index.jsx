@@ -25,6 +25,8 @@ import "./MobileSheet.css";
 //      靠 modalShown 早退，才不會被當成點終端機（送鍵給 PTT）。
 //   2. 系統返回（邊緣滑動／返回鍵）＝收起 sheet：開著時向 App.registerSheetDismiss 登記，
 //      history_back_guard 在送 ← 之前先問 App.dismissTopSheet()。接住原生返回，不自己模擬。
+//      子頁（「更多」→「分享」／「資訊」）給 onSystemBack：返回只退一層；遮罩、下拉、Esc 照舊
+//      走 onClose 整個收掉。
 //   3. 拖曳把手往下拉超過 SHEET_DISMISS_DRAG_PX 收起；只有把手區接手勢，內容照常捲動。
 // float：長按選單不貼底，改浮在長按的那一列旁邊（js/sheet_placement.js#floatMenuPlacement
 // 的結果）——手指移動距離短、也不蓋住那一列。浮動時沒有拖曳把手（遮罩／返回照樣收起）。
@@ -66,6 +68,7 @@ export const MobileSheet = ({
   pttchrome,
   opened,
   onClose,
+  onSystemBack = onClose,
   title,
   children,
   sheetKey,
@@ -95,8 +98,8 @@ export const MobileSheet = ({
       typeof pttchrome.registerSheetDismiss !== "function"
     )
       return undefined;
-    return pttchrome.registerSheetDismiss(onClose);
-  }, [pttchrome, opened, onClose]);
+    return pttchrome.registerSheetDismiss(onSystemBack);
+  }, [pttchrome, opened, onSystemBack]);
 
   useEffect(() => {
     if (opened) return;

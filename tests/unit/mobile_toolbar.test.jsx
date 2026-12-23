@@ -1216,7 +1216,9 @@ describe("更多（bottom sheet）", () => {
     renderBar(core);
     expect(sources.size).toBe(0);
     await openMore();
-    expect(sources.size).toBe(1);
+    // sheet 自己的＋「更多」與子頁互換時不中斷的那一個。
+    expect(sources.size).toBe(2);
+    expect(sources.has("mobileMore")).toBe(true);
     expect(dismissers).toHaveLength(1);
     act(() => dismissers[0]()); // 系統返回
     await sheetClosed();

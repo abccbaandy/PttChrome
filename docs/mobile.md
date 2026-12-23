@@ -638,6 +638,10 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
   **靠 modalShown 早退**才不會被當成點終端機。z-index 3000（蓋過工具列 2500）。
 - 系統返回＝收起：開著時 `App.registerSheetDismiss(onClose)`；`history_back_guard#onPopState` 在送 ← 之前問
   `App.dismissTopSheet()`，true ⇒ 補 sentinel、不送 ←、不出逃生提示（接住原生返回，非模擬）。
+- 「更多」的子頁（「分享」「資訊」，`MobileToolbar` 的 `MORE_SUB_PANELS`）返回只退一層：`MobileSheet` 的 `onSystemBack`
+  （沒給＝`onClose`）＝左上角「‹」的同一個函式，回「更多」；再返回一次才收掉。點遮罩、往下拉、選了項目、實體鍵盤 Esc
+  仍一次全部收掉（Esc 是 Drawer 自己接的，不經 `dismissTopSheet`）。新增子頁要加進 `MORE_SUB_PANELS`。
+  兩個 sheet 互換時舊的先撤 modal 來源、新的才加，所以整組另掛一個 `mobileMore` 來源，否則中間焦點會被搶回 `#t`。
 - 拖把手（`[data-sheet-handle]`，`touch-action:none`）往下 > `SHEET_DISMISS_DRAG_PX`(80) 收起。
 - Mantine 9 Drawer `size="auto"` 會解析成未定義變數 ⇒ content 被撐全高、內容貼頂；`MobileSheet.css` 明給 `height:auto`。
 - sheet 裡的輸入框（搜尋）叫出的鍵盤不經 `softKeyboard`：`mobile_layout.overlayKeyboardInset` → CSS `--vv-kb-inset`
