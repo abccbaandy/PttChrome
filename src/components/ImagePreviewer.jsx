@@ -826,6 +826,12 @@ const resolveImgurAlbum = (hash) => {
   );
 };
 
+// YouTube 的 t：秒數（90、90s）或 1h2m3s／1m30s／2m；認不出或 0 ⇒ 0（從頭播）。
+const youtubeStartSeconds = (t) => {
+  const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/i.exec(t || "");
+  return m ? (m[1] || 0) * 3600 + (m[2] || 0) * 60 + Number(m[3] || 0) : 0;
+};
+
 // Ordered most-specific → most-generic. `.find` returns the first matching
 // resolver, so the generic extension resolvers sit just above the default.
 // Adding a new host = one entry here; no per-host rendering logic.
@@ -927,8 +933,8 @@ const imageUrlResolvers = [
       let aspect = "16/9";
       try {
         const u = new URL(src, location.href);
-        const t = u.searchParams.get("t");
-        if (t) embed += `?start=${parseInt(t, 10) || t}`;
+        const start = youtubeStartSeconds(u.searchParams.get("t"));
+        if (start) embed += `?start=${start}`;
         if (u.pathname.toLowerCase().startsWith("/shorts/")) aspect = "9/16";
       } catch (e) {
         // ignore malformed url
