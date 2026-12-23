@@ -97,11 +97,10 @@ test.describe('手機：長按 vs 更多', () => {
   // 長按推文最上面那排圖示鈕，5 顆並排時一格只有 50px 上下；「取消關注」是最長的短字之一。
   test('窄手機（360px）：關注的人的推文，圖示列有「取消關注」而且字沒被截掉，5 顆排成一排不超出選單', async ({ page }) => {
     test.setTimeout(90000);
-    // 先餵完素材再縮視窗：列數跟著視窗高變，跟錄製時的 24 列對不上就不會自動翻頁。
+    // 只縮寬度：列數跟著視窗高變，要維持素材錄製時的 24 列。
+    await page.setViewportSize({ width: 360, height: page.viewportSize().height });
     await openArticle(page);
-    await page.setViewportSize({ width: 360, height: 740 });
-    await waitPreviewsSettled(page);
-    // 不在列上做記號（data-e2e-*）：縮視窗與改名單都會把列整個換掉，記號跟著不見。
+    // 不在列上做記號（data-e2e-*）：改名單會把列整個換掉，記號跟著不見。
     const pusher = await page.evaluate(() => {
       const op = window.__app.view.articleAuthorId();
       const seen = new Set();
