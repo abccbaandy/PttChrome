@@ -22,7 +22,7 @@
 // realignListColumns 是**文字空間**的 DBCS 折疊補償，格子空間沒有位移，
 // 絕對不可以套在這裡的 col 上。
 
-import { LIST_TITLE_COL_START, COMMENT_USERID_COL } from './comment_parse';
+import { LIST_TITLE_COL_START, commentIdStartCol } from './comment_parse';
 import { PAGE_STATE } from './screen_model';
 
 export const ACT_NONE = 'none';
@@ -126,7 +126,7 @@ export function clickableColStart(pageState, rangeOn, listClickStart) {
 }
 
 // 推文列可點區（點下去＝高亮同一推文者）的起訖選項。
-//   起點 mousePushClickStart：author＝id 起（COMMENT_USERID_COL）、content＝內容文字起
+//   起點 mousePushClickStart：author＝id 起（舊格式第 3 欄；新格式看該列的 idCol）、content＝內容文字起
 //   終點 mousePushClickEnd：content＝內容文字結尾、date＝日期結尾、time＝行尾
 // 預設「內容起 → 內容止」：左側 0-6 欄留給退出帶、右側（IP／日期／時間）留給
 // 邊緣翻頁的上下頁，兩個手勢在推文區都點得到。
@@ -137,7 +137,7 @@ export const DEFAULT_PUSH_CLICK_END = 'content';
 
 // 推文列可點區 → 格子空間半開區間 {start, end}。
 //   cols     該列的欄位（Row 輸出的 data-pusher-*，App.pusherColsOf 讀回來）：
-//            { contentCol, contentEnd, dateEnd }，缺的欄位是 NaN/undefined
+//            { idCol, contentCol, contentEnd, dateEnd }，缺的欄位是 NaN/undefined（缺 idCol ＝舊格式）
 //   rangeOn  同 clickableColStart；不生效 ⇒ 整列（0..∞）
 // 欄位缺失 ⇒ 該端**放寬**（起點 0、終點 ∞），方向安全：退回整列可點。合併推文塊
 // 照位置比照：懸掛縮排讓每一則（一行）的欄位與原生逐列相同，內容結尾逐行取
@@ -160,7 +160,7 @@ export function pusherClickRange(cols, rangeOn, start, end) {
   const c = cols || {};
   const num = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
   let s;
-  if (start === 'author') s = COMMENT_USERID_COL;
+  if (start === 'author') s = commentIdStartCol(c.idCol);
   else s = num(c.contentCol);
   let e;
   if (end === 'time') e = null;

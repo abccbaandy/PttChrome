@@ -1460,6 +1460,7 @@ export class ScreenController {
       floor: ann && ann.floor,
       hidden: ann && ann.hidden,
       pusher: ann && ann.pusher,
+      pusherIdCol: ann && ann.idCol,
       pusherContentCol: ann && ann.contentCol,
       pusherContentEnd: ann && ann.contentEnd,
       pusherDateEnd: ann && ann.dateEnd,

@@ -403,6 +403,8 @@ term.ptt.cc 送來的實錄（`\e[1m` 已開著所以選單上
 10b. **回文章時的落點**（`_enqueueReopen`）：**送完推文**＝`requestScrollToBottom`（落在文末看自己
     剛推的，等同按 End：讀取中走反向讀取，判斷排在 forward 送 PageDown 之前，見
     `easy_reading._onViewUpdated`）；**探路／被擋／送到一半取消**＝`requestScrollRestore(閱讀位置)`。
+    最後那個 `⏎` 沒有真的落在文章（逾時、停在列表）⇒ 兩種都不下（書籤用 `fail` 收）：要求會掛到下一次進文章，
+    套在使用者接著開的別篇上。
     守護 `long_push_flow.test.js`、`easy_reading_reverse.test.js`「推完回文章」。
 11. **ORDER INVARIANT 的採樣權屬於 `startPreflight()`**：閱讀位置、文章標頭錨點與
     **AID** 都只在那裡採一次，`start()` 一律沿用 `_armed`、**絕不重採**（那時畫面早就
@@ -414,7 +416,7 @@ term.ptt.cc 送來的實錄（`\e[1m` 已開著所以選單上
     `easy_reading._wireBusy()` 只看 `inFlightKind` 會漏掉這段（以及冷卻倒數那段最長
     240 秒的空窗），自動翻頁會插進線路。
     線路空著也代表外部連結跳文、AI 助理可能在這段時間把畫面帶走 ⇒ `start()` 出發前再確認一次：線路被佔、
-    PTT 在等輸入、文章檔頭三列（`headKey`）跟探路時不同，都不送鍵、內容交給錯誤框（`_refuseStart`）；
+    PTT 在等輸入、文章檔頭三列（`headKey`；按 X 時檔頭不在畫面上就取探路重開落地那一幀）跟探路時不同，都不送鍵、內容交給錯誤框（`_refuseStart`）；
     人在列表上就走 `_enqueueOrient` 過守門。守護 `long_push_start_gate.test.js`。
 13. **剩餘內容不得自動覆寫剪貼簿**。交給 `LongPushErrorModal` 的唯讀 Textarea，
     使用者按了「複製剩餘內容」才走 `App.doCopy`。
@@ -424,7 +426,9 @@ term.ptt.cc 送來的實錄（`\e[1m` 已開著所以選單上
     已送出的前幾則再推一次；錯誤框另有「剩餘內容」可以複製。**不要自作主張把草稿
     改寫成 `rest`**。P43（2026-10-26 使用者同意）：錯誤框在「已送出 ≥1 則且還有剩」時多一顆
     「改成只送剩下的」，**使用者按了**才 `writeDraft(rest)` 並走 `openLongPush` 重開（同一條探路、
-    開框讀回草稿、型別照不變量 15 回到推）；接不下來 ⇒ 錯誤框留著、閃提示。一則都沒送時不給（草稿本來就是整段）。
+    開框讀回草稿、型別照不變量 15 回到推）；接不下來 ⇒ 錯誤框留著、閃提示（送過幾則才失敗的人一定在文章列表，這時草稿已換成剩下的，提示叫他打開原來那篇
+    再按長推文；為什麼開不起來由 `LongPushSession.preflightBlock`＋`long_push_gate.longPushBlockedKey` 決定，
+    各入口共用，不在文章裡不可以說成「正在處理另一個操作」）。一則都沒送時不給（草稿本來就是整段）。
 15. **型別每次開框都重設為「推」**。以前刻意不重置，於是上次選的噓會沿用到下一次開框；
     按 X 的預期一律是推，而噓錯了收不回來（PTT 沒有撤回 API）。禁噓板那條 effect
     （`booAllowed` false 且 type==='boo' → 推）照舊並存。
@@ -657,6 +661,7 @@ offline e2e 各有數處）會一起靜默失效。輔助技術那份改由 `ari
 | unit | `tests/unit/long_push_flow.test.js` | 真 CommandQueue ＋ 假 buf/view：鍵序、冷卻、取消、flush、上限校正（**欄寬優先、第 2 則起不退回保守值**）、**游標守門與重新定位**、**每一步送完 vtkbd 都回 `VK_NORMAL`**（不變量 17）、**`onSent` 只在整段成功送完響一次**（harness 與畫面常數抽在 `tests/unit/helpers/long_push_harness.js`，與下一列共用） |
 | unit | `tests/unit/long_push_preflight.test.js` | **探路**：只送一個 X、各 kind 的收尾鍵序、**收尾中間幀量欄寬（型別選單／降級兩條路）並交給 `start()`**、**PTT 原文逐字照錄**（含沒看過的新訊息）、冷卻不算不能推且不倒數、逾時一個收尾鍵都不送、ORDER INVARIANT（scrollTop 歸零前採樣）、`start()` 不重採錨點也不重解 AID |
 | unit | `tests/unit/long_push_error_modal.test.jsx` | 錯誤框：原文照錄、來源標示兩態、已送出則數、剩餘內容唯讀可讀回、**按了才複製** |
+| unit | `tests/unit/long_push_reopen_missed.test.js` | 收尾的 `⏎` 沒回到文章（探路、被擋、送完）⇒ 不留捲動還原要求，書籤用 `fail` 收 |
 | unit | `tests/unit/long_push_resume_rest.test.jsx` | P43「改成只送剩下的」：只在已送出且有剩時出現、錯誤框出現當下草稿不動、按了才換草稿＋重開探路＋開框內容是剩下的、接不下來錯誤框留著 |
 | unit | `tests/unit/long_push_modal.test.jsx` | 即時則數、濾字提示、>20 則二次確認、**插入目標註冊／游標插入／網址過長警告**、**型別每次開框回到推**、**草稿還原／還原提示／清除／開框不覆寫**、**鍵盤送出**（ctrl 與 meta 都收、單獨 Enter 不送、組字中不送、提示不進 accessible name） |
 | unit | `tests/unit/comment_bar.test.js` / `comment_bar_ui.test.jsx` / `comment_bar_quick_push.test.jsx` | 底部推文列：`quickPushPlan` 各條退回、打字計數（`commentBarCounter`／`commentBarMaxBytes`）、出現條件與位置、Enter／IME／焦點／事件不外洩、`openQuickPush` 直接送不開輸入框與退回時內容在輸入框、**長推文打字中長高（上限行數）／手機上下兩層／離開縮回單行／列高回報 `setHeight` 與 `--comment-bar-h`** |

@@ -66,7 +66,7 @@ import {
   appendBlacklistEntry,
   removeBlacklistEntry,
   blacklistEntryAsWritten,
-  COMMENT_USERID_COL,
+  commentIdHit,
   isBlacklistableUserId,
   parseListTitleRaw,
   rowToText,
@@ -96,7 +96,7 @@ import {
   isOwnContextMenuTarget,
 } from "../../js/preview_targets";
 import { pushMaxBytes } from "../../js/long_push";
-import { longPushAvailable } from "../../js/long_push_gate";
+import { longPushAvailable, longPushBlockedKey } from "../../js/long_push_gate";
 import { clearDraft, writeDraft } from "../../js/long_push_draft";
 import {
   inputHelperSendAllowed,
@@ -428,11 +428,30 @@ function commentFilterTargetOf(pttchrome, prefs, normalEnabled, rowElement) {
   if (!pusher || !isBlacklistableUserId(pusher)) return null;
   const row = Number(rowElement.getAttribute("srow"));
   return {
-    pusher: displayUserId(rowElement.textContent, pusher),
+    pusher: pusherIdOf(pttchrome, rowElement, pusher),
     op: view.articleAuthorId() || null,
     row: isNaN(row) ? null : row,
     active: false,
   };
+}
+
+// 長推文接不下來時說明原因。忙碌是等一下就好的一般提示；其餘要使用者自己動手才行 ⇒ 用失敗級
+// （關掉狀態提示的人也看得到）、多留一會。
+function flashLongPushBlocked(pttchrome, resume) {
+  const key = longPushBlockedKey(
+    pttchrome.longPush?.preflightBlock?.(),
+    resume,
+  );
+  pttchrome.view?.flashListHint?.(
+    submitBlockedHint(pttchrome, i18n(key)),
+    ...(key === "longPushError_busy" ? [3000] : [8000, HINT_ERROR]),
+  );
+}
+
+// 推文列的帳號，照畫面上的大小寫；原PO 用檔頭那份（有的留言主題不把原PO 的帳號印在推文列上）。
+function pusherIdOf(pttchrome, rowElement, pusher) {
+  const byline = pttchrome.view && pttchrome.view._articleByline;
+  return displayUserId(rowElement.textContent, pusher, byline && byline.author);
 }
 
 // 手機「選取文字」頁（P81）的長按目標：長按的那一列的 data-row（＝畫面那一份 lines 的索引，
@@ -805,8 +824,8 @@ export const ContextMenu = ({ pttchrome }) => {
       // data-list-title — easy reading is one long accumulated page, so a visual
       // y→buf row mapping would be wrong there); the COLUMN comes from
       // clientToPos (fixed screen cells, x is mode-independent). Comment rows:
-      // only the id cells [3, 3+id.length). List rows: author field vs title
-      // region per listColRegion.
+      // only the id cells (commentIdHit; data-pusher-id-col on new-format rows).
+      // List rows: author field vs title region per listColRegion.
       //
       // 格子座標算一次共用（黑名單看 col、下面的「前已讀後未讀」看 row）。
       // clientToPos 已處理列表好讀 body 的捲動偏移，row 就是 render row。
@@ -832,13 +851,13 @@ export const ContextMenu = ({ pttchrome }) => {
           // ⇒ 整列推文都算 id 區（該列的作者只有一個，不會加錯人）。
           if (
             pttchrome.view.reflow ||
-            (col >= COMMENT_USERID_COL &&
-              col < COMMENT_USERID_COL + pusher.length)
-          ) {
-            blacklistAuthorTarget = displayUserId(
-              rowElement.textContent,
+            commentIdHit(
+              col,
               pusher,
-            );
+              parseInt(rowElement.getAttribute("data-pusher-id-col"), 10),
+            )
+          ) {
+            blacklistAuthorTarget = pusherIdOf(pttchrome, rowElement, pusher);
           }
         } else {
           // 手機卡片（view.listCards）：整張卡片＝同一組，作者與標題一起給
@@ -886,7 +905,7 @@ export const ContextMenu = ({ pttchrome }) => {
         replyPusher &&
         isBlacklistableUserId(replyPusher) &&
         pttchrome.commentBar?.state?.available
-          ? displayUserId(rowElement.textContent, replyPusher)
+          ? pusherIdOf(pttchrome, rowElement, replyPusher)
           : null;
 
       // 「前已讀後未讀」（列表好讀）：只要列號，可行與否由 listSession 判定
@@ -1129,12 +1148,8 @@ export const ContextMenu = ({ pttchrome }) => {
     (event) => {
       event.stopPropagation();
       pttchrome.contextMenuShown = false;
-      // 接不下來（線路上已經有別的序列化操作）就要說一聲，不能默默沒反應。
-      if (!openLongPush())
-        pttchrome.view?.flashListHint?.(
-          submitBlockedHint(pttchrome, i18n("longPushError_busy")),
-          3000,
-        );
+      // 接不下來就要說一聲，不能默默沒反應。
+      if (!openLongPush()) flashLongPushBlocked(pttchrome);
     },
     [pttchrome, openLongPush],
   );
@@ -1160,10 +1175,7 @@ export const ContextMenu = ({ pttchrome }) => {
         quickPushRef.current = { text: body, type: type || "push" };
       if (!openLongPush()) {
         quickPushRef.current = null;
-        pttchrome.view?.flashListHint?.(
-          submitBlockedHint(pttchrome, i18n("longPushError_busy")),
-          3000,
-        );
+        flashLongPushBlocked(pttchrome);
         return false;
       }
       return true;
@@ -1193,15 +1205,11 @@ export const ContextMenu = ({ pttchrome }) => {
   );
   // 「改成只送剩下的」（P43）：使用者按了才把草稿換成剩餘內容（不變量 14 不自動改寫），
   // 再走同一條入口重開推文框（探路送 X；開框讀回草稿、型別照規矩回到推）。錯誤框由
-  // openLongPush 的 initialState 收掉；接不下來 ⇒ 錯誤框留著、閃提示。
+  // openLongPush 的 initialState 收掉；接不下來 ⇒ 錯誤框留著、閃提示（人在列表時說明要先打開原來那篇）。
   const onLongPushResumeRest = useCallback(
     (rest) => {
       writeDraft(rest);
-      if (!openLongPush())
-        pttchrome.view?.flashListHint?.(
-          submitBlockedHint(pttchrome, i18n("longPushError_busy")),
-          3000,
-        );
+      if (!openLongPush()) flashLongPushBlocked(pttchrome, true);
     },
     [pttchrome, openLongPush],
   );
@@ -1602,11 +1610,7 @@ export const ContextMenu = ({ pttchrome }) => {
           return;
         }
         case "longPush":
-          if (!openLongPush())
-            pttchrome.view?.flashListHint?.(
-              submitBlockedHint(pttchrome, i18n("longPushError_busy")),
-              3000,
-            );
+          if (!openLongPush()) flashLongPushBlocked(pttchrome);
           return;
         case "inputHelper":
           update({ ...initialState, showsInputHelper: true });

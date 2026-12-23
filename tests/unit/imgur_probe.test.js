@@ -7,8 +7,9 @@ import {
   clearImgurProbeCache,
 } from "../../src/js/imgur_probe";
 
-const res = (contentType, ok = true) => ({
+const res = (contentType, ok = true, status = ok ? 200 : 400) => ({
   ok,
+  status,
   headers: { get: (n) => (n.toLowerCase() === "content-type" ? contentType : null) },
 });
 
@@ -90,12 +91,12 @@ describe("probeImgurAsset", () => {
     expect(await probeImgurAsset("456CKaj", { fetchImpl })).toBe("static");
   });
 
-  test("圖片探測失敗（斷網／CORS）→ unknown，不 reject", async () => {
+  test("圖片探測連不上（斷網）→ unreachable（跟 unknown 分開），不 reject", async () => {
     const fetchImpl = stub({
       "https://i.imgur.com/boom01.jpg": new Error("network"),
       "https://i.imgur.com/boom01.mp4": new Error("network"),
     });
-    await expect(probeImgurAsset("boom01", { fetchImpl })).resolves.toBe("unknown");
+    await expect(probeImgurAsset("boom01", { fetchImpl })).resolves.toBe("unreachable");
   });
 
   test("同一 id 只探一輪（同一篇文章可能出現多次）", async () => {
@@ -111,11 +112,47 @@ describe("probeImgurAsset", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
-  test("fetch 同步丟例外也降級 unknown", async () => {
+  test("沒問到的不留在快取：再問一次就重新探測，問到了才固定", async () => {
+    const fetchImpl = vi.fn(() => Promise.reject(new TypeError("Failed to fetch")));
+    expect(await probeImgurAsset("again1", { fetchImpl })).toBe("unreachable");
+    fetchImpl.mockImplementation(async (u) => res(/\.mp4$/.test(u) ? "video/mp4" : "image/jpeg"));
+    expect(await probeImgurAsset("again1", { fetchImpl })).toBe("video");
+    expect(await probeImgurAsset("again1", { fetchImpl })).toBe("video");
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  test.each([
+    ["圖片 503", res("text/html", false, 503), res("video/mp4"), "unreachable"],
+    ["圖片 429", res("text/html", false, 429), res("video/mp4"), "unreachable"],
+    ["圖片 404（真的沒有）", res("text/html", false, 404), res("text/html", false, 404), "unknown"],
+    [".mp4 503", res("image/jpeg"), res("text/html", false, 503), "maybeStatic"],
+    [".mp4 立刻被拒（擋廣告、CORS）", res("image/jpeg"), new TypeError("Failed to fetch"), "static"],
+    ["gif 原檔、.mp4 503（不影響）", res("image/gif"), res("text/html", false, 503), "gif"],
+  ])("%s", async (_name, jpg, mp4, want) => {
+    clearImgurProbeCache();
+    const fetchImpl = stub({
+      "https://i.imgur.com/mix001.jpg": jpg,
+      "https://i.imgur.com/mix001.mp4": mp4,
+    });
+    expect(await probeImgurAsset("mix001", { fetchImpl })).toBe(want);
+  });
+
+  test("圖片（代理）回得來、.mp4（直連）逾時 ⇒ 不當成「沒有影片」", async () => {
+    const fetchImpl = vi.fn((url, init) =>
+      /\.mp4$/.test(url)
+        ? new Promise((_, reject) =>
+            init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))),
+          )
+        : Promise.resolve(res("image/jpeg")),
+    );
+    expect(await probeImgurAsset("slow01", { fetchImpl, timeoutMs: 5 })).toBe("maybeStatic");
+  });
+
+  test("fetch 同步丟例外也只是沒問到", async () => {
     const fetchImpl = vi.fn(() => {
       throw new TypeError("Failed to fetch");
     });
-    await expect(probeImgurAsset("throw1", { fetchImpl })).resolves.toBe("unknown");
+    await expect(probeImgurAsset("throw1", { fetchImpl })).resolves.toBe("unreachable");
   });
 });
 

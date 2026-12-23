@@ -363,6 +363,15 @@ export const en_US = {
   "longPushError_busy": {
     "message": "Another operation is in progress; please wait."
   },
+  "longPushError_notArticle": {
+    "message": "Open the post you want to comment on first, then choose long comment."
+  },
+  "longPushError_resumeNotArticle": {
+    "message": "The rest is saved as your draft. Close this window, open the original post from the list, then choose long comment."
+  },
+  "longPushError_live": {
+    "message": "Long comment does not work in the live comment view; press X to comment there."
+  },
   "longPushProgress_cancel": {
     "message": "Cancel"
   },

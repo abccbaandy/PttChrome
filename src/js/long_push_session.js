@@ -400,6 +400,9 @@ LongPushSession.prototype = {
   _preflightDone: function(facts) {
     // 探完路（回到文章或停在列表）：外部導覽告一段落，start() 會再進一次序幕。
     recordFor(this._core).releaseExternal();
+    // 按 X 時檔頭不在畫面上（好讀關著、讀到中段）⇒ 用重開落地這一幀（pmore 開文從第一頁）。守門剛確認過
+    // 游標在原篇，所以這就是原篇的檔頭；沒有它，輸入框開著時換成別篇就認不出來（_articleReplaced）。
+    if (!this._headKey && facts && facts.kind === 'article') this._headKey = this._articleHeadKey(facts.rowTexts);
     this._armed = {
       anchor: this._anchor,
       headKey: this._headKey,
@@ -464,21 +467,7 @@ LongPushSession.prototype = {
   // 回 true ＝ 我接手了這次按鍵（呼叫端才可以 preventDefault）。
   startPreflight: function(opts) {
     const o = opts || {};
-    if (this.busy) return false;
-    // 只在文章裡探。列表上按 X 推的是游標所指的文章，而錨點要從文章標頭取
-    // （long_push_gate 的攔截判準也是同一條線）。
-    if (!this._termBuf || this._termBuf.pageState !== PAGE_STATE.READING) return false;
-    // 官方推文實況（pageState 也是 3）：推完留在實況、不回列表，取 AID 的 Q 在實況裡是「離開」
-    // ⇒ 整套流程的前提都不成立。留言請用實況自己的 X（long_push_gate.longPushAvailable 同規）。
-    if (isLiveScreen(this._termBuf)) return false;
-    // 別的多步序列還在線上（分享／複製連結按 Q 途中、AI 助理讀文章…）：X／Q 會插進它的步驟之間，
-    // 它剩下的鍵就落在別的畫面上（列表上的 ⏎ 開成別篇）。工具列、右鍵選單、手機「更多」、推文列的
-    // Enter 都不經過鍵盤／滑鼠的閘門，只有這裡擋得到。自己這時沒佔線（busy 上面擋掉了）。
-    if (serializedOpHint(this._core)) return false;
-    // PTT 正在等使用者輸入（自己在原生畫面打留言、文章裡的 / 搜尋、: 跳行；pageState 黏在文章）：X 會
-    // 打進他的字裡，收尾的 ^C、y⏎ 再把整份草稿放棄掉。startFromList／dismissListMenu 不加這道：
-    // 它們接手的就是 PTT 開著的那個 prompt。
-    if (promptPendingNow({ buf: this._termBuf })) return false;
+    if (this.preflightBlock()) return false;
     this._reset();
     this._armedLost = false;
     this._phase = 'preflight';
@@ -489,6 +478,27 @@ LongPushSession.prototype = {
     this._emit({ phase: 'preflight' });
     this._enqueueResolveAid();
     return true;
+  },
+
+  // 現在探不了路的原因；null ＝ 可以探。startPreflight 用它守門，入口用它選提示
+  // （long_push_gate.longPushBlockedKey）：不在文章裡等再久也不會好，不可以叫使用者「稍候」。
+  //   'notArticle' 不在文章裡｜'live' 推文實況｜'busy' 線路或輸入欄被佔著
+  preflightBlock: function() {
+    if (this.busy) return 'busy';
+    // 只在文章裡探。列表上按 X 推的是游標所指的文章，而錨點要從文章標頭取
+    // （long_push_gate 的攔截判準也是同一條線）。
+    if (!this._termBuf || this._termBuf.pageState !== PAGE_STATE.READING) return 'notArticle';
+    // 官方推文實況（pageState 也是 3）：推完留在實況、不回列表，取 AID 的 Q 在實況裡是「離開」
+    // ⇒ 整套流程的前提都不成立。留言請用實況自己的 X（long_push_gate.longPushAvailable 同規）。
+    if (isLiveScreen(this._termBuf)) return 'live';
+    // 別的多步序列還在線上（分享／複製連結按 Q 途中、AI 助理讀文章…）：X／Q 會插進它的步驟之間，
+    // 它剩下的鍵就落在別的畫面上（列表上的 ⏎ 開成別篇）。工具列、右鍵選單、手機「更多」、推文列的
+    // Enter 都不經過鍵盤／滑鼠的閘門，只有這裡擋得到。自己這時沒佔線（busy 上面擋掉了）。
+    if (serializedOpHint(this._core)) return 'busy';
+    // PTT 正在等使用者輸入（自己在原生畫面打留言、文章裡的 / 搜尋、: 跳行；pageState 黏在文章）：X 會
+    // 打進他的字裡，收尾的 ^C、y⏎ 再把整份草稿放棄掉。startFromList／dismissListMenu 不加這道：
+    // 它們接手的就是 PTT 開著的那個 prompt。
+    return promptPendingNow({ buf: this._termBuf }) ? 'busy' : null;
   },
 
   // text 必須是已過 stripNonBig5 的內容；type ∈ 'push' | 'boo' | 'arrow'。
@@ -585,9 +595,10 @@ LongPushSession.prototype = {
   },
 
   // 文章檔頭三列（作者／標題／時間）；第二列不是標題列 ⇒ null（捲到中間、列表、沒有檔頭的公告）。
+  // rowTexts：指定用哪一幀的列（預設讀現在的畫面）。
   // 跟探路那一刻比對用原文，不用 _anchor：那個會被 #AID 重新定位換成列表上的作者（轉錄文不同人）。
-  _articleHeadKey: function() {
-    const rows = this._articleHeadRows();
+  _articleHeadKey: function(rowTexts) {
+    const rows = rowTexts || this._articleHeadRows();
     if (!rows || rows.length < 3 || !parseArticleTitle(rows[1])) return null;
     return rows.slice(0, 3).map((t) => String(t).trimEnd()).join('\n');
   },
@@ -1453,18 +1464,19 @@ LongPushSession.prototype = {
   // 按 ⏎ 回到原文章並還原閱讀位置。三個消費者：送完全部推文的收工、探路之後的歸位（被擋下來的人
   // 也要回得去），以及送到一半使用者取消。land(facts) 的 facts 在回不去時是 null。
   // opts.toBottom：送完推文的收工 ⇒ 落在文末看自己剛推的，而不是推之前的位置。
-  // opts.cancelled：使用者取消 ⇒ 真的落在文章才還原，回不去（逾時、斷線、被 flush）就照取消收工。
+  // opts.cancelled：使用者取消 ⇒ 回不去（逾時、斷線、被 flush）就照取消收工。
   _enqueueReopen: function(onLanded, opts) {
     const self = this;
     const toBottom = !!(opts && opts.toBottom);
     const cancelled = !!(opts && opts.cancelled);
     const land = function(facts) {
-      // 決策表 'long-push'：送完（done）落在文末；探路／被擋／取消（cancel）回原列；
-      // 取消了但沒回到文章（fail）不還原。
+      // 決策表 'long-push'：送完（done）落在文末；探路／被擋／取消（cancel）回原列。
+      // 沒有真的落在文章（逾時、還停在列表）一律 fail、不還原：還原要求會掛著等下一次
+      // 進文章，套到使用者接著開的別篇（一打開就跳到第 N 列／文末）。
       // 按 Q 取 AID 會把使用者踢出文章（view_postinfo 也 return FULLUPDATE），
       // 不還原閱讀位置等於把他的進度吃掉。
-      const missed = cancelled && !(facts && facts.kind === 'article');
-      self._endBookmark(toBottom ? 'done' : missed ? 'fail' : 'cancel', {
+      const inArticle = !!facts && facts.kind === 'article';
+      self._endBookmark(!inArticle ? 'fail' : toBottom ? 'done' : 'cancel', {
         only: 'article',
         article: { lineIndex: self._readLineIndex }
       });

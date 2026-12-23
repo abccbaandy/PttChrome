@@ -10,7 +10,7 @@ import {
   RE_CATBOX,
   flickrBase58Decode,
 } from "../js/image_url_detect";
-import { probeImgurAsset } from "../js/imgur_probe";
+import { isImgurProbeRetryable, probeImgurAsset } from "../js/imgur_probe";
 import {
   getImageProxyConfig,
   imgurCandidates,
@@ -57,6 +57,8 @@ const TRANSIENT = "previewTransient";
 const transientError = (message) =>
   Object.assign(new Error(message), { [TRANSIENT]: true });
 const isTransientError = (e) => !!(e && e[TRANSIENT]);
+// 解析得出東西、但只是先頂著用的 descriptor（imgur 型別探測沒問到）：照畫，過一陣子重新解析。
+const provisionalMedia = new WeakSet();
 
 // 解析網址用的 API 共用：連不上、回應讀不完、404／410 以外的錯誤碼都算暫時性。
 const fetchJson = (url, label, init) =>
@@ -95,12 +97,19 @@ export const requestPreview = (href) => {
     // （dev overlay 彈「Unimplemented」）。先掛一個 no-op catch 標記 handled；
     // 回傳的仍是原 promise，消費端照常收到 reject（state.error 路徑不變）。
     // 預覽卡排到時已經沒人要（STALE）⇒ 這一格作廢，下次捲回來重新排隊（不是「這頁沒有卡」）。
-    p.catch((e) => {
-      if (previewRequestCache.get(href) !== p) return;
-      if (isLinkCardStale(e)) previewRequestCache.delete(href);
-      else if (isTransientError(e))
-        previewRetryAt.set(href, Date.now() + PREVIEW_RETRY_AFTER_MS);
-    });
+    const retryLater = () =>
+      previewRetryAt.set(href, Date.now() + PREVIEW_RETRY_AFTER_MS);
+    p.then(
+      (media) => {
+        if (previewRequestCache.get(href) === p && provisionalMedia.has(media))
+          retryLater();
+      },
+      (e) => {
+        if (previewRequestCache.get(href) !== p) return;
+        if (isLinkCardStale(e)) previewRequestCache.delete(href);
+        else if (isTransientError(e)) retryLater();
+      },
+    );
     // 「不可預覽」（落到 Default）不進快取：那是**開關當下**的判斷（預覽卡、圖片代理關著時），
     // 快取起來的話之後打開開關，看過的連結要重整頁面才會出卡。重算只是一次 regex 掃描。
     if (isPreviewableUrl(href)) previewRequestCache.set(href, p);
@@ -776,10 +785,11 @@ const imgurMediaFromProbe = (id, kind) => {
     case "gif":
       return imgurImage(id, ["gif"]);
     case "static":
+    case "maybeStatic":
       // 探測確認是真靜態圖，才敢吃 webp 優化（未探測前一律不敢碰）。
       return imgurImage(id, ["webp", "jpg"]);
     default:
-      // 探測失敗／非圖片回應：維持舊行為（.jpg 對圖片原檔仍拿得到原檔）。
+      // 沒問到（unreachable）／非圖片回應：維持舊行為（.jpg 對圖片原檔仍拿得到原檔）。
       return imgurImage(id, ["jpg"]);
   }
 };
@@ -868,7 +878,11 @@ const imageUrlResolvers = [
         return Promise.resolve(imgurMedia(id, e));
       }
       // 無副檔名（imgur 分享連結的預設形式）／gif／gifv／未知 → HEAD 探測真實型別。
-      return probeImgurAsset(id).then((kind) => imgurMediaFromProbe(id, kind));
+      return probeImgurAsset(id).then((kind) => {
+        const media = imgurMediaFromProbe(id, kind);
+        if (isImgurProbeRetryable(kind)) provisionalMedia.add(media);
+        return media;
+      });
     },
   },
   {

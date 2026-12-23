@@ -89,6 +89,15 @@ export function shouldInterceptPushKey(opts) {
   return atPagerStatusRow(o.lastRowText);
 }
 
+// 長推文開不起來時的提示（語系鍵）。block＝LongPushSession.preflightBlock 的結果；resume＝錯誤框的
+// 「改成只送剩下的」：送了幾則才失敗的人一定停在文章列表（推完 PTT 就退出文章）⇒ 告訴他怎麼接著送。
+// 'busy' 的實際原因（在等誰、PTT 在等輸入）由 article_search.submitBlockedHint 換成更準的字。
+export function longPushBlockedKey(block, resume) {
+  if (block === 'live') return 'longPushError_live';
+  if (block !== 'notArticle') return 'longPushError_busy';
+  return resume ? 'longPushError_resumeNotArticle' : 'longPushError_notArticle';
+}
+
 // App-ish 物件 → 上面幾個純函式要的畫面事實（形狀比照 serializedOpHint(core)）。
 // 讀 buf 不讀 DOM（DOM 慢一幀，docs/enhanced-addon.md 踩坑 A）。
 // buf 還沒建起來／假 ctx 沒有 getRowText 時回 null ＝ 不攔截（攔不到的退化結果就是

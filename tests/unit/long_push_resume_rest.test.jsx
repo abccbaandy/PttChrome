@@ -4,6 +4,7 @@
 //  2. 按了才換草稿：錯誤框出現當下草稿還是整段原文（不自動改寫）。
 //  3. 按了 ⇒ 草稿＝剩餘內容、走同一條入口重開（探路），錯誤框收掉；探路回來開框，內容就是剩下的。
 //  4. 接不下來（線路上有別的序列化操作）⇒ 錯誤框留著、閃提示。
+//  5. 人在文章列表 ⇒ 草稿照樣換成剩下的，提示叫他先打開原來那篇（不是「正在忙」）。
 import { render, screen, act, fireEvent } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import ContextMenu from "../../src/components/ContextMenu";
@@ -15,6 +16,7 @@ import { setupI18n, i18n } from "../../src/js/i18n";
 import { DEFAULT_PREFS } from "../../src/js/pref_storage";
 import { pushMaxBytes } from "../../src/js/long_push";
 import { readDraft, writeDraft, resetDraftCacheForTests } from "../../src/js/long_push_draft";
+import { HINT_ERROR } from "../../src/js/status_hint";
 
 vi.mock("../../src/js/pref_sync", () => ({
   savePrefs: vi.fn(),
@@ -145,5 +147,22 @@ describe("ContextMenu 接線", () => {
     fireEvent.click(await screen.findByTestId("longPushResumeRest"));
     expect(pttchrome.view.flashListHint).toHaveBeenCalled();
     expect(resumeBtn()).toBeTruthy();
+  });
+
+  test("人在文章列表 ⇒ 草稿換成剩下的、錯誤框留著，提示說要先打開原來那篇", async () => {
+    const pttchrome = makePttchrome();
+    pttchrome.longPush.startPreflight = vi.fn(() => false);
+    pttchrome.longPush.preflightBlock = vi.fn(() => "notArticle");
+    mount(pttchrome);
+    writeDraft(FULL);
+    fail(pttchrome);
+    fireEvent.click(await screen.findByTestId("longPushResumeRest"));
+    expect(readDraft()).toBe(REST);
+    expect(resumeBtn()).toBeTruthy();
+    expect(pttchrome.view.flashListHint).toHaveBeenCalledTimes(1);
+    const [msg, , level] = pttchrome.view.flashListHint.mock.calls[0];
+    expect(msg).toBe(i18n("longPushError_resumeNotArticle"));
+    // 關掉「狀態提示」的人也要看得到：不照做就永遠送不出去。
+    expect(level).toBe(HINT_ERROR);
   });
 });

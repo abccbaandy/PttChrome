@@ -63,7 +63,7 @@
 
 ## 原PO 推文高亮（same-author，只高亮 userid 區塊）
 - 推文者 == 原PO id → **只**把 userid 欄位 `[3, 3+len)` 包成 `<span class="commentByAuthor">`（`main.css`
-  `#103a5c`）。userid 起始欄 `COMMENT_USERID_COL=3`（marker 2 欄 DBCS + col2 空格；同 floorBadge 假設）。
+  `#103a5c`）。userid 起始欄 `COMMENT_USERID_COL=3`（marker 2 欄 DBCS + col2 空格；同 floorBadge 假設）；新格式推文依留言主題從第 0、3、4…欄起，用標註的 `idCol`（`data-pusher-id-col`），判斷「點到帳號了嗎」一律走 `commentIdHit`。
   char span `b0`(transparent) 透出底色、不蓋 ANSI。
 - wrap 在 `LinkSegmentBuilder`（兩路徑共用）：`readChar` 在 `i===authorIdStart` 開 wrap（`_inAuthor=true`、
   segs 改 push 進 `_authorWrap`），`i===authorIdEnd` 收尾包成一個 span；`build()` 對「userid 到行尾」收尾。

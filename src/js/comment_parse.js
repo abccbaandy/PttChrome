@@ -85,7 +85,18 @@ const COMMENT_RE = new RegExp(
 // The user id starts at col 3: the 推/噓/→ marker is a 2-col DBCS char (cols 0-1)
 // and col 2 is the single space before the id (same gap the floor badge uses).
 // So the id occupies cols [COMMENT_USERID_COL, COMMENT_USERID_COL + userid.length).
+// 只有舊格式固定在這裡；新格式（parseModernCommentHeader 的 idCol）依留言主題從第 0、3、4…欄起，
+// 「這一格是不是帳號」一律用 commentIdHit，不要直接拿這個常數比。
 export const COMMENT_USERID_COL = 3;
+
+// 推文列的這一格（cell 空間）落在帳號上嗎。idCol＝該列標註的起始欄，沒有（null／undefined／NaN）⇒ 舊格式位置。
+export function commentIdHit(col, userid, idCol) {
+  const start = commentIdStartCol(idCol);
+  return col >= start && col < start + userid.length;
+}
+export function commentIdStartCol(idCol) {
+  return Number.isFinite(idCol) ? idCol : COMMENT_USERID_COL;
+}
 
 // 推文列「內容文字」的起始欄（cell 空間）。滑鼠的推文可點區（起點＝內容）用它把左邊
 // 「型別符＋id＋冒號」整塊排除在可點區之外，好把 cols 0-6 還給文章的左側退出帶
@@ -417,7 +428,8 @@ export function parseComment(text) {
 //                   (推文篩選 P29：只留這個人的推文，其餘 hidden＋filtered；P39 只看推／噓)
 // }
 // Result: { type, userid, floor?, hidden, pusher, contentCol, contentEnd?, dateEnd?,
-//           authorIdStart?, authorIdEnd?, authorIdKind?, mentionsSelf? }
+//           idCol?, authorIdStart?, authorIdEnd?, authorIdKind?, mentionsSelf? }
+// idCol：新格式推文的帳號從第幾欄開始（舊格式恆為 COMMENT_USERID_COL，不帶；畫面上沒有帳號的也不帶）。
 // mentionsSelf：內容提到我（mentionsUser），render 在該列左緣畫一條細色條、不染文字。
 // authorIdKind：'self' ＝自己的推文（同一個 id 格、換一個顏色）；我同時是原PO 時以
 // 「我」為準。沒有 ＝原PO。
@@ -538,6 +550,7 @@ function annotateModernComment(text, ctx) {
     thread.contPrefix = h.contPrefix || null;
   }
   const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid };
+  if (h.idCol != null) result.idCol = h.idCol;
   if (h.opBare) {
     result.opBare = true;
     // 畫面上沒有 id，手機卡片要自己寫 ⇒ 用保留大小寫的那份（userid 是小寫，比對用）。

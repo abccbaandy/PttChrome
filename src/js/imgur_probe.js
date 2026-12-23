@@ -26,13 +26,21 @@ export const IMGUR_PROBE_TIMEOUT_MS = 3000;
 //                                （imgur 的 webp 衍生對 gif 只回靜態單幀）
 //   其他 image/*  + mp4 200 → "video"   影片型動圖，只有 .mp4 會動
 //   其他 image/*  + mp4 400 → "static"  真靜態圖，可安心吃 webp 優化
-//   非圖片／探測失敗 → "unknown" 維持現行 .jpg（保守，不比舊行為差）
+//   非圖片         → "unknown" 維持現行 .jpg（保守，不比舊行為差）
+// 另有兩種「這次沒問到」（runProbe 判，isImgurProbeRetryable）：先照保守的畫，但不快取，之後要重問。
+//   "unreachable"  圖片那發連不上／逾時／5xx／429 → 同 unknown 用 .jpg
+//   "maybeStatic"  確定是非 gif 圖片，但 .mp4 那發逾時／5xx／429 ⇒ 不知道會不會動 → 同 static
 export const classifyImgurAsset = ({ imageContentType, mp4Ok }) => {
   const ct = typeof imageContentType === "string" ? imageContentType.toLowerCase() : "";
   if (ct.indexOf("image/gif") === 0) return "gif";
   if (ct.indexOf("image/") !== 0) return "unknown";
   return mp4Ok ? "video" : "static";
 };
+
+export const isImgurProbeRetryable = (kind) =>
+  kind === "unreachable" || kind === "maybeStatic";
+
+const isBusyResponse = (res) => res.status >= 500 || res.status === 429;
 
 const contentTypeOf = (res) => {
   try {
@@ -43,6 +51,7 @@ const contentTypeOf = (res) => {
 };
 
 // id → Promise<kind>。同一篇文章同一個 id 可能出現多次（內文連結＋推文），只探一輪。
+// 沒問到的（isImgurProbeRetryable）不留：多久重問一次由 ImagePreviewer.requestPreview 控制。
 const probeCache = new Map();
 
 export const clearImgurProbeCache = () => probeCache.clear();
@@ -58,7 +67,7 @@ const runProbe = (id, opts) => {
     () => ctrl && ctrl.abort(),
     opts.timeoutMs || IMGUR_PROBE_TIMEOUT_MS,
   );
-  // 探測失敗一律吞掉回 null → 降級 "unknown"，絕不可讓預覽卡住或炸出 rejection。
+  // 探測失敗一律吞掉回 null → 降級，絕不可讓預覽卡住或炸出 rejection。
   const head = (url) =>
     Promise.resolve()
       .then(() =>
@@ -85,11 +94,15 @@ const runProbe = (id, opts) => {
   return Promise.all([head(jpgUrl), head(`https://i.imgur.com/${id}.mp4`)]).then(
     ([imgRes, mp4Res]) => {
       clearTimeout(timer);
-      if (!imgRes) return "unknown";
-      return classifyImgurAsset({
+      if (!imgRes || isBusyResponse(imgRes)) return "unreachable";
+      const kind = classifyImgurAsset({
         imageContentType: contentTypeOf(imgRes),
         mp4Ok: !!(mp4Res && mp4Res.ok),
       });
+      // .mp4 恆直連、.jpg 可能走代理 ⇒ 直連慢的線路上只有 .mp4 逾時很常見，不能當成「沒有影片」。
+      // 圖片回得來、.mp4 立刻被拒（不是逾時）則照舊當靜態圖：那是被擋（擋廣告、CORS），再問也一樣。
+      const mp4Unknown = mp4Res ? isBusyResponse(mp4Res) : !!(ctrl && ctrl.signal.aborted);
+      return kind === "static" && mp4Unknown ? "maybeStatic" : kind;
     },
   );
 };
@@ -99,6 +112,9 @@ export const probeImgurAsset = (id, opts = {}) => {
   if (p === undefined) {
     p = runProbe(id, opts).catch(() => "unknown");
     probeCache.set(id, p);
+    p.then((kind) => {
+      if (isImgurProbeRetryable(kind) && probeCache.get(id) === p) probeCache.delete(id);
+    });
   }
   return p;
 };

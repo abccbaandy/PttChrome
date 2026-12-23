@@ -6,6 +6,9 @@ import { AidNavigation } from "../../src/js/aid_navigation";
 import { DeepLinkController } from "../../src/js/deep_link_controller";
 import { LongPushSession } from "../../src/js/long_push_session";
 import { serializedOpHint } from "../../src/js/serialized_op_gate";
+import { longPushBlockedKey } from "../../src/js/long_push_gate";
+import { zh_TW } from "../../src/js/zh_TW_messages";
+import { en_US } from "../../src/js/en_US_messages";
 import { acquireWire } from "../../src/js/wire_lease";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 import {
@@ -15,7 +18,9 @@ import {
   MODERN_INPUT,
   MODERN_GIVE_UP,
   PROMPT,
+  CONFIRM,
   TYPE_MENU,
+  vmsg,
   ANCHOR_ROW,
   OTHER_ROW,
   ARTICLE_HEAD,
@@ -213,14 +218,74 @@ describe("PTT 正在等使用者輸入", () => {
   });
 });
 
+// 推完一則 PTT 一定把人丟回文章列表（bbs.c#read_post：RP_COMMENT 後 return FULLUPDATE）⇒ 送了幾則才失敗的人
+// 都停在列表。錯誤框的「改成只送剩下的」在那裡探不了路，提示不可以叫他「稍候」：等再久也不會好。
+describe("探不了路的原因與提示", () => {
+  test("第 1 則送出、第 2 則被擋 ⇒ 人在列表：說明要先打開原來那篇，不說正在忙", () => {
+    const h = harness();
+    const buf = h.session._termBuf;
+    const list = () => {
+      buf.pageState = 2;
+      h.settleList([ANCHOR_ROW(1234, true), OTHER_ROW(1235)], 0);
+    };
+    h.session.startPreflight({});
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    list();
+    buf.pageState = 3;
+    h.settle(ARTICLE_FOOTER, { rows: { ...ARTICLE_HEAD } });
+    h.session.start({ text: "第一段\n第二段", type: "push" });
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    h.settle(CONFIRM);
+    list();
+    h.settle(vmsg("本文已達回應上限"));
+    expect(h.results[0]).toMatchObject({ phase: "sending", sent: 1, rest: "第二段" });
+
+    list(); // 按掉橫幅
+    h.sent.length = 0;
+    expect(h.session.startPreflight({})).toBe(false);
+    expect(h.sent).toEqual([]);
+    const key = longPushBlockedKey(h.session.preflightBlock(), true);
+    expect(key).toBe("longPushError_resumeNotArticle");
+    expect(zh_TW[key].message).toContain("打開原來那篇");
+    expect(en_US[key].message).toContain("original post");
+
+    // 照著做：打開那一篇 ⇒ 探得了路。
+    buf.pageState = 3;
+    h.settle(ARTICLE_FOOTER, { rows: { ...ARTICLE_HEAD } });
+    expect(h.session.preflightBlock()).toBeNull();
+    expect(h.session.startPreflight({})).toBe(true);
+  });
+
+  test("別的入口：不在文章裡、在實況裡各說各的；線路被佔著才是忙碌", () => {
+    const h = harness({ pageState: 2 });
+    expect(longPushBlockedKey(h.session.preflightBlock())).toBe("longPushError_notArticle");
+    const live = harness({ live: true });
+    expect(longPushBlockedKey(live.session.preflightBlock())).toBe("longPushError_live");
+    const busy = harness();
+    acquireWire(busy.core, "agentReadInFlight", "AI 助理讀取文章中，請稍候…", 0);
+    expect(longPushBlockedKey(busy.session.preflightBlock(), true)).toBe("longPushError_busy");
+    const typing = harness();
+    typing.setPrompt(true);
+    expect(longPushBlockedKey(typing.session.preflightBlock())).toBe("longPushError_busy");
+    for (const key of ["longPushError_notArticle", "longPushError_live", "longPushError_busy"])
+      for (const t of [zh_TW, en_US]) expect(t[key].message).toBeTruthy();
+  });
+});
+
 // 探完路、輸入框開著的那段時間線路是空的：外部連結跳文、AI 助理都可能把畫面帶走。
 describe("輸入框開著時畫面被別的操作帶走，才按送出", () => {
-  const armed = () => {
-    const h = harness();
+  const LIST = [ANCHOR_ROW(1234, true), OTHER_ROW(1235)];
+  const armed = (opts) => {
+    const h = harness(opts);
     h.session.startPreflight({});
     h.settle(TYPE_MENU);
     h.settle(PROMPT); // 收尾的 Ctrl-C 落到輸入列
-    h.settleList([ANCHOR_ROW(1234, true), OTHER_ROW(1235)], 0);
+    h.settleList(LIST, 0);
+    // 按 X 時沒有檔頭可以認人 ⇒ 先用 #AID 定位，再按 ⏎。
+    if (h.sent.at(-1) !== "\r") h.settleList(LIST, 0);
+    expect(h.sent.at(-1)).toBe("\r");
     h.settle(ARTICLE_FOOTER, { rows: { ...ARTICLE_HEAD } });
     expect(h.session.busy && !h.session.active).toBe(true);
     h.sent.length = 0;
@@ -247,8 +312,24 @@ describe("輸入框開著時畫面被別的操作帶走，才按送出", () => {
     expect(h.sent).toEqual(["X"]);
   });
 
-  test("已經換成別篇 ⇒ 不送鍵（會推到別篇），內容留在錯誤框", () => {
-    const h = armed();
+  // 好讀關著、讀到文章中段才按 X：那一刻畫面上沒有檔頭，要從重開落地的第一頁取。
+  const MIDDLE = { articleRows: ["內文第 40 行", "內文第 41 行", "內文第 42 行"] };
+
+  test("從文章中段按 X：還是同一篇 ⇒ 照常按 X（捲回中段看不到檔頭也一樣）", () => {
+    const h = armed(MIDDLE);
+    expect(submit(h)).toBe(true);
+    expect(h.sent).toEqual(["X"]);
+    const m = armed(MIDDLE);
+    m.settle(ARTICLE_FOOTER, { rows: { ...MIDDLE.articleRows } });
+    expect(submit(m)).toBe(true);
+    expect(m.sent).toEqual(["X"]);
+  });
+
+  test.each([
+    ["檔頭在畫面上時按 X", undefined],
+    ["從文章中段按 X", MIDDLE],
+  ])("%s，已經換成別篇 ⇒ 不送鍵（會推到別篇），內容留在錯誤框", (_name, opts) => {
+    const h = armed(opts);
     h.settle(ARTICLE_FOOTER, {
       rows: {
         0: "作者  someoneElse (路人) 看板 Test",
