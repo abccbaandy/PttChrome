@@ -275,8 +275,10 @@ export function classifyListBurst({ changedRows, curY, rows }) {
 }
 
 // T4 non-solicited message fingerprint (v5/M4; protocol §9 CONFIRMED): a
-// waterball/broadcast is outmsg writing ONLY the bottom row (one row up when
-// msg_occupied>0), the row starting with the reversed ◆ marker. The caller
+// waterball is outmsg writing ONLY the bottom row (one row up when
+// msg_occupied>0), the row starting at column 0 with ★<sender>
+// (chat.c#format_msg_alert; ◆ is vmsg, not a waterball). A system broadcast
+// (ipc.c: outmsg(b->text)) has no marker at all ⇒ not recognised. The caller
 // must already have excluded in-flight transactions — this only inspects the
 // settle's dirty-row shape and content. Used to pick the banner wording when
 // the active-state catch-all degrades to native.
@@ -287,7 +289,7 @@ export function isWaterballSettle({ changedRows, rowTexts, rows }) {
   let marker = false;
   changedRows.forEach(r => {
     if (r < rows - 2) bottomOnly = false;
-    else if (((rowTexts[r] || '').trimStart()).indexOf('◆') === 0) marker = true;
+    else if (/^★\S/.test(rowTexts[r] || '')) marker = true;
   });
   return bottomOnly && marker;
 }
