@@ -237,6 +237,53 @@
   margin-top: 8px;
 }
 
+/* 「全部設回預設值」的確認視窗（PrefResetConfirm.jsx）。矮螢幕（手機橫放）放不下時內容捲動、
+   按鈕黏在底部，不必先捲才按得到。守護 mobile_reset_confirm.offline.spec.js。 */
+.PrefResetConfirm .mantine-Modal-title {
+  font-size: var(--mantine-font-size-lg);
+  font-weight: 700;
+}
+
+.PrefResetConfirm .mantine-Modal-body {
+  padding-bottom: 0;
+}
+
+.PrefResetConfirm__Keep,
+.PrefResetConfirm__Sync {
+  margin-top: 16px;
+}
+
+.PrefResetConfirm .mantine-Checkbox-label {
+  font-size: var(--mantine-font-size-md);
+}
+
+.PrefResetConfirm .mantine-Checkbox-description {
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.6;
+}
+
+.PrefResetConfirm__Line {
+  display: block;
+}
+
+.PrefResetConfirm__Sync {
+  color: light-dark(
+    var(--mantine-color-orange-8),
+    var(--mantine-color-orange-4)
+  );
+}
+
+.PrefResetConfirm__Actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 0;
+  background: var(--mantine-color-body);
+}
+
 /* 快速搜尋自訂項目：一列塞不下 5 個欄位 ⇒ 換行，網址佔滿一整行。 */
 .PrefModal--narrow .PrefModal__QuickSearchRow {
   flex-wrap: wrap;

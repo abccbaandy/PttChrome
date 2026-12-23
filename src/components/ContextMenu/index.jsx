@@ -1798,10 +1798,15 @@ export const ContextMenu = ({ pttchrome }) => {
     },
     [pttchrome, update],
   );
+  // 全部重套（設回預設值、匯入備份）。notice＝關掉設定頁後顯示的一句話；設定頁蓋著時一般提示
+  // 會被擋下，要先解除（之後 settingsOpen 的 effect 再設一次同樣的值）。
   const onPrefReset = useCallback(
-    (values) => {
+    (values, notice) => {
       pttchrome.view.redraw(true);
       update(onPrefSaveImpl(pttchrome, values));
+      if (!notice) return;
+      pttchrome.view.setHintDialogCover(false);
+      pttchrome.view.flashListHint(notice);
     },
     [pttchrome, update],
   );
@@ -2052,6 +2057,7 @@ export const ContextMenu = ({ pttchrome }) => {
           jumpTarget={showsSettings ? prefJump : null}
           registerBack={registerSettingsBack}
           mobile={mobile}
+          pttchrome={pttchrome}
         />
       </Suspense>
       <Suspense fallback={null}>

@@ -35,3 +35,28 @@ test('左欄的分頁與「還原預設值」字都完整顯示', async ({ page 
   );
   expect(clipped).toEqual([]);
 });
+
+// 「全部設回預設值…」的確認視窗疊在設定頁上：真的 Esc／點外面只能收最上面那個。兩個 Mantine
+// Modal 都在 window 上聽 Esc，手捏事件量不到「第一個聽的人先改了 state、第二個拿到新值」。
+test('確認視窗開著時，Esc 與點外面只收確認視窗，設定頁還在', async ({ page }) => {
+  await openSettings(page);
+  const confirm = page.locator('.PrefResetConfirm');
+  const reset = page.locator('.PrefModal__Grid__Col--left__Reset');
+
+  await reset.click();
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toHaveCount(0);
+  await expect(page.locator('.PrefModal')).toBeVisible();
+  expect(await page.evaluate(() => window.__app.modalShown)).toBe(true);
+
+  await reset.click();
+  await expect(confirm).toBeVisible();
+  await page.mouse.click(5, 5);
+  await expect(confirm).toHaveCount(0);
+  await expect(page.locator('.PrefModal')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.PrefModal')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__app.modalShown)).toBe(false);
+});

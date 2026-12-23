@@ -2078,7 +2078,58 @@
     "message": "自動換行, 當貼上的字長於"
   },
   "options_reset": {
+    "message": "全部設回預設值…"
+  },
+  "options_resetConfirm_title": {
+    "message": "把全部設定設回預設值？"
+  },
+  "options_resetConfirm_desc": {
+    "message": "不只這一頁，#all#都會改回剛安裝時的樣子。這個動作不能復原。"
+  },
+  "options_resetConfirm_all": {
+    "message": "每一個分類"
+  },
+  "options_resetConfirm_keep": {
+    "message": "保留我自己加的內容"
+  },
+  "options_resetConfirm_sync": {
+    "message": "已開雲端同步：其他裝置也會一起改。"
+  },
+  "options_resetConfirm_cancel": {
+    "message": "取消"
+  },
+  "options_resetConfirm_ok": {
     "message": "設回預設值"
+  },
+  "options_resetDone": {
+    "message": "已設回預設值"
+  },
+  "options_resetKeep_separator": {
+    "message": "、"
+  },
+  "options_resetKeep_blacklist": {
+    "message": "黑名單 {0} 人"
+  },
+  "options_resetKeep_titleBlacklist": {
+    "message": "標題黑名單 {0} 個"
+  },
+  "options_resetKeep_followList": {
+    "message": "關注 {0} 人"
+  },
+  "options_resetKeep_followTitleList": {
+    "message": "關注標題 {0} 個"
+  },
+  "options_resetKeep_quickSearchCustom": {
+    "message": "自訂快速搜尋 {0} 個"
+  },
+  "options_resetKeep_autoLogin": {
+    "message": "自動登入帳密"
+  },
+  "options_resetKeep_imageUploadToken": {
+    "message": "圖床憑證"
+  },
+  "options_resetKeep_relay": {
+    "message": "自訂連線位址"
   },
   "options_appearance": {
     "message": "介面"
