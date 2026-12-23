@@ -6,11 +6,14 @@ const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayCassette, replayListCassette } = require('../helpers/replay');
 const { startCapture, takeCapture } = require('../helpers/capture');
 const { waitPreviewsSettled, waitRectStable } = require('../helpers/layout');
-const { mouseWheel } = require('../helpers/real_input');
+const { mouseWheel, hoverFloatTools } = require('../helpers/real_input');
+const { drawMainMenu } = require('../helpers/main_menu');
 const fx = require('../../unit/fixtures/ptt_src_screens/post_info.json');
 
 const WIDE = { width: 1920, height: 960 };
 const NARROW = { width: 1280, height: 800 };
+// 終端機剛好塞滿寬度 ⇒ 右邊沒有空白。
+const DOT = { width: 1000, height: 800 };
 const article = loadCassette('stock-huang');
 
 const b64 = (s) => Buffer.from(s, 'latin1').toString('base64');
@@ -23,6 +26,14 @@ const list = {
   steps: [{ on: 'start', recv: b64(frame('list')) }],
 };
 
+const dot = (page) => page.locator('#floatTools');
+// 「⋯」展開的面板由上往下看到的順序（'-'＝細線）。
+const dotOrder = (page) =>
+  page.locator('.floatTools__panel > *').evaluateAll((els) =>
+    els
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+      .map((e) => e.getAttribute('data-toolbar-item') || e.id || '-')
+  );
 const bar = (page) => page.locator('#desktopToolbar');
 const item = (page, key) => page.locator(`[data-toolbar-item="${key}"]`);
 const keys = (page) =>
@@ -71,19 +82,72 @@ test.describe('電腦版工具列', () => {
     expect(box.left + box.width).toBeLessThanOrEqual(WIDE.width);
   });
 
-  test('1280 只剩圖示；視窗再窄就不畫直欄，拉寬又回來', async ({ page }) => {
+  test('1280 只剩圖示；視窗再窄就收進「⋯」，拉寬回到直欄、「⋯」不見', async ({ page }) => {
     await bootList(page, NARROW);
     await expect(bar(page)).toHaveAttribute('data-mode', 'narrow');
     await expect(page.locator('.desktopToolbarShort')).toHaveCount(0);
     const box = await waitRectStable(page, '#desktopToolbar');
     expect(box.left).toBeGreaterThanOrEqual(await termRight(page));
     expect(box.left + box.width).toBeLessThanOrEqual(NARROW.width);
-    // 終端機剛好塞滿寬度 ⇒ 右邊沒有空白。
-    await page.setViewportSize({ width: 1000, height: 800 });
+    await page.setViewportSize(DOT);
     await expect(bar(page)).toHaveCount(0);
-    expect(await page.evaluate(() => window.__app.desktopToolbar.state.mode)).toBe('dot');
+    await expect(dot(page)).toBeVisible();
     await page.setViewportSize(WIDE);
     await expect(bar(page)).toHaveAttribute('data-mode', 'wide');
+    await expect(dot(page)).toHaveCount(0);
+  });
+
+  test('收進「⋯」：由上往下＝畫面項目、共用組、錄製；點「全部已讀」只送 v、焦點留在 #t', async ({ page }) => {
+    await bootList(page, DOT);
+    await page.evaluate(() => window.__app.setDebugMode(true));
+    await expect(page.locator('#debugRecordBtn')).toBeAttached();
+    await startCapture(page);
+    await hoverFloatTools(page);
+    expect(await dotOrder(page)).toEqual(['markAllRead', 'readLater', '-', 'uploadImage', 'commandPalette', 'settings', '-', 'debugRecordBtn']);
+    await item(page, 'markAllRead').click();
+    await expect.poll(() => page.evaluate(() => !!window.__app.markAllReadInFlight)).toBe(true);
+    await expect(page.locator('#t')).toBeFocused();
+    expect((await takeCapture(page)).replace(/\f/g, '')).toBe('v');
+    // 滑鼠離開就收，點圓鈕釘開的也收。
+    await page.locator('.floatTools__fab').click();
+    await page.mouse.move(300, 300);
+    await expect(page.locator('.floatTools__panel')).toBeHidden();
+  });
+
+  test('收進「⋯」的好讀文章：視窗矮到放不下也捲得到；分享原地換成三種，選完留著、離開才換回', async ({ page, context }) => {
+    test.setTimeout(90000);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await bootArticle(page, { width: 500, height: 330 });
+    await expect(dot(page)).toBeVisible();
+    await page.evaluate(() => window.__app.setDebugMode(true));
+    const top = await page.evaluate(() => (window.__app.view.mainDisplay.scrollTop = 300));
+    await startCapture(page);
+    await hoverFloatTools(page);
+    expect((await waitRectStable(page, '.floatTools__panel')).top).toBeGreaterThanOrEqual(0);
+    await item(page, 'share').click();
+    await page.locator('[data-toolbar-chip="copyArticleCode"]').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('#1g8znzQ3');
+    await expect(page.locator('[data-toolbar-chip]')).toHaveCount(3);
+    const box = await waitRectStable(page, '.floatTools__panel');
+    expect(box.top).toBeGreaterThanOrEqual(0);
+    await mouseWheel(page, box.left + box.width / 2, box.top + box.height / 2, { deltaY: -600 });
+    await expect(item(page, 'readLater')).toBeInViewport({ ratio: 0.9 });
+    expect(await page.evaluate(() => window.__app.view.mainDisplay.scrollTop)).toBe(top);
+    await page.mouse.move(100, 100);
+    await expect(page.locator('[data-toolbar-chip]')).toHaveCount(0);
+    expect(await takeCapture(page)).toBe('');
+  });
+
+  test('主功能表的首頁儀表板：直欄讓開它的捲軸，內容不伸到直欄底下', async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 480 });
+    await bootOffline(page, ptt, { desktopToolbar: true, homeDashboard: true });
+    await drawMainMenu(page);
+    await expect(page.locator('.homeInner')).toBeVisible();
+    await expect(bar(page)).toHaveAttribute('data-mode', 'narrow');
+    const box = await waitRectStable(page, '#desktopToolbar');
+    expect(box.left + box.width).toBeLessThanOrEqual(800 - 17);
+    const inner = await waitRectStable(page, '.homeInner');
+    expect(inner.left + inner.width).toBeLessThanOrEqual(box.left);
   });
 
   test('點「全部已讀」⇒ 只送 v（同右鍵選單的序列），不變成點終端機、焦點留在 #t', async ({ page }) => {
@@ -144,11 +208,29 @@ test.describe('電腦版工具列', () => {
     expect(await takeCapture(page)).toBe('');
   });
 
-  test('文章工具側欄展開 ⇒ 不畫直欄；收起 ⇒ 直欄回來，不碰到把手', async ({ page }) => {
+  test('文章工具側欄展開 ⇒ 併成側欄最上面一排、不畫直欄；收起 ⇒ 直欄回來，不碰到把手', async ({ page, context }) => {
     test.setTimeout(90000);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await bootArticle(page, WIDE, { articleTools: true });
     await expect(page.locator('[data-tools-collapse]')).toBeVisible();
     await expect(bar(page)).toHaveCount(0);
+    await expect(item(page, 'share')).toBeVisible();
+    expect(await keys(page)).toEqual(['readLater', 'share', 'saveLocal', 'longPush', 'uploadImage', 'commandPalette', 'settings']);
+    // 每一格都在側欄裡，字不溢出（量字本身：格子的框由格線決定，看不出字多寬）。
+    const overflow = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('.toolsToolbarItem')]
+          .filter((n) => n.querySelector('span').getBoundingClientRect().width > n.getBoundingClientRect().width)
+          .map((n) => n.textContent)
+      );
+    expect(await overflow()).toEqual([]);
+    await startCapture(page);
+    await item(page, 'share').click();
+    expect(await overflow()).toEqual([]);
+    await page.locator('[data-toolbar-chip="copyArticleCode"]').click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('#1g8znzQ3');
+    await expect(page.locator('#t')).toBeFocused();
+    expect(await takeCapture(page)).toBe('');
     await page.locator('[data-tools-collapse]').click();
     await expect(bar(page)).toHaveAttribute('data-mode', 'wide');
     const box = await waitRectStable(page, '#desktopToolbar');

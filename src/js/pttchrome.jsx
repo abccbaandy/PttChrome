@@ -342,6 +342,11 @@ export const App = function() {
   this._uninstallWheelNextArticle = installWheelNextArticle(this);
   // 水球收件匣／新推文標記／導覽軸（after 推文列）／看板分頁：宣告表第二段（features.js）。
   createFeatures(this, LATE_PERIPHERAL_FEATURES);
+  // 電腦版工具列右邊放不下時收進「⋯」：畫的是核心畫面那一側（render/screen.js）。
+  if (this.desktopToolbar) {
+    this.view.desktopToolbar = this.desktopToolbar;
+    this.desktopToolbar.onChange(() => this.view.componentScreen.syncToolbarTools());
+  }
 
   // 終端機水平置中。**不要因為 align 是 deprecated 屬性就刪掉它**：Chrome/Firefox
   // 把它算成 `text-align: -webkit-center` / `-moz-center`，那個值會連 **block

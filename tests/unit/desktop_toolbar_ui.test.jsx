@@ -133,7 +133,7 @@ describe("版面（真 CSS）", () => {
     expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
   });
 
-  test("空白不到 32px ⇒ 直欄不畫（控制器給 dot 與同一份項目）", async () => {
+  test("空白不到 32px ⇒ 直欄不畫（控制器給 dot 與同一份項目，「⋯」照它畫：toolbar_in_dot.test.js）", async () => {
     const { app } = await mountApp({ space: 31 });
     expect(root()).toBeNull();
     expect(app.desktopToolbar.state.mode).toBe("dot");

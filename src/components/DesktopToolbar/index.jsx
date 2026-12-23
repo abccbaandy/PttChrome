@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { i18n } from "../../js/i18n";
 import {
   DESKTOP_TOOLBAR_ID,
+  dismissWatch,
   isDesktopToolbarTarget,
 } from "../../js/desktop_toolbar";
 import { ACTION_ICONS } from "../action_icons";
@@ -34,29 +35,24 @@ export const DesktopToolbar = ({ pttchrome }) => {
     return toolbar.onChange((s) => setState(s));
   }, [toolbar]);
 
-  // 小選單：點外面收起（不吞那一下）；Esc 只收選單、不送進 PTT，其他鍵收起並照常送。
   const menuOpen = !!menu;
-  useEffect(() => {
-    if (!menuOpen) return undefined;
-    const onDown = (e) => {
-      if (!isDesktopToolbarTarget(e.target)) setMenu(null);
-    };
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-      setMenu(null);
-    };
-    document.addEventListener("mousedown", onDown, true);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("mousedown", onDown, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [menuOpen]);
+  useEffect(
+    () =>
+      menuOpen
+        ? dismissWatch(isDesktopToolbarTarget, () => setMenu(null))
+        : undefined,
+    [menuOpen],
+  );
 
   const shown = !!state && (state.mode === "wide" || state.mode === "narrow");
+  // 直欄佔掉視窗右邊多少：首頁儀表板據此縮窄內容（HomeDashboard.css .homeInner）。
+  const inset = shown ? window.innerWidth - state.left : 0;
+  useEffect(() => {
+    const style = document.documentElement.style;
+    if (inset) style.setProperty("--desktop-toolbar-inset", inset + "px");
+    else style.removeProperty("--desktop-toolbar-inset");
+    return () => style.removeProperty("--desktop-toolbar-inset");
+  }, [inset]);
   useEffect(() => {
     if (shown) return;
     setTip(null);

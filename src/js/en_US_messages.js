@@ -1854,7 +1854,7 @@ export const en_US = {
     "message": "Desktop toolbar"
   },
   "tooltip_enableDesktopToolbar": {
-    "message": "Puts a column of buttons in the empty space to the right of the terminal: mark all read, read later, share, long comment, command palette, settings and more, without opening the right-click menu first. The right-click menu keeps all its items; when the space is narrow only icons are shown."
+    "message": "Puts a column of buttons in the empty space to the right of the terminal: mark all read, read later, share, long comment, command palette, settings and more, without opening the right-click menu first. The right-click menu keeps all its items. When the space is narrow only icons are shown; narrower still, the buttons move into the ⋯ button at the bottom right. With the article tools sidebar open they sit at the top of it."
   },
   "desktopToolbar_readLaterCursor": {
     "message": "Read later: the post under the cursor"

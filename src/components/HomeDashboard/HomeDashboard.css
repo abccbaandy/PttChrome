@@ -22,8 +22,9 @@
   bottom: calc(48px + var(--safe-bottom, 0px));
 }
 
+/* 視窗小的時候內容會伸到電腦版工具列直欄底下（DesktopToolbar 寫那個變數）⇒ 兩邊對稱讓開。 */
 .homeInner {
-  max-width: 960px;
+  max-width: min(960px, 100% - 2 * var(--desktop-toolbar-inset, 0px));
   margin: 0 auto;
   padding: 20px 16px 24px;
   box-sizing: border-box;

@@ -59,6 +59,7 @@ import {
   createDebugSaveButton,
   createFloatingTools,
 } from "./merge_buttons";
+import { createToolbarTools } from "./toolbar_tools";
 import { createSignatureTask } from "./signature_task";
 import React from "react";
 import ImagePreviewer, {
@@ -316,6 +317,8 @@ export class ScreenController {
     this._debugSaveButton = null;
     this._debugRecording = false;
     this._floatTools = null; // 收那些工具的「⋯」（merge_buttons.js#createFloatingTools）
+    this._toolbarInDot = false;
+    this._toolbarTools = null; // 電腦版工具列收進「⋯」的項目（toolbar_tools.js）
     this._sheetTools = []; // P76：手機改收進「更多」時，同一份工具交給 sheetTools()
     this._hoverHost = null;
 
@@ -542,6 +545,7 @@ export class ScreenController {
     this._liveSlots.clear();
     if (this._hoverHost) unmountFrom(this._hoverHost);
     if (this._floatTools) this._floatTools.el.remove();
+    if (this._toolbarTools) this._toolbarTools.destroy();
     if (this._bodyView) {
       this._bodyView.removeEventListener("scroll", this._onListScroll);
       this._bodyView = null;
@@ -2032,10 +2036,17 @@ export class ScreenController {
     const inSheet = toSheet && !this._debugRecording;
     this._sheetTools = toSheet ? tools : [];
 
+    // 電腦版工具列右邊放不下一欄（state.mode 'dot'）⇒ 項目接在這些工具外側，每個畫面都有「⋯」。
+    // **不進 _sheetTools**：手機「更多」自己就有這些項目。
+    const buttons = this._withToolbarTools(inSheet ? [] : tools, enhance);
     const wanted = [];
-    if (tools.length && !inSheet) {
-      if (!this._floatTools) this._floatTools = createFloatingTools();
-      this._floatTools.setTools(tools);
+    if (buttons.length) {
+      if (!this._floatTools)
+        this._floatTools = createFloatingTools(undefined, {
+          onHidden: () => this._toolbarTools && this._toolbarTools.collapse(),
+        });
+      this._floatTools.setTools(buttons);
+      this._floatTools.setHasToolbar(this._toolbarInDot);
       this._syncFloatToolsActive();
       // _overlayNodes 是列區塊的右邊界（_patchRows），只能放 #mainContainer 裡的節點。
       const host = this._floatToolsHost();
@@ -2065,6 +2076,31 @@ export class ScreenController {
       this._overlayNodes = wanted;
     }
     this._syncHoverPreview();
+  }
+
+  _withToolbarTools(tools, enhance) {
+    const toolbar = enhance && enhance.desktopToolbar;
+    const state = toolbar && toolbar.state;
+    const groups = state && state.mode === "dot" ? state.groups : [];
+    this._toolbarInDot = groups.length > 0;
+    if (!this._toolbarInDot && !this._toolbarTools) return tools;
+    if (!this._toolbarTools)
+      this._toolbarTools = createToolbarTools({
+        run: (...args) => this.props.enhance.desktopToolbar.run(...args),
+        onChange: () =>
+          this._syncOverlays(this._annotations, this.props.enhance),
+        isInside: (el) => this._floatTools.el.contains(el),
+      });
+    return this._toolbarTools.nodes(groups, tools);
+  }
+
+  // 工具列的狀態自己變了（畫面靜止後重算、視窗縮放、開關），不伴隨重畫 ⇒ App 在它變的時候叫這裡。
+  // 只有收進「⋯」時才跟這裡有關。
+  syncToolbarTools() {
+    const enhance = this.props && this.props.enhance;
+    const toolbar = enhance && enhance.desktopToolbar;
+    if (toolbar && (this._toolbarInDot || toolbar.state.mode === "dot"))
+      this._syncOverlays(this._annotations, enhance);
   }
 
   _syncAiButton() {

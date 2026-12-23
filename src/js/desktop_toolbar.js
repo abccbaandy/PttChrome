@@ -20,8 +20,37 @@ const TOP_GAP = 8;
 // 水球收件匣的鈴鐺（MessageInbox.css：right 8、top 8、36×36）佔的範圍，外加 4px 間距。
 const BELL_SPAN = 8 + 36 + 4;
 
+// 首頁儀表板的捲軸貼視窗右緣，直欄疊在它上面 ⇒ 讓開這麼多（Windows 傳統捲軸 17px，取最寬的）。
+const HOME_SCROLLBAR_PX = 17;
+
+// 直欄，或收進「⋯」時的面板（main.css 的 data-toolbar：面板會自己捲，滾輪不可以變成翻頁）。
 export function isDesktopToolbarTarget(el) {
-  return !!(el && typeof el.closest === 'function' && el.closest('#' + DESKTOP_TOOLBAR_ID));
+  return !!(
+    el &&
+    typeof el.closest === 'function' &&
+    el.closest('#' + DESKTOP_TOOLBAR_ID + ', .floatTools[data-toolbar] .floatTools__panel')
+  );
+}
+
+// 「分享」展開三種格式時什麼時候收（直欄、「⋯」、側欄同一套）：點外面收起（不吞那一下）；
+// Esc 只收這個、不送進 PTT，其他鍵收起並照常送。回傳解除函式。
+export function dismissWatch(isInside, close) {
+  const onDown = (e) => {
+    if (!isInside(e.target)) close();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    close();
+  };
+  document.addEventListener('mousedown', onDown, true);
+  window.addEventListener('keydown', onKey, true);
+  return () => {
+    document.removeEventListener('mousedown', onDown, true);
+    window.removeEventListener('keydown', onKey, true);
+  };
 }
 
 // 這一刻用哪種呈現（純函式）：
@@ -37,11 +66,13 @@ export function toolbarPresentation(input) {
 }
 
 // 直欄的位置（視窗座標）：在空白裡置中、不越過終端機右緣；鈴鐺在而且會疊到就從它下面開始。
+// home：首頁儀表板開著（蓋滿視窗，終端機看不到）⇒ 讓開它的捲軸，可以越過終端機右緣。
 export function columnGeometry(input) {
-  const { mode, termTop, termRight, innerWidth, bell } = input;
+  const { mode, termTop, termRight, innerWidth, bell, home } = input;
   const width = TOOLBAR_COLUMN_WIDTH[mode];
   if (!width) return { left: 0, top: 0, width: 0 };
-  const left = Math.max(Math.ceil(termRight), Math.floor(termRight + (innerWidth - termRight - width) / 2));
+  const centered = Math.max(Math.ceil(termRight), Math.floor(termRight + (innerWidth - termRight - width) / 2));
+  const left = home ? Math.min(centered, innerWidth - HOME_SCROLLBAR_PX - width) : centered;
   const top = Math.max(0, Math.round(termTop)) + TOP_GAP;
   const hitsBell = !!bell && left + width > innerWidth - BELL_SPAN;
   return { left: left, top: hitsBell ? Math.max(top, BELL_SPAN) : top, width: width };
@@ -70,8 +101,8 @@ export function DesktopToolbar(core) {
   const main = core.view && core.view.mainDisplay;
   if (typeof ResizeObserver === 'function' && typeof Element !== 'undefined' && main instanceof Element)
     new ResizeObserver(refresh).observe(main);
-  // 側欄展開／收起、收進或移出稍後閱讀、鈴鐺出現都不伴隨新的一幀。
-  [core.articleTools, core.recentArticles, core.messageInbox].forEach(function(f) {
+  // 側欄展開／收起、收進或移出稍後閱讀、鈴鐺出現、首頁收起都不伴隨新的一幀。
+  [core.articleTools, core.recentArticles, core.messageInbox, core.homeDashboard].forEach(function(f) {
     if (f && typeof f.onChange === 'function') f.onChange(refresh);
   });
 }
@@ -166,7 +197,8 @@ DesktopToolbar.prototype = {
           termTop: measured ? rect.top : 0,
           termRight: measured ? rect.right : 0,
           innerWidth: window.innerWidth,
-          bell: !!(inbox && inbox.items && inbox.items.length)
+          bell: !!(inbox && inbox.items && inbox.items.length),
+          home: !!(core.homeDashboard && core.homeDashboard.state && core.homeDashboard.state.visible)
         })
       )
     );

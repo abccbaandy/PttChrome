@@ -2350,6 +2350,22 @@ body.mobile-layout {
   top: 100%;
   padding-top: 6px;
 }
+/* 電腦版工具列的項目收在這裡時（render/toolbar_tools.js）：項目多，面板最高到視窗邊
+   （--float-room 由 JS 算）、自己捲；各組之間一條細線。 */
+.floatTools[data-toolbar] .floatTools__panel {
+  max-height: var(--float-room, none);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+.floatTools[data-toolbar] .floatTools__panel > * {
+  flex: none;
+}
+.floatTools__sep {
+  height: 1px;
+  background: #868e96;
+}
 /* data-hdir ＝圓鈕在視窗的哪一半：面板往視窗內側展開。 */
 .floatTools[data-hdir="right"] .floatTools__panel {
   right: 0;

@@ -49,6 +49,13 @@ describe("columnGeometry", () => {
     expect(geo(35, { bell: true }).top).toBe(48);
     expect(geo(300, { bell: true }).top).toBe(8);
   });
+  test("首頁儀表板開著 ⇒ 讓開它貼右緣的捲軸；空白夠寬就不動", () => {
+    for (const space of [32, 35, 76]) {
+      const g = geo(space, { home: true });
+      expect(g.left + g.width, "空白 " + space).toBe(g.innerWidth - 17);
+    }
+    expect(geo(155, { home: true }).left).toBe(geo(155).left);
+  });
   test("側欄收起時的把手（右緣 28px；側欄要空白 ≥148px 才出現）碰不到直欄", () => {
     const g = geo(148);
     expect(g.left + g.width).toBeLessThanOrEqual(g.innerWidth - 28);
@@ -110,6 +117,18 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("DesktopToolbar", () => {
+  test("首頁儀表板收起不伴隨新的一幀 ⇒ 自己回到空白正中間", () => {
+    const fns = new Set();
+    const home = { state: { visible: true }, onChange: (fn) => (fns.add(fn), fn(home.state), () => {}) };
+    const t = setup({ homeDashboard: home });
+    t.side.space = 35;
+    t.toolbar.setSource(t.source);
+    expect(t.toolbar.state.left + t.toolbar.state.width).toBe(1920 - 17);
+    home.state = { visible: false };
+    fns.forEach((fn) => fn(home.state));
+    expect(t.toolbar.state.left).toBeGreaterThanOrEqual(1920 - 35);
+  });
+
   test("預設開；使用者按了才動作 ⇒ 不在安全模式名單", () => {
     expect(DEFAULT_PREFS.enableDesktopToolbar).toBe(true);
     expect(NATIVE_SAFE_MODE_KEYS).not.toContain("enableDesktopToolbar");

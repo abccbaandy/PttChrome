@@ -87,6 +87,8 @@ const COMBOS = [
   ['commentBar', 'nextArticle', 'articleTools', 'articleNav', 'floatTools'],
   ['commentBar', 'articleNav', 'floatTools'],
   ['commentBar', 'nextArticle', 'articleNav', 'desktopToolbar', 'floatTools'],
+  ['commentBar', 'nextArticle', 'articleNav', 'desktopToolbar'],
+  ['commentBar', 'nextArticle', 'articleTools', 'articleNav', 'desktopToolbar', 'floatTools'],
 ];
 
 // 視窗大小也是一維：終端機字級跟著視窗高度走，em 寫的間距與 px 寫的浮層高度在某些尺寸才
@@ -96,6 +98,8 @@ const VIEWPORTS = [
   { width: 1280, height: 800 },
   { width: 1920, height: 900 },
 ];
+// 終端機塞滿寬度、右邊空白 <32px：電腦版工具列收進「⋯」，每個畫面都有圓點。
+const DOT_VIEWPORT = { width: 1000, height: 800 };
 const SIDE_PANELS = {
   articleTools: '.articleTools',
   splitReader: '.splitReader',
@@ -103,7 +107,7 @@ const SIDE_PANELS = {
 
 test.describe('浮層不蓋住文末', () => {
   for (const combo of COMBOS) {
-    for (const vp of VIEWPORTS) {
+    for (const vp of combo.includes('desktopToolbar') ? [...VIEWPORTS, DOT_VIEWPORT] : VIEWPORTS) {
       if (vp.width < 1920 && combo.some((k) => SIDE_PANELS[k])) continue;
       for (const full of [false, true]) {
         const title =
@@ -118,11 +122,14 @@ test.describe('浮層不蓋住文末', () => {
           if (combo.includes('floatTools')) await page.evaluate(() => window.__app.setDebugMode(true));
           if (combo.includes('nextArticle')) await expect(page.locator('#nextArticleCard')).toBeVisible();
           if (combo.includes('commentBar')) await expect(page.locator('#commentBar')).toBeVisible();
-          if (combo.includes('desktopToolbar')) await expect(page.locator('#desktopToolbar')).toBeVisible();
+          if (combo.includes('desktopToolbar')) {
+            const where = vp === DOT_VIEWPORT ? '#floatTools[data-toolbar]' : combo.includes('articleTools') ? '.toolsToolbar' : '#desktopToolbar';
+            await expect(page.locator(where)).toBeVisible();
+          }
           // 側欄真的出現了（不然這個組合等於沒測）。
           for (const k of combo) if (SIDE_PANELS[k]) await expect(page.locator(SIDE_PANELS[k]).first()).toBeVisible();
           expect(await bottomOverlayViolations(page)).toEqual([]);
-          if (combo.includes('floatTools')) expect(await floatToolsViolations(page)).toEqual([]);
+          if (combo.includes('floatTools') || vp === DOT_VIEWPORT) expect(await floatToolsViolations(page)).toEqual([]);
         });
       }
     }
