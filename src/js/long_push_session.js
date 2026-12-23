@@ -400,6 +400,9 @@ LongPushSession.prototype = {
   _preflightDone: function(facts) {
     // 探完路（回到文章或停在列表）：外部導覽告一段落，start() 會再進一次序幕。
     recordFor(this._core).releaseExternal();
+    // 按 X 時檔頭不在畫面上（好讀關著、讀到中段）⇒ 用重開落地這一幀（pmore 開文從第一頁）。守門剛確認過
+    // 游標在原篇，所以這就是原篇的檔頭；沒有它，輸入框開著時換成別篇就認不出來（_articleReplaced）。
+    if (!this._headKey && facts && facts.kind === 'article') this._headKey = this._articleHeadKey(facts.rowTexts);
     this._armed = {
       anchor: this._anchor,
       headKey: this._headKey,
@@ -592,9 +595,10 @@ LongPushSession.prototype = {
   },
 
   // 文章檔頭三列（作者／標題／時間）；第二列不是標題列 ⇒ null（捲到中間、列表、沒有檔頭的公告）。
+  // rowTexts：指定用哪一幀的列（預設讀現在的畫面）。
   // 跟探路那一刻比對用原文，不用 _anchor：那個會被 #AID 重新定位換成列表上的作者（轉錄文不同人）。
-  _articleHeadKey: function() {
-    const rows = this._articleHeadRows();
+  _articleHeadKey: function(rowTexts) {
+    const rows = rowTexts || this._articleHeadRows();
     if (!rows || rows.length < 3 || !parseArticleTitle(rows[1])) return null;
     return rows.slice(0, 3).map((t) => String(t).trimEnd()).join('\n');
   },

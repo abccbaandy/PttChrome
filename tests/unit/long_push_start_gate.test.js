@@ -276,12 +276,16 @@ describe("探不了路的原因與提示", () => {
 
 // 探完路、輸入框開著的那段時間線路是空的：外部連結跳文、AI 助理都可能把畫面帶走。
 describe("輸入框開著時畫面被別的操作帶走，才按送出", () => {
-  const armed = () => {
-    const h = harness();
+  const LIST = [ANCHOR_ROW(1234, true), OTHER_ROW(1235)];
+  const armed = (opts) => {
+    const h = harness(opts);
     h.session.startPreflight({});
     h.settle(TYPE_MENU);
     h.settle(PROMPT); // 收尾的 Ctrl-C 落到輸入列
-    h.settleList([ANCHOR_ROW(1234, true), OTHER_ROW(1235)], 0);
+    h.settleList(LIST, 0);
+    // 按 X 時沒有檔頭可以認人 ⇒ 先用 #AID 定位，再按 ⏎。
+    if (h.sent.at(-1) !== "\r") h.settleList(LIST, 0);
+    expect(h.sent.at(-1)).toBe("\r");
     h.settle(ARTICLE_FOOTER, { rows: { ...ARTICLE_HEAD } });
     expect(h.session.busy && !h.session.active).toBe(true);
     h.sent.length = 0;
@@ -308,8 +312,24 @@ describe("輸入框開著時畫面被別的操作帶走，才按送出", () => {
     expect(h.sent).toEqual(["X"]);
   });
 
-  test("已經換成別篇 ⇒ 不送鍵（會推到別篇），內容留在錯誤框", () => {
-    const h = armed();
+  // 好讀關著、讀到文章中段才按 X：那一刻畫面上沒有檔頭，要從重開落地的第一頁取。
+  const MIDDLE = { articleRows: ["內文第 40 行", "內文第 41 行", "內文第 42 行"] };
+
+  test("從文章中段按 X：還是同一篇 ⇒ 照常按 X（捲回中段看不到檔頭也一樣）", () => {
+    const h = armed(MIDDLE);
+    expect(submit(h)).toBe(true);
+    expect(h.sent).toEqual(["X"]);
+    const m = armed(MIDDLE);
+    m.settle(ARTICLE_FOOTER, { rows: { ...MIDDLE.articleRows } });
+    expect(submit(m)).toBe(true);
+    expect(m.sent).toEqual(["X"]);
+  });
+
+  test.each([
+    ["檔頭在畫面上時按 X", undefined],
+    ["從文章中段按 X", MIDDLE],
+  ])("%s，已經換成別篇 ⇒ 不送鍵（會推到別篇），內容留在錯誤框", (_name, opts) => {
+    const h = armed(opts);
     h.settle(ARTICLE_FOOTER, {
       rows: {
         0: "作者  someoneElse (路人) 看板 Test",
