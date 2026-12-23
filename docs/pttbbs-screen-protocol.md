@@ -1469,6 +1469,11 @@ pmore 只在 `comments_start`（檔案最後一個 `※ ` 開頭行之後）且 
   整列剛好 80 格＋` #[~]N` 貼右緣＋內容 ≤ 60 欄＋剩下的空間真的放不下時間；缺一當內文（突變矩陣 `parse_failure_degrade`）。
   連 ` #N` 都放不下的列（經典醒目 12 字帳號、內容用滿、樓號兩位數以上）沒有指紋 ⇒ 不認。
   由 `fixtures/ptt_src_screens/modern_comments.json`（3f9e8a77 產）守。
+- **續行可以是空的、可以以空白開頭**（CONFIRMED @ 552975e）：`commenttext.go#NormalizeComment` 保留一個空行（連續的收成一個、
+  頭尾去掉），`#WrapComment` 折行不去空白，`engine.go#FormatCommentBlock` 每列都寫字首 ⇒ 字首對就是續行，內容欄以後的空白
+  算內容。對齊顯示、經典批兔的原PO 用空白縮排 ⇒ 空行是整列空白，跟留言結束分不出來：`ModernCommentThread.follow` 先等一列，
+  下一列剛好縮到內容欄才連空行一起接回（`blankBefore`，`computeAnnotations` 回頭補標），否則這一則就此結束。
+  守護 `tests/unit/modern_comment_blank_line.test.js`。
 - **終端推文仍是舊格式**：`bbs.c#comment` → `post.c#CommentAddRecord` 寫的是 `FormatCommentString` 那一列。
   ⇒ 一篇文章可以「上半舊格式、下半新格式」並存；兩種都要認。
 - client：`comment_parse.parseModernCommentHeader`（要求列尾 creation，80 欄下一定塞得下；id 照 `is_validuserid`）、

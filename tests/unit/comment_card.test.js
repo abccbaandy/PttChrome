@@ -10,9 +10,10 @@ import {
   commentCardRegions,
   commentCardCopyText,
 } from "../../src/render/comment_card";
+import mainCss from "../../src/css/main.css?raw";
 import { mountScreen, unmountAll } from "./helpers/mount_screen";
 import { row, seg, color, SCENARIOS } from "./helpers/screen_fixtures";
-import { headRow } from "./helpers/modern_comment_rows";
+import { headRow, moreRow } from "./helpers/modern_comment_rows";
 
 afterEach(() => unmountAll());
 
@@ -234,6 +235,23 @@ describe("新留言系統的長留言卡片", () => {
     expect(text(card.querySelector(".floorBadge"))).toBe("5");
     expect(text(card.querySelector(".commentCardText"))).toBe(long);
     expect(card.querySelector(".commentCardMeta")).toBeNull();
+  });
+  test.each(["simple", "aligned"])("%s：中間的空行也是續行卡片、佔一行高，後半段接在同一則", (th) => {
+    const m = (t) => moreRow(th, "gooduser", t);
+    const nodes = cards([headRow(th, "gooduser", "第一段", "12/23 10:00", 5), m(""), m("第二段"), m(" 縮排")]);
+    expect(nodes.map((n) => n.classList.contains("commentCardCont"))).toEqual([false, true, true, true]);
+    expect(nodes.slice(1).map((n) => text(n).replace(/\u00a0/g, " "))).toEqual([" ", "第二段", " 縮排"]);
+    // 高度靠真的樣式（.commentCardText 的 block＋pre-wrap）：只有一格空白的列也要撐出一行。
+    const style = document.createElement("style");
+    style.textContent = mainCss;
+    document.head.appendChild(style);
+    try {
+      const height = (n) => n.querySelector(".commentCardText").getBoundingClientRect().height;
+      expect(height(nodes[1])).toBeGreaterThan(0);
+      expect(height(nodes[1])).toBeCloseTo(height(nodes[2]), 0);
+    } finally {
+      style.remove();
+    }
   });
 });
 

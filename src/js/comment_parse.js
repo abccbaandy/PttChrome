@@ -411,40 +411,82 @@ export function modernCommentBodyCol(text, h) {
 // 87c3a1f3 之後（h.bodyCol 有值）：前面剛好 bodyCol 格空白、接著不是空白。
 // 之前：「│」開頭（現行 body_indent「│ 」⇒ 只吃掉緊接的一格空白，原文自己的縮排留著）。
 // 內容欄是 0 又沒有字首（6b8e3151 經典醒目原PO 的裸文字）：續行跟內文沒有任何差別 ⇒ 一律不認。
+// 留言中間可以有一個空行（commenttext.go#NormalizeComment），折行也不去空白（#WrapComment）⇒ 字首對、內容是空的
+// 回 ''；內容欄以後的空白算內容。整列空白的續行（對齊顯示）沒有指紋，這裡回 null，由 ModernCommentThread.follow 接。
 export function modernCommentBodyText(text, h) {
   if (!text || !h) return null;
   if (!h.contPrefix && h.bodyCol === 0) return null;
-  if (h.contPrefix && text.startsWith(h.contPrefix)) {
-    // 單純易讀的字首「id: 」也是同一人下一則標頭列的開頭 ⇒ 是標頭（列尾有 [N]）就不是續行。
+  // 空行的字首尾巴可能連補位空白一起被去掉（呼叫端給的列不一定補滿 80 格）。
+  if (h.contPrefix && (text.startsWith(h.contPrefix) || text === h.contPrefix.trimEnd())) {
+    // 單純易讀的字首「id: 」也是同一人下一則標頭列的開頭 ⇒ 是標頭（列尾有樓號）就不是續行。
     if (parsePipeCommentHeader(text)) return null;
-    const rest = text.slice(h.contPrefix.length).trimEnd();
-    return rest ? rest : null;
+    return text.slice(h.contPrefix.length).trimEnd();
   }
   // 0c3e3973 之後：主題沒有續行 id 色（單純易讀、經典醒目的原PO）⇒「→ 」＋空白補到內容欄。
-  if (h.contPrefix && h.bodyCol != null && text.startsWith(MARK_MORE)) {
-    let i = MARK_MORE.length;
-    while (text.charAt(i) === ' ') i++;
-    if (i >= text.length || cellColOf(text, i) !== h.bodyCol) return null;
-    return text.slice(i).trimEnd();
+  if (h.contPrefix && h.bodyCol != null && (text.startsWith(MARK_MORE) || text === MARK_MORE.trimEnd())) {
+    const at = h.bodyCol - 1; // 「→」佔 2 格、是 1 個字元
+    for (let i = MARK_MORE.length; i < at; i++) if (i < text.length && text.charAt(i) !== ' ') return null;
+    return text.slice(at).trimEnd();
   }
   if (h.bodyCol != null) {
     const n = h.bodyCol;
-    if (text.length <= n || text.charAt(n) === ' ') return null;
+    if (text.length <= n) return null;
     for (let i = 0; i < n; i++) if (text.charAt(i) !== ' ') return null;
-    return text.slice(n).trimEnd();
+    return text.slice(n).trimEnd() || null;
   }
   if (text.charAt(0) !== MODERN_COMMENT_BODY_MARK) return null;
   return text.slice(1).replace(/^ /, '').trimEnd();
 }
 
-// 新格式一則推文的「目前這一則」狀態：標頭列設定，緊接的內容續行沿用，其他列結束。
-// 只往前推（同 FloorCounter），由 computeAnnotations 持有生命週期。
+// 新格式一則推文的「目前這一則」狀態：標頭列 start，緊接的內容續行 follow，其他列結束。
+// 只往前推（同 FloorCounter）：computeAnnotations 跨幀持有一個，agent_parse／article_tools 掃整篇各自 new。
+const BLANK_ROW_RE = /^ *$/;
 export class ModernCommentThread {
   constructor() {
     this.userid = null;
     this.hidden = false;
     this.bodyCol = null;
     this.contPrefix = null;
+    this.blankPending = false;
+  }
+
+  // h：parseModernCommentHeader 的結果。
+  start(h) {
+    this.userid = h.userid;
+    this.bodyCol = h.bodyCol != null ? h.bodyCol : null;
+    this.contPrefix = h.contPrefix || null;
+    this.blankPending = false;
+  }
+
+  end() {
+    this.userid = null;
+    this.blankPending = false;
+  }
+
+  // 下一列是這一則的續行嗎：
+  //   { body, blankBefore? }  是；blankBefore ＝上一列那個空行也是這一則的
+  //   { pending: true }       整列空白：留言中間的空行還是留言結束了，要看下一列（先不算這一則）
+  //   null                    不是，這一則結束
+  // 續行用空白縮排的主題（對齊顯示、經典批兔的原PO）空行就是整列空白。只等一列（NormalizeComment 把連續空行
+  // 收成一個），而且下一列要剛好縮到內容欄才接；文章結尾、下一則、縮排對不上的內文都接不上。
+  follow(text) {
+    if (!this.userid) return null;
+    if (BLANK_ROW_RE.test(text) && !this.blankPending && this._indentsWithBlanks()) {
+      this.blankPending = true;
+      return { pending: true };
+    }
+    const body = modernCommentBodyText(text, this);
+    if (body == null || (this.blankPending && (!body || body.charAt(0) === ' '))) {
+      this.end();
+      return null;
+    }
+    const r = this.blankPending ? { body, blankBefore: true } : { body };
+    this.blankPending = false;
+    return r;
+  }
+
+  _indentsWithBlanks() {
+    return this.bodyCol > 0 && (!this.contPrefix || this.contPrefix.startsWith(CLASSIC2_MARK_MORE));
   }
 }
 
@@ -498,7 +540,7 @@ export function annotateComment(text, ctx) {
     }
     return annotateModernComment(text, ctx);
   }
-  if (ctx.modernThread) ctx.modernThread.userid = null;
+  if (ctx.modernThread) ctx.modernThread.end();
   const floor =
     ctx.showFloorNumbers && ctx.floorCounter
       ? ctx.floorCounter.next(c.type)
@@ -568,40 +610,34 @@ function markAuthorId(result, userid, idCol, ctx) {
 // **不給樓層**（`[N]` 就是 server 給的樓號）、不給推文可點區欄位（沒有內容欄）。
 // `modern: true` 讓 comment_merge.groupSameAuthorRuns 不把它當舊格式推文合併。
 // 內容續行（modernCommentBodyText）：該則被黑名單藏起來時回 { hidden }；其餘回
-// { modernBody, modernBodyCol }（內容提到我（ctx.selfId）時另帶 mentionsSelf）。
+// { modernBody, modernBodyCol }（內容提到我（ctx.selfId）時另帶 mentionsSelf）。上一列整列空白、到這一列才知道
+// 那個空行也是這一則的 ⇒ 帶 blankBefore，由 computeAnnotations 回頭補標那一列。
 // 沒有 ctx.modernThread（反向讀取的 tail）時內容列一律不標 ⇒ 最多少藏幾列，不會藏錯。
 function annotateModernComment(text, ctx) {
   const thread = ctx.modernThread;
   const h = parseModernCommentHeader(text, ctx.articleAuthor);
   if (!h) {
-    if (thread && thread.userid) {
-      const body = modernCommentBodyText(text, thread);
-      if (body != null) {
-        if (thread.hidden)
-          return thread.filtered
-            ? { hidden: true, modernBody: true, filtered: true }
-            : { hidden: true, modernBody: true };
-        // 提到我：標在含那段字的 │ 內容列（標頭列只有帳號與時間）。
-        // modernBodyCol：手機推文卡片（P60）把這一列畫成上一張卡片的續行，從這格讀內容。
-        const bodyCol = modernCommentBodyCol(text, thread);
-        if (thread.userid !== ctx.selfId && mentionsUser(body, ctx.selfId)) {
-          return { hidden: false, modernBody: true, modernBodyCol: bodyCol, mentionsSelf: true };
-        }
-        return { hidden: false, modernBody: true, modernBodyCol: bodyCol };
-      }
-      thread.userid = null;
+    const next = thread ? thread.follow(text) : null;
+    if (!next || next.pending) return null;
+    const r = { hidden: thread.hidden, modernBody: true };
+    if (next.blankBefore) r.blankBefore = true;
+    if (thread.hidden) {
+      if (thread.filtered) r.filtered = true;
+      return r;
     }
-    return null;
+    // modernBodyCol：手機推文卡片（P60）把這一列畫成上一張卡片的續行，從這格讀內容。
+    r.modernBodyCol = modernCommentBodyCol(text, thread);
+    // 提到我：標在含那段字的 │ 內容列（標頭列只有帳號與時間）。
+    if (thread.userid !== ctx.selfId && mentionsUser(next.body, ctx.selfId)) r.mentionsSelf = true;
+    return r;
   }
   const blocked = !!(ctx.blacklist && ctx.blacklist.has(h.userid));
   const filtered = !blocked && isFilteredOut(h.userid, ctx);
   const hidden = blocked || filtered;
   if (thread) {
-    thread.userid = h.userid;
+    thread.start(h);
     thread.hidden = hidden;
     thread.filtered = filtered;
-    thread.bodyCol = h.bodyCol != null ? h.bodyCol : null;
-    thread.contPrefix = h.contPrefix || null;
   }
   const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid };
   if (h.idCol != null) result.idCol = h.idCol;

@@ -474,8 +474,8 @@ export function buildModernCommentCard(o) {
 export function buildModernCommentCont(o) {
   const { chars, row, bodyCol } = o;
   if (bodyCol == null || !chars || bodyCol >= chars.length) return null;
-  const end = trimmedEnd(chars, bodyCol, chars.length);
-  if (end <= bodyCol) return null;
+  // 留言中間的空行：留一格空白撐出一行高（段落之間看得出隔開）。
+  const end = Math.max(trimmedEnd(chars, bodyCol, chars.length), bodyCol + 1);
   const builder = contentBuilder(o, chars, bodyCol, end);
   return {
     node: el(

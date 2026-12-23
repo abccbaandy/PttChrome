@@ -518,11 +518,15 @@ describe('0c3e3973 之後：續行「→ 」＋空白縮到內容欄', () => {
     expect(b[1]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 10 });
   });
 
-  test('縮排沒對齊內容欄、或「→ 」後面直接是字 ⇒ 不算續行', () => {
+  test('縮排不到內容欄、或「→ 」後面直接是字 ⇒ 不算續行；多出來的空白是內容自己的', () => {
     const ctx = ctxOf();
     expect([P1, '→ ' + '   ' + '少一格'].map((t) => annotateComment(t, ctx))[1]).toBeNull();
     const ctx2 = ctxOf();
-    expect([P1, '→ ' + '      ' + '多一格'].map((t) => annotateComment(t, ctx2))[1]).toBeNull();
+    expect([P1, '→ ' + '      ' + '多一格'].map((t) => annotateComment(t, ctx2))[1]).toEqual({
+      hidden: false,
+      modernBody: true,
+      modernBodyCol: 7,
+    });
     const ctx3 = ctxOf();
     expect([P1, '→ 不是空白縮排'].map((t) => annotateComment(t, ctx3))[1]).toBeNull();
   });
