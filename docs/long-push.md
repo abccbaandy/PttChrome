@@ -126,7 +126,7 @@ upstream `bbs.c#comment` 的 CONFIG_NEST 分支與 `vtuikit.c#vtextarea`（畫�
 - **一則多行**（第 2 批）：分則改用 `splitModernCommentSpans`（段落整段放進一則，`mbs_wrap_row` 的折法算列數，
   每則 ≤ 15 列；一段本身超過 15 列才依 (60－1)×15 bytes 切，網址／標點規則同 `splitPushSpans`）。一列放得下
   （`fitsModernLine`：沒換行、≤ 60 欄，塞滿又以全形結尾的不算）走單行模式；其餘 **Tab → 看到文字區才打字**
-  （`_enqueueAreaOpen`）→ 段落以 `\r` 接、尾巴 `^X`（`_enqueueAreaContent`，不套 `ansiHalfColorConv`：文字區會濾掉控制字元）
+  （`_enqueueAreaOpen`）→ 段落以 `\r` 接、尾巴 `^X`（`_enqueueAreaContent`）
   → vans 答 `y\r`（`_enqueueAreaConfirm`）。這一則走哪套由**這一幀**的輸入列決定（`_enqueueContent` 每次重設 `_modern`）。
 - 長推文輸入框：探路回報 `modern` 且不是傳統推文模式選單（`commentOnly`）⇒ 不畫型別選擇、送出記成 →，改顯示
   `longPushModal_modernNote`；則數、網址過長警告照一則多行算。推文列的「剩 N 字／會分成 N 則」、`quickPushPlan`、

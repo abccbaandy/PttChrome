@@ -42,7 +42,7 @@
 //
 // 詳見 docs/long-push.md。
 
-import { u2b, ansiHalfColorConv } from './string_util';
+import { u2b } from './string_util';
 import { PUSH_TYPE_KEY, pushMaxBytes, splitPushSpans, splitModernCommentSpans, fitsModernLine } from './long_push';
 import { classifyPushScreen, detectIpLogged, detectAlignedComments } from './push_screen';
 import {
@@ -1200,7 +1200,7 @@ LongPushSession.prototype = {
     const self = this;
     this._step({
       kind: 'longpush-content',
-      keys: ansiHalfColorConv(u2b(this._span.text)) + '\r',
+      keys: u2b(this._span.text) + '\r',
       failMsg: '推文內容沒有送出',
       accept: function(c) {
         return c.kind === 'confirm' || c.kind === 'fatal';
@@ -1232,7 +1232,6 @@ LongPushSession.prototype = {
   },
 
   // 文字區裡 Enter＝換行（段落），^X＝送出 ⇒ vans 問「確定要送出嗎? (Y/S)…」。
-  // 文字區不認控制字元以外的轉換（vta_sanitize 會濾掉 ESC 等），所以不套 ansiHalfColorConv。
   _enqueueAreaContent: function() {
     const self = this;
     const keys = this._span.text.split('\n').map((p) => u2b(p)).join('\r') + '\x18';

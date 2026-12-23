@@ -12,7 +12,7 @@
 // React 工具列與 unit 都能直接呼叫。**只讀 e.key／修飾鍵**，理由同 long_push_gate
 // 檔頭（sendKeyAsUser 合成的事件沒有 code/target）。
 
-import { u2b, ansiHalfColorConv } from './string_util';
+import { u2b } from './string_util';
 import { boardListContextKind } from './board_list_parse';
 import { listRenderOwnerOf, OWNER_ARTICLE_LIST } from './list_render_owner';
 import { rowHasTitle, MAIN_MENU } from './screen_titles';
@@ -195,7 +195,7 @@ export function buildSearchSteps(kind, text, cb) {
     {
       // CommandQueue 綁的是 raw conn.send ⇒ Big5 轉碼要自己做（同
       // list_session._beginTextPassthrough）。
-      keys: ansiHalfColorConv(u2b(value)) + '\r',
+      keys: u2b(value) + '\r',
       kind: 'search-submit',
       // 搜尋要等 server 的搜尋服務（read.c#select_read → search_predicates_window）、
       // 看板搜尋是進板 ⇒ 不是一般按鍵的回應速度。

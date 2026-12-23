@@ -30,8 +30,3 @@ pref `connectionEncoding: 'utf8'`（實驗性，`src/js/wire_charset.js`）已�
    以及 `.wpadding` 的寬度契約（`fixedResize` 直接掃 DOM 改寬度）。
    見 CLAUDE.md「核心渲染鏈的 DOM 是外部契約」。
 4. 驗證只能靠**合成 cassette**（Big5 連線量不到真的 SGR 66）。
-
-## 相關但不同的一張：送出方向
-
-`docs/handoff/ansi-half-color-send-raw-mode.md` —— 貼 ASCII art 的一字雙色轉換，
-那個會因為 PTT 編輯器關閉 Raw mode 而失效，與本張無關。
