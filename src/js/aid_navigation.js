@@ -84,6 +84,7 @@ import {
   isActivityAlertHint
 } from './activity_alert';
 import { screenOf } from './screen_model';
+import { waterballGuardKey } from './waterball_row';
 
 // AID search rejected: pttbbs answers with a press-any-key message instead of
 // a clean list. Belt-and-braces text guard for the (unlikely) case the message
@@ -1872,7 +1873,9 @@ AidNavigation.prototype = {
     const board = run.target.board;
     const boardLower = run.boardLower;
     this._queue.enqueue({
-      keys: (dismissFirst ? KEY_DISMISS : '') + 's' + board + '\r',
+      // 主功能表的底列是水球 ⇒ PTT 可能還在等一個鍵：s 被吃掉的話，板名會逐字變成選單快捷鍵、
+      // ⏎ 執行最後落到的那一項。其他出發點都先認過底列，不會是水球。
+      keys: (dismissFirst ? KEY_DISMISS : '') + (viaMenu ? waterballGuardKey(this._termBuf) : '') + 's' + board + '\r',
       kind: 'aid-board-jump',
       fullRepaint: true,
       // The queue is SHARED with list_session, whose cleanup / native-mirror

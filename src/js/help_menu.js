@@ -28,8 +28,8 @@
 // 認不出 ⇒ 原生：指紋任一要素失配、任一項目列解析不了、第一張不是第 1 頁 ⇒ 不接管。
 import { readEffectivePrefs } from './pref_storage';
 import { recordFor } from './reading_record';
+import { HELP_TITLE } from './screen_titles';
 
-export const HELP_TITLE = '操作說明 (Help)';
 export const KEY_HOME = '\x1b[1~';
 export const KEY_PGDN = '\x1b[6~';
 export const KEY_DOWN = '\x1b[B';

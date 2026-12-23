@@ -27,6 +27,8 @@ export const MAIN_MENU = '主功能表';
 export const CLASS_LIST = '分類看板';
 export const ARCHIVE_LIST = '精華文章';
 export const BOARD_LIST = '看板列表';
+// 說明選單標題列中段（psb.c#cmd_show_help_layers_inner）。
+export const HELP_TITLE = '操作說明 (Help)';
 export const FAVOURITE = '我的最愛';
 
 // row 0 反白閘門的範圍：`buf.isUnicolor(0, 0, TITLE_ROW_UNICOLOR_COLS)`＝標題列左段同底色。

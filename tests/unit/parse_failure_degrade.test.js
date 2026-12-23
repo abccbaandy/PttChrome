@@ -53,6 +53,7 @@ import { classifyPushScreen, parseContentDenied } from "../../src/js/push_screen
 import { isChatWindowScreen } from "../../src/js/waterball_reply";
 import { chatWindowRows, chatRoomRows } from "./fixtures/chat_window_rows";
 import { MAIL_LIST_ROWS, MAIL_HEADER_ROW, MAIL_ITEM_ROWS } from "./fixtures/mail_list_rows";
+import { isMenuUnderWaterball } from "../../src/js/waterball_row";
 import { isEditorFooter } from "../../src/js/screen_captions";
 import { isEssenceListRows, isEssenceMouseFooter, parseEssenceRow } from "../../src/js/essence_list";
 import { ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
@@ -978,6 +979,40 @@ describe("精華區滑鼠判定（有標記項目也算）：認不出 ⇒ 照�
     ["欄位標題列不見", mutate(last, MARKED).map((r, i) => (i === ESSENCE_HEADER_ROW_INDEX ? "" : r))],
   ])("%s ⇒ 不認", (_n, rows) => {
     expect(ok(rows)).toBe(false);
+  });
+});
+
+// 水球列本身的突變在 waterball_row_mouse.test.js；這裡是「底列放行之後，其餘要素缺一就不認」。
+describe("底列被水球蓋住的滑鼠判定：認不出 ⇒ 照原生可點", () => {
+  const covered = (rows, i, text) =>
+    rows.map((r, j) => (j === rows.length - 1 ? "★carol 在嗎" : j === i ? text : r));
+  const anyFooter = () => true;
+  const menuBuf = (rows, pageState = 1) => ({
+    pageState, rows: rows.length, cols: 80, getRowText: (y) => rows[y] || "",
+  });
+  const SUB = SUBMENU_ROWS.map((r, i) => (i === SUBMENU_ROWS.length - 1 ? "★carol 在嗎" : r));
+  const ITEMS = SUB.map((r, i) => i).filter((i) => i > 11 && /^ *[>●]? *\([0-9A-Za-z]\)/.test(SUB[i]));
+  const CUR = ITEMS.find((i) => /[>●]/.test(SUB[i].slice(0, 22)));
+
+  test("對照組：四種畫面只剩底列認不出 ⇒ 認得", () => {
+    expect(isEssenceListRows(covered(ESSENCE_ROWS), anyFooter)).toBe(true);
+    expect(isClassRootRows(covered(CLASS_ROOT_ROWS), anyFooter)).toBe(true);
+    expect(isMailListRows(covered(MAIL_LIST_ROWS), anyFooter)).toBe(true);
+    expect(isMenuUnderWaterball(menuBuf(SUB))).toBe(true);
+  });
+
+  test.each([
+    ["精華區：標題列改版", () => isEssenceListRows(covered(ESSENCE_ROWS, 0, "【文章精華】"), anyFooter)],
+    ["精華區：欄位標題列不見", () => isEssenceListRows(covered(ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ""), anyFooter)],
+    ["分類根：標題列改版", () => isClassRootRows(covered(CLASS_ROOT_ROWS, 0, "【看板分類】"), anyFooter)],
+    ["信件列表：欄位標題列改版", () => isMailListRows(covered(MAIL_LIST_ROWS, MAIL_HEADER_ROW, "  # Date From Subject"), anyFooter)],
+    ["子選單：沒有【標題】", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i ? r : "個人設定"))))],
+    ["子選單：標題是看板列表", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i ? r : "【看板列表】"))))],
+    ["子選單：沒有游標記號", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i === CUR ? r.replace(/[>●]/, " ") : r))))],
+    ["子選單：只剩一個選單項", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (ITEMS.includes(i) && i !== CUR ? "" : r))))],
+    ["pageState 不是選單", () => isMenuUnderWaterball(menuBuf(SUB, 2))],
+  ])("%s ⇒ 不認", (_n, recognised) => {
+    expect(recognised()).toBe(false);
   });
 });
 

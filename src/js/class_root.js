@@ -69,12 +69,13 @@ export function isClassRootFooter(lastRowText) {
   return FOOTER_RE.test(lastRowText) || parseListRow(lastRowText);
 }
 
-// 整個畫面是不是分類根：標題、底列、至少一列群組。rowTexts：每列文字。
-export function isClassRootRows(rowTexts) {
+// 整個畫面是不是分類根：標題、底列、至少一列群組。rowTexts：每列文字。footerOk：底列判定，
+// 預設 isClassRootFooter（滑鼠在底列被水球蓋住時放行，term_buf._footerOk）。
+export function isClassRootRows(rowTexts, footerOk) {
   if (!Array.isArray(rowTexts) || rowTexts.length < CLASS_ROOT_FIRST_ROW + 2) return false;
   if (!rowHasTitle(rowTexts[0] || '', CLASS_LIST)) return false;
   if (!/^【\s*分類看板\s*】/.test(rowTexts[0])) return false;
-  if (!isClassRootFooter(rowTexts[rowTexts.length - 1])) return false;
+  if (!(footerOk || isClassRootFooter)(rowTexts[rowTexts.length - 1])) return false;
   for (let y = CLASS_ROOT_FIRST_ROW; y < rowTexts.length - 1; ++y)
     if (parseClassRootRow(rowTexts[y])) return true;
   return false;

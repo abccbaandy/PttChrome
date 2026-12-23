@@ -258,11 +258,26 @@ term.ptt.cc 原版把畫面切成六個區域；本 client 除了中間的 `ente
    header_lines 是 12 或 13），`term_buf._resolveMouseRegionAt` 傳 `menuScreen`／`menuItemRow`。
    精華區列表與分類看板根目錄（`gem.c`／`board.c` 都是 psb `wrap`）：不是項目的列中段不可點，左側退出帶照舊。
    精華區有標記項目時底列 caption 換成「標記項目」（舊版「【已標記(複製) N 項】」），滑鼠用較寬的 `isEssenceMouseFooter`；手機卡片仍用 `isEssenceListFooter`（標記中刻意照舊格線）。
-   判定 `term_buf._isNonItemRow`：畫面指紋認不出、或列的形狀認不出 ⇒ 照原生可點。守護 `tests/unit/non_item_row_mouse.test.js`。
+   判定 `term_buf._isNonItemRow`：畫面指紋認不出、或列的形狀認不出 ⇒ 照原生可點。守護 `tests/unit/non_item_row_mouse.test.js`、`essence_marked_items_mouse.test.js`。
 
 3. **左側退出帶優先於底列 End**（與改版前的 row 23 特例相反，刻意的）：
    `#exitHintBand` 是整片高度的一條帶子，讓 End 吃掉它最底下那一格的話，帶子會在
    那裡亮著卻送出別的鍵。所以文章的 End 帶從第 7 欄才開始。
+
+### 底列是水球時（`waterball_row.js`）
+
+PTT 秀出水球後會等一個鍵並丟掉，關掉後 ★ 還留在底列、游標也還停在那裡，看畫面分不出還在不在等
+（依據見 `docs/pttbbs-screen-protocol.md` §9）。點列送的是一串 ↑↓＋⏎，少一個就開到別篇 ⇒
+
+- **先墊一個 F12**：還在等就被吃掉，沒在等就沒有作用，兩種情況後面的鍵都落在對的地方。只有底列認得出是水球
+  （★＋寄件人＋兩段底色，`isWaterballRow`）才墊；`_sendRowEnter` 與主功能表的 `s<板名>⏎`（`aid_navigation._enqueueBoardJump`）用它。
+- **游標從列首的 `>`／`●` 讀**（`nativeCursorRow`）：`cur_y` 停在底列時不能拿來算 ↑↓ 次數（系統廣播也是）。找不到或不只一個 ⇒ 不送。
+- **說明選單例外**：沒綁的鍵在那裡是「離開」⇒ 只送 Home（關掉水球或把游標放回第一項），再點一次才執行。
+- **區域判定放行底列**（`term_buf._footerOk`）：精華區、分類根、信件列表改靠標題列、欄位標題列與項目形狀認；子選單改認【標題】＋選單項（`isMenuUnderWaterball`）。
+  只給滑鼠區域用，手機卡片與 `pageState` 照舊要看得到底列。
+- 單一個鍵的動作（左側退出帶、邊緣翻頁、功能鍵按鈕）不墊：被吃掉只是這一下用來關水球，不會送錯。
+
+守護 `tests/unit/waterball_row_mouse.test.js`，突變在 `parse_failure_degrade.test.js`。
 
 ### PgUp／PgDn 不畫提示帶
 

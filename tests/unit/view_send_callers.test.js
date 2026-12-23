@@ -33,7 +33,7 @@ const SITES = [
     why: "點文章左側離開帶＝按 ←（實況是 q）" },
   { file: "js/pttchrome.jsx", match: "this.view._send(LEFT_ARROW);", kind: USER,
     why: "點列表／選單左側退出帶＝按 ←" },
-  { file: "js/pttchrome.jsx", match: "step.repeat(Math.abs(delta))", kind: USER,
+  { file: "js/pttchrome.jsx", match: "this.view._send(rowKeys);", kind: USER,
     why: "_sendRowEnter：點原生列表某一列＝方向鍵移過去再 Enter" },
   { file: "js/pttchrome.jsx", match: "this.view._send(dismiss.bytes);", kind: USER,
     why: "點掉 PTT 的「請按任意鍵繼續」框" },
