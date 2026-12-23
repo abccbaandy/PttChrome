@@ -13,7 +13,8 @@
 //   （WidgetBase::DidBeginMainFrame），看不見之後沒有幀 ⇒ 系統記得的還是「有輸入框」，回來照樣叫鍵盤。
 //   回來就立刻放回的話，WebView 從頭到尾看不出焦點離開過，鍵盤會一直開著。所以回來先讓它出幾幀、報出
 //   「沒有輸入框」（它收到這個也會主動收鍵盤，ImeAdapterImpl.updateState），再等 PUT_BACK_MS 讓系統
-//   決定完才放回；App 的視窗拿到焦點比頁面變成可見晚，而網頁看不到那一刻，只能用等的。
+//   決定完才放回；App 的視窗拿到焦點比頁面變成可見晚，而網頁看不到那一刻，只能用等的
+//   （模擬器量到晚約 0.5 秒）。
 //   等的時候按了實體鍵盤 ⇒ 立刻放回，那個字不會漏。
 // - **最後一道：鍵盤自己出現就收掉**。鍵盤高度從 0 變成有，而沒有人要它（softKeyboard 為假、焦點不在
 //   別的輸入框、不是實體鍵盤剛按過鍵）⇒ 失焦、過兩幀、再放回，讓 WebView 收掉。連續最多 MAX_CLOSES 次，
@@ -26,7 +27,7 @@
 import { keyboardSample } from './debug_recorder';
 
 export const SETTLE_MS = 1000;
-export const PUT_BACK_MS = 700;
+export const PUT_BACK_MS = 1000;
 export const MAX_CLOSES = 2;
 // 上次收掉之後安靜了這麼久，才算另一次。
 export const QUIET_MS = 5000;

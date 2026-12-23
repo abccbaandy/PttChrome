@@ -175,14 +175,15 @@ const imeShown = (device) =>
   device.shell('dumpsys input_method').then((b) => /\bmInputShown=true\b/.test(String(b)));
 
 // 按 Home 離開、再從桌面圖示那條路回來（launcher intent），然後看一段時間鍵盤有沒有自己跳出來。
-// 回傳觀察期間每次取樣的結果。quick：不等離開完成就叫回來（切出去馬上切回）。
-async function leaveAndReturn(device, { component, away, back, quick }) {
+// 回傳觀察期間每次取樣的結果。quick：不等離開完成就叫回來（切出去馬上切回）；beforeReturn：叫回來之前先等它。
+async function leaveAndReturn(device, { component, away, back, quick, beforeReturn }) {
   const launch = `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${component}`;
   if (quick) {
-    await device.shell(`input keyevent KEYCODE_HOME; ${launch}`);
+    await device.shell(`input keyevent KEYCODE_HOME; sleep 0.3; ${launch}`);
   } else {
     await device.shell('input keyevent KEYCODE_HOME');
     await expect.poll(away, { timeout: 15000, message: '按 Home 後沒有離開' }).toBe(true);
+    if (beforeReturn) await beforeReturn();
     await device.shell(launch);
   }
   await expect.poll(back, { timeout: 15000, message: '沒有回到前景' }).toBe(true);
