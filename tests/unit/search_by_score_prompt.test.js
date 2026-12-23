@@ -1,6 +1,6 @@
 // 新留言系統（read.c#ask_score_predicate）的 Z 搜尋：提示分「留言數」「推噓數」兩種，V 切成推噓數
-// （輸入欄裡的單鍵，score_search_peek ⇒ 當場重問）。搜尋彈窗的「推文數」一律先切到推噓數再送數字：
-// 意思跟舊的推文數相同、可以打負數（留言數的欄位不收「-」，-10 會變成 10）。
+// （輸入欄裡的單鍵，score_search_peek ⇒ 當場重問）。搜尋彈窗的「推文數」：正數照 PTT 當下問的那一種送
+// （沒開評分的板問留言數，那裡新文章的推噓數恆為 0），負數才先切到推噓數（留言數的欄位不收「-」，-10 會變成 10）。
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 import { buildSearchSteps, isSearchPromptFrame, submitSearch } from "../../src/js/article_search";
 import { CommandQueue } from "../../src/js/command_queue";
@@ -66,17 +66,24 @@ describe("送出", () => {
     expect(core.searchInFlight).toBe(false);
   });
 
-  test.each([BY_SCORE, MORE_SCORE, OLD])("%s ⇒ 不切，直接送數字", (asked) => {
+  test.each([BY_COMMENTS, MORE_COMMENTS, BY_SCORE, MORE_SCORE, OLD])("正數：%s ⇒ 照 PTT 問的直接送數字", (asked) => {
     const { core, sent, settle } = nativeCore();
     submitSearch(core, "push", "10");
     settle(frame(asked));
     expect(sent).toEqual(["Z\f", "10\r"]);
   });
 
+  test.each([BY_SCORE, MORE_SCORE, OLD])("負數：%s 本來就收 ⇒ 不切", (asked) => {
+    const { core, sent, settle } = nativeCore();
+    submitSearch(core, "push", "-10");
+    settle(frame(asked));
+    expect(sent).toEqual(["Z\f", "-10\r"]);
+  });
+
   test("換不過來 ⇒ 數字不送，用 ^C 收掉輸入欄並回報失敗", () => {
     const { core, queue, sent, settle } = nativeCore();
     const onFail = vi.fn();
-    submitSearch(core, "push", "10", { onFail });
+    submitSearch(core, "push", "-10", { onFail });
     settle(frame(BY_COMMENTS));
     queue._timedOut(queue._inFlight);
     settle(frame(BY_COMMENTS));
@@ -90,7 +97,7 @@ describe("送出", () => {
 
   test("PTT 沒有回應 ⇒ 看當下畫面，輸入欄還在一樣收掉", () => {
     const { core, queue, sent, settle } = nativeCore();
-    submitSearch(core, "push", "10");
+    submitSearch(core, "push", "-10");
     settle(frame(BY_COMMENTS));
     queue._timedOut(queue._inFlight);
     queue._timedOut(queue._inFlight);
@@ -99,7 +106,7 @@ describe("送出", () => {
 
   test("輸入欄已經不在了 ⇒ 不送 ^C（列表上是清掉標記）", () => {
     const { core, queue, sent, settle } = nativeCore();
-    submitSearch(core, "push", "10");
+    submitSearch(core, "push", "-10");
     settle(frame(BY_COMMENTS));
     queue._timedOut(queue._inFlight);
     settle(LIST);
@@ -124,7 +131,7 @@ describe("送出", () => {
       state: "active",
       _beginPassthroughBytes: (steps) => session._enqueuePassthroughStep(steps, 0, () => {}),
     });
-    submitSearch(core, "push", "10");
+    submitSearch(core, "push", "-10");
     settle(frame(BY_COMMENTS));
     queue._timedOut(queue._inFlight);
     settle(frame(BY_COMMENTS));
