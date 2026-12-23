@@ -7,8 +7,8 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayCassette } = require('../helpers/replay');
-const { startCapture, takeCapture } = require('../helpers/capture');
-const { waitPreviewsSettled, waitDialogSettled } = require('../helpers/layout');
+const { startCapture, peekCapture, takeCapture } = require('../helpers/capture');
+const { waitPreviewsSettled, waitDialogSettled, waitRectStable } = require('../helpers/layout');
 const { rightClickElement } = require('../helpers/real_input');
 
 const article = loadCassette('stock-huang');
@@ -28,7 +28,96 @@ async function openMore(page) {
   await waitDialogSettled(page, '[data-key="__select"]');
 }
 
+const panel = (page, k) => page.locator(`[data-panel="${k}"]`);
+const modalShown = (page) => page.evaluate(() => window.__app.modalShown);
+
+// 真返回（popstate）。先等 sentinel 就位：上一次返回之後要 forward() 回來才接得住下一次。
+async function systemBack(page) {
+  await page.waitForFunction(() => !!(window.history.state && window.history.state.pttchromeBackGuard));
+  await page.goBack();
+}
+
+async function openSubPage(page, item, name) {
+  await openMore(page);
+  await byKey(page, item).tap();
+  await waitDialogSettled(page, `[data-panel="${name}"]`);
+  await expect(panel(page, 'more')).toHaveCount(0);
+}
+
 test.describe('手機：長按 vs 更多', () => {
+  // 子頁的系統返回只退一層（同左上角「‹」）；遮罩、往下拉照舊一次全部收掉。
+  for (const [title, item, name] of [
+    ['分享', '__share', 'share'],
+    ['資訊', '__articleInfo', 'articleInfo'],
+  ]) {
+    test(`「${title}」：返回先回「更多」，再返回回到文章，都不送鍵；之後的返回才送 ←`, async ({ page }) => {
+      test.setTimeout(90000);
+      await openArticle(page);
+      await startCapture(page);
+      await openSubPage(page, item, name);
+
+      await systemBack(page);
+      await waitDialogSettled(page, '[data-panel="more"]');
+      await expect(panel(page, name)).toHaveCount(0);
+      expect(await modalShown(page)).toBe(true);
+      // 焦點在「更多」裡，沒有被搶回終端機。
+      await expect
+        .poll(() => page.evaluate(() => !!document.activeElement.closest('[data-sheet="more"], [role="dialog"]')))
+        .toBe(true);
+      await page.screenshot({ path: test.info().outputPath(`back-to-more-${name}.png`) });
+
+      await systemBack(page);
+      await expect(panel(page, 'more')).toHaveCount(0);
+      expect(await modalShown(page)).toBe(false);
+      expect(await peekCapture(page)).toBe('');
+
+      await systemBack(page);
+      await expect.poll(() => peekCapture(page)).toContain('\x1b[D');
+    });
+  }
+
+  test('「分享」：不等動畫連按兩次返回，剛好回到文章，不送鍵', async ({ page }) => {
+    test.setTimeout(90000);
+    await openArticle(page);
+    await startCapture(page);
+    await openSubPage(page, '__share', 'share');
+    await systemBack(page);
+    await systemBack(page);
+    await expect(panel(page, 'share')).toHaveCount(0);
+    await expect(panel(page, 'more')).toHaveCount(0);
+    expect(await modalShown(page)).toBe(false);
+    expect(await peekCapture(page)).toBe('');
+  });
+
+  test('「分享」：點面板外面、把面板往下拉，都一次全部收掉，不回「更多」', async ({ page }) => {
+    test.setTimeout(90000);
+    await openArticle(page);
+    await startCapture(page);
+    const closed = async () => {
+      await expect(panel(page, 'share')).toHaveCount(0);
+      await expect(panel(page, 'more')).toHaveCount(0);
+      expect(await modalShown(page)).toBe(false);
+    };
+
+    await openSubPage(page, '__share', 'share');
+    const box = await waitRectStable(page, '[data-sheet="share"]');
+    await page.touchscreen.tap(box.left + box.width / 2, box.top / 2);
+    await closed();
+
+    await openSubPage(page, '__share', 'share');
+    const b = await waitRectStable(page, '[data-sheet="share"] [data-sheet-handle]');
+    const x = b.left + b.width / 2;
+    const y = b.top + b.height / 2;
+    const cdp = await page.context().newCDPSession(page);
+    const pt = (yy) => [{ x, y: yy }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(y) });
+    for (let d = 20; d <= 160; d += 20)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(y + d) });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await closed();
+    expect(await takeCapture(page)).toBe('');
+  });
+
   test('文章「更多」：稍後閱讀／長推文／貼上／指令面板在圖示格；複製本篇連結收進「分享」子頁', async ({ page }) => {
     test.setTimeout(90000);
     await openArticle(page);

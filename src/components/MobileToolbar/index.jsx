@@ -141,6 +141,8 @@ const COPY_LINK_CHIPS = [
   ["aid", "cmenu_chipAid"],
   ["deep", "cmenu_chipShareLink"],
 ];
+// 「更多」的下一層（各自一個 MobileSheet，左上角有「‹」回「更多」）。
+const MORE_SUB_PANELS = ["share", "articleInfo"];
 // format → 右鍵選單那一列的 eventKey（預覽與複製內容共用 context_menu_items.COPY_TEXT）。
 const COPY_LINK_PREVIEW_KEYS = {
   ptt: "copyArticlePttUrl",
@@ -411,6 +413,25 @@ export const MobileToolbar = ({
     setPanel((cur) => (cur === "more" ? null : cur));
   }, []);
 
+  // 「更多」的子頁往上一層：左上角「‹」與系統返回共用。看的是當下的 panel（不是「一律換成更多」）：
+  // 重繪前連按兩次時，第二次要從「更多」再退一層收掉，不能被吃掉。不重算「更多」的內容，沿用開的時候那一份。
+  const stepBackFromSub = useCallback(() => {
+    setPanel((cur) =>
+      MORE_SUB_PANELS.includes(cur) ? "more" : cur === "more" ? null : cur,
+    );
+  }, []);
+
+  // 「更多」與子頁互換時，舊 sheet 的 modal 來源先撤、新的才加 ⇒ 中間 modalShown 會掉成 false，
+  // 焦點被搶回 #t。這裡另掛一個整組共用的來源，互換期間不撤。
+  const inMore =
+    visible && (panel === "more" || MORE_SUB_PANELS.includes(panel));
+  useEffect(() => {
+    if (!inMore || typeof pttchrome.setModalOpen !== "function")
+      return undefined;
+    pttchrome.setModalOpen("mobileMore", true);
+    return () => pttchrome.setModalOpen("mobileMore", false);
+  }, [pttchrome, inMore]);
+
   // 「文章資訊」（P102）：點的那一刻向 articleTools 要一次資料（只讀累積頁），換成它自己的 sheet；
   // 「‹ 文章資訊」回到「更多」。算不出來（這一刻已經不在好讀文章）就只收起「更多」。
   const [articleInfo, setArticleInfo] = useState(null);
@@ -427,7 +448,7 @@ export const MobileToolbar = ({
     setPanel((cur) => (cur === "articleInfo" ? null : cur));
   }, []);
 
-  // 「分享」子頁（系統分享＋複製本篇連結三種）：「‹ 返回」回到「更多」（不重算，沿用開「更多」時的預覽）。
+  // 「分享」子頁（系統分享＋複製本篇連結三種）整個收掉；回「更多」走 stepBackFromSub。
   const closeShare = useCallback(() => {
     setPanel((cur) => (cur === "share" ? null : cur));
   }, []);
@@ -1376,6 +1397,7 @@ export const MobileToolbar = ({
       pttchrome={pttchrome}
       opened={panel === "share"}
       onClose={closeShare}
+      onSystemBack={stepBackFromSub}
       sheetKey="share"
     >
       <div data-panel="share" className="mobileSheetSubPage">
@@ -1384,7 +1406,7 @@ export const MobileToolbar = ({
           className="nomouse_command mobileSheetBack pttRipple"
           data-share-back=""
           aria-label={i18n("mobileShare_back")}
-          onClick={() => togglePanel("more")}
+          onClick={stepBackFromSub}
         >
           ‹ {i18n("mobileToolbar_share")}
         </button>
@@ -1430,7 +1452,7 @@ export const MobileToolbar = ({
         pttchrome={pttchrome}
         opened={panel === "articleInfo"}
         info={articleInfo}
-        onBack={() => togglePanel("more")}
+        onBack={stepBackFromSub}
         onClose={closeArticleInfo}
       />
       {confirmLogout ? (

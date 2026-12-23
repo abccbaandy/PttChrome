@@ -6,9 +6,11 @@
 //  2. 送鍵走 view.sendKeyAsUser（鍵盤同一條分派），不是裸送 byte；
 //  3. mousedown 被 preventDefault（不搶 #t 焦點）、滑鼠事件不外洩到 window；
 //  4. 工具列高度 ＝ MOBILE_TOOLBAR_PX（終端機可用高度扣的就是它）。
-import { render, fireEvent, act } from "@testing-library/react";
+import { render, fireEvent, act, cleanup } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import { MobileToolbar, HAPTIC_MS } from "../../src/components/MobileToolbar";
+import { App } from "../../src/js/pttchrome";
+import { SHEET_DISMISS_DRAG_PX } from "../../src/components/MobileSheet";
 import { MOBILE_TOOLBAR_PX } from "../../src/js/mobile_layout";
 import { setupI18n, i18n } from "../../src/js/i18n";
 import { zh_TW } from "../../src/js/zh_TW_messages";
@@ -1214,12 +1216,128 @@ describe("更多（bottom sheet）", () => {
     renderBar(core);
     expect(sources.size).toBe(0);
     await openMore();
-    expect(sources.size).toBe(1);
+    // sheet 自己的＋「更多」與子頁互換時不中斷的那一個。
+    expect(sources.size).toBe(2);
+    expect(sources.has("mobileMore")).toBe(true);
     expect(dismissers).toHaveLength(1);
     act(() => dismissers[0]()); // 系統返回
     await sheetClosed();
     expect(sources.size).toBe(0);
     expect(dismissers).toHaveLength(0);
+  });
+});
+
+// 「更多」→「分享」／「資訊」：系統返回只退一層回「更多」，再一次才收掉；其他收法照舊整個收掉。
+// 登記與 modal 用真的 App 方法（core 其餘是假的），焦點有沒有被搶回 #t 看 setInputAreaFocus。
+describe("「更多」的子頁：系統返回先回「更多」", () => {
+  const SUBS = [
+    ["分享", "__share", "share"],
+    ["資訊", "__articleInfo", "articleInfo"],
+  ];
+  const panelEl = (p) => document.querySelector(`[data-panel="${p}"]`);
+  const present = (p) => vi.waitFor(() => expect(panelEl(p)).not.toBeNull(), SHEET_WAIT);
+  const gone = (p) => vi.waitFor(() => expect(panelEl(p)).toBeNull(), SHEET_WAIT);
+
+  async function openSub(itemKey, panel) {
+    const core = makeCore({ context: { push: true, search: [], share: true, contentTools: true } });
+    core._openModals = new Set();
+    core.modalShown = false;
+    core.setInputAreaFocus = vi.fn();
+    for (const m of ["setModalOpen", "registerSheetDismiss", "dismissTopSheet"]) core[m] = App.prototype[m];
+    core.articleTools = {
+      mobileInfoAvailable: () => true,
+      mobileInfo: () => ({
+        stats: { push: 1, boo: 0, arrow: 0, modern: 0 },
+        comments: 1,
+        users: [],
+        images: [],
+      }),
+    };
+    renderBar(core);
+    await openMore();
+    fireEvent.click(byKey(itemKey));
+    await present(panel);
+    await gone("more");
+    return core;
+  }
+  const allClosed = async (core, panel) => {
+    await gone(panel);
+    await gone("more");
+    expect(core.modalShown).toBe(false);
+    expect(core._openModals.size).toBe(0);
+    expect(core.dismissTopSheet()).toBe(false); // 下一次返回才輪到送 ←
+    expect(core.view.sendKeyAsUser).not.toHaveBeenCalled();
+  };
+
+  test.each(SUBS)("%s：返回 ⇒ 回「更多」；再返回 ⇒ 收掉", async (_name, key, panel) => {
+    const core = await openSub(key, panel);
+    let used;
+    act(() => {
+      used = core.dismissTopSheet();
+    });
+    expect(used).toBe(true);
+    await present("more");
+    await gone(panel);
+    expect(core.modalShown).toBe(true);
+    expect(core._sheetDismissers).toHaveLength(1);
+    act(() => {
+      used = core.dismissTopSheet();
+    });
+    expect(used).toBe(true);
+    await allClosed(core, panel);
+  });
+
+  test.each(SUBS)("%s：兩個面板互換時 modal 不中斷，焦點不會被搶回 #t", async (_name, key, panel) => {
+    const core = await openSub(key, panel);
+    expect(core.setInputAreaFocus).not.toHaveBeenCalled(); // 更多 → 子頁
+    act(() => {
+      core.dismissTopSheet();
+    });
+    await present("more");
+    expect(core.setInputAreaFocus).not.toHaveBeenCalled(); // 子頁 → 更多
+    act(() => {
+      core.dismissTopSheet();
+    });
+    expect(core.setInputAreaFocus).toHaveBeenCalledTimes(1);
+  });
+
+  // 重繪前就按了第二次：兩次都落在子頁登記的那一個函式上。
+  test.each(SUBS)("%s：連按兩次返回（重繪前）⇒ 剛好收掉", async (_name, key, panel) => {
+    const core = await openSub(key, panel);
+    act(() => {
+      expect(core.dismissTopSheet()).toBe(true);
+      expect(core.dismissTopSheet()).toBe(true);
+    });
+    await allClosed(core, panel);
+  });
+
+  test.each(SUBS)("%s：點遮罩、往下拉、Esc ⇒ 照舊整個收掉，不回「更多」", async (_name, key, panel) => {
+    const closers = {
+      overlay: () => {
+        const list = document.querySelectorAll(".mantine-Drawer-overlay");
+        expect(list).toHaveLength(1);
+        fireEvent.click(list[0]);
+      },
+      drag: () => {
+        const h = document.querySelector(`[data-sheet="${panel}"] [data-sheet-handle]`);
+        // 合成事件沒有對應的 active pointer，真的 capture 會丟 NotFoundError。
+        h.setPointerCapture = vi.fn();
+        const y = 100 + SHEET_DISMISS_DRAG_PX + 40;
+        fireEvent.pointerDown(h, { button: 0, pointerId: 1, clientY: 100 });
+        fireEvent.pointerMove(h, { pointerId: 1, buttons: 1, clientY: y });
+        fireEvent.pointerUp(h, { pointerId: 1, clientY: y });
+      },
+      esc: () => fireEvent.keyDown(panelEl(panel), { key: "Escape" }),
+    };
+    for (const close of Object.values(closers)) {
+      const core = await openSub(key, panel);
+      await vi.waitFor(() => expect(document.querySelectorAll(".mantine-Drawer-overlay")).toHaveLength(1), SHEET_WAIT);
+      close();
+      // 收的那一刻就沒有任何面板登記著（沒有先換成「更多」）。
+      expect(core._sheetDismissers).toHaveLength(0);
+      await allClosed(core, panel);
+      cleanup();
+    }
   });
 });
 

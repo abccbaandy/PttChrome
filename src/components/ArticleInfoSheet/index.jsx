@@ -6,6 +6,7 @@ import "./ArticleInfoSheet.css";
 
 // 手機「文章資訊」（P102）：「更多」→「文章資訊」打開的 bottom sheet。資料是 MobileToolbar 開面板
 // 那一刻向 articleTools.mobileInfo() 要的（js/article_tools.js，只讀累積頁、不送鍵），這裡照畫。
+// onBack＝「‹」與系統返回（回「更多」）；onClose＝遮罩、下拉、選了項目（整個收掉）。
 //   - 推／噓／→ 各幾則＋比例條（新格式推文沒有推噓之分，另計、算在條的灰色段）
 //   - 推文最多的人：點＝只看他的推文（term_view.setCommentFilter，跟長按選單同一個入口）
 //   - 本篇圖片：點＝捲到那一列（articleTools.jumpTo）。行動網路省流量的閘門開著（image_load_gate）
@@ -88,6 +89,7 @@ export const ArticleInfoSheet = ({
       pttchrome={pttchrome}
       opened={opened}
       onClose={onClose}
+      onSystemBack={onBack}
       sheetKey="articleInfo"
     >
       {info ? (
