@@ -49,6 +49,25 @@ describe("splitQuickActions", () => {
     );
   });
 
+  test("已關注的人：「取消關注」佔「關注」原本那一格", () => {
+    const { quick } = splitQuickActions([
+      it("addAuthorBlacklist"),
+      it("removeAuthorFollow"),
+      dv("d"),
+      it("replyComment"),
+      it("copyComment"),
+      it("filterCommentUser"),
+      it("filterCommentOp"),
+    ]);
+    expect(quick.map((e) => e.key)).toEqual([
+      "replyComment",
+      "copyComment",
+      "filterCommentUser",
+      "filterCommentOp",
+      "removeAuthorFollow",
+    ]);
+  });
+
   test("收完開頭剩分隔線 ⇒ 拿掉", () => {
     const { rest } = splitQuickActions([
       it("replyComment"),

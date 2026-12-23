@@ -220,7 +220,8 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  padding: 6px 2px;
+  /* 左右不留白：長按選單 5 顆並排時一格 52px，短字四個中文字（48px）才放得下。 */
+  padding: 6px 0;
   border: none;
   border-radius: 10px;
   background: transparent;

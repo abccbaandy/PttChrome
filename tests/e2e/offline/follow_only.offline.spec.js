@@ -6,6 +6,7 @@ const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayListCassette } = require('../helpers/replay');
 const { waitRectStable } = require('../helpers/layout');
+const { rightClickElement } = require('../helpers/real_input');
 
 const nav = loadCassette('cchat-list-nav');
 const CHIP = '#followOnlyChip';
@@ -74,6 +75,55 @@ test.describe('只看關注（離線重放）', () => {
     // 功能開關關掉 ⇒ 鈕收起
     await ptt.applyPrefs(page, { enableFollowOnly: false });
     await expect(page.locator(CHIP)).toHaveCount(0);
+  });
+
+  // 開著「只看關注」時在列表上取消關注 ⇒ 名單空了，列表馬上回到全部、鈕收起；復原 ⇒ 馬上收回去。
+  test('列表好讀：只看關注開著時右鍵取消關注標題 ⇒ 馬上回到全部；復原 ⇒ 又只剩那幾列', async ({ page }) => {
+    test.setTimeout(60000);
+    await bootOffline(page, ptt);
+    await replayListCassette(page, nav);
+    await page.waitForFunction(() => window.__app.buf.pageState === 2);
+    await ptt.applyPrefs(page, { enableEasyReadingList: true, easyReadingListPrefetchCount: 0 });
+    await page.waitForFunction(() => {
+      const app = window.__app;
+      return app.listSession.state === 'active' && app.buf.listRenderMode === 'buffer' && app.commandQueue.idle;
+    });
+    const titles = () =>
+      page.evaluate(() =>
+        Array.from(document.querySelectorAll('#mainContainer span[type="bbsrow"][data-list-title]')).map((r) =>
+          r.getAttribute('data-list-title')
+        )
+      );
+    const all = await titles();
+    // 中間那一列的標題（去掉 □／R: 記號）當關鍵字。
+    const kw = all[Math.floor(all.length / 2)].replace(/^\S+ +/, '');
+    expect(kw.length).toBeGreaterThan(0);
+    const onlyKw = async () => {
+      const t = await titles();
+      return t.length > 0 && t.every((x) => x.includes(kw));
+    };
+    expect(await onlyKw(), '每一列都是同一個標題，看不出收起').toBe(false);
+    await ptt.applyPrefs(page, { followTitleList: kw });
+    await probeKinds(page);
+    const r = await waitRectStable(page, CHIP);
+    await page.mouse.click(r.left + r.width / 2, r.top + r.height / 2);
+    await expect.poll(onlyKw).toBe(true);
+
+    // 整列正中間落在標題欄。
+    await rightClickElement(page, '#mainContainer span[type="bbsrow"][data-list-title]');
+    const item = page.locator('.DropdownMenu').first().getByRole('menuitem').filter({ hasText: `「${kw}」` });
+    await expect(item).toBeVisible();
+    await item.click();
+    await expect(page.locator(CHIP)).toHaveCount(0);
+    await expect.poll(async () => (await titles()).join('\n').includes(all.join('\n'))).toBe(true);
+    await expect(page.locator('#mainContainer [data-list-followed]')).toHaveCount(0);
+
+    const undoCard = page.locator('#blacklistUndo');
+    await expect(undoCard).toContainText(kw);
+    await undoCard.locator('.blacklistUndoButton').click();
+    await expect(page.locator(CHIP)).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(onlyKw).toBe(true);
+    expect(await nonPrefetchKinds(page)).toEqual([]);
   });
 
   // P108：桌機的鈕原本疊在標題列（第 0 列）最右邊，蓋住「看板《板名》」的後半。

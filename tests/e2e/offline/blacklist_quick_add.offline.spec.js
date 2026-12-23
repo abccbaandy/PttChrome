@@ -1,4 +1,4 @@
-// 黑名單快速新增（右鍵選單）—— 離線重放版。
+// 黑名單快速新增、關注與取消關注（右鍵選單）—— 離線重放版。
 // 守護：列表作者欄/標題欄、文章推文者 id 的右鍵快速加入黑名單；其他區塊不出現
 // 快速新增項目；已在黑名單者反灰不可點。渲染/選單都是真路徑（stub WS 重放 cassette）。
 const { test, expect } = require('@playwright/test');
@@ -9,6 +9,8 @@ const {
   assertElementUnder,
   scrollIntoViewStable,
 } = require('../helpers/layout');
+
+const { startCapture, takeCapture } = require('../helpers/capture');
 
 const articles = findCassettes('article');
 const list = findCassette('list');
@@ -106,7 +108,7 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
     const addLabel = await label(page, 'cmenu_addAuthorBlacklist');
     const item = menuItem(page, addLabel);
     await expect(item).toBeVisible();
-    await expect(item).toContainText(t.value); // 项目上带该作者 id
+    await expect(item).toContainText(t.value, { ignoreCase: true }); // 项目上带该作者 id
 
     const noticeCnt = () =>
       page.evaluate(
@@ -125,7 +127,7 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
 
     // 「復原」卡：寫出帳號；捲動、按鍵不會收掉它；按下去那個人的列回到原處。
     const undoCard = page.locator('#blacklistUndo');
-    await expect(undoCard).toContainText(t.value);
+    await expect(undoCard).toContainText(t.value, { ignoreCase: true });
     await undoCard.hover();
     await page.mouse.wheel(0, 200);
     await expect(undoCard).toBeVisible();
@@ -200,7 +202,7 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
   });
 
   // 關注名單（P33）：同一個右鍵目標，只改顯示（列左緣色條），不藏列。
-  test('作者欄右鍵 → 加入關注 → 該作者的列帶 data-list-followed 且 pref 落地', async ({ page }) => {
+  test('作者欄右鍵 → 加入關注 → 該作者的列標色、pref 落地；再右鍵 → 取消關注 → 顏色消失，可以復原', async ({ page }) => {
     test.setTimeout(90000);
     await bootOffline(page, ptt);
     await ptt.applyPrefs(page, { enableEasyReadingList: false });
@@ -212,7 +214,7 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
 
     const item = menuItem(page, await label(page, 'cmenu_addAuthorFollow'));
     await expect(item).toBeVisible();
-    await expect(item).toContainText(t.value);
+    await expect(item).toContainText(t.value, { ignoreCase: true });
     await item.click();
 
     const followed = () =>
@@ -234,6 +236,69 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
         ).length
     );
     expect(notices).toBe(0);
+
+    // 同一列再按右鍵：同一個位置變成「取消關注」。先等上一個選單的退場動畫跑完（它就疊在這一列上）。
+    await expect(page.locator('.DropdownMenu')).toHaveCount(0);
+    await rightClickTarget(page, await targetAt(page, 'data-list-author', 20));
+    const cancel = menuItem(page, await label(page, 'cmenu_removeAuthorFollow'));
+    await expect(cancel).toContainText(t.value, { ignoreCase: true });
+    await expect(cancel).toBeEnabled();
+    await cancel.click();
+    await expect.poll(followed).toEqual([]);
+    expect(await readPref(page, 'followList')).toBe('');
+    const undoCard = page.locator('#blacklistUndo');
+    await expect(undoCard).toContainText(t.value, { ignoreCase: true });
+    await undoCard.getByRole('button', { name: await label(page, 'undo') }).click();
+    await expect(undoCard).toHaveCount(0);
+    await expect.poll(followed).toContain(t.value);
+  });
+
+  test('標題欄右鍵 → 關注這個標題 → 改成關鍵字加入 → 標色；再右鍵 → 取消關注標題「關鍵字」，不送鍵', async ({ page }) => {
+    test.setTimeout(90000);
+    await bootOffline(page, ptt);
+    await ptt.applyPrefs(page, { enableEasyReadingList: false });
+    await replayCassette(page, list, { easyReading: false });
+
+    const t = await targetAt(page, 'data-list-title', 45);
+    expect(t).not.toBeNull();
+    await startCapture(page);
+    await rightClickTarget(page, t);
+    await menuItem(page, await label(page, 'cmenu_addTitleFollow')).click();
+
+    // 預填同標題黑名單：去掉開頭的類型記號。
+    const title = t.value.replace(/^\S+ +/, '');
+    const input = page.locator('input[name="titleBlacklistKeyword"]');
+    await expect(input).toHaveValue(title);
+    await expect(page.getByRole('dialog')).toContainText(await label(page, 'titleBlacklistModal_followTitle'));
+    const kw = title.slice(0, 6).trim();
+    await input.fill(kw);
+    await page.getByRole('button', { name: await label(page, 'titleBlacklistModal_confirm') }).click();
+    // 視窗與遮罩的退場動畫都跑完，下面才按得到列表。
+    await expect(input).toHaveCount(0);
+    await expect(page.locator('.mantine-Modal-overlay, .DropdownMenu')).toHaveCount(0);
+    await expect.poll(() => readPref(page, 'followTitleList')).toBe(kw);
+    expect(await readPref(page, 'titleBlacklist')).toBeFalsy();
+    // 標色的正好是標題含關鍵字的那幾列。
+    const rows = () =>
+      page.evaluate(
+        (k) =>
+          Array.from(document.querySelectorAll('#mainContainer span[type="bbsrow"][data-list-title]')).map((el) => [
+            el.getAttribute('data-list-title').toLowerCase().includes(k.toLowerCase()),
+            el.hasAttribute('data-list-followed'),
+          ]),
+        kw
+      );
+    await expect.poll(async () => (await rows()).every(([hit, on]) => hit === on)).toBe(true);
+    expect((await rows()).some(([, on]) => on)).toBe(true);
+
+    await rightClickTarget(page, await targetAt(page, 'data-list-title', 45));
+    const cancel = menuItem(page, `「${kw}」`);
+    await expect(cancel).toHaveText((await label(page, 'cmenu_removeTitleFollow')).replace('{name}', () => kw));
+    await cancel.click();
+    await expect.poll(async () => (await rows()).some(([, on]) => on)).toBe(false);
+    await expect.poll(() => readPref(page, 'followTitleList')).toBe('');
+    await expect(page.locator('#blacklistUndo')).toContainText(`「${kw}」`);
+    expect(await takeCapture(page)).toBe('');
   });
 
   test('非作者/標題區塊（序號欄）右鍵 → 無快速新增項目、一般選單正常', async ({ page }) => {
@@ -284,7 +349,7 @@ test.describe('黑名單快速新增 · 文章推文列（離線重放）', () =
     const addLabel = await label(page, 'cmenu_addAuthorBlacklist');
     const item = menuItem(page, addLabel);
     await expect(item).toBeVisible();
-    await expect(item).toContainText(t.value);
+    await expect(item).toContainText(t.value, { ignoreCase: true });
     await item.click();
 
     // 好讀模式 → 該 pusher 的推文整列移除。
@@ -298,7 +363,7 @@ test.describe('黑名單快速新增 · 文章推文列（離線重放）', () =
     await expect.poll(pusherRows).toBe(rowsBefore);
   });
 
-  test(`推文者 id 右鍵 → 加入關注 → 該 pusher 的 id 上色、推文照常顯示 [${article && article.__file}]`, async ({ page }) => {
+  test(`推文者 id 右鍵 → 加入關注 → 該 pusher 的 id 上色、推文照常顯示；取消關注 → 顏色消失 [${article && article.__file}]`, async ({ page }) => {
     test.setTimeout(90000);
     await bootOffline(page, ptt);
     await ptt.applyPrefs(page, { enableEasyReading: true, showFloorNumbers: false });
@@ -326,5 +391,15 @@ test.describe('黑名單快速新增 · 文章推文列（離線重放）', () =
     await expect
       .poll(async () => (await readPref(page, 'followList')).toLowerCase())
       .toContain(t.value.toLowerCase());
+
+    const byFollow = page.locator('#mainContainer .commentByFollow');
+    const followedCount = await byFollow.count();
+    await expect(page.locator('.DropdownMenu')).toHaveCount(0);
+    await rightClickTarget(page, await targetAt(page, 'data-pusher', 4));
+    await menuItem(page, await label(page, 'cmenu_removeAuthorFollow')).click();
+    await expect(byFollow).toHaveCount(0);
+    expect(await readPref(page, 'followList')).toBe('');
+    await page.locator('#blacklistUndo').getByRole('button', { name: await label(page, 'undo') }).click();
+    await expect(byFollow).toHaveCount(followedCount);
   });
 });

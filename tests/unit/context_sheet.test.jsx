@@ -216,7 +216,7 @@ describe("長按推文：常用項目收成一排圖示鈕", () => {
     ...PROPS,
     markReadTarget: null,
     authorBlacklistId: "friend",
-    authorFollowEnabled: true,
+    followEnabled: true,
     replyCommentTarget: "Friend",
     previews: {
       copyComment: "推 Friend: 嗨",
@@ -294,7 +294,7 @@ describe("長按推文：常用項目收成一排圖示鈕", () => {
   });
 
   test("不是長按推文（列表卡片的黑名單／關注）⇒ 不收，照舊一列一項", async () => {
-    setup({ ...PROPS, authorFollowEnabled: true });
+    setup({ ...PROPS, followEnabled: true });
     await vi.waitFor(() => expect(items().length).toBeGreaterThan(0));
     expect(document.querySelector(".mobileSheetQuickRow")).toBeNull();
   });

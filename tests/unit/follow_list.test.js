@@ -7,7 +7,8 @@
 //      不會被標成關注），刪除列不標，名單空 ⇒ 一列都不帶。
 //   3. 推文：關注的人的 id 格包 commentByFollow；優先序「我」＞原PO＞關注。
 //   4. 開關接線：onPrefChange 把名單送到 view，enableFollowList 關掉時 enhance 拿到 null。
-//   5. 右鍵「加入關注」跟「加入作者黑名單」同一個目標，已在名單 ⇒ 反灰。
+//   5. 右鍵「加入關注」跟「加入作者黑名單」同一個目標，已在名單 ⇒ 改給「取消關注」；標題同理，
+//      已因為某個關鍵字被關注 ⇒ 寫出是哪一個。名單開關關著 ⇒ 都不出現。
 import { followHit } from "../../src/js/list_row_filter";
 import {
   annotateComment,
@@ -185,21 +186,55 @@ describe("設定接線", () => {
   });
 });
 
-describe("右鍵「加入關注」", () => {
-  const BASE = { normalEnabled: true, authorBlacklistId: "friend", authorFollowEnabled: true, onMenuSelect: () => {} };
-  const entry = (p) => buildContextMenuEntries(p).find((e) => e.key === "addAuthorFollow");
+describe("右鍵「加入關注」／「取消關注」", () => {
+  const BASE = { normalEnabled: true, authorBlacklistId: "Friend", followEnabled: true, onMenuSelect: () => {} };
+  const entry = (p, key = "addAuthorFollow") => buildContextMenuEntries(p).find((e) => e.key === key);
+  const followKeys = (p) =>
+    buildContextMenuEntries({ mobile: true, ...p })
+      .map((e) => e.key)
+      .filter((k) => /Follow$/.test(k));
 
   test("有作者目標 ⇒ 有項目，點下去走 onMenuSelect('addAuthorFollow')", () => {
     const calls = [];
     const item = entry({ ...BASE, onMenuSelect: (k) => calls.push(k) });
-    expect(item.label).toContain("friend");
+    expect(item.label).toContain("'Friend'");
     item.onClick({});
     expect(calls).toEqual(["addAuthorFollow"]);
   });
 
-  test("已在名單 ⇒ 反灰；開關關、沒有作者目標 ⇒ 沒有", () => {
-    expect(entry({ ...BASE, authorFollowExists: true }).disabled).toBe(true);
-    expect(entry({ ...BASE, authorFollowEnabled: false })).toBeUndefined();
-    expect(entry({ ...BASE, authorBlacklistId: null })).toBeUndefined();
+  test("已在名單 ⇒ 同一個位置改給可以按的「取消關注」", () => {
+    const calls = [];
+    const p = { ...BASE, authorFollowExists: true, onMenuSelect: (k) => calls.push(k) };
+    expect(followKeys(p)).toEqual(["removeAuthorFollow"]);
+    const item = entry(p, "removeAuthorFollow");
+    expect(item.label).toBe("取消關注 'Friend'");
+    expect(item.disabled).toBeFalsy();
+    item.onClick({});
+    expect(calls).toEqual(["removeAuthorFollow"]);
+  });
+
+  test("標題：還沒關注 ⇒ 開小視窗；已因關鍵字被關注 ⇒ 寫出是哪一個", () => {
+    const calls = [];
+    const p = {
+      ...BASE,
+      titleBlacklistText: "[Holo] 標題",
+      onMenuSelect: (k) => calls.push(k),
+      onTitleFollowClick: () => calls.push("modal"),
+    };
+    expect(followKeys(p)).toEqual(["addAuthorFollow", "addTitleFollow"]);
+    entry(p, "addTitleFollow").onClick({});
+    const hit = { ...p, titleFollowKeyword: "$& Holo" };
+    expect(followKeys(hit)).toEqual(["addAuthorFollow", "removeTitleFollow"]);
+    expect(entry(hit, "removeTitleFollow").label).toBe("取消關注標題「$& Holo」");
+    entry(hit, "removeTitleFollow").onClick({});
+    expect(calls).toEqual(["modal", "removeTitleFollow"]);
+  });
+
+  test("名單開關關著、沒有目標 ⇒ 一項都沒有", () => {
+    const all = { ...BASE, titleBlacklistText: "標題", authorFollowExists: true, titleFollowKeyword: "標題" };
+    expect(followKeys(all)).toEqual(["removeAuthorFollow", "removeTitleFollow"]);
+    expect(followKeys({ ...all, followEnabled: false })).toEqual([]);
+    expect(followKeys({ ...all, normalEnabled: false })).toEqual([]);
+    expect(followKeys({ ...all, authorBlacklistId: null, titleBlacklistText: null })).toEqual([]);
   });
 });

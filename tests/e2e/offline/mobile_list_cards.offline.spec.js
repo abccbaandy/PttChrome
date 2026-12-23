@@ -8,8 +8,9 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayListCassette } = require('../helpers/replay');
-const { waitScrollStable, waitRectStable, OVERRIDING_SEL } = require('../helpers/layout');
+const { waitScrollStable, waitRectStable, waitDialogSettled, OVERRIDING_SEL } = require('../helpers/layout');
 const { touchDrag } = require('../helpers/real_input');
+const { startCapture, takeCapture } = require('../helpers/capture');
 
 const nav = loadCassette('cchat-list-nav');
 
@@ -676,7 +677,7 @@ test.describe('手機 Phase 4：列表卡片（離線重放）', () => {
     const author = await longPress('.listCard[data-list-author] .listCardInfo');
     const item = items.filter({ hasText: addAuthor });
     await expect(item).toBeVisible();
-    await expect(item).toContainText(author);
+    await expect(item).toContainText(author, { ignoreCase: true });
     await expect(items.filter({ hasText: addTitle })).toBeVisible();
     // sheet 開著時標出長按的那張卡片（js/menu_target_highlight.js），收起就消失。
     const markedCards = () =>
@@ -693,6 +694,74 @@ test.describe('手機 Phase 4：列表卡片（離線重放）', () => {
     await longPress('.listCard[data-list-author] .listCardTitleText');
     await expect(items.filter({ hasText: addAuthor })).toBeVisible();
     await expect(items.filter({ hasText: addTitle })).toBeVisible();
+  });
+
+  // 取消關注（docs/list-row-filter.md「關注名單」）：同一張卡片的作者與標題都已關注 ⇒ 選單兩項都是
+  // 「取消」。拿掉作者後那張卡片還因為標題關鍵字標著，兩個都拿掉才不標；復原馬上標回來。
+  test('關注的卡片：選單取消關注作者、標題，色條馬上跟著變，可以復原，不送鍵', async ({ page }) => {
+    test.setTimeout(90000);
+    await engage(page);
+    const target = await page.evaluate(() => {
+      const v = document.querySelector('#mainContainer .listBodyView');
+      const vr = v.getBoundingClientRect();
+      const cards = Array.from(v.querySelectorAll('.listCard[data-list-author][data-list-title]'));
+      const card = cards.find((c) => {
+        const r = c.getBoundingClientRect();
+        return r.top >= vr.top && r.bottom <= vr.bottom && r.height > 0;
+      });
+      return {
+        author: card.getAttribute('data-list-author'),
+        shown: card.querySelector('.listCardAuthor').textContent.trim(),
+        rawTitle: card.getAttribute('data-list-title'),
+        title: card.getAttribute('data-list-title').replace(/^\S+ +/, ''),
+      };
+    });
+    await ptt.applyPrefs(page, { followList: target.author, followTitleList: target.title });
+    // 只看這位作者、這個標題的那幾張：讀的是使用者看到的色條依據（data-list-followed）。
+    const followed = () =>
+      page.evaluate(
+        ({ author, title }) =>
+          Array.from(document.querySelectorAll('#mainContainer .listCard[data-list-author]'))
+            .filter((c) => c.getAttribute('data-list-author') === author && c.getAttribute('data-list-title').includes(title))
+            .map((c) => c.hasAttribute('data-list-followed')),
+        target
+      );
+    const allAre = (on) => async () => {
+      const f = await followed();
+      return f.length > 0 && f.every((x) => x === on);
+    };
+    await expect.poll(allAre(true)).toBe(true);
+    await startCapture(page);
+
+    const sel = `#mainContainer .listCard[data-list-title=${JSON.stringify(target.rawTitle)}] .listCardAuthor`;
+    const menu = page.locator('[data-sheet="context"]').first();
+    const undoCard = page.locator('#blacklistUndo');
+    // 真右鍵代替長按（理由見上面 longPress 的註解）。卡片本來就在視口裡，不捲動（捲動會補頁）。
+    const openMenu = async () => {
+      await expect(page.locator('.mantine-Drawer-overlay')).toHaveCount(0);
+      const r = await waitRectStable(page, sel);
+      await page.mouse.click(r.left + Math.min(r.width / 2, 20), r.top + r.height / 2, { button: 'right' });
+      await expect(menu).toBeVisible();
+      await waitDialogSettled(page, '[data-sheet="context"]');
+    };
+    await openMenu();
+    // 帳號照卡片上的大小寫寫。
+    await expect(menu.locator('[data-cmenu="removeAuthorFollow"]')).toContainText(`'${target.shown}'`);
+    await expect(menu.locator('[data-cmenu="removeTitleFollow"]')).toContainText(`「${target.title}」`);
+    await menu.locator('[data-cmenu="removeAuthorFollow"]').tap();
+    await expect(menu).toHaveCount(0);
+    await expect(undoCard).toContainText(target.shown);
+    await expect.poll(allAre(true)).toBe(true);
+
+    await openMenu();
+    await expect(menu.locator('[data-cmenu="addAuthorFollow"]')).toBeVisible();
+    await menu.locator('[data-cmenu="removeTitleFollow"]').tap();
+    await expect(menu).toHaveCount(0);
+    await expect.poll(allAre(false)).toBe(true);
+    await undoCard.locator('.blacklistUndoButton').tap();
+    await expect(undoCard).toHaveCount(0);
+    await expect.poll(allAre(true)).toBe(true);
+    expect(await takeCapture(page)).toBe('');
   });
 
   // 選單不可擋住它要作用的對象，也要長在手指旁邊（js/sheet_placement.js）：長按畫面最下方

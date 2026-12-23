@@ -94,6 +94,60 @@ test.describe('手機：長按 vs 更多', () => {
     expect(await page.evaluate(() => window.__app.modalShown)).toBe(false);
   });
 
+  // 長按推文最上面那排圖示鈕，5 顆並排時一格只有 50px 上下；「取消關注」是最長的短字之一。
+  test('窄手機（360px）：關注的人的推文，圖示列有「取消關注」而且字沒被截掉，5 顆排成一排不超出選單', async ({ page }) => {
+    test.setTimeout(90000);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openArticle(page);
+    const pusher = await page.evaluate(() => {
+      const op = window.__app.view.articleAuthorId();
+      const el = Array.from(document.querySelectorAll('#mainContainer [data-pusher]')).find(
+        (r) => r.getAttribute('data-pusher') !== op && !r.querySelector('a, img')
+      );
+      return el.getAttribute('data-pusher');
+    });
+    await ptt.applyPrefs(page, { followList: pusher });
+    await page.evaluate((p) => {
+      Array.from(document.querySelectorAll(`#mainContainer [data-pusher="${p}"]`))
+        .find((r) => !r.querySelector('a, img'))
+        .querySelector('.commentCardText [data-type="bbsline"]')
+        .setAttribute('data-e2e-comment', '1');
+    }, pusher);
+    await rightClickElement(page, '[data-e2e-comment]');
+    const item = page.locator(`${CONTEXT_SHEET} .mobileSheetQuickRow [data-cmenu="removeAuthorFollow"]`);
+    await expect(item).toHaveText(await label(page, 'cmenuShort_removeAuthorFollow'));
+    await waitDialogSettled(page, CONTEXT_SHEET);
+    const m = await page.evaluate((s) => {
+      const sheet = document.querySelector(s).getBoundingClientRect();
+      const items = Array.from(document.querySelectorAll(s + ' .mobileSheetQuickItem')).map((b) => {
+        const r = b.getBoundingClientRect();
+        const text = b.querySelector('.mobileSheetQuickLabel');
+        return {
+          key: b.dataset.cmenu,
+          left: r.left,
+          right: r.right,
+          top: r.top,
+          // 截成省略號時字的實際寬（scrollWidth）會大於看得到的寬。
+          cut: text.scrollWidth - text.clientWidth,
+          textHeight: text.getBoundingClientRect().height,
+        };
+      });
+      return { left: sheet.left, right: sheet.right, items };
+    }, CONTEXT_SHEET);
+    expect(m.items.length).toBe(5);
+    expect(m.left).toBeGreaterThanOrEqual(0);
+    expect(m.right).toBeLessThanOrEqual(360);
+    m.items.forEach((it, i) => {
+      expect(it.top, it.key).toBeCloseTo(m.items[0].top, 0);
+      expect(it.left, it.key).toBeGreaterThanOrEqual(i ? m.items[i - 1].right : m.left);
+      expect(it.right, it.key).toBeLessThanOrEqual(m.right);
+    });
+    const un = m.items.find((it) => it.key === 'removeAuthorFollow');
+    expect(un.cut).toBeLessThanOrEqual(0);
+    // 一行字高：沒有折行。
+    expect(un.textHeight).toBeLessThan(24);
+  });
+
   test('真手機高度（412×839）：文章「更多」一屏放得下，不用捲', async ({ page }) => {
     test.setTimeout(90000);
     await openArticle(page);

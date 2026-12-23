@@ -11,18 +11,22 @@ import {
   copyPreviews,
   truncateMiddle,
   listBlacklistTargets,
-  replyTargetId
+  displayUserId
 } from "../../src/js/context_menu_items";
 import { parseListTitleRaw, parseTitleBlacklist } from "../../src/js/comment_parse";
 import { blacklistHit } from "../../src/js/list_row_filter";
 
-describe("replyTargetId", () => {
+describe("displayUserId", () => {
   test("照推文上顯示的大小寫（data-pusher 是小寫過的）", () => {
-    expect(replyTargetId("推 BigCat: 應該不是你的問題 bigcat 08/12 00:21", "bigcat")).toBe("BigCat");
+    expect(displayUserId("推 BigCat: 應該不是你的問題 bigcat 08/12 00:21", "bigcat")).toBe("BigCat");
+  });
+  test("文章列表列、手機卡片的作者段也照畫面上的大小寫", () => {
+    expect(displayUserId(" 351360 + 2 8/12 RQMW         R: [閒聊] rqmw", "rqmw")).toBe("RQMW");
+    expect(displayUserId("RQMW", "rqmw")).toBe("RQMW");
   });
   test("找不到 ⇒ 用原值；沒有帳號 ⇒ null", () => {
-    expect(replyTargetId("", "abc")).toBe("abc");
-    expect(replyTargetId("推 x", null)).toBe(null);
+    expect(displayUserId("", "abc")).toBe("abc");
+    expect(displayUserId("推 x", null)).toBe(null);
   });
 });
 

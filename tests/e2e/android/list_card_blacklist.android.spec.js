@@ -67,7 +67,7 @@ test.describe('Android Chrome：長按列表卡片 → 黑名單（真觸控）'
         await expect(sheet, `長按 .${cls} 沒開選單`).toBeVisible();
         const authorItem = items.filter({ hasText: addAuthor });
         await expect(authorItem, `長按 .${cls}：缺作者黑名單`).toBeVisible();
-        await expect(authorItem).toContainText(pt.author);
+        await expect(authorItem).toContainText(pt.author, { ignoreCase: true });
         await expect(items.filter({ hasText: addTitle }), `長按 .${cls}：缺標題黑名單`).toBeVisible();
 
         await page.keyboard.press('Escape');

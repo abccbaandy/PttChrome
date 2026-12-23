@@ -1,13 +1,15 @@
 // @ts-check
-// 加入黑名單後的「復原」小卡（畫面在 components/BlacklistUndo）。
+// 加入黑名單、取消關注後的「復原」小卡（畫面在 components/BlacklistUndo）。
 //
 // 黑名單點了就生效、那個人的文章和推文當場不見，點錯了連自己藏了誰都看不到 ⇒ 加完跳一張卡，
 // UNDO_MS 內按「復原」就把那一行拿掉。只改本機顯示，不送任何鍵給 PTT。
 //
-// 復原一律從**目前**的名單刪那一行（removeBlacklistEntry），不寫回加入前的舊名單：
-// 這段時間內設定頁、別的分頁、雲端同步的改動都要留著。
+// 取消關注是反方向：列上的顏色當場不見（開著「只看關注」時整列都收起），復原＝把那一行加回去。
+//
+// 復原一律在**目前**的名單上增減那一行（removeBlacklistEntry／restoreBlacklistEntry），不寫回
+// 先前的舊名單：這段時間內設定頁、別的分頁、雲端同步的改動都要留著。
 
-import { removeBlacklistEntry } from './comment_parse';
+import { removeBlacklistEntry, restoreBlacklistEntry } from './comment_parse';
 import { readValuesWithDefault, writeValues } from './pref_storage';
 import * as prefSync from './pref_sync';
 
@@ -25,7 +27,14 @@ export function savePrefValues(core, values) {
   core.onValuesPrefChange(values);
 }
 
-/** @typedef {{ prefKey: 'blacklist' | 'titleBlacklist', entry: string }} BlacklistUndoState */
+/**
+ * removedFrom：拿掉前的名單（取消關注；只用來找那一行原本的寫法與位置），null ＝ 這張卡是「加入」。
+ * @typedef {{
+ *   prefKey: 'blacklist' | 'titleBlacklist' | 'followList' | 'followTitleList',
+ *   entry: string,
+ *   removedFrom: string | null,
+ * }} BlacklistUndoState
+ */
 
 export class BlacklistUndo {
   /** @param {any} core */
@@ -51,12 +60,13 @@ export class BlacklistUndo {
   }
 
   /**
-   * 剛加了一筆。連續加好幾筆時卡片換成最新那筆、重新計時。
+   * 剛加了（或拿掉了）一筆。連續好幾筆時卡片換成最新那筆、重新計時。
    * @param {BlacklistUndoState['prefKey']} prefKey
    * @param {string} entry
+   * @param {string | null} [removedFrom]
    */
-  show(prefKey, entry) {
-    this._set({ prefKey, entry: entry.trim() });
+  show(prefKey, entry, removedFrom = null) {
+    this._set({ prefKey, entry: entry.trim(), removedFrom });
     this._timer = setTimeout(() => this.dismiss(), UNDO_MS);
   }
 
@@ -69,10 +79,14 @@ export class BlacklistUndo {
     if (!s) return;
     this.dismiss();
     const values = readValuesWithDefault();
-    const removed = removeBlacklistEntry(values[s.prefKey], s.entry);
-    // 已經被別處刪掉 ⇒ 沒東西要存，收卡就好。
-    if (removed === null) return;
-    savePrefValues(this._core, { ...values, [s.prefKey]: removed });
+    const current = values[s.prefKey];
+    const next =
+      s.removedFrom === null
+        ? removeBlacklistEntry(current, s.entry)
+        : restoreBlacklistEntry(current, s.entry, s.removedFrom);
+    // 別處已經刪掉（或加回來）⇒ 沒東西要存，收卡就好。
+    if (next === null) return;
+    savePrefValues(this._core, { ...values, [s.prefKey]: next });
   }
 
   /** @param {BlacklistUndoState | null} next */

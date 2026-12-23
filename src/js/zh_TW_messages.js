@@ -116,6 +116,9 @@
   "cmenuShort_addAuthorFollow": {
     "message": "關注"
   },
+  "cmenuShort_removeAuthorFollow": {
+    "message": "取消關注"
+  },
   "cmenuShort_addAuthorBlacklist": {
     "message": "黑名單"
   },
@@ -194,6 +197,9 @@
   "titleBlacklistModal_title": {
     "message": "加入標題黑名單"
   },
+  "titleBlacklistModal_followTitle": {
+    "message": "關注這個標題"
+  },
   "titleBlacklistModal_label": {
     "message": "標題關鍵字（可編輯，比對方式為「包含」）"
   },
@@ -208,6 +214,12 @@
   },
   "blacklistUndo_title": {
     "message": "已隱藏標題含「{name}」的文章"
+  },
+  "blacklistUndo_unfollowAuthor": {
+    "message": "已取消關注 {name}"
+  },
+  "blacklistUndo_unfollowTitle": {
+    "message": "已取消關注標題「{name}」"
   },
   "blacklistUndo_close": {
     "message": "關閉"
@@ -1154,7 +1166,7 @@
     "message": "編號 {n}"
   },
   "tooltip_enableFollowList": {
-    "message": "黑名單的反面：關注的帳號或標題關鍵字，文章在列表上整列標一條琥珀色，關注的人的推文帳號也上色。右鍵（手機長按）作者或推文者可直接加入。跟黑名單衝突時黑名單優先。"
+    "message": "黑名單的反面：關注的帳號或標題關鍵字，文章在列表上整列標一條琥珀色，關注的人的推文帳號也上色。右鍵（手機長按）作者、標題或推文者可直接加入或取消。跟黑名單衝突時黑名單優先。"
   },
   "options_followList": {
     "message": "關注帳號 (一行一個帳號)"
@@ -1171,8 +1183,14 @@
   "cmenu_addAuthorFollow": {
     "message": "加入關注"
   },
-  "cmenu_authorFollowExists": {
-    "message": "已在關注"
+  "cmenu_removeAuthorFollow": {
+    "message": "取消關注"
+  },
+  "cmenu_addTitleFollow": {
+    "message": "關注這個標題 ..."
+  },
+  "cmenu_removeTitleFollow": {
+    "message": "取消關注標題「{name}」"
   },
   "options_title_blacklist": {
     "message": "標題黑名單 (一行一個關鍵字)"

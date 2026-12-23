@@ -116,6 +116,9 @@ export const en_US = {
   "cmenuShort_addAuthorFollow": {
     "message": "Follow"
   },
+  "cmenuShort_removeAuthorFollow": {
+    "message": "Unfollow"
+  },
   "cmenuShort_addAuthorBlacklist": {
     "message": "Block"
   },
@@ -194,6 +197,9 @@ export const en_US = {
   "titleBlacklistModal_title": {
     "message": "Add to title blacklist"
   },
+  "titleBlacklistModal_followTitle": {
+    "message": "Follow this title"
+  },
   "titleBlacklistModal_label": {
     "message": "Title keyword (editable, substring match)"
   },
@@ -208,6 +214,12 @@ export const en_US = {
   },
   "blacklistUndo_title": {
     "message": "Hiding posts with \"{name}\" in the title"
+  },
+  "blacklistUndo_unfollowAuthor": {
+    "message": "Unfollowed {name}"
+  },
+  "blacklistUndo_unfollowTitle": {
+    "message": "Unfollowed title \"{name}\""
   },
   "blacklistUndo_close": {
     "message": "Close"
@@ -1155,7 +1167,7 @@ export const en_US = {
     "message": "No. {n}"
   },
   "tooltip_enableFollowList": {
-    "message": "The opposite of the blacklist: posts by followed users or with followed title keywords get an amber stripe in the list, and followed users' ids are colored in comments. Right-click (long-press on phones) an author or commenter to add them. The blacklist wins when both match."
+    "message": "The opposite of the blacklist: posts by followed users or with followed title keywords get an amber stripe in the list, and followed users' ids are colored in comments. Right-click (long-press on phones) an author, title or commenter to follow or unfollow. The blacklist wins when both match."
   },
   "options_followList": {
     "message": "Followed users (one id per line)"
@@ -1172,8 +1184,14 @@ export const en_US = {
   "cmenu_addAuthorFollow": {
     "message": "Follow"
   },
-  "cmenu_authorFollowExists": {
-    "message": "is already followed"
+  "cmenu_removeAuthorFollow": {
+    "message": "Unfollow"
+  },
+  "cmenu_addTitleFollow": {
+    "message": "Follow this title ..."
+  },
+  "cmenu_removeTitleFollow": {
+    "message": "Unfollow title \"{name}\""
   },
   "options_title_blacklist": {
     "message": "Title blacklist (one keyword per line)"

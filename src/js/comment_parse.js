@@ -884,7 +884,7 @@ export function appendBlacklistEntry(existing, entry) {
   return base ? base + '\n' + trimmed : trimmed;
 }
 
-// 從名單字串拿掉一筆（appendBlacklistEntry 的反向，加入黑名單後的「復原」用）：同一套比對
+// 從名單字串拿掉一筆（appendBlacklistEntry 的反向，取消關注與加入黑名單後的「復原」用）：同一套比對
 // （去頭尾空白、不分大小寫），其他行原樣保留。名單裡沒有這一筆 ⇒ null（不用存檔）。
 export function removeBlacklistEntry(existing, entry) {
   const lower = (entry || '').trim().toLowerCase();
@@ -892,6 +892,44 @@ export function removeBlacklistEntry(existing, entry) {
   const lines = (existing || '').split('\n');
   const kept = lines.filter((line) => line.trim().toLowerCase() !== lower);
   return kept.length === lines.length ? null : kept.join('\n');
+}
+
+// 名單裡那一筆原本的寫法（大小寫照使用者填的）；沒有 ⇒ null。只拿來顯示。
+export function blacklistEntryAsWritten(existing, entry) {
+  const key = listLineKey(entry);
+  const line = key && (existing || '').split('\n').find((l) => listLineKey(l) === key);
+  return line ? line.trim() : null;
+}
+
+// removeBlacklistEntry 的復原：把 before（拿掉前的名單）裡的那一行加回**目前**的名單，放回原本的
+// 鄰居旁邊（前一行還在就接在它後面，否則接在後一行前面，都不在才加到最後）。只加這一行，
+// before 的其他內容不寫回去。順序有意義：標題關鍵字先列的先算命中。已經有這一筆 ⇒ null。
+export function restoreBlacklistEntry(existing, entry, before) {
+  const key = listLineKey(entry);
+  const old = (before || '').split('\n');
+  const at = key ? old.findIndex((l) => listLineKey(l) === key) : -1;
+  if (at < 0) return appendBlacklistEntry(existing, entry);
+  const lines = (existing || '').split('\n');
+  const indexOfLine = (l) => (listLineKey(l) ? lines.findIndex((x) => listLineKey(x) === listLineKey(l)) : -1);
+  if (indexOfLine(old[at]) >= 0) return null;
+  const insertAt = (i) => [...lines.slice(0, i), old[at], ...lines.slice(i)].join('\n');
+  for (let i = at - 1; i >= 0; --i) {
+    const prev = indexOfLine(old[i]);
+    if (prev < 0) continue;
+    // 中間原本隔著的空行照樣留在前面（使用者拿空行分組）。
+    let pos = prev + 1;
+    for (let gap = at - i - 1; gap > 0 && pos < lines.length && !listLineKey(lines[pos]); --gap) ++pos;
+    return insertAt(pos);
+  }
+  for (let i = at + 1; i < old.length; ++i) {
+    const next = indexOfLine(old[i]);
+    if (next >= 0) return insertAt(next);
+  }
+  return appendBlacklistEntry(existing, old[at]);
+}
+
+function listLineKey(line) {
+  return (line || '').trim().toLowerCase();
 }
 
 // Board list article sequence number (the leading numeric column, e.g.
