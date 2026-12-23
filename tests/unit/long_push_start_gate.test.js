@@ -14,6 +14,11 @@ import {
   ARTICLE_FOOTER,
   MODERN_INPUT,
   MODERN_GIVE_UP,
+  PROMPT,
+  TYPE_MENU,
+  ANCHOR_ROW,
+  OTHER_ROW,
+  ARTICLE_HEAD,
   modernInputRows,
   modernAreaRows,
 } from "./helpers/long_push_harness";
@@ -205,5 +210,79 @@ describe("PTT 正在等使用者輸入", () => {
     h.setPrompt(false);
     expect(h.session.startPreflight({})).toBe(true);
     expect(h.sent).toEqual(["X"]);
+  });
+});
+
+// 探完路、輸入框開著的那段時間線路是空的：外部連結跳文、AI 助理都可能把畫面帶走。
+describe("輸入框開著時畫面被別的操作帶走，才按送出", () => {
+  const armed = () => {
+    const h = harness();
+    h.session.startPreflight({});
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT); // 收尾的 Ctrl-C 落到輸入列
+    h.settleList([ANCHOR_ROW(1234, true), OTHER_ROW(1235)], 0);
+    h.settle(ARTICLE_FOOTER, { rows: { ...ARTICLE_HEAD } });
+    expect(h.session.busy && !h.session.active).toBe(true);
+    h.sent.length = 0;
+    return h;
+  };
+  const submit = (h) => h.session.start({ text: "打好的內容", type: "push" });
+  const expectRefused = (h, message) => {
+    expect(submit(h)).toBe(false);
+    expect(h.sent).toEqual([]);
+    expect(h.session.busy).toBe(false);
+    expect(h.results).toEqual([
+      expect.objectContaining({
+        blocked: true,
+        sent: 0,
+        rest: "打好的內容",
+        message,
+      }),
+    ]);
+  };
+
+  test("對照：還是同一篇 ⇒ 照常按 X", () => {
+    const h = armed();
+    expect(submit(h)).toBe(true);
+    expect(h.sent).toEqual(["X"]);
+  });
+
+  test("已經換成別篇 ⇒ 不送鍵（會推到別篇），內容留在錯誤框", () => {
+    const h = armed();
+    h.settle(ARTICLE_FOOTER, {
+      rows: {
+        0: "作者  someoneElse (路人) 看板 Test",
+        1: "標題  [公告] 別篇",
+        2: ARTICLE_HEAD[2],
+      },
+    });
+    expectRefused(h, "畫面已經換成別篇文章");
+  });
+
+  test("同一人同一串的回文（只有時間不同）也算別篇", () => {
+    const h = armed();
+    h.settle(ARTICLE_FOOTER, {
+      rows: { ...ARTICLE_HEAD, 2: "時間  Tue Sep  2 12:00:00 2026" },
+    });
+    expectRefused(h, "畫面已經換成別篇文章");
+  });
+
+  test("別的序列還在跑 ⇒ 不送鍵，內容留在錯誤框", () => {
+    const h = armed();
+    acquireWire(h.core, "agentReadInFlight", "AI 助理讀取文章中，請稍候…", 0);
+    expectRefused(h, "AI 助理讀取文章中，請稍候…");
+  });
+
+  test("PTT 正在等輸入 ⇒ 不送鍵，內容留在錯誤框", () => {
+    const h = armed();
+    h.setPrompt(true);
+    expectRefused(h, "請先完成或取消目前的輸入，再操作");
+  });
+
+  test("停在列表上 ⇒ 先看清楚游標在哪一篇，不直接按 X", () => {
+    const h = armed();
+    h.session._termBuf.pageState = 2;
+    expect(submit(h)).toBe(true);
+    expect(h.sent).toEqual(["\f"]);
   });
 });

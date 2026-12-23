@@ -413,6 +413,9 @@ term.ptt.cc 送來的實錄（`\e[1m` 已開著所以選單上
     真的空著、使用者正在打字（`serializedOpHint` 吞掉他的鍵就是 bug）；後者是因為
     `easy_reading._wireBusy()` 只看 `inFlightKind` 會漏掉這段（以及冷卻倒數那段最長
     240 秒的空窗），自動翻頁會插進線路。
+    線路空著也代表外部連結跳文、AI 助理可能在這段時間把畫面帶走 ⇒ `start()` 出發前再確認一次：線路被佔、
+    PTT 在等輸入、文章檔頭三列（`headKey`）跟探路時不同，都不送鍵、內容交給錯誤框（`_refuseStart`）；
+    人在列表上就走 `_enqueueOrient` 過守門。守護 `long_push_start_gate.test.js`。
 13. **剩餘內容不得自動覆寫剪貼簿**。交給 `LongPushErrorModal` 的唯讀 Textarea，
     使用者按了「複製剩餘內容」才走 `App.doCopy`。
 14. **草稿只有整段成功送完才清**（`_finish({kind:'done'})` → `onSent`）。送到一半失敗、
