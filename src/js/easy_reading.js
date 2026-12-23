@@ -2365,6 +2365,7 @@ EasyReading.prototype._advanceScrollRestore = function() {
 // 所以落地後守一段時間：內容高度變了（mainContainer 的 ResizeObserver）或又併進一頁
 // （_advanceScrollRestore）就重量一次目標位置，偏了才拉回（nextScrollRestoreHold）。
 // 使用者一有任何輸入（鍵盤／滾輪／觸控／指標）立刻放手 —— 守位只補償版面，絕不跟人搶。
+// 頁面看不見的時候不計時（沒有畫面幀、圖片也不載入，版面要回來才變），回來重新起算。
 export const SCROLL_RESTORE_HOLD_MS = 10000;
 const SCROLL_RESTORE_HOLD_END_EVENTS = ['keydown', 'wheel', 'touchstart', 'pointerdown'];
 
@@ -2382,7 +2383,7 @@ EasyReading.prototype._startScrollRestoreHold = function(lineIndex) {
   this._endScrollRestoreHold('restart');
   const view = this._view;
   if (!view || !view.pageRowTop || typeof document === 'undefined') return;
-  const hold = { lineIndex: lineIndex, ro: null, raf: 0, timer: null, onInput: null };
+  const hold = { lineIndex: lineIndex, ro: null, raf: 0, timer: null, onInput: null, onVisibility: null };
   hold.onInput = () => this._endScrollRestoreHold('input');
   for (const t of SCROLL_RESTORE_HOLD_END_EVENTS)
     document.addEventListener(t, hold.onInput, { capture: true, passive: true });
@@ -2398,7 +2399,13 @@ EasyReading.prototype._startScrollRestoreHold = function(lineIndex) {
     });
     hold.ro.observe(view.mainContainer);
   }
-  hold.timer = setTimeout(() => this._endScrollRestoreHold('timeout'), SCROLL_RESTORE_HOLD_MS);
+  hold.onVisibility = () => {
+    clearTimeout(hold.timer);
+    if (!document.hidden)
+      hold.timer = setTimeout(() => this._endScrollRestoreHold('timeout'), SCROLL_RESTORE_HOLD_MS);
+  };
+  document.addEventListener('visibilitychange', hold.onVisibility);
+  hold.onVisibility();
   this._scrollRestoreHold = hold;
 };
 
@@ -2408,6 +2415,7 @@ EasyReading.prototype._endScrollRestoreHold = function(reason) {
   this._scrollRestoreHold = null;
   for (const t of SCROLL_RESTORE_HOLD_END_EVENTS)
     document.removeEventListener(t, hold.onInput, { capture: true });
+  document.removeEventListener('visibilitychange', hold.onVisibility);
   if (hold.ro) hold.ro.disconnect();
   if (hold.raf) cancelAnimationFrame(hold.raf);
   clearTimeout(hold.timer);
