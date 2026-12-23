@@ -17,7 +17,8 @@
 //                            MODE_SELECT→" 系列文章 "、其餘→" 文章列表 "
 //   board.c#brdlist_caption  IN_CLASSROOT→" 分類看板 "、IN_FAVORITE→" 我的最愛 "、
 //                            其餘→" 看板列表 "
-//   edit.c#edit_msg          " 編輯文章 "（不變）
+//   edit.c#edit_msg          " 編輯文章 "（不變）；Markdown 格式的文章（EDITFLAG_MARKDOWN）是
+//                            " 編輯 Markdown "，中間有空白。沒有其他變體。
 // 舊版「文章選讀」涵蓋的正好就是新版那三種 ⇒ 集合一對一，信箱照舊排除。
 //
 // ⚠️ 看板列表的 caption **不等於**變體：IN_FAVORITE 是 `class_bid == 0`，不看
@@ -36,30 +37,30 @@
 export const ARTICLE_LIST_CAPTIONS = ['文章選讀', '文章列表', '系列文章', '文摘列表'];
 export const MAIL_LIST_CAPTIONS = ['鴻雁往返', '信件列表'];
 export const BOARD_LIST_CAPTIONS = ['選擇看板', '看板列表', '我的最愛', '分類看板'];
-export const EDITOR_CAPTION = '編輯文章';
+export const EDITOR_CAPTIONS = ['編輯文章', '編輯 Markdown'];
 
 const KNOWN_CAPTIONS = new Set(
-  [].concat(ARTICLE_LIST_CAPTIONS, MAIL_LIST_CAPTIONS, BOARD_LIST_CAPTIONS, [EDITOR_CAPTION])
+  [].concat(ARTICLE_LIST_CAPTIONS, MAIL_LIST_CAPTIONS, BOARD_LIST_CAPTIONS, EDITOR_CAPTIONS)
 );
 
 // 最後一列的 caption；不是已知 caption 回 null。
 export function footerCaption(lastRowText) {
   if (!lastRowText) return null;
-  const m = /^\s*(\S+)/.exec(lastRowText);
+  const m = /^\s*(編輯 Markdown(?!\S)|\S+)/.exec(lastRowText);
   if (!m) return null;
   return KNOWN_CAPTIONS.has(m[1]) ? m[1] : null;
 }
 
 // 編輯器（vedit）底列最右側的狀態框：`%s│%c%c%c%c%3d:%3d`（插入/取代、aipr 四旗標、
 // 行:欄）。舊版 edit.c:471-479、新版 edit.c#edit_msg（CONFIRMED 讀碼 @ piaip.newui
-// 7e35b24e）格式相同，caption 同為「 編輯文章 」，只有中段改成動態按鈕 ⇒ 兩者就是
+// 7e35b24e）格式相同，caption 是 EDITOR_CAPTIONS 之一，只有中段改成動態按鈕 ⇒ 兩者就是
 // 新舊都成立的錨點（公告範例 `||插入|5ipr||` 與 source 不符，以 source 為準）。
 // 只要求結尾是行:欄；它擋掉「內文剛好以 編輯文章 開頭」的誤判。
 const EDITOR_STATUS_BOX_RE = /(插入|取代).*\d+:\s*\d+\s*$/;
 
 // 這一列是編輯器的底列（caption＋狀態框兩個要素）。
 export function isEditorFooter(lastRowText) {
-  return footerCaption(lastRowText) === EDITOR_CAPTION && EDITOR_STATUS_BOX_RE.test(lastRowText);
+  return EDITOR_CAPTIONS.indexOf(footerCaption(lastRowText)) >= 0 && EDITOR_STATUS_BOX_RE.test(lastRowText);
 }
 
 // 文章列表的子模式：搜尋結果（MODE_SELECT）與文摘（MODE_DIGEST）。獨立的編號空間、

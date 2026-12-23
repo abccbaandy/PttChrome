@@ -118,7 +118,7 @@ Enter 會被輸入框吃掉（等於替使用者送出搜尋／進錯看板）�
 底色端由 `cursor_highlight.resolveHighlightRow` 用**同一個事實**關掉，兩邊一起動才守得住
 「可點區＝底色區」。守護：`tests/unit/mouse_regions.test.js`、`cursor_highlight.test.js`、
 `cursor_highlight_arbitration.test.js`、`term_buf_input_field.test.js`。
-例外：**編輯器**（底列是「編輯文章」狀態列）裡游標在倒數兩列以上 ⇒ 不是輸入欄。內文本身可以是白底黑字
+例外：**編輯器**（底列是「編輯文章」／「編輯 Markdown」狀態列）裡游標在倒數兩列以上 ⇒ 不是輸入欄。內文本身可以是白底黑字
 （Ctrl-V 彩色預覽、水平捲動時的區塊選取），誤認就會點空白處送 `^C`，在編輯器是「插入色碼」、改到草稿；
 編輯器的 prompt 只在 `b_lines`／`b_lines - 1`（彩色模式的色碼 prompt）。守護：`ptt_src_screens.test.js`。
 
@@ -246,22 +246,38 @@ term.ptt.cc 原版把畫面切成六個區域；本 client 除了中間的 `ente
    裸送 byte 在列表好讀底下＝交易中途插隊（v5 禁止）。守護
    `tests/unit/mouse_edge_send.test.js`。
 
-2. **主功能表不給**（pageState 1 只在看板列表成立）。依據 `mbbsd/menu.c:508,517`：
-   主功能表的 `KEY_HOME`／`KEY_PGUP` 是**下一項**、`KEY_END`／`KEY_PGDN` 是**上一項**，
-   點「跳第一頁」會做出相反的事。看板列表則是真的跳（`board.c:1830,1768`
-   `num = 0` / `brdnum-1`），文章列表 `read.c:893,898`、文章內 `pmore.c#pmore_cmd_home`／`pmore_cmd_end`
-   （`mf_goTop` / `mf_goBottom`）都對得上。判準是標題列的 `【看板列表】`（走 `screen_titles.js#rowHasTitle`，兼容去括號形狀）
+2. **主功能表不給**（pageState 1 只在看板列表成立）：選單只有一頁，沒有東西可翻；右緣翻頁區還會吃掉選單項
+   右半邊的可點範圍。鍵的語意也不可靠：現行 `menu.c#menu_nav_cmds` 的 `KEY_HOME`／`KEY_PGUP` 是第一項、
+   `KEY_END`／`KEY_PGDN` 是最後一項，舊版伺服器卻是下一項／上一項。看板列表（`board.c#board_cmd_home`／
+   `board_cmd_end`）、文章列表（`read.c`）、文章內（`pmore.c#pmore_cmd_home`／`pmore_cmd_end`）
+   則是真的跳第一／最後。判準是標題列的 `【看板列表】`（走 `screen_titles.js#rowHasTitle`，兼容去括號形狀）
    （`term_buf.isBoardListScreen`，與 `board_list_parse.classifyBoardListScreen`
    的第一條判斷同一個指紋）。
    選單（主功能表與 domenu 子選單）另有一條：**只有選單項列可點／上底色**，上半的 ANSI 圖／心情點播／
    分隔線整列 NONE（含左側退出帶）。判定 `menu_items.isMenuScreen`＋`parseMenuItemRow`（列文字形狀，不寫死列號：
    header_lines 是 12 或 13），`term_buf._resolveMouseRegionAt` 傳 `menuScreen`／`menuItemRow`。
    精華區列表與分類看板根目錄（`gem.c`／`board.c` 都是 psb `wrap`）：不是項目的列中段不可點，左側退出帶照舊。
-   判定 `term_buf._isNonItemRow`：畫面指紋認不出、或列的形狀認不出 ⇒ 照原生可點。守護 `tests/unit/non_item_row_mouse.test.js`。
+   精華區有標記項目時底列 caption 換成「標記項目」（舊版「【已標記(複製) N 項】」），滑鼠用較寬的 `isEssenceMouseFooter`；手機卡片仍用 `isEssenceListFooter`（標記中刻意照舊格線）。
+   判定 `term_buf._isNonItemRow`：畫面指紋認不出、或列的形狀認不出 ⇒ 照原生可點。守護 `tests/unit/non_item_row_mouse.test.js`、`essence_marked_items_mouse.test.js`。
 
 3. **左側退出帶優先於底列 End**（與改版前的 row 23 特例相反，刻意的）：
    `#exitHintBand` 是整片高度的一條帶子，讓 End 吃掉它最底下那一格的話，帶子會在
    那裡亮著卻送出別的鍵。所以文章的 End 帶從第 7 欄才開始。
+
+### 底列是水球時（`waterball_row.js`）
+
+PTT 秀出水球後會等一個鍵並丟掉，關掉後 ★ 還留在底列、游標也還停在那裡，看畫面分不出還在不在等
+（依據見 `docs/pttbbs-screen-protocol.md` §9）。點列送的是一串 ↑↓＋⏎，少一個就開到別篇 ⇒
+
+- **先墊一個 F12**：還在等就被吃掉，沒在等就沒有作用，兩種情況後面的鍵都落在對的地方。只有底列認得出是水球
+  （★＋寄件人＋兩段底色，`isWaterballRow`）才墊；`_sendRowEnter` 與主功能表的 `s<板名>⏎`（`aid_navigation._enqueueBoardJump`）用它。
+- **游標從列首的 `>`／`●` 讀**（`nativeCursorRow`）：`cur_y` 停在底列時不能拿來算 ↑↓ 次數（系統廣播也是）。找不到或不只一個 ⇒ 不送。
+- **說明選單例外**：沒綁的鍵在那裡是「離開」⇒ 只送 Home（關掉水球或把游標放回第一項），再點一次才執行。
+- **區域判定放行底列**（`term_buf._footerOk`）：精華區、分類根、信件列表改靠標題列、欄位標題列與項目形狀認；子選單改認【標題】＋選單項（`isMenuUnderWaterball`）。
+  只給滑鼠區域用，手機卡片與 `pageState` 照舊要看得到底列。
+- 單一個鍵的動作（左側退出帶、邊緣翻頁、功能鍵按鈕）不墊：被吃掉只是這一下用來關水球，不會送錯。
+
+守護 `tests/unit/waterball_row_mouse.test.js`，突變在 `parse_failure_degrade.test.js`。
 
 ### PgUp／PgDn 不畫提示帶
 

@@ -22,8 +22,9 @@ import { resolveDismiss } from './screen_dismiss';
 import { classifyPushScreen, isTextAreaPromptRow } from './push_screen';
 import { isChatWindowScreen, isOfoReplyScreen } from './waterball_reply';
 import { parseMenuItemRow, isMenuScreen } from './menu_items';
+import { isFooterWaterball, isMenuUnderWaterball } from './waterball_row';
 import { isMailListFooter, isMailListRows, mailHeaderRow, MAIL_HEADER_SCAN_ROWS } from './mail_list';
-import { isEssenceItemRow, isEssenceListFooter, isEssenceListRows, ESSENCE_HEADER_SCAN_ROWS } from './essence_list';
+import { isEssenceItemRow, isEssenceListFooter, isEssenceMouseFooter, isEssenceListRows, ESSENCE_HEADER_SCAN_ROWS } from './essence_list';
 import { CLASS_ROOT_FIRST_ROW, isClassRootFooter, isClassRootRows } from './class_root';
 import { footerCaption, isArticleListFooter, isBoardListFooter, isEditorFooter } from './screen_captions';
 import {
@@ -1732,11 +1733,9 @@ TermBuf.prototype = {
   },
 
   // pageState 1 底下有兩種完全不同的畫面：看板列表（mbbsd/board.c#show_brdlist）
-  // 與主功能表（mbbsd/menu.c）。它們的 Home/End 在 PTT 端語意相反 —— 看板列表是
-  // 「第一個／最後一個看板」（board.c#board_cmd_home／board_cmd_end），主功能表舊版是
-  // 「下一項／上一項」（與 PGUP/PGDN 同一組）⇒ 邊緣翻頁區只能給前者。
-  // 註：upstream 4784fab4 的 menu.c#menu_cmds 已改成 Home/PgUp→menu_cmd_home（第一項）、
-  // End/PgDn→menu_cmd_end（最後一項），與看板列表同義；線上版是否已上線未驗，判準照舊。
+  // 與主功能表（mbbsd/menu.c）。邊緣翻頁區只給前者：選單只有一頁、沒有東西可翻，右緣翻頁帶
+  // 還會吃掉選單項；選單的 Home/End 在舊版伺服器又是「下一項／上一項」（現行 menu.c#menu_nav_cmds
+  // 是第一項／最後一項，跟看板列表的 board.c#board_cmd_home／board_cmd_end 同義）。
   //
   // 指紋只看標題列，出處 board.c#brdlist_header 的 redraw_title("看板列表", …) ⇒ `【看板列表】`（board_list_parse
   // .classifyBoardListScreen 的第一條判斷也是它）。只有 pageState 1 會問，其餘畫面
@@ -1760,33 +1759,42 @@ TermBuf.prototype = {
   },
 
   // 精華區列表（mbbsd/announce.c，判定見 essence_list.js：標題列＋欄位標題列＋底列 caption）。
-  // 跟信件列表一樣，底列 caption 是便宜的第一關，過了才解前幾列。
-  isEssenceListScreen: function() {
+  // 跟信件列表一樣，底列 caption 是便宜的第一關，過了才解前幾列。footerOk：底列判定，
+  // 預設一般瀏覽；滑鼠（_isNonItemRow）傳較寬的 isEssenceMouseFooter（有標記項目時也算）。
+  isEssenceListScreen: function(footerOk) {
+    footerOk = footerOk || isEssenceListFooter;
     var last = this.getRowText(this.rows - 1, 0, this.cols);
-    if (!isEssenceListFooter(last)) return false;
+    if (!footerOk(last)) return false;
     var texts = [];
     for (var y = 0; y < this.rows - 1; ++y)
       texts.push(y < ESSENCE_HEADER_SCAN_ROWS ? this.getRowText(y, 0, this.cols) : '');
     texts.push(last);
-    return isEssenceListRows(texts);
+    return isEssenceListRows(texts, footerOk);
   },
 
   // 分類看板根目錄（P99，mbbsd/board.c 的 IN_CLASSROOT，判定見 class_root.js）：標題、底列、
   // 至少一列群組。只靠畫面指紋。
-  isClassRootScreen: function() {
+  isClassRootScreen: function(footerOk) {
+    footerOk = footerOk || isClassRootFooter;
     var last = this.getRowText(this.rows - 1, 0, this.cols);
-    if (!isClassRootFooter(last)) return false;
+    if (!footerOk(last)) return false;
     var texts = [];
     for (var y = 0; y < this.rows; ++y) texts.push(y === this.rows - 1 ? last : this.getRowText(y, 0, this.cols));
-    return isClassRootRows(texts);
+    return isClassRootRows(texts, footerOk);
+  },
+
+  // 滑鼠用的底列判定：底列被水球蓋住時畫面的主體沒變，只剩底列認不出 ⇒ 放行，靠標題列、欄位
+  // 標題列與項目形狀認。**只給滑鼠區域用**（卡片、pageState 照舊要看得到底列）。
+  _footerOk: function(normal) {
+    return isFooterWaterball(this) ? function() { return true; } : normal;
   },
 
   // 精華區列表／分類看板根目錄上，這一列確定不是項目（空列、標題底下的說明列與 ANSI 圖）。
   // 兩種畫面都認不出 ⇒ false（照原生）；分類根的列只看位置與空白，形狀認不出的群組照樣點得到。
   _isNonItemRow: function(row) {
     if (this.pageState !== PAGE_STATE.MENU || !(row > 0 && row < this.rows - 1)) return false;
-    if (this.isEssenceListScreen()) return !isEssenceItemRow(this.getRowText(row, 0, this.cols));
-    if (this.isClassRootScreen()) return row < CLASS_ROOT_FIRST_ROW || this.isLineEmpty(row);
+    if (this.isEssenceListScreen(this._footerOk(isEssenceMouseFooter))) return !isEssenceItemRow(this.getRowText(row, 0, this.cols));
+    if (this.isClassRootScreen(this._footerOk(isClassRootFooter))) return row < CLASS_ROOT_FIRST_ROW || this.isLineEmpty(row);
     return false;
   },
 
@@ -1799,14 +1807,15 @@ TermBuf.prototype = {
   // 信件列表的欄位標題列（mail_list.mailHeaderRow）；不是信件列表回 -1。底列 caption 是
   // 便宜的第一關，過了才解前幾列（指紋只看底列與 MAIL_HEADER_SCAN_ROWS 列以內；滑鼠每動
   // 一下都會問，中間的列不解）。
-  mailListHeaderRow: function() {
+  mailListHeaderRow: function(footerOk) {
+    footerOk = footerOk || isMailListFooter;
     var last = this.getRowText(this.rows - 1, 0, this.cols);
-    if (!isMailListFooter(last)) return -1;
+    if (!footerOk(last)) return -1;
     var texts = [];
     for (var y = 0; y < this.rows - 1; ++y)
       texts.push(y < MAIL_HEADER_SCAN_ROWS ? this.getRowText(y, 0, this.cols) : '');
     texts.push(last);
-    return isMailListRows(texts) ? mailHeaderRow(texts) : -1;
+    return isMailListRows(texts, footerOk) ? mailHeaderRow(texts) : -1;
   },
 
   // 空列的左側退出帶能不能成立：這一幀確定是文章列表或看板列表（標題列、欄位表頭、底列
@@ -1865,13 +1874,13 @@ TermBuf.prototype = {
     // trow 來自 App.clientToPos，它**不 clamp**（指標移到終端機上／下方時會超出
     // 0..rows-1），而 refreshMouseAction 每幀都會走到這裡 ⇒ 先擋掉越界，否則
     // isLineEmpty 會 deref undefined 把整條 notify 炸斷。
-    var mailHeader = this.mailListHeaderRow();
+    var mailHeader = this.mailListHeaderRow(this._footerOk(isMailListFooter));
     var lineEmpty =
       (this.pageState === PAGE_STATE.LIST || this.pageState === PAGE_STATE.LEGACY_4 || mailHeader >= 0) &&
       trow >= 0 && trow < this.rows ?
         this.isLineEmpty(trow) : false;
     // 選單的 ANSI 圖區不可點（見 mouse_regions case 1），同樣只有 pageState 1 才掃。
-    var menuScreen = this.isMenuScreen();
+    var menuScreen = this.isMenuScreen() || (isFooterWaterball(this) && isMenuUnderWaterball(this));
     var menuItemRow = menuScreen && trow >= 0 && trow < this.rows ?
       !!parseMenuItemRow(this.getRowText(trow, 0, this.cols), trow) : false;
 
@@ -1887,7 +1896,7 @@ TermBuf.prototype = {
       edgePaging: !!(
         this.useMouseBrowsing && this.view && this.view.mouseEdgePaging
       ),
-      // pageState 1 的兩種畫面在 PTT 端的 Home/End 語意相反，只有看板列表能用
+      // pageState 1 的兩種畫面只有看板列表給邊緣翻頁區
       // （見 mouse_regions.listEdgeRegion 的註解）。
       boardList: this.isBoardListScreen(),
       menuScreen: menuScreen,

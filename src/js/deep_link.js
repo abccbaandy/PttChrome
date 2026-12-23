@@ -183,7 +183,7 @@ export function parseDeepLink(href, opts) {
 // 短碼形式改為只吃不產。parseDeepLink 兩種都解得回同一個 { board, aid }。
 export function buildDeepLink(baseHref, board, aid) {
   if (!isValid(board, aid)) return null;
-  // 文摘裡 Q 拿到的 G AID 換回原文（toPostAid）：收到連結的人在完整列表上 # 才找得到，
+  // 舊文摘的 G AID 換回原文（toPostAid）：收到連結的人在完整列表上 # 才落在板上那篇，
   // ptt.cc 網頁版也只有 M 檔名的網址。
   const fn = aidToFn(toPostAid(aid));
   if (!fn) return null;

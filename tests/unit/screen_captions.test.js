@@ -32,6 +32,7 @@ describe("footerCaption — 舊格式（CONFIRMED）", () => {
     [OLD_MAIL, "鴻雁往返"],
     [OLD_BOARD, "選擇看板"],
     [OLD_EDITOR, "編輯文章"],
+    [" 編輯 Markdown  (^X)檔案處理 (^G)格式     ║插入│aipr║  1:  1", "編輯 Markdown"],
   ])("%s", (row, caption) => {
     expect(footerCaption(row)).toBe(caption);
   });

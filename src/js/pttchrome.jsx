@@ -97,6 +97,7 @@ import { closeFeatures, createFeatures, HOME_FEATURES, READING_FEATURES, PERIPHE
 import { inputModeFor, isListCardTarget, isTouchCardMultiTap, touchTapClearsSelection, menuCardTargetRow, isMobileEnv, keyboardInset, overlayKeyboardInset, listRowSpan, listViewportGeometry, mobileTermGeometry, mobileRowsHeight, mobileChromeInsets, normalizeMobileFontPx, MOBILE_ROW_FONT_PX } from './mobile_layout';
 import { essenceCursorRowOk } from './essence_list';
 import { classRootCursorRowOk, parseClassRootRow } from './class_root';
+import { rowEnterKeys } from './waterball_row';
 import { readMenuBannerExpanded, writeMenuBannerExpanded } from './menu_banner';
 import { EMPTY_TOOLBAR_CONTEXT, mobileToolbarContext, sameToolbarContext } from './mobile_toolbar';
 import { sameAppBar } from './mobile_app_bar';
@@ -2024,14 +2025,12 @@ App.prototype.onMouse_click = function (e) {
   }
 };
 
-// 原生列表／選單：把 server 的真游標從 cur_y 移到 targetRow 再 Enter（ACT_ENTER 與
-// 手機主功能表按鈕共用）。targetRow < 0 ＝什麼都不做。
+// 原生列表／選單：把 server 的真游標移到 targetRow 再 Enter（ACT_ENTER 與手機主功能表按鈕
+// 共用）。targetRow < 0、或看不出真游標在哪一列 ＝什麼都不做。底列是水球時的處理見該函式。
 App.prototype._sendRowEnter = function(targetRow) {
-  if (!(targetRow >= 0))
-    return;
-  var delta = targetRow - this.buf.cur_y;
-  var step = delta > 0 ? '\x1b[B' : '\x1b[A'; //Arrow Down / Up
-  this.view._send(step.repeat(Math.abs(delta)) + '\r');
+  var rowKeys = rowEnterKeys(this.buf, targetRow);
+  if (rowKeys)
+    this.view._send(rowKeys);
 };
 
 // overAnchor ＝指標正壓在一個 <a> 上（連結／AID 連結／功能鍵按鈕）。那些是**元素層**

@@ -52,10 +52,11 @@ export function isMailListFooter(lastRowText) {
   return MAIL_LIST_CAPTIONS.indexOf(footerCaption(lastRowText)) >= 0;
 }
 
-// 這個畫面是不是信件列表（rowTexts：每列文字）。
-export function isMailListRows(rowTexts) {
+// 這個畫面是不是信件列表（rowTexts：每列文字）。footerOk：底列判定，預設 isMailListFooter
+// （滑鼠在底列被水球蓋住時放行，term_buf._footerOk）。
+export function isMailListRows(rowTexts, footerOk) {
   if (!Array.isArray(rowTexts) || rowTexts.length < 4) return false;
-  if (!isMailListFooter(rowTexts[rowTexts.length - 1])) return false;
+  if (!(footerOk || isMailListFooter)(rowTexts[rowTexts.length - 1])) return false;
   for (let y = 0; y <= HEADER_MAX_ROW && y < rowTexts.length; ++y)
     if (MAIL_HEADER_RE.test(rowTexts[y])) return true;
   return false;

@@ -1906,7 +1906,7 @@ export const PrefModal = ({
               </PrefSection>
               {/* 邊緣點擊翻頁（2026-09 從 term.ptt.cc 原版找回）：頂列 Home／底列
                 End／右緣與文章上下半翻頁。送鍵走鍵盤那條分派鏈，所以兩種好讀
-                模式自動是捲動語意。主功能表不適用（PTT 端語意相反）。 */}
+                模式自動是捲動語意。主功能表不適用（只有一頁）。 */}
               <PrefSection legendKey="options_mouseEdgePaging">
                 <PrefIndexRows
                   sectionKey="options_mouseEdgePaging"

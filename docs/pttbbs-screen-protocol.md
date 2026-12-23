@@ -572,6 +572,13 @@ client 端自動收掉見 `docs/board-note-skip.md`。
   第二段之所以是 `0;1;37;45` 而非 source 的 `37;45`：fg 回到預設 7 觸發 `fterm_chattr` 的 reset，
   再由 `FTCONF_WORKAROUND_BOLD` 補印 `37`。尾端的 `ESC[K` 只有新訊息比前一則**短**時才會送 ⇒ 不可當必要條件。
 - **client 指紋**：無 in-flight ∧ 非使用者觸發的 settle，髒列集合 ⊆ {底列}（msg_occupied>0 時上移一列），且該列以反白 `★` 帶 `1;33;46`／`1;37;46` 色起頭。dogetch 等待中即時觸發（`io.c`），可出現在任何畫面。
+- **水球之後 PTT 會等一個鍵並丟掉**（`chat.c#chat_on_msg_deliver`，CONFIRMED @ 20604ea）：`outmsg` → `can_pop_msg_ui()` 成立時 `vkey()`，什麼鍵都收、收了不用。
+  編輯、聊天、閒置等模式（`can_pop_msg_ui` 列的）不等；`chat_nonmodal` 的畫面只響鈴、不蓋底列；系統廣播（`ipc.c` 的 `outmsg`）不等。
+  - 等待時再來一則只換底列、不多等一個鍵。`^L` 關不掉它（`io.c#system_key_hook` 回 `KEY_INCOMPLETE`，不算一個鍵）。
+  - 關掉之後底列不重畫 ⇒ ★ 還留著，**看畫面分不出還在不在等**。`outmsg` 把游標留在底列，要等列表處理完下一個鍵才放回項目上（`psb.c#psb_main` 迴圈開頭）⇒ 這段期間終端機游標不是列表的游標，要看列首的 `>`／`●`。
+- **`F12`（`ESC[24~`）是「在等就被吃掉、沒在等就沒作用」的鍵**（同一版逐條讀碼）：`vtkbd.c#vtkbd_process` 解成單一的 `KEY_F12`；vkey 的三個 hook（`system_key_hook` 認 ^L／^Q／滑鼠、`chat_global_key_hook` 認 ^R、`talk_key_hook` 認 ^U）原樣放行；
+  文章／信件列表（read.c）、看板列表、精華區（gem.c）、選單（menu.c）都走 `psb_main` → `cmd_dispatch_layers`，指令表沒有綁它 ⇒ 不響鈴、不重畫、不離開。`menu_on_key` 會把鍵截成 8 bit 再比快捷鍵，F12 截完是 0x0C，沒有選單項用它（別顆功能鍵要另外查）。
+  **不是到處都沒作用**：說明選單（`psb.c#cmd_show_help_layers_inner`）任何沒綁的鍵都離開、輸入欄會響鈴；編輯器與 pmore 沒有查過 ⇒ 只在列表與選單用。改用 psb 之前的舊版伺服器沒有對照過。
 
 ## 10. last-read 高亮（readdoent title-match，CONFIRMED）
 
@@ -1348,7 +1355,7 @@ server 的頁指標被移走而長頁不知道（症狀：翻頁跳格／重複�
 | 文章列表（非信箱） | ` 文章選讀 `（read.c:1237） | `read.c#i_read_caption`：MODE_DIGEST→` 文摘列表 `、MODE_SELECT→` 系列文章 `、其餘→` 文章列表 ` | 列表好讀 clean-list、footer 快取、看板列表情境 `article-list` |
 | 信箱 | ` 鴻雁往返 `（read.c:1234） | RMAIL→` 信件列表 ` | **排除**（信箱不得 engage 列表好讀） |
 | 看板列表 | `  選擇看板  `（board.c:1285，三變體共用） | `board.c#brdlist_caption`：IN_CLASSROOT→` 分類看板 `、IN_FAVORITE（`class_bid==0`）→` 我的最愛 `、其餘→` 看板列表 ` | 平滑捲動指紋；變體見下 |
-| 編輯器 | ` 編輯文章 `＋`\t%s│%c%c%c%c%3d:%3d` | `edit.c#edit_msg`：caption 與狀態框**不變**（公告範例 `||插入|5ipr||` 是錯的），中段 ` (^X)存檔 (^C)色碼 …` 塞得下才印 | pageState 6（圖片上傳 `send` 路徑） |
+| 編輯器 | ` 編輯文章 `＋`\t%s│%c%c%c%c%3d:%3d` | `edit.c#edit_msg`：caption 與狀態框**不變**；Markdown 格式的文章（`EDITFLAG_MARKDOWN`）caption 是 ` 編輯 Markdown `（中間有空白）（公告範例 `||插入|5ipr||` 是錯的），中段 ` (^X)存檔 (^C)色碼 …` 塞得下才印 | pageState 6（圖片上傳 `send` 路徑） |
 
 ### 看板列表變體（`board_list_parse.js#boardListVariant`）
 

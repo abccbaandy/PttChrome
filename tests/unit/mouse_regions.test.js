@@ -807,9 +807,7 @@ describe("邊緣翻頁區：pageState 1 只有看板列表能用", () => {
     expect(b({ row: 20, col: 70 }).action).toBe(ACT_PAGE_DOWN);
   });
 
-  // 依據：mbbsd/menu.c:508,517 —— 主功能表的 KEY_HOME/KEY_PGUP 是「下一項」、
-  // KEY_END/KEY_PGDN 是「上一項」，不是跳第一頁／最後一頁。點下去做出來的事會和
-  // 使用者的預期相反，所以整組不給。
+  // 選單只有一頁、右緣翻頁帶會吃掉選單項，舊版伺服器的 Home/End 語意還相反（docs/mouse.md 紅線 2）。
   test("主功能表：一格都沒有邊緣區（與 pref 關掉時逐格相同）", () => {
     for (const col of [0, 6, 7, 40, 64, 79]) {
       for (const row of [0, 1, 5, 12, 13, 22, 23]) {

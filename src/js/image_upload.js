@@ -77,7 +77,7 @@ export function parseUploadResponse(raw, status) {
 
 // 上傳完成後該把網址插到哪裡：頁面上的文字輸入框／送進終端機／只複製到剪貼簿。
 //   hasTextTarget 頁面上有註冊的文字輸入框（長推文輸入框）→ 插進去，**最優先**
-//   pageState 6   編輯文章（term_buf.js#setPageState 認的原生編輯器底列）
+//   pageState 6   編輯文章／編輯 Markdown（term_buf.js#setPageState 認的原生編輯器底列）
 //   inputPrompt   推文的**內容輸入列**（bbs.c#recommend 步驟 3）
 //   其他（列表／選單／閱讀）→ 送字等於亂按指令，一律走剪貼簿
 //

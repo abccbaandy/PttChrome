@@ -22,6 +22,8 @@ export const ESSENCE_HEADER_SCAN_ROWS = HEADER_MAX_ROW + 1;
 
 const NEW_CAPTION_RE = /^\s*(精華列表|精華管理)\s/;
 const OLD_CAPTION_RE = /^\s*【\s*(功\s*能\s*鍵|板\s*主)\s*】/;
+// 有標記項目（複製佇列非空）時的 caption：新版「標記項目」，舊版「【已標記(複製) N 項】」。
+const MARKED_CAPTION_RE = /^\s*(?:標記項目\s|【已標記\(複製\)\s*\d+\s*項】)/;
 
 const ROW_RE = /^([>●])?\s*(\d+)([.X)])(c?)\s+(\S.*?)\s+(\S+)\s+\[(\d{2}\/\d{2}\/\d{2})\]\s*$/;
 // ◎（複製來的，announce.c#a_pasteitem 的 copyowner 分支）可能是目錄也可能是文章 ⇒ 'other'（中性圖示）。
@@ -71,10 +73,17 @@ export function isEssenceListFooter(lastRowText) {
   return typeof lastRowText === 'string' && (NEW_CAPTION_RE.test(lastRowText) || OLD_CAPTION_RE.test(lastRowText));
 }
 
+// 滑鼠用的底列判定：一般瀏覽之外，有標記項目時也算（列表的版型與游標繞回頭的行為都一樣）。
+// 手機卡片**不可以**用這支：標記中的畫面刻意照舊格線。
+export function isEssenceMouseFooter(lastRowText) {
+  return isEssenceListFooter(lastRowText) || (typeof lastRowText === 'string' && MARKED_CAPTION_RE.test(lastRowText));
+}
+
 // 欄位標題列是第幾列；不是精華區列表回 -1。rowTexts：每列文字（至少前幾列與底列）。
-export function essenceHeaderRow(rowTexts) {
+// footerOk：底列判定，預設一般瀏覽那兩種。
+export function essenceHeaderRow(rowTexts, footerOk) {
   if (!Array.isArray(rowTexts) || rowTexts.length < 4) return -1;
-  if (!isEssenceListFooter(rowTexts[rowTexts.length - 1])) return -1;
+  if (!(footerOk || isEssenceListFooter)(rowTexts[rowTexts.length - 1])) return -1;
   if (!rowHasTitle(rowTexts[0] || '', ARCHIVE_LIST)) return -1;
   for (let y = 1; y <= HEADER_MAX_ROW && y < rowTexts.length; ++y)
     if (ESSENCE_HEADER_RE.test(rowTexts[y])) return y;
@@ -82,8 +91,8 @@ export function essenceHeaderRow(rowTexts) {
 }
 
 // 這個畫面是不是精華區列表。
-export function isEssenceListRows(rowTexts) {
-  return essenceHeaderRow(rowTexts) >= 0;
+export function isEssenceListRows(rowTexts, footerOk) {
+  return essenceHeaderRow(rowTexts, footerOk) >= 0;
 }
 
 // 標題列 → 卡片頂端那一列的「Gossip 精華區 › mtitle」：{ board, title }。

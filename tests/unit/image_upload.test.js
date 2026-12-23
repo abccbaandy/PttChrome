@@ -117,6 +117,8 @@ const EDITOR_FOOTER = " 編輯文章  (^X)存檔 (^C)色碼 (^Z)說明      ║�
 describe("decideInsertMode", () => {
   test("編輯文章（pageState 6、底列是編輯器）→ 直接送進終端機", () => {
     expect(decideInsertMode({ pageState: 6, lastRowText: EDITOR_FOOTER })).toBe("send");
+    const markdown = EDITOR_FOOTER.replace("編輯文章", "編輯 Markdown");
+    expect(decideInsertMode({ pageState: 6, lastRowText: markdown })).toBe("send");
   });
 
   test("pageState 黏在 6 但底列是編輯器裡的確認 prompt（^Q 結束但不儲存）→ 不送", () => {

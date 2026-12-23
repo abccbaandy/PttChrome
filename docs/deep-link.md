@@ -86,13 +86,13 @@ rewrite: https://abccbaandy.github.io/PttChrome/#$1
 > `※ 文章網址:` 那行是 ptt.cc 私有 patch，不在開源 pttbbs 快照裡 ⇒ 一律當
 > best-effort，取不到就退回按 Q（行為與這條路徑不存在時完全相同）。
 
-**文摘的 AID 是 G 檔名**：文摘（Tab）裡按 Q 拿到的是 `bbs.c#good_post` 複製出來的 G 檔
-（type 1，短碼開頭 4～7），不是原文的 M。完整列表上 `#<G>` 在新版 `read.c` 是**靜默失敗**
-（`select_by_aid` 在 `fn_mandex` 找到後只設 `default_ch=Tab`，`read_cmd_aid` 沒用它 ⇒
-不切文摘、游標不動、沒有錯誤，`aidSearchLanded` 照樣過 ⇒ 開到游標原本那篇），舊版則會切進
-文摘。G 與 M 只差檔名首字 ⇒ 送 `#`（`aid_navigation._enqueueAidSearch`、
+**文摘的 G AID 要換回 M**：現在的文摘是精華區裡的一個目錄（`bbs.c#good_post` → `gem_digest_add`），收進去的
+副本沿用原文的 M 檔名；G 檔名（type 1，短碼開頭 4～7）是舊版文摘留下的 AID，舊連結與舊版伺服器還會出現。
+`read.c#select_by_aid` 先找置底、再找看板列表，但**看板列表只收 M**；都沒有才把首字換成 M 去文摘找，找到就直接開
+那份副本 ⇒ 原樣送 `#<G>` 會跳過還在板上的原文、開到不能推文的副本（舊版伺服器則是切進文摘或停在原處）。
+G 與 M 只差檔名首字 ⇒ 送 `#`（`aid_navigation._enqueueAidSearch`、
 `long_push_session` 的重定位）與組分享網址（`buildDeepLink`）前一律
-`aid_codec.toPostAid` 換回 M，兩版都落在原文。upstream 畫面守護：`ptt-src-screens` 的
+`aid_codec.toPostAid` 換回 M，新舊版都落在原文。upstream 畫面守護：`ptt-src-screens` 的
 `digest_aid` 場景。
 
 ## 網址列同步（`_syncAddressBar`）

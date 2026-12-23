@@ -53,7 +53,9 @@ import { classifyPushScreen, parseContentDenied } from "../../src/js/push_screen
 import { isChatWindowScreen } from "../../src/js/waterball_reply";
 import { chatWindowRows, chatRoomRows } from "./fixtures/chat_window_rows";
 import { MAIL_LIST_ROWS, MAIL_HEADER_ROW, MAIL_ITEM_ROWS } from "./fixtures/mail_list_rows";
-import { isEssenceListRows, parseEssenceRow } from "../../src/js/essence_list";
+import { isMenuUnderWaterball } from "../../src/js/waterball_row";
+import { isEditorFooter } from "../../src/js/screen_captions";
+import { isEssenceListRows, isEssenceMouseFooter, parseEssenceRow } from "../../src/js/essence_list";
 import { ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
 import { isClassRootRows, parseClassRootRow } from "../../src/js/class_root";
 import { CLASS_ROOT_ROWS, CLASS_ROOT_ITEM_ROWS } from "./fixtures/class_root_rows";
@@ -905,6 +907,25 @@ describe("列表好讀 session：認不出 ⇒ 原生", () => {
   }
 });
 
+describe("編輯器底列：要素缺一就不認（認錯會把使用者的字送進別的畫面）", () => {
+  const BOX = "(^Z)說明║插入│aipr║  1:  1 ";
+  test("對照組：一般與 Markdown 兩種 caption 都認得", () => {
+    expect(isEditorFooter(" 編輯文章  (^X)檔案處理 (^G)格式       " + BOX)).toBe(true);
+    expect(isEditorFooter(" 編輯 Markdown  (^X)檔案處理 (^G)格式  " + BOX)).toBe(true);
+  });
+  test.each([
+    ["Markdown 沒有右側狀態框", " 編輯 Markdown 的心得分享"],
+    ["Markdown 狀態框沒有行:欄", " 編輯 Markdown  (^X)檔案處理     ║插入│aipr║"],
+    ["caption 只剩「編輯」", " 編輯  (^X)檔案處理 (^G)格式  " + BOX],
+    ["caption 改成別的格式", " 編輯 HTML  (^X)檔案處理 (^G)格式  " + BOX],
+    ["caption 後面黏著別的字", " 編輯 Markdown格式  (^X)檔案處理  " + BOX],
+    ["caption 不在列首", " 預覽 編輯 Markdown  (^X)檔案處理  " + BOX],
+    ["文章狀態列", "  瀏覽 第 1/2 頁 ( 50%)  目前顯示: 第 01~22 行  (h)說明 (←)離開 "],
+  ])("%s ⇒ 不認", (_n, row) => {
+    expect(isEditorFooter(row)).toBe(false);
+  });
+});
+
 describe("手機精華區卡片（P88）：認不出 ⇒ 照舊格線（不畫卡片、點擊照原生）", () => {
   const mutate = (i, text) => ESSENCE_ROWS.map((r, j) => (j === i ? text : r));
   const last = ESSENCE_ROWS.length - 1;
@@ -933,6 +954,65 @@ describe("手機精華區卡片（P88）：認不出 ⇒ 照舊格線（不畫�
     ["編號欄不是數字", "      -.  ◇ [爆卦] 收進精華區的文章                    judy         [09/27/26]"],
   ])("項目列：%s → 這一列不畫卡片", (_n, row) => {
     expect(parseEssenceRow(row)).toBeNull();
+  });
+});
+
+describe("精華區滑鼠判定（有標記項目也算）：認不出 ⇒ 照原生可點", () => {
+  const mutate = (i, text) => ESSENCE_ROWS.map((r, j) => (j === i ? text : r));
+  const last = ESSENCE_ROWS.length - 1;
+  const MARKED = " 標記項目  (c)標記/複製 (p)貼上       (←)離開 (h)說明  ";
+  const ok = (rows) => isEssenceListRows(rows, isEssenceMouseFooter);
+
+  test("對照組：一般瀏覽、標記項目（新舊兩種底列）都認得；卡片只認一般瀏覽", () => {
+    expect(ok(ESSENCE_ROWS)).toBe(true);
+    for (const foot of [MARKED, " 【已標記(複製) 12 項】   (c)標記/複製 - 無管理權限，無法貼上 "]) {
+      expect(ok(mutate(last, foot))).toBe(true);
+      expect(isEssenceListRows(mutate(last, foot))).toBe(false);
+    }
+  });
+
+  test.each([
+    ["底列 caption 改版", mutate(last, " 標記  (c)標記/複製 (p)貼上 ")],
+    ["caption 只出現在中段", mutate(last, " 其他  標記項目 (p)貼上 ")],
+    ["舊版 caption 沒有項數", mutate(last, " 【已標記(複製) 項】 ")],
+    ["標題列不是【精華文章】", mutate(last, MARKED).map((r, i) => (i ? r : "【板主:sysop】  Gossip  看板《Gossip》"))],
+    ["欄位標題列不見", mutate(last, MARKED).map((r, i) => (i === ESSENCE_HEADER_ROW_INDEX ? "" : r))],
+  ])("%s ⇒ 不認", (_n, rows) => {
+    expect(ok(rows)).toBe(false);
+  });
+});
+
+// 水球列本身的突變在 waterball_row_mouse.test.js；這裡是「底列放行之後，其餘要素缺一就不認」。
+describe("底列被水球蓋住的滑鼠判定：認不出 ⇒ 照原生可點", () => {
+  const covered = (rows, i, text) =>
+    rows.map((r, j) => (j === rows.length - 1 ? "★carol 在嗎" : j === i ? text : r));
+  const anyFooter = () => true;
+  const menuBuf = (rows, pageState = 1) => ({
+    pageState, rows: rows.length, cols: 80, getRowText: (y) => rows[y] || "",
+  });
+  const SUB = SUBMENU_ROWS.map((r, i) => (i === SUBMENU_ROWS.length - 1 ? "★carol 在嗎" : r));
+  const ITEMS = SUB.map((r, i) => i).filter((i) => i > 11 && /^ *[>●]? *\([0-9A-Za-z]\)/.test(SUB[i]));
+  const CUR = ITEMS.find((i) => /[>●]/.test(SUB[i].slice(0, 22)));
+
+  test("對照組：四種畫面只剩底列認不出 ⇒ 認得", () => {
+    expect(isEssenceListRows(covered(ESSENCE_ROWS), anyFooter)).toBe(true);
+    expect(isClassRootRows(covered(CLASS_ROOT_ROWS), anyFooter)).toBe(true);
+    expect(isMailListRows(covered(MAIL_LIST_ROWS), anyFooter)).toBe(true);
+    expect(isMenuUnderWaterball(menuBuf(SUB))).toBe(true);
+  });
+
+  test.each([
+    ["精華區：標題列改版", () => isEssenceListRows(covered(ESSENCE_ROWS, 0, "【文章精華】"), anyFooter)],
+    ["精華區：欄位標題列不見", () => isEssenceListRows(covered(ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ""), anyFooter)],
+    ["分類根：標題列改版", () => isClassRootRows(covered(CLASS_ROOT_ROWS, 0, "【看板分類】"), anyFooter)],
+    ["信件列表：欄位標題列改版", () => isMailListRows(covered(MAIL_LIST_ROWS, MAIL_HEADER_ROW, "  # Date From Subject"), anyFooter)],
+    ["子選單：沒有【標題】", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i ? r : "個人設定"))))],
+    ["子選單：標題是看板列表", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i ? r : "【看板列表】"))))],
+    ["子選單：沒有游標記號", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (i === CUR ? r.replace(/[>●]/g, " ") : r))))],
+    ["子選單：只剩一個選單項", () => isMenuUnderWaterball(menuBuf(SUB.map((r, i) => (ITEMS.includes(i) && i !== CUR ? "" : r))))],
+    ["pageState 不是選單", () => isMenuUnderWaterball(menuBuf(SUB, 2))],
+  ])("%s ⇒ 不認", (_n, recognised) => {
+    expect(recognised()).toBe(false);
   });
 });
 

@@ -169,7 +169,7 @@ describe("BOARD_RE（與 deep_link.js 共用同一份）", () => {
   });
 });
 
-// 文摘裡按 Q 拿到的是 G 檔名的 AID（bbs.c#good_post 只把檔名首字換成 G）。
+// 舊版文摘的副本是 G 檔名（只跟原文差首字），舊 AID 還會出現。
 describe("toPostAid：文摘 AID（G）換回原文 AID（M）", () => {
   test("G ⇒ 同一個時間戳／hex 的 M", () => {
     for (const [fn, aid] of PAIRS) {
