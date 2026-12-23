@@ -67,13 +67,13 @@ LongPushModal **不註冊**——註冊了會判成 `target` 卻沒東西可插�
 - 判斷在**上傳結束當下**做，不是拖曳當下：上傳要數秒，使用者可能已離開推文列。
   連帶：modal 中途被關掉 ⇒ 目標消失 ⇒ 乾淨退回既有決策，絕不往已卸載的 React state 塞字。
 - `send` 走既有貼上漏斗 `onPasteDone`（內含列表好讀接管、文章好讀 `_enterFunctionMode`），
-  **不可**改成 `view.conn.send`。**不補 Enter**，送不送由使用者決定。
+  **不可**改成 `view.conn.send`。它回 false（斷線、別的序列佔著線路）⇒ mode `offline`／`busy`，不可以說「已插入」。**不補 Enter**，送不送由使用者決定。
 - 多檔：空白分隔、整批結束才插入一次（`formatInsertText`）。
 
 ## 失敗與重試
 
 - 狀態分兩份：`_state.failed`（有失敗的卡片，**不自動收**）與 `_state.notice`（全部成功／「上一批還在上傳」／複製／插入單筆，6 秒收）。
-  例外：mode `copyFailed`（剪貼簿寫不進去，多半是人切到別的分頁或 App）**不自動收**，卡片多一顆「點這裡複製」，
+  例外：網址沒送到（`isUndelivered`：`copyFailed` 剪貼簿寫不進去，多半是人切到別的分頁或 App；`offline`／`busy` 沒送進終端機）**不自動收**，卡片多一顆「點這裡複製」，
   複製成功就換成平常的提示。一定要等 `App.doCopy` 的結果，不可以先說「已複製」。
   兩張與進度卡疊在 `.ImageUploadStack` 一欄 ⇒ 6 秒的提示不會把還能重試的卡片蓋掉或換掉。
 - 可不可以重試＝那筆 failure **帶不帶 `file`**：`_runQueue` 裡失敗的（network／timeout／http_*／invalid_response／圖床原文）都帶；

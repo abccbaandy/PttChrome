@@ -78,10 +78,13 @@ export async function diagnoseConnectFailure({ site, opened, defaultSite, proxyS
 // 被 PTT 的 BOT 偵測封鎖時呼叫端根本不診斷（ConnectionAlert 不給 diagnose）⇒ 不會出現任何建議：
 // 那時換協議也是再登入一次，只會延長封鎖。
 //
+// badAddress ＝ 設定的位址根本開不了（transport.js 的 closeReason 'address'）：不探測，請使用者去改。
+//
 // SSH 的 verdict 取自載體的斷線原因（ssh/ssh_transport.js）：
 //   sshHostKey      host key 不在指紋表（relay 可能被中間人攔截）
 //   sshRelay        relay 連不上／拒絕
 //   sshUnreachable  relay 通、relay 連不到 PTT 的 SSH（ptt.cc:22）
+//   sshClosed       relay 通，但 SSH 接好之前連線就斷了（PTT 關線）
 //   sshUnsupported  瀏覽器不支援（WebCrypto）
 //   sshProtocol     SSH 協商／認證失敗
 //
@@ -94,6 +97,10 @@ export async function adviseConnectFailure(opts) {
   const { site, opened, closeReason, canSwitch, android } = opts;
   const p = parseSite(site);
   const protocol = p ? p.protocol : null;
+  if (closeReason === 'address') {
+    const other = { [PROTOCOL_SSH]: 'useWebsocket', [PROTOCOL_WEBSOCKET]: 'useSsh' }[protocol];
+    return { verdict: 'badAddress', suggestions: canSwitch && other ? [other] : [] };
+  }
   if (protocol === PROTOCOL_SSH) {
     if (opened) return { verdict: 'disconnected', suggestions: [] };
     const verdict = sshVerdict(closeReason);
@@ -119,6 +126,8 @@ function sshVerdict(reason) {
       return 'sshRelay';
     case 'tcp':
       return 'sshUnreachable';
+    case 'closed':
+      return 'sshClosed';
     case 'unsupported':
       return 'sshUnsupported';
     default:

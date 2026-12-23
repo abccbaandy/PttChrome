@@ -27,6 +27,8 @@ PTT 編輯器（`Ctrl+P` 發文、`y` 回文、寄信）在手機上是縮小的
    prompt 是 `getdata(b_lines - 1, …)`，底列的「編輯文章」還在，只看底列會把整段字打進 prompt、換行替使用者回答下一題
    （upstream 產的畫面：`editor_prompt` 場景）。上傳網址的 `decideInsertMode` 同一條判準。認不出 ⇒ 入口不出現；框開著時畫面換了（被踢出、存檔離開、跳出 prompt）⇒ 按插入時再判一次，
    不送、框留著、內容不丟。
+   **沒真的送出就不清字**：斷線後畫面還停在編輯器、上面的判準全都過，關掉的 WebSocket 又會靜靜丟掉 byte ⇒
+   `insert` 先問 `disconnectedNow`，再看 `onPasteDone` 的回傳值（false＝沒送），框裡說明原因。
 4. **不改 PTT 畫面位置** ⇒ 不經閱讀紀錄（送的是使用者自己打的字，位置由編輯器游標決定）。
 5. **modal**：桌機 Modal 開著時 `setModalOpen('editorInput', open)`，打字不漏給 PTT；手機 MobileSheet 自己管。
    鈕要列進 `App._onUploadLayer`（`isEditorInputTarget`），點鈕不被當成點終端機。

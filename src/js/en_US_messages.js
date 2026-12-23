@@ -363,6 +363,9 @@ export const en_US = {
   "longPushError_busy": {
     "message": "Another operation is in progress; please wait."
   },
+  "longPushError_disconnected": {
+    "message": "Disconnected, nothing was sent. Reconnect, then comment again."
+  },
   "longPushError_notArticle": {
     "message": "Open the post you want to comment on first, then choose long comment."
   },
@@ -1168,6 +1171,12 @@ export const en_US = {
   },
   "editorInput_notEditor": {
     "message": "Not on the editor screen, nothing was sent (your text is kept)."
+  },
+  "editorInput_disconnected": {
+    "message": "Disconnected, nothing was sent (your text is kept). Reconnect, go back to the editor, then press Insert."
+  },
+  "editorInput_busy": {
+    "message": "Another operation is in progress, nothing was sent (your text is kept). Try Insert again in a moment."
   },
   "listFastScroll_label": {
     "message": "Fast scroll: drag to pick a number, release to jump"
@@ -2022,7 +2031,7 @@ export const en_US = {
     "message": "Proxy address"
   },
   "tooltip_proxyUrl": {
-    "message": "e.g. ptt-proxy.example.workers.dev, or a full wsstelnet:// URL"
+    "message": "e.g. ptt-proxy.example.workers.dev, or a full URL starting with wss://, https:// or wsstelnet://"
   },
   "options_connectionProtocol": {
     "message": "Protocol (applies on reconnect)"
@@ -2040,7 +2049,7 @@ export const en_US = {
     "message": "SSH relay address"
   },
   "tooltip_sshRelayUrl": {
-    "message": "Leave empty to use the project's relay. For a self-hosted one, enter the full address, e.g. wssh://127.0.0.1:<port>/ssh/<token>"
+    "message": "Leave empty to use the project's relay. For a self-hosted one, enter the full address, e.g. wssh://127.0.0.1:<port>/ssh/<token>; wss:// and https:// also work"
   },
   "tooltip_sshLocalOnly": {
     "message": "The protocol and relay address stay on this device and are not synced."
@@ -2896,6 +2905,9 @@ export const en_US = {
   "alert_connectionOriginHelp": {
     "message": "Setup guide"
   },
+  "alert_connectionBadAddress": {
+    "message": "The connection address is not valid, so nothing was contacted. Check the proxy address (or the SSH relay address when using SSH) in Settings → Connection for typos, spaces or a wrong port; to reach another computer, use an address starting with wss://. Then press Reconnect."
+  },
   "alert_connectionLoginBlocked": {
     "message": "PTT has temporarily blocked logins for this account. Per PTT, it lifts within 12 hours after all login attempts stop; logging in again meanwhile extends the block. Auto login is stopped for this page."
   },
@@ -2919,6 +2931,9 @@ export const en_US = {
   },
   "alert_connectionSshRelay": {
     "message": "Couldn't reach the SSH relay, or it rejected this page."
+  },
+  "alert_connectionSshClosed": {
+    "message": "Reached the SSH relay, but the connection was closed before SSH was ready: PTT may be under maintenance or not accepting connections right now. Try again later."
   },
   "alert_connectionSshUnsupported": {
     "message": "SSH isn't supported in this browser or on this address (needs https or localhost)."
@@ -2967,6 +2982,12 @@ export const en_US = {
   },
   "imageUpload_copyFailed": {
     "message": "Image URL was not copied"
+  },
+  "imageUpload_offline": {
+    "message": "Disconnected, the image URL was not inserted"
+  },
+  "imageUpload_notInserted": {
+    "message": "Another operation is in progress, the image URL was not inserted"
   },
   "imageUpload_copyAgain": {
     "message": "Click to copy"

@@ -1,4 +1,5 @@
 import { DEFAULT_PROXY_HOST, proxySiteFromPrefs, resolveDefaultSite } from "../../src/js/util";
+import { parseSite } from "../../src/js/transport";
 
 // proxySiteFromPrefs turns the proxy prefs (useProxy + proxyUrl) into a connect()
 // target. main.js uses it between the ?site override and DEFAULT_SITE.
@@ -41,6 +42,19 @@ describe("proxySiteFromPrefs", () => {
       .toBe("wsstelnet://host.dev/bbs");
     expect(proxySiteFromPrefs({ useProxy: true, proxyUrl: "wstelnet://host:8080/custom" }))
       .toBe("wstelnet://host:8080/custom");
+  });
+
+  // 常直接貼 WebSocket 或網頁的網址；加密的仍要是加密的。
+  it.each([
+    ["wss://relay.example/bbs", "wsstelnet://relay.example/bbs"],
+    ["https://relay.example", "wsstelnet://relay.example/bbs"],
+    ["https://relay.example/", "wsstelnet://relay.example/bbs"],
+    ["HTTPS://relay.example:8443/x", "wsstelnet://relay.example:8443/x"],
+    ["ws://127.0.0.1:8080", "wstelnet://127.0.0.1:8080/bbs"],
+    ["http://127.0.0.1:8080/", "wstelnet://127.0.0.1:8080/bbs"],
+  ])("accepts a pasted URL %s", (proxyUrl, site) => {
+    expect(proxySiteFromPrefs({ useProxy: true, proxyUrl })).toBe(site);
+    expect(parseSite(site).protocol).toBe("websocket");
   });
 
   it("appends /bbs to a bare host that carries a port but no path", () => {

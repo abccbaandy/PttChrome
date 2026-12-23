@@ -127,6 +127,20 @@ describe("ImageUploadOverlay", () => {
     expect(screen.getByText(i18n("imageUpload_insertedTarget"))).toBeTruthy();
   });
 
+  test.each([
+    ["offline", "imageUpload_offline"],
+    ["busy", "imageUpload_notInserted"],
+  ])("沒送進終端機（%s）⇒ 標題照實說，並給「點這裡複製」", (mode, key) => {
+    const onCopyNotice = vi.fn();
+    mountOverlay({
+      notice: { type: "success", mode, urls: [item.url], failures: [] },
+      onCopyNotice,
+    });
+    expect(screen.getByText(i18n(key))).toBeTruthy();
+    fireEvent.click(screen.getByText(i18n("imageUpload_copyAgain")));
+    expect(onCopyNotice).toHaveBeenCalledTimes(1);
+  });
+
   test("送進終端機時標題仍是『已插入』", () => {
     mountOverlay({
       notice: { type: "success", mode: "send", urls: [item.url], failures: [] },

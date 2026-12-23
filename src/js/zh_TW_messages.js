@@ -363,6 +363,9 @@
   "longPushError_busy": {
     "message": "目前正在處理另一個操作，請稍候。"
   },
+  "longPushError_disconnected": {
+    "message": "連線已中斷，沒有送出。請重新連線後再推文。"
+  },
   "longPushError_notArticle": {
     "message": "請先打開要推文的文章，再按長推文。"
   },
@@ -1167,6 +1170,12 @@
   },
   "editorInput_notEditor": {
     "message": "目前不在編輯器畫面，沒有送出（內容還留著）。"
+  },
+  "editorInput_disconnected": {
+    "message": "連線已中斷，沒有送出（內容還留著）。重新連線、回到編輯器後再按「插入」。"
+  },
+  "editorInput_busy": {
+    "message": "目前正在處理另一個操作，沒有送出（內容還留著），請稍候再按「插入」。"
   },
   "listFastScroll_label": {
     "message": "快速捲動：拖動選編號，放開跳過去"
@@ -2021,7 +2030,7 @@
     "message": "Proxy 位址"
   },
   "tooltip_proxyUrl": {
-    "message": "如 ptt-proxy.example.workers.dev，或完整 wsstelnet:// 位址"
+    "message": "如 ptt-proxy.example.workers.dev，或 wss://、https://、wsstelnet:// 開頭的完整位址"
   },
   "options_connectionProtocol": {
     "message": "連線協議 (重新連線後生效)"
@@ -2039,7 +2048,7 @@
     "message": "SSH relay 位址"
   },
   "tooltip_sshRelayUrl": {
-    "message": "留空＝用專案提供的 relay。自架的填 wssh://127.0.0.1:<port>/ssh/<token> 這類完整位址"
+    "message": "留空＝用專案提供的 relay。自架的填 wssh://127.0.0.1:<port>/ssh/<token> 這類完整位址，wss://、https:// 開頭的也可以"
   },
   "tooltip_sshLocalOnly": {
     "message": "協議與 relay 位址只存在這台裝置，不會同步到其他裝置。"
@@ -2895,6 +2904,9 @@
   "alert_connectionOriginHelp": {
     "message": "設定教學"
   },
+  "alert_connectionBadAddress": {
+    "message": "連線位址不正確，沒有連出去。請到「設定 → 連線」檢查 Proxy 位址 (用 SSH 時是 SSH relay 位址)：有沒有打錯字、多了空白，或連接埠不對；要連別台電腦，請用 wss:// 開頭的位址。改好後按「重新連線」。"
+  },
   "alert_connectionLoginBlocked": {
     "message": "PTT 暫時禁止這個帳號登入。依 PTT 的說明，停止所有登入嘗試最多 12 小時後會恢復，期間再登入會延長暫停時間。本頁的自動登入已停止。"
   },
@@ -2918,6 +2930,9 @@
   },
   "alert_connectionSshRelay": {
     "message": "連不上 SSH relay，或 relay 拒絕了這個網頁。"
+  },
+  "alert_connectionSshClosed": {
+    "message": "連上 SSH relay 了，但 SSH 還沒接好，連線就被關掉：可能 PTT 維護中或暫時不接受連線，請稍後再試。"
   },
   "alert_connectionSshUnsupported": {
     "message": "這個瀏覽器或網址不支援 SSH 連線 (需要 https 或 localhost)。"
@@ -2966,6 +2981,12 @@
   },
   "imageUpload_copyFailed": {
     "message": "圖片網址沒複製到"
+  },
+  "imageUpload_offline": {
+    "message": "連線已中斷，圖片網址沒有插入"
+  },
+  "imageUpload_notInserted": {
+    "message": "正在處理另一個操作，圖片網址沒有插入"
   },
   "imageUpload_copyAgain": {
     "message": "點這裡複製"

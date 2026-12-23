@@ -48,11 +48,27 @@ describe("WebSocket failed", () => {
   });
 });
 
+describe("address cannot be opened", () => {
+  test.each([
+    [PROXY, ["useSsh"]],
+    [SSH, ["useWebsocket"]],
+    ["wss://unknown.example", []],
+  ])("%s ⇒ fix the address, no probe", async (site, suggestions) => {
+    const probe = vi.fn();
+    expect(await advise({ site, opened: false, closeReason: "address", probe })).toEqual({
+      verdict: "badAddress",
+      suggestions,
+    });
+    expect(probe).not.toHaveBeenCalled();
+  });
+});
+
 describe("SSH failed", () => {
   test.each([
     ["relay", "sshRelay", ["useWebsocket", "checkRelay"]],
     ["tcp", "sshUnreachable", ["useWebsocket"]],
     ["hostkey", "sshHostKey", ["useWebsocket"]],
+    ["closed", "sshClosed", ["useWebsocket"]],
     ["unsupported", "sshUnsupported", ["useWebsocket"]],
     ["protocol", "sshProtocol", ["useWebsocket"]],
     ["auth", "sshProtocol", ["useWebsocket"]],

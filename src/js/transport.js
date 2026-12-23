@@ -12,6 +12,7 @@
 // App.connect 直接用它，不經 WebSocket。offline e2e 用它在 SSH 協議下重放明文 cassette
 //（WebSocket stub 只能餵 WS 線路上的 bytes，SSH 線路上是加密過的）。
 // 守護：tests/unit/transport.test.js。
+import { Event } from './event';
 import { Websocket } from './websocket';
 import { SshTransport, sshSupported } from './ssh/ssh_transport';
 
@@ -26,9 +27,10 @@ const SCHEMES = {
 export const PROTOCOL_WEBSOCKET = 'websocket';
 export const PROTOCOL_SSH = 'ssh';
 
-// 站台 URL → { scheme, protocol, wsUrl }；不支援的 scheme 回 null。
+// 站台 URL → { scheme, protocol, wsUrl }；不支援的 scheme 回 null。主機裡有空白也回 null：
+// 不是每個瀏覽器的 new WebSocket 都會為它丟例外，擋不到就只看得到「連不上」。
 export function parseSite(site) {
-  const m = /^([a-z]+):\/\/([^/]+)(\/.*)?$/.exec(String(site || ''));
+  const m = /^([a-z]+):\/\/([^/\s]+)(\/.*)?$/.exec(String(site || ''));
   if (!m || !Object.prototype.hasOwnProperty.call(SCHEMES, m[1])) return null;
   const s = SCHEMES[m[1]];
   return { scheme: m[1], protocol: s.protocol, wsUrl: s.ws + m[2] + (m[3] || '/') };
@@ -45,15 +47,32 @@ function testTransportFactory() {
   return typeof f === 'function' ? f : null;
 }
 
+// 位址開不了的站台（scheme 認不得、位址有空白、port 超出範圍、https 網頁連外部的 ws://…）。
+// `new WebSocket` 對這些是同步丟例外，會中斷開站（整頁停在空白、連設定頁都打不開）⇒ 換成一條
+// 從來沒連上的載體：下一拍發 close（reason 'address'），走跟連線失敗一樣的斷線流程。
+function BadAddressTransport(site, error) {
+  console.info('cannot open connect url: ' + site + (error ? ' — ' + error : ''));
+  setTimeout(() => {
+    this.dispatchEvent(new CustomEvent('close', { detail: { reason: 'address' } }));
+  }, 0);
+}
+Event.mixin(BadAddressTransport.prototype);
+BadAddressTransport.prototype.send = function() {};
+BadAddressTransport.prototype.close = function() {};
+
 // opts.size()：回 { cols, rows }，SSH 載體開 pty 時用（WebSocket 載體用不到，尺寸走 NAWS）。
-// 不支援的站台回 null（呼叫端照舊印 log 不連）。
+// 一定回一個載體、不丟例外：開不了的位址見 BadAddressTransport。
 export function createTransport(site, opts = {}) {
   const parsed = parseSite(site);
-  if (!parsed) return null;
+  if (!parsed) return new BadAddressTransport(site);
   const injected = testTransportFactory();
   if (injected) return injected(site, { ...opts, protocol: parsed.protocol });
   if (parsed.protocol === PROTOCOL_SSH) return new SshTransport(parsed.wsUrl, opts);
-  return new Websocket(parsed.wsUrl);
+  try {
+    return new Websocket(parsed.wsUrl);
+  } catch (e) {
+    return new BadAddressTransport(site, e);
+  }
 }
 
 // 設定頁「自架 relay 的方法」連結：docs/ssh.md 的「自架 relay」節（標題改了要一起改）。

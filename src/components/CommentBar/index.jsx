@@ -258,7 +258,9 @@ export const CommentBar = ({ pttchrome }) => {
             ? "commentBar_listTooMany"
             : r && r.reason === "empty"
               ? null
-              : "commentBar_listGone";
+              : r && r.reason === "disconnected"
+                ? "longPushError_disconnected"
+                : "commentBar_listGone";
       if (key) pttchrome.view?.flashListHint?.(i18n(key), 4000);
       return;
     }

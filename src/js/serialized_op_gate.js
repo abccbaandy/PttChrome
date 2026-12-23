@@ -28,6 +28,12 @@ export function serializedOpHint(core, opts) {
   return wireLeaseHint(core, opts);
 }
 
+// 連線斷了嗎（App.isConnected）。替使用者送字的入口先問它：關掉的 WebSocket 會靜靜丟掉送出的
+// byte，不問就會把沒送出去的當成送了。測試的假 core 沒有 isConnected ⇒ 當作連著。
+export function disconnectedNow(core) {
+  return !!(core && typeof core.isConnected === 'function' && !core.isConnected());
+}
+
 // PTT 正等著一個 prompt（輸入欄、推文型別選單；term_buf.isPromptPending，本幀事實）。
 // 跟上面的序列閘門不同：這是**使用者自己**按出來的 prompt，使用者的鍵照常送；只有替使用者
 // 送多步序列的入口（submitSearch／submitSerializedSteps、AID 連結跳文）要在這裡停手——

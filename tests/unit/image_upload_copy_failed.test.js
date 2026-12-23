@@ -31,6 +31,24 @@ test.each(["copyUrl", "insertOne"])("REGRESSION：%s 沒寫進剪貼簿 ⇒ 卡�
   expect(c._state.notice).not.toBeNull();
 });
 
+// 畫面停在編輯器／推文列，但貼上漏斗說沒送（斷線、別的序列佔著線路）。
+test.each([
+  ["offline", false],
+  ["busy", true],
+])("REGRESSION：沒送進終端機（%s）⇒ 不可以說已插入，卡片留著；按「點這裡複製」就換成已複製", async (mode, connected) => {
+  c._core.buf = { pageState: 0, rows: 24, cols: 80, getRowText: (r) => (r === 23 ? "推 me: " : "") };
+  c._core.onPasteDone = vi.fn(() => false);
+  c._core.isConnected = () => connected;
+  await c.insertOne(URL_A);
+  expect(c._core.onPasteDone).toHaveBeenCalledWith(URL_A);
+  expect(c._state.notice).toMatchObject({ mode, urls: [URL_A] });
+  vi.advanceTimersByTime(60000);
+  expect(c._state.notice).not.toBeNull();
+  copied = true;
+  await c.copyNoticeAgain();
+  expect(c._state.notice).toMatchObject({ mode: "clipboard" });
+});
+
 test("寫進去了 ⇒ 照舊說已複製，6 秒後收掉", async () => {
   copied = true;
   await c.copyUrl(URL_A);

@@ -6,11 +6,12 @@
 // 本檔只留在主 bundle 的部分（介面＋relay 合約），所以刻意很薄。
 //
 // 'open' 要等 KEX、host key 驗證、pty、shell 都完成才發；'close' 的 detail.reason：
+//   'address'     relay 位址開不了（new WebSocket 同步丟例外；同 transport.js 的 BadAddressTransport）
 //   'relay'       relay 連不上／拒絕（Origin、token、限流…）
 //   'tcp'         relay 連上了，但 relay → ptt.cc:22 的 TCP 失敗
 //   'hostkey'     host key 不在指紋表（可能被中間人攔截）⇒ 不要自動重連
 //   'auth'｜'protocol'｜'unsupported'  SSH 層失敗（見 ssh_client.js）
-//   'closed'      open 過之後的正常斷線
+//   'closed'      relay 通、之後連線斷了：open 過之後的正常斷線，或還沒 open PTT 就關線
 // relay 合約（close code）見 docs/ssh.md「relay 合約」與 tools/ssh-relay/ptt-ssh-relay.mjs。
 import { Event } from '../event';
 import { bytesToLatin1, latin1ToBytes } from './ssh_wire';
@@ -43,6 +44,8 @@ function loadClient() {
 // relay 的 close code（WebSocket 收攤時）→ 斷線原因。gotBytes＝relay 有沒有轉過任何 server bytes。
 export function relayCloseReason(code, gotBytes) {
   if (code === RELAY_CLOSE.UPSTREAM_FAILED) return 'tcp';
+  // relay 連上 PTT 之後才會用 1000 關 ⇒ 沒收到過 bytes 也不是 relay 的問題。
+  if (code === 1000) return 'closed';
   if (!gotBytes) return 'relay';
   return 'closed';
 }
@@ -66,7 +69,7 @@ export function SshTransport(wsUrl, opts = {}) {
   try {
     this._ws = new WS(wsUrl);
   } catch (e) {
-    setTimeout(() => this._finish('relay', String(e)), 0);
+    setTimeout(() => this._finish('address', String(e)), 0);
     return;
   }
   this._ws.binaryType = 'arraybuffer';

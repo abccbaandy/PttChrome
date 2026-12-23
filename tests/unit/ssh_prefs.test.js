@@ -26,6 +26,10 @@ describe("sshSiteFromPrefs", () => {
     ["ws://127.0.0.1:8022/ssh/tok", "wssh://127.0.0.1:8022/ssh/tok"],
     ["wssh://127.0.0.1:8022/ssh/tok", "wssh://127.0.0.1:8022/ssh/tok"],
     ["wsssh://relay.example", "wsssh://relay.example/ssh"],
+    ["https://relay.example", "wsssh://relay.example/ssh"],
+    ["https://relay.example/", "wsssh://relay.example/ssh"],
+    ["https://relay.example/ssh/tok", "wsssh://relay.example/ssh/tok"],
+    ["http://127.0.0.1:8022/ssh/tok", "wssh://127.0.0.1:8022/ssh/tok"],
   ])("%s → %s", (input, site) => {
     expect(ssh(input)).toBe(site);
     expect(parseSite(site).protocol).toBe("ssh");

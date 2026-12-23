@@ -97,7 +97,7 @@ production build（`yarn build`）預設站台是 `wsstelnet://ws.ptt.cc/bbs`，
 
 使用者要連自訂 proxy（如 Cloudflare Worker 中繼），在**設定 → 連線**勾選「透過 proxy 連線」並填入 Proxy 位址即可，不必改 build、也不必裝其他套件：
 
-- 位址可填裸 host（如 `ptt-proxy.example.workers.dev`，自動補 `wsstelnet://` 與 `/bbs`）或完整 `ws(s)telnet://host/path`。預設位址為公開 CF Worker 中繼。
+- 位址可填裸 host（如 `ptt-proxy.example.workers.dev`，自動補 `wsstelnet://` 與 `/bbs`）、`wss://`／`https://`（換成 `wsstelnet://`；`ws://`／`http://` 換成 `wstelnet://`）或完整 `ws(s)telnet://host/path`。預設位址為公開 CF Worker 中繼。
 - 偏好存於 `pref_storage.js`（`useProxy` / `proxyUrl`），組站邏輯為 `util.js` 的 `proxySiteFromPrefs()`，於 `main.jsx` connect 時套用。
 - **連線在啟動時建立，改設定後須重新整理才生效**。
 

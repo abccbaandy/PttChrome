@@ -1,5 +1,6 @@
 import { Alert, Button, Group, Paper, Progress, Text } from "@mantine/core";
 import { i18n } from "../js/i18n";
+import { isUndelivered } from "../js/image_upload";
 import "./ImageUpload.css";
 
 // 失敗原因 → 文案。reason 可能是本地判斷的機器碼（type/size/network/timeout/busy），
@@ -19,18 +20,20 @@ export const uploadErrorText = (reason) => {
   return known.indexOf(String(reason)) >= 0 ? i18n(key) : String(reason);
 };
 
-// 三種目的地（image_upload.js#decideInsertMode）：頁面上的輸入框（長推文）／終端機／剪貼簿。
+// 三種目的地（image_upload.js#decideInsertMode）：頁面上的輸入框（長推文）／終端機／剪貼簿；
+// 其餘是沒送到的（isUndelivered）。
+const INSERTED_TEXT = {
+  target: "imageUpload_insertedTarget",
+  send: "imageUpload_insertedSend",
+  copyFailed: "imageUpload_copyFailed",
+  offline: "imageUpload_offline",
+  busy: "imageUpload_notInserted",
+};
 const insertedText = (mode) =>
-  mode === "target"
-    ? i18n("imageUpload_insertedTarget")
-    : mode === "send"
-      ? i18n("imageUpload_insertedSend")
-      : mode === "copyFailed"
-        ? i18n("imageUpload_copyFailed")
-        : i18n("imageUpload_insertedClipboard");
+  i18n(INSERTED_TEXT[mode] || "imageUpload_insertedClipboard");
 
 const noticeColor = ({ type, mode }) =>
-  type !== "success" ? "red" : mode === "copyFailed" ? "yellow" : "teal";
+  type !== "success" ? "red" : isUndelivered(mode) ? "yellow" : "teal";
 
 // 按卡片上的按鈕不搶焦點：手機軟鍵盤不收起來、長推文輸入框的游標還在。
 // 只擋按鈕，網址文字照樣選得起來。
@@ -160,7 +163,7 @@ export const ImageUploadOverlay = ({
             urls={failed.urls}
             failures={failed.failures}
             onRetry={failed.failures.some((f) => f.file) ? onRetry : null}
-            onCopy={failed.mode === "copyFailed" ? onCopyFailed : null}
+            onCopy={isUndelivered(failed.mode) ? onCopyFailed : null}
             onOpenPanel={onOpenPanel}
             onClose={onDismissFailed}
           />
@@ -195,7 +198,7 @@ export const ImageUploadOverlay = ({
             color={noticeColor(notice)}
             urls={notice.urls}
             failures={notice.failures}
-            onCopy={notice.mode === "copyFailed" ? onCopyNotice : null}
+            onCopy={isUndelivered(notice.mode) ? onCopyNotice : null}
             onOpenPanel={onOpenPanel}
             onClose={onDismiss}
           />

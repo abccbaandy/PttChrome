@@ -46,8 +46,8 @@ PTT    ptt.cc:22（bbs-sshd → logind）
 
 - **載體依 scheme 選**（`transport.js#createTransport`）：`ws`＋`telnet`／`ssh`，多一個 `s` 是加密的 WebSocket。
 - **SSH 載體**要等 KEX、host key 驗證、pty、shell 都完成才發 `open`；`close` 帶原因：
-  `relay`（relay 連不上／拒絕）、`tcp`（relay 通、PTT 的 22 連不上）、`hostkey`、`auth`、`protocol`、
-  `unsupported`（非 secure context）、`closed`（open 過之後斷線）。
+  `address`（位址開不了）、`relay`（relay 連不上／拒絕）、`tcp`（relay 通、PTT 的 22 連不上）、`hostkey`、`auth`、`protocol`、
+  `unsupported`（非 secure context）、`closed`（relay 通、之後斷線：open 過，或還沒 open PTT 就關線）。
 - pty-req 帶初始尺寸（`buf.cols/rows`），TERM `vt100`（與 telnet TERM-TYPE 一致）。
 - **SSH 函式庫 lazy**：`ssh_client`／`ssh_crypto`／`ssh_host_keys` 只在 SSH 載體 `import()`，選 WebSocket 的人不下載。
 - **測試注入點**：dev build 的 `window.__pttTestTransport(site, opts)` 取代載體，offline e2e 在 SSH 協議下直接餵明文
@@ -84,7 +84,7 @@ PTT    ptt.cc:22（bbs-sshd → logind）
 | 4004 | 路徑／token 不對 | `relay` |
 | 4029 | 限流 | `relay` |
 | 4502 | relay → PTT 的 TCP 失敗／逾時 | `tcp` |
-| 1000 | PTT 關線 | `closed` |
+| 1000 | PTT 關線（relay 已連上 PTT；一個 byte 都沒送過也算） | `closed` |
 
 常數在 `src/js/ssh/ssh_transport.js#RELAY_CLOSE`，三份 relay 各有一份，`tests/unit/ssh_relay.test.js` 比對一致。
 APK 的 Origin／token 拒絕沿用 `/bbs` 的 HTTP 403／404（頁面判 `relay`，結果相同）。
@@ -117,7 +117,7 @@ dev server 的 `/ssh` 共用同一份實作（`vite.config.mjs#devSshRelay`）�
 - 「設定 → 連線」：協議（`connectionProtocol`：`websocket`｜`ssh`）與 SSH relay 位址（`sshRelayUrl`，空白＝公用
   relay，placeholder 顯示它）。**兩者都是本機專屬**（`pref_sync_logic.js#LOCAL_ONLY_PREF_KEYS`）：不同步、不進備份、
   雲端或匯入都蓋不掉。理由：自架 relay 是 `127.0.0.1`＋這台的 token，協議能不能用也看這台的網路。
-- relay 位址可填裸 host（補成 `wsssh://<host>/ssh`）、`wss://`／`ws://`（換成 `wsssh://`／`wssh://`）或完整位址
+- relay 位址可填裸 host（補成 `wsssh://<host>/ssh`）、`wss://`、`https://`／`ws://`、`http://`（換成 `wsssh://`／`wssh://`，加密的仍是加密的）或完整位址
   （`util.js#sshSiteFromPrefs`）。
 - WebCrypto 只在 secure context（https、localhost）⇒ 從區網 http 開 dev 時，設定頁不出現 SSH、開站忽略 SSH pref。
 - 開站優先序（`boot_site.js`）：`?site` > APK 原生 proxy > **協議選 SSH** > telnet proxy（`useProxy`）> 預設。
@@ -131,11 +131,14 @@ dev server 的 `/ssh` 共用同一份實作（`vite.config.mjs#devSshRelay`）�
 |---|---|
 | WebSocket 從未連上：Origin 被擋 | 開 proxy、改用 SSH |
 | WebSocket 從未連上：其他 | 改用 SSH |
+| 位址開不了（scheme 認不得、有空白、port 超出範圍、https 頁面連外部 `ws://`；proxy 與 SSH relay 同） | 請使用者到設定改位址＋改用另一個協議；按重新連線時照當下設定重算站台 |
 | SSH 從未連上：relay 連不上／拒絕 | 改用 WebSocket＋提示檢查 relay 位址（APK 不提示） |
-| SSH 從未連上：PTT 的 22 連不上／host key 不符／協商失敗／不支援 | 改用 WebSocket |
+| SSH 從未連上：PTT 的 22 連不上／SSH 接好前就被 PTT 關線／host key 不符／協商失敗／不支援 | 改用 WebSocket |
 | open 過之後才斷 | 無 |
 | 被 PTT 的 BOT 偵測封鎖 | 無（不診斷：換協議也是再登入一次，只會延長封鎖） |
 
+- 位址開不了時 `new WebSocket` 是同步丟例外：`transport.js#createTransport` 接住，換成下一拍才發 `close`（`address`）的載體。
+  放它丟出去會中斷開站，連設定頁都打不開。
 - 只能手動按，不自動切換、不自動探測。按下後**記住新協議並立即重連**：網頁寫回本機 pref，APK 走 bridge。
 - 這個頁面跑不了 SSH（非 secure context）時不給「改用 SSH」。
 

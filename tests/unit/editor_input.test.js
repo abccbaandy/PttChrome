@@ -114,6 +114,30 @@ describe("EditorInput（控制器）", () => {
     expect(ed.state.open).toBe(true);
   });
 
+  test("框開著時斷線（畫面還停在編輯器）⇒ insert 不送、框留著；連回來再按就送出", () => {
+    const core = makeCore(6);
+    let connected = true;
+    core.isConnected = () => connected;
+    const ed = new EditorInput(core);
+    expect(ed.open()).toBe(true);
+    connected = false;
+    expect(ed.insert("一大段文章")).toMatchObject({ ok: false, reason: "disconnected" });
+    expect(core.onPasteDone).not.toHaveBeenCalled();
+    expect(ed.state.open).toBe(true);
+    connected = true;
+    expect(ed.insert("一大段文章")).toMatchObject({ ok: true });
+    expect(ed.state.open).toBe(false);
+  });
+
+  test("貼上漏斗說沒送（別的序列佔著線路）⇒ 不可以回 ok、框留著", () => {
+    const core = makeCore(6);
+    core.onPasteDone = vi.fn(() => false);
+    const ed = new EditorInput(core);
+    ed.open();
+    expect(ed.insert("一大段文章")).toMatchObject({ ok: false, reason: "busy" });
+    expect(ed.state.open).toBe(true);
+  });
+
   test("只有空白 ⇒ 不送", () => {
     const core = makeCore(6);
     const ed = new EditorInput(core);

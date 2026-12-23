@@ -6,6 +6,7 @@ import { Websocket } from "../../src/js/websocket";
 import { SshTransport, relayCloseReason, RELAY_CLOSE } from "../../src/js/ssh/ssh_transport";
 import { TelnetConnection } from "../../src/js/telnet";
 import { siteToWsUrl } from "../../src/js/connection_probe";
+import { App } from "../../src/js/pttchrome";
 import { startServer, hostKey, waitFor } from "./node_helpers/ssh_test_server";
 
 class FakeWs {
@@ -74,7 +75,8 @@ describe("parseSite / scheme → protocol", () => {
     expect(parseSite("telnet://ptt.cc")).toBe(null);
     expect(parseSite("ssh://ptt.cc")).toBe(null);
     expect(parseSite("garbage")).toBe(null);
-    expect(createTransport("ssh://ptt.cc")).toBe(null);
+    // 不是每個瀏覽器都會為主機裡的空白丟例外 ⇒ 自己認。
+    expect(parseSite("wsstelnet://my relay.example/bbs")).toBe(null);
   });
 
   test("siteToWsUrl only converts WebSocket-protocol sites (probe targets)", () => {
@@ -111,11 +113,43 @@ describe("createTransport picks the carrier by scheme", () => {
   });
 });
 
+// 位址開不了：new WebSocket（這裡是 Node 真的那個）同步丟例外、或 scheme 認不得。丟出 connect() 會中斷
+// 開站（整頁空白），靜靜不連則什麼提示都沒有 ⇒ 都要晚一拍走 onClose，斷線提示才寫得出原因。
+describe("App.connect with an address that cannot be opened", () => {
+  test.each([
+    "wss://relay.example/bbs",
+    "garbage",
+    "wsstelnet://my relay.example/bbs",
+    "wsstelnet://relay.example:99999/bbs",
+    "wsssh://my relay.example/ssh",
+  ])("%s ⇒ no throw, then onClose with reason 'address'", async (url) => {
+    const app = Object.create(App.prototype);
+    app.buf = { cols: 80, rows: 24 };
+    app.parser = {};
+    let closed = 0;
+    const reason = new Promise((r) => {
+      app.onClose = (e) => {
+        closed++;
+        r(e.detail.reason);
+      };
+    });
+    app.connect(url);
+    expect(closed).toBe(0); // 非同步：bootstrap 後面的步驟要先跑完
+    expect(app.connectedUrl).toMatchObject({ url, opened: false });
+    expect(await reason).toBe("address");
+  });
+});
+
 describe("relay close → reason", () => {
   test("upstream TCP failure code ⇒ tcp; nothing relayed ⇒ relay", () => {
     expect(relayCloseReason(RELAY_CLOSE.UPSTREAM_FAILED, false)).toBe("tcp");
     expect(relayCloseReason(1006, false)).toBe("relay");
     expect(relayCloseReason(RELAY_CLOSE.ORIGIN_REJECTED, false)).toBe("relay");
+  });
+
+  test("PTT closed the connection (1000) ⇒ closed, even before any byte was relayed", () => {
+    expect(relayCloseReason(1000, false)).toBe("closed");
+    expect(relayCloseReason(1000, true)).toBe("closed");
   });
 
   test("relay never opens ⇒ close detail.reason 'relay'", async () => {

@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { Alert, Button, Group, Modal, Stack, Text, Textarea } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Group,
+  Modal,
+  Stack,
+  Text,
+  Textarea,
+} from "@mantine/core";
 import { IconKeyboard } from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
 import { EDITOR_INPUT_ID, prepareEditorInsert } from "../../js/editor_input";
@@ -28,11 +36,18 @@ const replaceI18n = (id, replacements) =>
     )
     .join("");
 
+// 沒送出去的原因（ctl.insert 的 reason）→ 框裡的說明。
+const REFUSED_TEXT = {
+  "not-editor": "editorInput_notEditor",
+  disconnected: "editorInput_disconnected",
+  busy: "editorInput_busy",
+};
+
 export const EditorInput = ({ pttchrome }) => {
   const ctl = pttchrome && pttchrome.editorInput;
   const [state, setState] = useState(() => (ctl ? ctl.state : null));
   const [value, setValue] = useState("");
-  const [notEditor, setNotEditor] = useState(false);
+  const [refused, setRefused] = useState(null);
   const formId = "editorInputForm" + useId().replace(/:/g, "");
 
   useEffect(() => {
@@ -49,7 +64,7 @@ export const EditorInput = ({ pttchrome }) => {
     return () => pttchrome.setModalOpen("editorInput", false);
   }, [pttchrome, open, mobile]);
   useEffect(() => {
-    if (open) setNotEditor(false);
+    if (open) setRefused(null);
   }, [open]);
 
   const parsed = useMemo(() => prepareEditorInsert(value), [value]);
@@ -60,7 +75,7 @@ export const EditorInput = ({ pttchrome }) => {
       if (!ctl) return;
       const r = ctl.insert(value);
       if (r.ok) setValue("");
-      else if (r.reason === "not-editor") setNotEditor(true);
+      else setRefused(REFUSED_TEXT[r.reason] || null);
     },
     [ctl, value],
   );
@@ -121,9 +136,9 @@ export const EditorInput = ({ pttchrome }) => {
           })}
         </Alert>
       )}
-      {notEditor && (
+      {refused && (
         <Alert color="red" variant="light">
-          {i18n("editorInput_notEditor")}
+          {i18n(refused)}
         </Alert>
       )}
     </Stack>

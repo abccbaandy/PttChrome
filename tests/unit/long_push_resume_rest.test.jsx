@@ -149,6 +149,19 @@ describe("ContextMenu 接線", () => {
     expect(resumeBtn()).toBeTruthy();
   });
 
+  test("推文列按 Enter 時已斷線 ⇒ 不接手（推文列才會把字留著），提示就是連線已中斷", () => {
+    const pttchrome = makePttchrome();
+    pttchrome.longPush.startPreflight = vi.fn(() => false);
+    pttchrome.longPush.preflightBlock = vi.fn(() => "disconnected");
+    // 斷線前那一幀 PTT 在等輸入：不可以說成「請先完成目前的輸入」。
+    pttchrome.buf = { ...pttchrome.buf, isPromptPending: () => true };
+    mount(pttchrome);
+    expect(pttchrome.openQuickPush({ text: "推推", type: "push" })).toBe(false);
+    const [msg, , level] = pttchrome.view.flashListHint.mock.calls[0];
+    expect(msg).toBe(i18n("longPushError_disconnected"));
+    expect(level).toBe(HINT_ERROR);
+  });
+
   test("人在文章列表 ⇒ 草稿換成剩下的、錯誤框留著，提示說要先打開原來那篇", async () => {
     const pttchrome = makePttchrome();
     pttchrome.longPush.startPreflight = vi.fn(() => false);

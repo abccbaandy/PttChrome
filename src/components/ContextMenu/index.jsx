@@ -444,8 +444,13 @@ function flashLongPushBlocked(pttchrome, resume) {
     pttchrome.longPush?.preflightBlock?.(),
     resume,
   );
+  // 斷線時畫面還停在斷線前那一幀 ⇒ 不可以換成「請先完成目前的輸入」這類畫面推出來的原因。
+  const text =
+    key === "longPushError_disconnected"
+      ? i18n(key)
+      : submitBlockedHint(pttchrome, i18n(key));
   pttchrome.view?.flashListHint?.(
-    submitBlockedHint(pttchrome, i18n(key)),
+    text,
     ...(key === "longPushError_busy" ? [3000] : [8000, HINT_ERROR]),
   );
 }

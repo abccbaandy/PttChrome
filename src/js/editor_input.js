@@ -14,6 +14,7 @@
 import { readEffectivePrefs } from './pref_storage';
 import { screenOf } from './screen_model';
 import { stripNonBig5 } from './long_push';
+import { disconnectedNow } from './serialized_op_gate';
 
 export const EDITOR_INPUT_ID = 'editorInputChip';
 export const EDITOR_PAGE_STATE = 6;
@@ -135,16 +136,17 @@ EditorInput.prototype = {
     this._set({ open: false });
   },
 
-  // 插入：回 { ok, dropped, reason }。ok ＝已交給貼上漏斗（框收起）；reason 'empty'／'not-editor'
-  // ＝沒送（框留著，內容不丟）。
+  // 插入：回 { ok, dropped, reason }。ok ＝貼上漏斗真的送了（框收起）；reason 'empty'／
+  // 'disconnected'（斷線後畫面還停在編輯器）／'not-editor'／'busy'（別的序列佔著線路）＝沒送
+  // （框留著，內容不丟）。
   insert: function(text) {
     const p = prepareEditorInsert(text);
     if (p.empty) return { ok: false, dropped: p.dropped, reason: 'empty' };
+    if (disconnectedNow(this._core)) return { ok: false, dropped: p.dropped, reason: 'disconnected' };
     this.refresh();
     if (!this._state.available) return { ok: false, dropped: p.dropped, reason: 'not-editor' };
-    const core = this._core;
+    if (this._core.onPasteDone(p.text) === false) return { ok: false, dropped: p.dropped, reason: 'busy' };
     this._set({ open: false });
-    if (typeof core.onPasteDone === 'function') core.onPasteDone(p.text);
     return { ok: true, dropped: p.dropped };
   }
 };

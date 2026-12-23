@@ -150,6 +150,12 @@ describe("switch protocol suggestions", () => {
     expect(onSwitchProtocol).toHaveBeenCalledWith("websocket");
   });
 
+  test("位址不正確 ⇒ 說明要到設定的哪裡改", async () => {
+    mount({ diagnose: async () => ({ verdict: "badAddress", suggestions: [] }) });
+    expect(await screen.findByText(i18n("alert_connectionBadAddress"))).toBeTruthy();
+    expect(i18n("alert_connectionBadAddress")).toContain("設定 → 連線");
+  });
+
   test("host key mismatch ⇒ 明確警告不要登入", async () => {
     mount({ diagnose: async () => ({ verdict: "sshHostKey", suggestions: ["useWebsocket"] }), onSwitchProtocol: vi.fn() });
     expect(await screen.findByText(i18n("alert_connectionSshHostKey"))).toBeTruthy();
