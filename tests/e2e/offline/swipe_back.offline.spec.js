@@ -150,6 +150,38 @@ test.describe('瀏覽器返回 → 左方向鍵（離線重放）', () => {
     expect(await page.evaluate(() => window.__deepLinkRequests)).toEqual([]);
   });
 
+  // App 開著時從外面點 PTT 連結：原生執行 location.replace('#…')（docs/mouse.md 坑 7）。
+  // 真瀏覽器會同步派發 popstate（不是返回）、並把 sentinel 那一筆的 state 洗成 null。
+  // 觀測點同上：deepLinkController.request 只記下來，不真的跳。
+  test('外面點連結進來：收下、不送 ←；之後返回照樣接得住，history 不變長', async ({ page }) => {
+    test.setTimeout(90000);
+    await bootArticle(page, { mouseLeftClick: false });
+    await armSentinel(page);
+    await page.evaluate(() => {
+      window.__deepLinkRequests = [];
+      window.__app.deepLinkController.request = (t) => window.__deepLinkRequests.push(t.aid);
+    });
+    await startCapture(page);
+    const lefts = async () => (await peekCapture(page)).split(ARROW_LEFT).length - 1;
+    const historyLength = () => page.evaluate(() => window.history.length);
+    const before = await historyLength();
+
+    await page.evaluate(() => window.location.replace('#C_Chat/2AbCdEf0'));
+    await expect.poll(() => page.evaluate(() => window.__deepLinkRequests)).toEqual(['2AbCdEf0']);
+    await waitOnSentinel(page);
+    await nextFrames(page);
+    expect(await lefts()).toBe(0);
+    expect(await historyLength()).toBe(before);
+
+    for (let i = 1; i <= 2; ++i) {
+      await page.goBack();
+      await expect.poll(lefts).toBe(i);
+      await waitOnSentinel(page);
+    }
+    expect(await historyLength()).toBe(before);
+    expect(await page.evaluate(() => window.__deepLinkRequests)).toEqual(['2AbCdEf0']);
+  });
+
   // 原生手勢的前提：CSS 不可以擋掉 overscroll 導航。靜態守護在
   // tests/unit/native_gesture_css.test.js，這裡驗真瀏覽器算出來的 computed style
   // （游標在文章好讀的捲動視口上時最容易被 `contain` 誤殺）。

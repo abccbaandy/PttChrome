@@ -528,7 +528,7 @@ APK 的系統返回鍵由原生 `MainActivity` 接：`canGoBack()` ⇒ `goBack()
 `handleBack()`（sheet／送 ←／逃生計數），**不補疊 sentinel**（原生返回不是 user activation）。
 守護 `tests/unit/history_back_guard.test.js`「APK 原生返回鍵」。
 
-### history sentinel 的六個坑（`history_back_guard.js`）
+### history sentinel 的七個坑（`history_back_guard.js`）
 
 1. **順序**：必須排在 `installDeepLink()` 的 `consume()`（`replaceState` 清 hash）之後，
    否則帶著 `#Board/AID` 的網址留在 stack 裡，按 back 回到它 → `hashchange` → 又跳一次文。
@@ -591,6 +591,16 @@ APK 的系統返回鍵由原生 `MainActivity` 接：`canGoBack()` ⇒ `goBack()
    **e2e 的觀測點必須是 `deepLinkController.request`**，不可以改成斷言送出去的
    bytes：offline 重放停在文章畫面時 AID 跳轉會先被排隊而不立刻送 `#<aid>`
    ⇒ 那種斷言在有 bug 的 code 上照樣綠（實測過）。
+
+7. **換 fragment 也會派發 `popstate`**（state 為 null，HTML 規範的「navigate to a fragment」），
+   而 App 開著時從外面點 PTT 連結正是 `location.replace('#…')`（`docs/deep-link.md`「APK」）。
+   - 那不是返回：用 Navigation API 的 `navigate` 分辨（`navigationType` 不是 `traverse`），不送 `←`。
+     旗標只活到同一個 task 結束，不可以留著吃掉之後真的返回。
+   - 站著的那一筆 state 變成 null ⇒ 要就地 `replaceState` 補標記，否則 `forward()` 回來認不出
+     自己，走回坑 3 的 `pushState`。**順序**：`consume()` 看到標記會當成本站自己的回音而不收，
+     所以要等它收完連結再補——guard 的 `hashchange` 掛在它後面。同一篇再點一次沒有
+     `hashchange`，就在 `popstate` 補。
+   守護：`tests/unit/back_guard_external_link.test.js`、`tests/e2e/offline/swipe_back.offline.spec.js`。
 
 另外：**長按上一頁的下拉選單可以一次跳好幾層**，單看 `popstate` 分不出退幾層。有
 Navigation API 時（Chrome/Edge/Firefox 都有）在 `navigate` 事件用

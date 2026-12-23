@@ -65,7 +65,7 @@ beforeEach(() => {
   core = {
     buf: { pageState: 0, rows: 24, cols: 80, getRowText: (r) => (r === 23 ? "推 me: " : "") },
     onPasteDone: vi.fn(),
-    doCopy: vi.fn(),
+    doCopy: vi.fn(() => Promise.resolve(true)),
   };
   ctl = new ImageUploadController(core);
 });
@@ -154,7 +154,7 @@ test("混合：重試途中與重試成功後，不可重試的原因都還看�
 test("6 秒的提示與被擋下的檔不會蓋掉還能重試的卡片", async () => {
   outcome = { "a.png": "network" };
   await upload(png("a.png"));
-  act(() => ctl.copyUrl(url("old.png")));
+  await act(() => ctl.copyUrl(url("old.png")));
   expect(text()).toContain(i18n("imageUpload_insertedClipboard"));
   expect(retry()).toBeTruthy();
   const [failed, notice] = q(".ImageUploadCard").map((el) => el.getBoundingClientRect());
@@ -167,6 +167,51 @@ test("6 秒的提示與被擋下的檔不會蓋掉還能重試的卡片", async 
   sent = [];
   await pressRetry();
   expect(sent).toEqual(["a.png"]);
+});
+
+describe("網址沒寫進剪貼簿（切到別的分頁或 App 時瀏覽器會拒絕）", () => {
+  const copyButton = () => q(".ImageUploadCard__Copy")[0];
+  const pressCopy = () =>
+    act(async () => {
+      core.doCopy.mockClear();
+      fireEvent.click(copyButton());
+      expect(core.doCopy).toHaveBeenCalledTimes(1);
+      for (let i = 0; i < 10; ++i) await Promise.resolve(); // 等寫入結果回到卡片上
+    });
+  beforeEach(() => {
+    core.buf.getRowText = () => "【看板列表】";
+    core.doCopy.mockImplementation(() => Promise.resolve(false));
+  });
+
+  test("全部傳完 ⇒ 說沒複製到、不自動收；按「點這裡複製」成功才說已複製", async () => {
+    await upload(png("a.png"), png("b.png"));
+    expect(text()).toContain(i18n("imageUpload_copyFailed"));
+    expect(text()).not.toContain(i18n("imageUpload_insertedClipboard"));
+    wait(NOTICE_MS * 10);
+    await pressCopy();
+    expect(text()).toContain(i18n("imageUpload_copyFailed"));
+
+    core.doCopy.mockImplementation(() => Promise.resolve(true));
+    await pressCopy();
+    expect(core.doCopy).toHaveBeenLastCalledWith(url("a.png") + " " + url("b.png"));
+    expect(text()).toContain(i18n("imageUpload_insertedClipboard"));
+    expect(copyButton()).toBeUndefined();
+    wait(NOTICE_MS);
+    expect(q(".ImageUploadCard").length).toBe(0);
+  });
+
+  test("有幾張沒傳成功 ⇒ 兩顆按鈕都在；複製成功後還能重試", async () => {
+    outcome = { "b.png": "network" };
+    await upload(png("a.png"), png("b.png"));
+    expect(text()).toContain(i18n("imageUpload_copyFailed"));
+    expect(retry()).toBeTruthy();
+    core.doCopy.mockImplementation(() => Promise.resolve(true));
+    await pressCopy();
+    expect(core.doCopy).toHaveBeenLastCalledWith(url("a.png"));
+    expect(text()).toContain(i18n("imageUpload_insertedClipboard"));
+    expect(copyButton()).toBeUndefined();
+    expect(retry()).toBeTruthy();
+  });
 });
 
 test("重試途中又丟圖進來 ⇒ 只說上一批還在傳，重試的結果照樣出來", async () => {

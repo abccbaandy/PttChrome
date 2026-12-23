@@ -20,7 +20,10 @@
 //   別的輸入框、不是實體鍵盤剛按過鍵）⇒ 失焦、過兩幀、再放回，讓 WebView 收掉。連續最多 MAX_CLOSES 次，
 //   不會反覆開關。
 // - 收起來之後、回來之前，背景裡的事（斷線、重連、提示關閉）不可以又把焦點放回去：
-//   App.setInputAreaFocus 看 App._focusParked。
+//   App.setInputAreaFocus 看 App._focusParked；頁面看不見時手機一律不放（App 裡離開後
+//   document.hasFocus() 仍是 true，只看它擋不住）。擋下的那一次由「回來」補：回來時焦點不在離開時
+//   留著的那個輸入框，就走一次「先沒有輸入框、再放回 #t」。離開時焦點本來就不在輸入框（對話框的按鈕）、
+//   對話框在背景裡關掉時元件庫自己把焦點還給 #t（不經過 setInputAreaFocus），都是這樣收尾。
 // - 離開時鍵盤正開著（使用者打字到一半）⇒ 什麼都不動，回來由系統還原。途中鍵盤一定會先消失，
 //   不可以當成使用者收掉了（App._keyboardAway）；回來 SETTLE_MS 之後才照實際狀況結算。
 
@@ -48,8 +51,9 @@ export function isTextEntry(el) {
 export function installKeyboardOnReturn(app, win, doc) {
   const w = win || window;
   const d = doc || document;
-  // null ＝在前景；'open' ＝離開時鍵盤開著；'parked' ＝離開時把焦點收起來了
+  // null ＝在前景；'open' ＝離開時鍵盤開著；'composing' ＝離開時正在組字；'parked' ＝焦點收起來了
   let away = null;
+  let kept = null; // 'open'／'composing' 時沒去動它的那個輸入框
   let timer = null;
   let lastInset = 0;
   let suspect = false; // 鍵盤剛出現，還沒確定是誰叫的
@@ -118,6 +122,11 @@ export function installKeyboardOnReturn(app, win, doc) {
     check();
   };
 
+  const park = function() {
+    away = 'parked';
+    app._focusParked = true;
+  };
+
   const leave = function() {
     if (!app.mobile || away === 'open') return;
     clearSuspect();
@@ -126,27 +135,30 @@ export function installKeyboardOnReturn(app, win, doc) {
     if (settling) {
       // 才剛回來、焦點還沒放回就又離開了：維持收起來的狀態。
       stopSettling();
-      if (!isTextEntry(el)) {
-        away = 'parked';
-        app._focusParked = true;
-        return;
-      }
+      if (!isTextEntry(el)) return park();
     }
+    if (!isTextEntry(el)) return; // 真的看不見過的話，回來時 onVisibility 會補
     // 組字中（接實體鍵盤）不動它：失去焦點會把還沒選好的字送出去。
-    if (!isTextEntry(el) || (app.view && app.view.isComposition)) return;
+    if (app.view && app.view.isComposition) {
+      if (d.hidden) {
+        away = 'composing';
+        kept = el;
+      }
+      return;
+    }
     if (timer) clearTimeout(timer);
     timer = null;
     const mine = el === app.inputArea;
     if (app._keyboardInset > 0 && (!mine || app.softKeyboard)) {
       away = 'open';
+      kept = el;
       app._keyboardAway = true;
       return;
     }
     // 鍵盤早就收起來、狀態卻沒跟上：留著 inputmode="text" 的話，回來一拿到焦點就叫出鍵盤。
     if (app.softKeyboard) app.dropSoftKeyboard();
     el.blur();
-    away = 'parked';
-    app._focusParked = true;
+    park();
   };
 
   const back = function() {
@@ -159,12 +171,22 @@ export function installKeyboardOnReturn(app, win, doc) {
         timer = null;
         app.settleKeyboard();
       }, SETTLE_MS);
-      return;
     }
+    const el = d.activeElement;
+    const untouched = was !== 'parked' && el === kept;
+    kept = null;
+    if (untouched) return;
+    // 看不見的時候有人直接把焦點放進輸入框：先拿掉，不然下一幀 WebView 就回報「有輸入框」。
+    if (isTextEntry(el)) el.blur();
     settleThenFocus(PUT_BACK_MS);
   };
 
-  const onVisibility = () => (d.hidden ? leave() : back());
+  const onVisibility = function() {
+    if (d.hidden) return leave();
+    // 離開時沒有輸入框可收：看不見的期間放回焦點的要求都被擋掉了，回來一定要補一次。
+    if (app.mobile && !away) park();
+    back();
+  };
   const onKeydown = function() {
     keyAt = Date.now();
     if (settling) putBack();

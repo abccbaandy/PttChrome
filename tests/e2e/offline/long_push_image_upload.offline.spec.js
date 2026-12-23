@@ -261,8 +261,11 @@ test.describe('長推文輸入框的圖片上傳（離線）', () => {
   });
 
   test('關掉輸入框後恢復原本的決策（不再插進已卸載的輸入框）', async ({
-    page
+    page,
+    context
   }) => {
+    // 沒授權 writeText 會 reject ⇒ 卡片會照實說沒複製到。
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await openLongPushModal(page);
     await page.keyboard.press('Escape');
     await expect(page.locator('[name="longPushText"]')).toHaveCount(0);

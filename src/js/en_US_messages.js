@@ -2965,6 +2965,12 @@ export const en_US = {
   "imageUpload_insertedClipboard": {
     "message": "URL copied (not on a comment prompt or the editor)"
   },
+  "imageUpload_copyFailed": {
+    "message": "Image URL was not copied"
+  },
+  "imageUpload_copyAgain": {
+    "message": "Click to copy"
+  },
   "imageUpload_failed": {
     "message": "Image upload failed"
   },

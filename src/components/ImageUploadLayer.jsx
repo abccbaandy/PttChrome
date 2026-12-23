@@ -15,6 +15,8 @@ export const ImageUploadLayer = ({ controller, state }) => (
       onOpenPanel={() => controller.openPanel()}
       onDismiss={() => controller.dismissNotice()}
       onRetry={() => controller.retryFailed()}
+      onCopyNotice={() => controller.copyNoticeAgain()}
+      onCopyFailed={() => controller.copyFailedAgain()}
       onDismissFailed={() => controller.dismissFailed()}
     />
     {state.panelOpen && (
