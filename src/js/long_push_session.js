@@ -62,7 +62,7 @@ import { KEY_ABORT, KEY_DISMISS } from './screen_dismiss';
 import { recordFor } from './reading_record';
 import { isLiveRepeatPrompt, LIVE_REPEAT_DECLINE } from './open_prompt';
 import { PAGE_STATE } from './screen_model';
-import { holdWireWhile } from './wire_lease';
+import { holdWireWhile, wireLeaseHint } from './wire_lease';
 import { serializedOpHint, promptPendingNow, PROMPT_PENDING_HINT } from './serialized_op_gate';
 import { parseArticleTitle } from './comment_parse';
 import { listPushTarget, listPushFactsOf, sameListPushTarget } from './list_push';
@@ -194,6 +194,8 @@ LongPushSession.prototype = {
     this._modern = false;
     this._maxBytes = pushMaxBytes({});
     this._cancelling = false;
+    // 取消途中有一步沒等到回應：遲到的回應隨時會換掉畫面 ⇒ 不回文章（_canReturnToArticle）。
+    this._cancelUnsure = false;
     this._abortSteps = 0;
     this._startedInArticle = false;
     // P90：這一趟是從列表上的推文類型選單接手的（startFromList）。收尾不回文章、不標剛推的。
@@ -208,6 +210,7 @@ LongPushSession.prototype = {
     // 時要把閱讀位置還回去。來源是閱讀紀錄的書籤（_bookmark，reading_record）。
     this._readLineIndex = null;
     this._bookmark = null;
+    this._bookmarkEnded = false; // 這一趟的書籤交回了沒（_endBookmark）
     // 最後一次 settle 的 facts。收尾鍵（_enqueueAbort）走的是自己的 enqueue，
     // 沒經過 _step，但收完之後要用**新鮮的** facts 過 _gate ⇒ 兩邊都記一次。
     this._lastFacts = null;
@@ -339,9 +342,10 @@ LongPushSession.prototype = {
     const sent = this._sent;
     const userId = this._userId;
     const fromList = this._fromList;
-    // 從列表接手的那一趟沒有「回文章」那一步（_enqueueReopen 才收閱讀紀錄）⇒ 在這裡收。
-    if (fromList && this._bookmark)
-      recordFor(this._core).end(this._bookmark, o.kind === 'done' ? 'done' : o.kind === 'cancel' ? 'cancel' : 'fail');
+    // 沒走「回文章」那一步（_enqueueReopen）的，書籤在這裡交回。從文章發起的一律當 fail：
+    // 沒有替使用者重開文章 ⇒ 沒有東西可以還原。
+    if (this._bookmark)
+      this._endBookmark(!fromList ? 'fail' : o.kind === 'done' ? 'done' : o.kind === 'cancel' ? 'cancel' : 'fail');
     this.active = false;
     this._clearTimer();
     this._emit(null);
@@ -423,6 +427,7 @@ LongPushSession.prototype = {
   _preflightFail: function(payload) {
     const p = payload || {};
     recordFor(this._core).releaseExternal();
+    if (this._bookmark) this._endBookmark('fail');
     this.active = false;
     this._clearTimer();
     this._emit(null);
@@ -709,6 +714,13 @@ LongPushSession.prototype = {
       bm.article && bm.article.lineIndex != null ? bm.article.lineIndex : this._currentLineIndex();
   },
 
+  // 書籤只交回一次。沒有書籤（降級路徑）時照樣用讀到的列索引收 'long-push'。
+  _endBookmark: function(outcome, ...opts) {
+    if (this._bookmarkEnded) return;
+    this._bookmarkEnded = true;
+    recordFor(this._core).end(this._bookmark || { feature: 'long-push' }, outcome, ...opts);
+  },
+
   _currentLineIndex: function() {
     const view = this._view;
     return view && view.currentLineIndex ? view.currentLineIndex() : null;
@@ -827,10 +839,47 @@ LongPushSession.prototype = {
     return this._cancelling && this._phase === 'sending' && this._pendingSpans().length > 0;
   },
 
-  // 取消的收尾：呼叫時畫面必須是現況（剛收到回應，或那一步已經逾時）。
+  // 取消的收尾：呼叫時畫面必須是現況（剛收到回應，或那一步已經逾時）。收乾淨之後確定停在列表、
+  // 游標還在原篇，就替使用者按 ⏎ 回文章原位；其餘停在原地。
   _windDown: function() {
+    const self = this;
+    const stay = function() {
+      self._finishCancelled();
+    };
     this._abortSteps = 0;
-    this._enqueueAbort();
+    this._enqueueAbort(function() {
+      if (!self._canReturnToArticle()) return stay();
+      self._enqueueReopen(stay, { cancelled: true });
+    }, stay);
+  },
+
+  _finishCancelled: function() {
+    this._finish({
+      kind: 'cancel',
+      source: 'client',
+      message: MSG.cancelled,
+      keepRest: true
+    });
+  },
+
+  // 取消收尾完，可以替使用者按 ⏎ 回原篇嗎？
+  //
+  // comment() 的每一條出口（取消、寫完、被擋；新舊推文系統都是）回到 read_post 都是 FULLUPDATE：
+  // 離開 pager、列表整頁重畫、游標行號不動（bbs.c#read_post）⇒ 正常就停在列表的原篇上。但行號不綁
+  // 文章，畫面也可能被別的東西蓋住 ⇒ 每一項都要認得出來才送，任何一項不對就停在原地。
+  // 刻意不重新定位（不送 #AID／編號）：取消是要停手，不該再替他多按幾個鍵。
+  _canReturnToArticle: function() {
+    const buf = this._termBuf;
+    const facts = this._lastFacts;
+    // 從列表發起的（startFromList）_startedInArticle 恆為 false。
+    if (this._cancelUnsure || !this._startedInArticle) return false;
+    if (!facts || facts.kind !== 'clean-list' || isLiveScreen(buf)) return false;
+    // 冷卻倒數中取消：那一幀是幾秒前的，畫面後來變過就不算數。
+    for (let r = 0; r < facts.rows; ++r)
+      if (buf.getRowText(r, 0, buf.cols) !== facts.rowTexts[r]) return false;
+    if (promptPendingNow({ buf: buf })) return false;
+    if (!this._queue.idle || wireLeaseHint(this._core, { exceptOwner: 'longPush' })) return false;
+    return checkCursorAnchor(facts, this._anchor) === 'ok' && anchorMatchCount(facts, this._anchor) < 2;
   },
 
   // queue 被別人 flush 掉（斷線／切原生鏡像／list_session 清理）。持有輸入阻擋
@@ -846,6 +895,8 @@ LongPushSession.prototype = {
 
   // cmd.commits：這一步的回應代表「寫進去了沒有」（確定的 y）。取消時也要照常交給 done 記帳；
   // 逾時不知道寫了沒有、畫面也是舊的 ⇒ 不送收尾鍵，直接回報失敗。
+  // cmd.leaving：這一步本身就是取消的最後一步（按 ⏎ 回文章）⇒ 不再轉去 _windDown；
+  // cmd.flushed：queue 被 flush 時的出口（預設 _onFlushed 報失敗）。
   _step: function(cmd) {
     const self = this;
     this._queue.enqueue({
@@ -877,7 +928,7 @@ LongPushSession.prototype = {
       },
       onDone: function(result) {
         if (!self.active) return;
-        if (!cmd.commits && self._stopRequested()) return self._windDown();
+        if (!cmd.commits && !cmd.leaving && self._stopRequested()) return self._windDown();
         cmd.done(result.screen, result);
       },
       bail: cmd.bail
@@ -887,11 +938,15 @@ LongPushSession.prototype = {
         : undefined,
       onFail: function(reason, facts, bailed) {
         if (reason === 'bail' && bailed) return self._fail(bailed, 'ptt');
-        if (!cmd.commits && self._stopRequested()) return self._windDown();
+        if (!cmd.commits && !cmd.leaving && self._stopRequested()) {
+          self._cancelUnsure = true;
+          return self._windDown();
+        }
         if (cmd.fail) cmd.fail(reason);
         else self._fail(cmd.failMsg + '（' + reason + '）' + (cmd.commits ? MSG.maybeSent : ''));
       },
       onFlushed: function() {
+        if (cmd.flushed) return cmd.flushed();
         self._onFlushed(cmd.commits);
       }
     });
@@ -1395,17 +1450,21 @@ LongPushSession.prototype = {
     proceed();
   },
 
-  // 按 ⏎ 回到原文章並還原閱讀位置。兩個消費者：送完全部推文的收工，以及探路
-  // 之後的歸位（被擋下來的人也要回得去）。land(facts) 的 facts 在回不去時是 null。
+  // 按 ⏎ 回到原文章並還原閱讀位置。三個消費者：送完全部推文的收工、探路之後的歸位（被擋下來的人
+  // 也要回得去），以及送到一半使用者取消。land(facts) 的 facts 在回不去時是 null。
   // opts.toBottom：送完推文的收工 ⇒ 落在文末看自己剛推的，而不是推之前的位置。
+  // opts.cancelled：使用者取消 ⇒ 真的落在文章才還原，回不去（逾時、斷線、被 flush）就照取消收工。
   _enqueueReopen: function(onLanded, opts) {
     const self = this;
     const toBottom = !!(opts && opts.toBottom);
+    const cancelled = !!(opts && opts.cancelled);
     const land = function(facts) {
-      // 決策表 'long-push'：送完（done）落在文末；探路／被擋（cancel）回原列。
+      // 決策表 'long-push'：送完（done）落在文末；探路／被擋／取消（cancel）回原列；
+      // 取消了但沒回到文章（fail）不還原。
       // 按 Q 取 AID 會把使用者踢出文章（view_postinfo 也 return FULLUPDATE），
       // 不還原閱讀位置等於把他的進度吃掉。
-      recordFor(self._core).end(self._bookmark || { feature: 'long-push' }, toBottom ? 'done' : 'cancel', {
+      const missed = cancelled && !(facts && facts.kind === 'article');
+      self._endBookmark(toBottom ? 'done' : missed ? 'fail' : 'cancel', {
         only: 'article',
         article: { lineIndex: self._readLineIndex }
       });
@@ -1418,6 +1477,12 @@ LongPushSession.prototype = {
       self._step({
         kind: answeredLive ? 'longpush-reopen-live-no' : 'longpush-reopen',
         keys: keys,
+        leaving: cancelled,
+        flushed: cancelled
+          ? function() {
+              land(null);
+            }
+          : undefined,
         accept: function(c, facts) {
           return landed(c, facts) ||
             (!answeredLive && isLiveRepeatPrompt(lastRow(facts)));
@@ -1487,9 +1552,8 @@ LongPushSession.prototype = {
   // 取消收尾：把畫面從半途的推文流程帶回文章／列表。輸入列與確認列都吃 Ctrl-C
   // （清空 + abort ⇒ 什麼都不寫），橫幅吃任意鍵，型別選單沒有「取消」——送任何
   // 非數字都會被當成預設值進到輸入列，所以那一步先進去再 Ctrl-C 出來。
-  // onSettled 是收尾完成後要做的事（預設：取消整趟長推文；探路階段傳的是「回原
-  // 文章 → 回報結果」）。onLost 是收尾鍵逾時／被 flush 時的出口——那時畫面狀態
-  // 未知，**不可以**再往下送 ⏎ 這類鍵（不變量 2），所以探路那條路會直接回報失敗。
+  // onSettled 是收尾完成後要做的事（取消、探路、認不得的畫面各傳各的）。onLost 是收尾鍵
+  // 逾時／被 flush 時的出口——那時畫面狀態未知，**不可以**再往下送 ⏎ 這類鍵（不變量 2），所以探路那條路會直接回報失敗。
   // 單則上限的唯一計算點。fieldWidth（畫面反白欄寬）優先，其次才是公式的兩個輸入。
   _calibrate: function(userId, fieldWidth, rowTexts) {
     if (userId) this._userId = userId;
@@ -1523,24 +1587,14 @@ LongPushSession.prototype = {
 
   _enqueueAbort: function(onSettled, onLost) {
     const self = this;
-    const settled =
-      onSettled ||
-      function() {
-        self._finish({
-          kind: 'cancel',
-          source: 'client',
-          message: MSG.cancelled,
-          keepRest: true
-        });
-      };
-    const lost = onLost || settled;
+    const lost = onLost || onSettled;
     // 整個畫面都要：新留言系統的輸入列／確認列要看底列的上一列（push_screen.js 檔頭）。
     const rows = this._termBuf.rows;
     const rowTexts = [];
     for (let r = 0; r < rows; ++r) rowTexts.push(this._termBuf.getRowText(r, 0, this._termBuf.cols));
     const c = classifyPushScreen(rowTexts, rows);
     if (!isPushAnswerable(c) || this._abortSteps >= MAX_ABORT_STEPS) {
-      settled();
+      onSettled();
       return;
     }
     this._abortSteps++;

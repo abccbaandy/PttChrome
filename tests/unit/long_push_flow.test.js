@@ -23,6 +23,10 @@ import {
   ARTICLE_FOOTER,
   AID,
   ANCHOR_ROW,
+  ANCHOR_AUTHOR,
+  ANCHOR_TITLE,
+  LIST_FOOTER,
+  listRow,
   PINNED_ANCHOR_ROW,
   OTHER_ROW,
   LIVE_REPEAT_PROMPT,
@@ -35,6 +39,7 @@ import {
   MODERN_GIVE_UP,
 } from "./helpers/long_push_harness";
 import { abortKeyFor } from "../../src/js/long_push_session";
+import { acquireWire, holdWireWhile } from "../../src/js/wire_lease";
 import { VK_NORMAL, nextSendState } from "../../src/js/vtkbd_send_state";
 
 beforeAll(() => loadBig5Tables());
@@ -340,7 +345,7 @@ describe("REGRESSION 取消時還有鍵在路上", () => {
     expect(sentAll).toBe(1);
   });
 
-  test("確定[y/N] 的 y 在路上、後面還有 ⇒ 這則算送出、剩下的不送，落在列表不送收尾鍵", () => {
+  test("確定[y/N] 的 y 在路上、後面還有 ⇒ 這則算送出、剩下的不送，不送收尾鍵（只有回文章的 ⏎）", () => {
     const h = harness();
     h.session.start({ text: "第一段\n第二段", type: "push" });
     h.settle(TYPE_MENU);
@@ -351,7 +356,8 @@ describe("REGRESSION 取消時還有鍵在路上", () => {
     h.settle(CONFIRM); // 半途的一幀不算回應
     expect(h.sent).toHaveLength(before);
     h.settleList([ANCHOR_ROW(10, true)], 0);
-    expect(h.sent).toHaveLength(before);
+    expect(h.sent.slice(before)).toEqual(["\r"]);
+    h.settle(ARTICLE_FOOTER);
     expect(h.session.active).toBe(false);
     expect(h.results).toHaveLength(1);
     expect(h.results[0]).toMatchObject({ phase: "cancelled", sent: 1, rest: "第二段" });
@@ -418,6 +424,304 @@ describe("REGRESSION 取消時還有鍵在路上", () => {
     vi.advanceTimersByTime(20000);
     expect(h.sent).toEqual(["X", " "]);
     expect(h.session.active).toBe(false);
+  });
+});
+
+// 送到一半使用者自己按取消：comment() 每一條出口回到 read_post 都是 FULLUPDATE ⇒ 人停在文章列表、
+// 游標行號不動。認得出還在原篇才替他按一個 ⏎ 回文章並還原閱讀位置；任何一項認不出就停在原地。
+describe("取消之後自動回到原來那篇", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const LIST = [OTHER_ROW(1233), ANCHOR_ROW(1234, true), OTHER_ROW(1235)];
+
+  // 讀到第 7 列時送出，停在「內容＋Enter 在路上」。o 是 harness 的 opts（測試中途可以改 o.live）。
+  const sending = (o) => {
+    const h = harness(o);
+    h.ends = [];
+    h.core.debugRecorder = {
+      log: (name, info) => {
+        if (name === "readingRecord.end") h.ends.push([info.feature, info.outcome]);
+      },
+    };
+    h.session._view.mainDisplay = { scrollTop: 140 };
+    h.session._view.chh = 20;
+    h.session.start({ text: "第一段\n第二段", type: "push" });
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    return h;
+  };
+  // 取消 → 等到確認列 → Ctrl-C。回傳之後新送出的鍵。
+  const cancelAtConfirm = (h) => {
+    h.session.cancel();
+    h.settle(CONFIRM);
+    expect(h.sent[h.sent.length - 1]).toBe("\x03");
+    const n = h.sent.length;
+    return () => h.sent.slice(n);
+  };
+  // 停在原地：沒有再送鍵、報取消、不還原、書籤有交回（而且只交回一次）。
+  const expectStayed = (h, after) => {
+    expect(after()).toEqual([]);
+    expect(h.session.active).toBe(false);
+    expect(h.results).toHaveLength(1);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", message: "長推文已取消" });
+    expect(h.restored).toEqual([]);
+    expect(h.ends).toEqual([["long-push", "fail"]]);
+    vi.advanceTimersByTime(300000);
+    expect(after()).toEqual([]);
+  };
+
+  test("收尾完停在列表、游標在原篇 ⇒ 只送一個 ⏎，回到文章還原原列，最後才報取消", () => {
+    const h = sending();
+    const after = cancelAtConfirm(h);
+    h.settleList(LIST, 1);
+    expect(after()).toEqual(["\r"]);
+    expect(h.session.active).toBe(true); // 回文章途中使用者的鍵照擋
+    expect(h.results).toEqual([]);
+    h.settle(ARTICLE_FOOTER);
+    expect(after()).toEqual(["\r"]);
+    expect(h.session.active).toBe(false);
+    expect(h.restored).toEqual([7]);
+    expect(h.toBottom).toBe(0);
+    expect(h.results).toHaveLength(1);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", sent: 0, rest: "第一段\n第二段" });
+    expect(h.ends).toEqual([["long-push", "cancel"]]);
+  });
+
+  test("y 在路上時取消、後面還有 ⇒ 等寫完記帳，再回文章原列（不是文末）", () => {
+    const h = sending();
+    h.settle(CONFIRM);
+    const n = h.sent.length;
+    h.session.cancel();
+    h.settleList(LIST, 1);
+    expect(h.sent.slice(n)).toEqual(["\r"]);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.restored).toEqual([7]);
+    expect(h.toBottom).toBe(0);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", sent: 1, rest: "第二段" });
+  });
+
+  test("探路 → 送出 → 取消（平常走的路）⇒ 還原到探路前採的那一列", () => {
+    const h = harness();
+    h.session._view.mainDisplay = { scrollTop: 140 };
+    h.session._view.chh = 20;
+    h.session.startPreflight({});
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    h.settleList(LIST, 1);
+    h.settle(ARTICLE_FOOTER);
+    h.session._view.mainDisplay.scrollTop = 0; // 進過原生鏡像，捲動已歸零
+    h.restored.length = 0;
+    h.session.start({ text: "內容", type: "push" });
+    h.session.cancel();
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    h.settleList(LIST, 1);
+    expect(h.sent.slice(-4)).toEqual(["X", "\x03", "\x03", "\r"]);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.restored).toEqual([7]);
+    expect(h.session.busy).toBe(false);
+  });
+
+  test("冷卻倒數中取消（停在列表原篇）⇒ 回文章，不再按 X", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.settle(vmsg("本板禁止快速連續推文，請再等 30 秒"));
+    h.settleList(LIST, 1);
+    h.session.cancel();
+    expect(h.sent).toEqual(["X", " ", "\r"]);
+    h.settle(ARTICLE_FOOTER);
+    vi.advanceTimersByTime(300000);
+    expect(h.sent).toEqual(["X", " ", "\r"]);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", rest: "內容" });
+  });
+
+  test("新留言系統：多行文字區放棄後停在列表 ⇒ 一樣回文章", () => {
+    const h = harness();
+    h.session.start({ text: "第一行\n第二行", type: "push" });
+    h.settle(MODERN_INPUT, modernInputRows());
+    h.session.cancel();
+    h.settle(" 留言 ", modernAreaRows());
+    h.settle(MODERN_GIVE_UP);
+    h.settleList(LIST, 1);
+    expect(h.sent).toEqual(["X", "\t", "\x03", "y\r", "\r"]);
+    h.settle(ARTICLE_FOOTER);
+    expect(h.session.active).toBe(false);
+  });
+
+  test("重開時 PTT 問要不要進實況 ⇒ 答 n 一次，照常回到文章", () => {
+    const h = sending();
+    const after = cancelAtConfirm(h);
+    h.settleList(LIST, 1);
+    h.settle(LIVE_REPEAT_PROMPT, { kind: "other" });
+    expect(after()).toEqual(["\r", "n\r"]);
+    h.settle(ARTICLE_FOOTER);
+    expect(after()).toEqual(["\r", "n\r"]);
+    expect(h.restored).toEqual([7]);
+    expect(h.session.active).toBe(false);
+  });
+
+  test("⏎ 之後一直回不到文章 ⇒ 照取消收工，不還原、不再送鍵", () => {
+    const h = sending();
+    const after = cancelAtConfirm(h);
+    h.settleList(LIST, 1);
+    vi.advanceTimersByTime(300000);
+    expect(after()).toEqual(["\r"]);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", rest: "第一段\n第二段" });
+    expect(h.restored).toEqual([]);
+    expect(h.ends).toEqual([["long-push", "fail"]]);
+  });
+
+  test("⏎ 在路上時斷線 ⇒ 放掉、不還原、重連後不送鍵", () => {
+    const h = sending();
+    const after = cancelAtConfirm(h);
+    h.settleList(LIST, 1);
+    h.session.onDisconnect();
+    expect(h.session.active).toBe(false);
+    expect(h.results).toHaveLength(1);
+    expect(h.restored).toEqual([]);
+    h.settle(ARTICLE_FOOTER);
+    vi.advanceTimersByTime(300000);
+    expect(after()).toEqual(["\r"]);
+  });
+
+  describe("認不出就不送鍵、停在原地", () => {
+    test.each([
+      ["游標那列作者不同", [ANCHOR_ROW(1233), OTHER_ROW(1234, true)], 1],
+      ["作者相同、標題不同", [listRow(1234, ANCHOR_AUTHOR, "[閒聊] 另一篇", true)], 0],
+      ["標題相同、作者不同", [listRow(1234, "someoneElse", ANCHOR_TITLE, true)], 0],
+      ["游標那列讀不出身分", [ANCHOR_ROW(1233), ""], 1],
+      ["同一頁有兩列同身分", [ANCHOR_ROW(1233), ANCHOR_ROW(1234, true)], 1],
+    ])("%s", (name, rows, cursor) => {
+      const h = sending();
+      const after = cancelAtConfirm(h);
+      h.settleList(rows, cursor);
+      expectStayed(h, after);
+    });
+
+    test("畫面沒被認成乾淨列表（就算游標那列看起來是原篇）", () => {
+      const h = sending();
+      const after = cancelAtConfirm(h);
+      h.settleList(LIST, 1, { kind: "transient" });
+      expectStayed(h, after);
+    });
+
+    test("PTT 正在等輸入", () => {
+      const h = sending();
+      const after = cancelAtConfirm(h);
+      h.setPrompt(true);
+      h.settleList(LIST, 1);
+      expectStayed(h, after);
+    });
+
+    test("實況畫面", () => {
+      const o = {};
+      const h = sending(o);
+      const after = cancelAtConfirm(h);
+      o.live = true;
+      h.settleList(LIST, 1);
+      expectStayed(h, after);
+    });
+
+    test("線路使用權在別人手上", () => {
+      const h = sending();
+      const after = cancelAtConfirm(h);
+      acquireWire(h.core, "searchInFlight", "搜尋中", 0);
+      h.settleList(LIST, 1);
+      expectStayed(h, after);
+    });
+
+    test("別的 session 佔著線路", () => {
+      const h = sending();
+      const after = cancelAtConfirm(h);
+      holdWireWhile(h.core, "logout", () => "登出中");
+      h.settleList(LIST, 1);
+      expectStayed(h, after);
+    });
+
+    test("別人的命令排在佇列裡", () => {
+      const h = sending();
+      const after = cancelAtConfirm(h);
+      h.queue.enqueue({ kind: "other", keys: "O", probe: false, expect: () => false });
+      h.settleList(LIST, 1);
+      expect(after()).toEqual(["O"]);
+      expect(h.session.active).toBe(false);
+    });
+
+    test("收尾途中斷線", () => {
+      const h = sending();
+      const after = cancelAtConfirm(h);
+      h.session.onDisconnect();
+      h.settleList(LIST, 1);
+      expectStayed(h, after);
+    });
+
+    test("收尾鍵沒有回應", () => {
+      const h = sending();
+      const after = cancelAtConfirm(h);
+      vi.advanceTimersByTime(20000);
+      h.settleList(LIST, 1);
+      expectStayed(h, after);
+    });
+
+    // 第 2 則的 X 沒回應：畫面還是舊的列表，看起來一切正常；但遲到的 X 會打開類型選單，那時 ⏎＝選「推」。
+    test("取消時在路上的那一步逾時 ⇒ 列表畫面不可信", () => {
+      const h = sending();
+      h.settle(CONFIRM);
+      h.settleList(LIST, 1);
+      expect(h.sent[h.sent.length - 1]).toBe("X");
+      const n = h.sent.length;
+      h.session.cancel();
+      vi.advanceTimersByTime(20000);
+      expectStayed(h, () => h.sent.slice(n));
+    });
+
+    test("冷卻倒數期間畫面變了", () => {
+      const h = sending();
+      h.settle(CONFIRM);
+      h.settleList(LIST, 1);
+      h.settle(vmsg("本板禁止快速連續推文，請再等 30 秒"));
+      h.settleList(LIST, 1);
+      h.paintListMenu([OTHER_ROW(1233, true)], LIST_FOOTER);
+      const n = h.sent.length;
+      h.session.cancel();
+      expectStayed(h, () => h.sent.slice(n));
+    });
+
+    test("已經在文章裡", () => {
+      const h = sending();
+      const after = cancelAtConfirm(h);
+      h.settle(ARTICLE_FOOTER);
+      expectStayed(h, after);
+    });
+  });
+
+  test("失敗（被 PTT 擋下）⇒ 不回文章、不還原，書籤照樣交回", () => {
+    const h = sending();
+    const n = h.sent.length;
+    h.settle(vmsg("無法寫入"));
+    h.settleList(LIST, 1);
+    vi.advanceTimersByTime(300000);
+    expect(h.sent.slice(n)).toEqual([]);
+    expect(h.results[0]).toMatchObject({ phase: "sending", source: "ptt" });
+    expect(h.restored).toEqual([]);
+    expect(h.ends).toEqual([["long-push", "fail"]]);
+  });
+
+  test("最後一則的 y 在路上時取消 ⇒ 沒東西可取消，照送完收工落在文末", () => {
+    const h = harness();
+    h.session.start({ text: "內容", type: "push" });
+    h.settle(TYPE_MENU);
+    h.settle(PROMPT);
+    h.settle(CONFIRM);
+    h.session.cancel();
+    h.settleList(LIST, 1);
+    expect(h.sent[h.sent.length - 1]).toBe("\r");
+    h.settle(ARTICLE_FOOTER);
+    expect(h.toBottom).toBe(1);
+    expect(h.restored).toEqual([]);
+    expect(h.results).toEqual([]);
   });
 });
 
@@ -581,7 +885,8 @@ describe("REGRESSION 送出後 PTT 在等檔案鎖", () => {
     h.settle(WAIT(1));
     expect(h.session.active).toBe(true);
     h.settleList([ANCHOR_ROW(10, true)], 0);
-    expect(h.sent).toHaveLength(before);
+    expect(h.sent.slice(before)).toEqual(["\r"]); // 只有回文章的 ⏎
+    h.settle(ARTICLE_FOOTER);
     expect(h.results[0]).toMatchObject({ phase: "cancelled", sent: 1, rest: "第二段" });
   });
 });

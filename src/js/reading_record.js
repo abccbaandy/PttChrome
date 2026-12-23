@@ -62,11 +62,12 @@ function cell(article, list, boardList, home) {
 }
 
 export const RESTORE_TABLE = {
-  // 長推文：送完落在文末看自己剛推的；探路／被擋／取消／失敗回到推之前的位置。
+  // 長推文：送完落在文末看自己剛推的；探路／被擋／使用者取消而且**真的回到文章**＝回到推之前的位置；
+  // 失敗、或取消了但認不出能不能回去＝停在 PTT 給的畫面（多半是列表），不還原（掛著的還原會套到別篇）。
   'long-push': {
     done: cell('bottom'),
     cancel: cell('origin'),
-    fail: cell('origin')
+    fail: NONE
   },
   // AID 跳文：目的地就是結果（不還原）；返回的列由返回堆疊的錨帶（end 的 opts）。
   'aid-jump': { done: NONE, cancel: NONE, fail: NONE },

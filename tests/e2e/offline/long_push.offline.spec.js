@@ -399,6 +399,39 @@ test.describe('長推文一鍵發送（離線）', () => {
       .toBe(false);
   });
 
+  // unit 用假 facts 驗過每一條「不送鍵」；這裡證明真的 term_buf → _collectFacts → 守門認得出列表。
+  test('取消後停在列表的原篇：替使用者按一個 ⏎ 回到文章', async ({ page }) => {
+    await boot(page);
+    await submitLongPush(page, '第一段\n第二段');
+    await drawLastRow(page, TYPE_MENU);
+    await drawLastRow(page, PROMPT);
+    await page
+      .getByRole('dialog', { name: await label(page, 'longPushProgress_title') })
+      .getByRole('button', { name: await label(page, 'longPushProgress_cancel') })
+      .click();
+    await drawLastRow(page, CONFIRM);
+    await expect.poll(() => sentText(page)).toMatch(/\x03$/);
+
+    await collectSent(page);
+    await drawBoardList(
+      page,
+      [
+        boardListRow(1233, 'someoneElse', '[公告] 別篇'),
+        boardListRow(1234, 'testuser', '[閒聊] 測試文章'),
+        boardListRow(1235, 'thirdGuy', '[問卦] 又一篇'),
+      ],
+      1
+    );
+    await expect.poll(() => sentText(page)).toBe('\r');
+    await drawArticle(page);
+
+    await expect(page.getByTestId('longPushErrorMessage')).toBeVisible();
+    await expect(page.getByTestId('longPushProgressStatus')).toHaveCount(0);
+    expect(await page.evaluate(() => window.__app.buf.pageState)).toBe(3);
+    expect(await page.evaluate(() => window.__app.longPush.active)).toBe(false);
+    expect((await sentText(page)).split('\r')).toHaveLength(2);
+  });
+
   test('冷卻：先消掉橫幅，遮罩顯示倒數', async ({ page }) => {
     await boot(page);
     await submitLongPush(page, '安安');
