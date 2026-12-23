@@ -40,7 +40,7 @@ const ALL_ON = {
   selEnabled: true,
   urlEnabled: true,
   authorBlacklistId: "someone",
-  authorFollowEnabled: true,
+  followEnabled: true,
   titleBlacklistText: "[公告] 標題",
   markReadTarget: { num: 1 },
   boardMarkReadTarget: { name: "movie" },
@@ -78,6 +78,8 @@ const VARIANTS = [
   ALL_ON,
   {
     ...ALL_ON,
+    authorFollowExists: true,
+    titleFollowKeyword: "公告",
     commentFilterTarget: { active: true },
     readLaterTarget: { saved: true, current: true },
     articleLinkRow: false,

@@ -61,13 +61,17 @@ import * as prefSync from "../../js/pref_sync";
 import { savePrefValues } from "../../js/blacklist_undo";
 import {
   parseBlacklist,
+  parseTitleBlacklist,
   listColRegion,
   appendBlacklistEntry,
+  removeBlacklistEntry,
+  blacklistEntryAsWritten,
   COMMENT_USERID_COL,
   isBlacklistableUserId,
   parseListTitleRaw,
   rowToText,
 } from "../../js/comment_parse";
+import { titleKeywordHit } from "../../js/list_row_filter";
 import {
   quickSearchQueryFor,
   visibleQuickSearchItems,
@@ -85,7 +89,7 @@ import {
   listBlacklistTargets,
   copyTextFor,
   copyPreviews,
-  replyTargetId,
+  displayUserId,
 } from "../../js/context_menu_items";
 import {
   isNativeMenuTarget,
@@ -157,13 +161,25 @@ const EVENT_KEY_BY_HOT_KEY = {
 // carries settings-modal-only side effects (modalShown/easy-reading re-entry).
 // appendBlacklistEntry returns null when the entry is already present/empty →
 // skip the whole pipeline (no updatedAt bump pinging other devices for nothing).
-// 黑名單（作者、標題）加完跳「復原」小卡；關注名單只標色、沒有東西會不見，不跳。
+// 黑名單（作者、標題）加完跳「復原」小卡；加關注只標色、沒有東西會不見，不跳。
+const isFollowKey = (prefKey) =>
+  prefKey === "followList" || prefKey === "followTitleList";
 export const quickAddBlacklist = (pttchrome, prefKey, entry) => {
   const values = readValuesWithDefault();
   const appended = appendBlacklistEntry(values[prefKey], entry);
   if (appended === null) return;
   savePrefValues(pttchrome, { ...values, [prefKey]: appended });
-  if (prefKey !== "followList") pttchrome.blacklistUndo?.show(prefKey, entry);
+  if (!isFollowKey(prefKey)) pttchrome.blacklistUndo?.show(prefKey, entry);
+};
+
+// 取消關注（prefKey：followList／followTitleList）：同一條存檔管線，一律跳「復原」小卡。
+export const quickRemoveFollow = (pttchrome, prefKey, entry) => {
+  const values = readValuesWithDefault();
+  const before = values[prefKey];
+  const removed = removeBlacklistEntry(before, entry);
+  if (removed === null) return;
+  savePrefValues(pttchrome, { ...values, [prefKey]: removed });
+  pttchrome.blacklistUndo?.show(prefKey, entry, before);
 };
 
 // 指令面板切換安全模式：與設定頁同一條存檔管線（localStorage → 雲端同步 →
@@ -189,6 +205,10 @@ const menuHandlerByEventKey = {
   // 關注名單（P33）：同一條存檔管線，目標同黑名單（游標下的作者／推文者）。
   addAuthorFollow: (pttchrome, { blacklistAuthorTarget }) =>
     quickAddBlacklist(pttchrome, "followList", blacklistAuthorTarget),
+  removeAuthorFollow: (pttchrome, { blacklistAuthorTarget }) =>
+    quickRemoveFollow(pttchrome, "followList", blacklistAuthorTarget),
+  removeTitleFollow: (pttchrome, { titleFollowKeyword }) =>
+    quickRemoveFollow(pttchrome, "followTitleList", titleFollowKeyword),
   // 列表好讀模式：把游標下那一列設成「以前已讀、以後未讀」的分界。整條序列
   //（真游標跳號 → v → w+Enter）由 listSession 序列化，這裡只傳目標序號。
   markReadUnread: (pttchrome, { markReadTarget }) =>
@@ -408,7 +428,7 @@ function commentFilterTargetOf(pttchrome, prefs, normalEnabled, rowElement) {
   if (!pusher || !isBlacklistableUserId(pusher)) return null;
   const row = Number(rowElement.getAttribute("srow"));
   return {
-    pusher: pusher.toLowerCase(),
+    pusher: displayUserId(rowElement.textContent, pusher),
     op: view.articleAuthorId() || null,
     row: isNaN(row) ? null : row,
     active: false,
@@ -457,6 +477,8 @@ const initialState = {
   saveLocalEnabled: false,
   selectTextTarget: null,
   blacklistTitleTarget: null,
+  // 這個標題是因為哪個關鍵字被關注的（照使用者填的寫法；沒有 ⇒ null）。
+  titleFollowKeyword: null,
   // 長按／右鍵的推文是誰推的（「回覆這則」；推文列沒出現或開關關掉 ⇒ null）。
   replyCommentTarget: null,
   // 推文篩選（P29）：{ pusher, op, row, active } | null。
@@ -500,7 +522,9 @@ const initialState = {
   longPushMaxBytes: pushMaxBytes({}),
   // --- Modal state ---
   showsInputHelper: false,
+  // 標題關鍵字小視窗：titleListKey＝加到哪份名單（titleBlacklist／followTitleList）。
   showsTitleBlacklist: false,
+  titleListKey: "titleBlacklist",
   titleBlacklistDraft: "",
   showsLongPush: false,
   // 探路（startPreflight）從 PTT 畫面讀回來的事實，交給輸入框顯示：禁不禁噓、
@@ -793,6 +817,7 @@ export const ContextMenu = ({ pttchrome }) => {
       let blacklistAuthorExists = false;
       let followAuthorExists = false;
       let blacklistTitleTarget = null;
+      let titleFollowKeyword = null;
       const rowElement =
         target.closest &&
         target.closest("[data-pusher], [data-list-author], [data-list-title]");
@@ -810,7 +835,10 @@ export const ContextMenu = ({ pttchrome }) => {
             (col >= COMMENT_USERID_COL &&
               col < COMMENT_USERID_COL + pusher.length)
           ) {
-            blacklistAuthorTarget = pusher;
+            blacklistAuthorTarget = displayUserId(
+              rowElement.textContent,
+              pusher,
+            );
           }
         } else {
           // 手機卡片（view.listCards）：整張卡片＝同一組，作者與標題一起給
@@ -822,8 +850,23 @@ export const ContextMenu = ({ pttchrome }) => {
             listAuthor,
             listTitle,
           });
-          blacklistAuthorTarget = t.author;
+          // 手機卡片的標題排在作者前面 ⇒ 只讀作者那一段，不會認到標題裡的字。
+          const authorEl = rowElement.querySelector(".listCardAuthor");
+          blacklistAuthorTarget =
+            t.author &&
+            displayUserId((authorEl || rowElement).textContent, t.author);
           blacklistTitleTarget = t.title;
+          const keyword =
+            t.title &&
+            titleKeywordHit(
+              listTitle,
+              parseTitleBlacklist(prefs.followTitleList),
+            );
+          if (keyword)
+            titleFollowKeyword = blacklistEntryAsWritten(
+              prefs.followTitleList,
+              keyword,
+            );
         }
         if (blacklistAuthorTarget) {
           blacklistAuthorExists = parseBlacklist(prefs.blacklist).has(
@@ -843,7 +886,7 @@ export const ContextMenu = ({ pttchrome }) => {
         replyPusher &&
         isBlacklistableUserId(replyPusher) &&
         pttchrome.commentBar?.state?.available
-          ? replyTargetId(rowElement.textContent, replyPusher)
+          ? displayUserId(rowElement.textContent, replyPusher)
           : null;
 
       // 「前已讀後未讀」（列表好讀）：只要列號，可行與否由 listSession 判定
@@ -880,6 +923,7 @@ export const ContextMenu = ({ pttchrome }) => {
         followEnabled: !!prefs.enableFollowList,
         followAuthorExists,
         blacklistTitleTarget,
+        titleFollowKeyword,
         replyCommentTarget,
         commentFilterTarget: commentFilterTargetOf(
           pttchrome,
@@ -964,6 +1008,7 @@ export const ContextMenu = ({ pttchrome }) => {
         blacklistAuthorTarget: null,
         blacklistAuthorExists: false,
         blacklistTitleTarget: null,
+        titleFollowKeyword: null,
         markReadTarget: null,
         markAllReadEnabled: false,
         boardMarkReadTarget: null,
@@ -1007,24 +1052,33 @@ export const ContextMenu = ({ pttchrome }) => {
   // Title quick-add opens an editable prompt (prefilled with the full title)
   // instead of writing immediately. showsTitleBlacklist 會被上方的 useEffect 推導成
   // modalShown=true，讓終端機鍵盤處理器讓位給 TextInput（打字不會驅動 BBS session）。
-  const onTitleBlacklistClick = useCallback(
-    (event) => {
+  const openTitleListModal = useCallback(
+    (event, titleListKey) => {
       event.stopPropagation();
       pttchrome.contextMenuShown = false;
       update({
         ...initialState,
         showsTitleBlacklist: true,
+        titleListKey,
         titleBlacklistDraft: stateRef.current.blacklistTitleTarget || "",
       });
     },
     [pttchrome, update],
+  );
+  const onTitleBlacklistClick = useCallback(
+    (event) => openTitleListModal(event, "titleBlacklist"),
+    [openTitleListModal],
+  );
+  const onTitleFollowClick = useCallback(
+    (event) => openTitleListModal(event, "followTitleList"),
+    [openTitleListModal],
   );
   const onTitleBlacklistHide = useCallback(() => {
     update({ showsTitleBlacklist: false, titleBlacklistDraft: "" });
   }, [update]);
   const onTitleBlacklistConfirm = useCallback(
     (keyword) => {
-      quickAddBlacklist(pttchrome, "titleBlacklist", keyword);
+      quickAddBlacklist(pttchrome, stateRef.current.titleListKey, keyword);
       onTitleBlacklistHide();
     },
     [pttchrome, onTitleBlacklistHide],
@@ -1884,6 +1938,7 @@ export const ContextMenu = ({ pttchrome }) => {
     followEnabled,
     followAuthorExists,
     blacklistTitleTarget,
+    titleFollowKeyword,
     markReadTarget,
     markAllReadEnabled,
     boardMarkReadTarget,
@@ -1910,6 +1965,7 @@ export const ContextMenu = ({ pttchrome }) => {
     longPushError,
     showsInputHelper,
     showsTitleBlacklist,
+    titleListKey,
     titleBlacklistDraft,
     showsLiveArticleHelper,
     liveHelperView,
@@ -1946,9 +2002,10 @@ export const ContextMenu = ({ pttchrome }) => {
         quickSearchQuery={quickSearchQuery}
         authorBlacklistId={blacklistAuthorTarget}
         authorBlacklistExists={blacklistAuthorExists}
-        authorFollowEnabled={followEnabled}
+        followEnabled={followEnabled}
         authorFollowExists={followAuthorExists}
         titleBlacklistText={blacklistTitleTarget}
+        titleFollowKeyword={titleFollowKeyword}
         replyCommentTarget={replyCommentTarget}
         commentFilterTarget={commentFilterTarget}
         readLaterTarget={readLaterTarget}
@@ -1968,6 +2025,7 @@ export const ContextMenu = ({ pttchrome }) => {
         contextArticle={contextArticle}
         previews={previews}
         onTitleBlacklistClick={onTitleBlacklistClick}
+        onTitleFollowClick={onTitleFollowClick}
         onLongPushClick={onLongPushClick}
         onMenuSelect={onMenuSelect}
         onInputHelperClick={onInputHelperClick}
@@ -1999,6 +2057,7 @@ export const ContextMenu = ({ pttchrome }) => {
       </Suspense>
       <TitleBlacklistModal
         show={showsTitleBlacklist}
+        listKey={titleListKey}
         draft={titleBlacklistDraft}
         onHide={onTitleBlacklistHide}
         onConfirm={onTitleBlacklistConfirm}

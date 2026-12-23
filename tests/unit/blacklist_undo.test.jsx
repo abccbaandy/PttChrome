@@ -1,14 +1,18 @@
 // @unit-env browser
-// 加入黑名單後的「復原」小卡（js/blacklist_undo.js、components/BlacklistUndo）。
+// 加入黑名單、取消關注後的「復原」小卡（js/blacklist_undo.js、components/BlacklistUndo）。
 //
 // 鎖的症狀：
 //   1. 點錯加入黑名單，那個人的東西無聲消失、不知道藏了誰 ⇒ 要跳卡寫出名字，按「復原」拿掉那一筆。
 //   2. 復原只刪那一筆，不可以把這段時間內別處（設定頁、雲端同步）的改動蓋回去。
 //   3. 加關注不會讓東西不見 ⇒ 不跳卡。
+//      取消關注會（列上的顏色消失、「只看關注」少一列）⇒ 跳卡，「復原」＝把那一行加回目前的名單。
 //   4. 卡片不是 modal：不搶焦點、滑鼠事件不進終端機、不靠捲動或按鍵收掉。
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { BlacklistUndoCard } from "../../src/components/BlacklistUndo";
-import { quickAddBlacklist } from "../../src/components/ContextMenu";
+import {
+  quickAddBlacklist,
+  quickRemoveFollow,
+} from "../../src/components/ContextMenu";
 import {
   BlacklistUndo,
   UNDO_MS,
@@ -30,6 +34,8 @@ const mount = () => render(<BlacklistUndoCard pttchrome={app} />).container;
 const card = () => document.getElementById("blacklistUndo");
 const undoButton = () => card().querySelector(".blacklistUndoButton");
 const add = (key, entry) => act(() => quickAddBlacklist(app, key, entry));
+const unfollow = (key, entry) =>
+  act(() => quickRemoveFollow(app, key, entry));
 
 beforeEach(() => {
   localStorage.clear();
@@ -95,8 +101,55 @@ test("加關注、或本來就在名單裡 ⇒ 不跳卡", () => {
   mount();
   add("followList", "friend");
   expect(card()).toBeNull();
+  add("followTitleList", "Holo");
+  expect(prefs().followTitleList).toBe("Holo");
+  expect(card()).toBeNull();
   add("blacklist", "Already");
   expect(card()).toBeNull();
+});
+
+test("取消關注作者 ⇒ 跳卡；復原放回原本的位置與寫法", () => {
+  setPrefs({ followList: "first\nFriend\nlast", blacklist: "someone" });
+  mount();
+  unfollow("followList", "FRIEND");
+  expect(prefs().followList).toBe("first\nlast");
+  expect(card().textContent).toContain(
+    i18n("blacklistUndo_unfollowAuthor").replace("{name}", "FRIEND"),
+  );
+  expect(card().textContent).not.toContain(i18n("blacklistUndo_hint"));
+  fireEvent.click(undoButton());
+  expect(card()).toBeNull();
+  expect(prefs().followList).toBe("first\nFriend\nlast");
+  expect(prefs().blacklist).toBe("someone");
+  expect(applied.map((v) => v.followList)).toEqual([
+    "first\nlast",
+    "first\nFriend\nlast",
+  ]);
+});
+
+test("取消關注標題 ⇒ 卡上寫出關鍵字；復原前別處的改動都留著", () => {
+  setPrefs({ followTitleList: "Holo\n心得", followList: "friend" });
+  mount();
+  unfollow("followTitleList", "Holo");
+  expect(card().textContent).toContain("「Holo」");
+  setPrefs({ followTitleList: "心得\n雲端加的", followList: "" });
+  fireEvent.click(undoButton());
+  expect(prefs().followTitleList).toBe("Holo\n心得\n雲端加的");
+  expect(prefs().followList).toBe("");
+});
+
+test("取消後別處已經加回來 ⇒ 復原只收卡；名單裡本來就沒有 ⇒ 不存也不跳卡", () => {
+  setPrefs({ followList: "friend" });
+  mount();
+  unfollow("followList", "nobody");
+  expect(card()).toBeNull();
+  expect(applied).toEqual([]);
+  unfollow("followList", "friend");
+  setPrefs({ followList: "other\nfriend" });
+  fireEvent.click(undoButton());
+  expect(card()).toBeNull();
+  expect(prefs().followList).toBe("other\nfriend");
+  expect(applied.length).toBe(1);
 });
 
 test("10 秒後自己收；連續加 ⇒ 換成最新那筆並重新計時", () => {

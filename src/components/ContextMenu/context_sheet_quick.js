@@ -2,7 +2,8 @@
 // 純資料：哪些項目算常用、排序、最多幾顆、什麼時候才收（ContextSheet.jsx 畫）。
 // 項目本身（出現條件、handler、反灰）仍只來自 context_menu_entries.js —— 這裡只重新分組。
 
-// 優先序（前面的先上）。只看這個人／只看原 PO／顯示全部推文是互斥出現的（篩選生效與否）。
+// 優先序（前面的先上）。只看這個人／只看原 PO／顯示全部推文是互斥出現的（篩選生效與否），
+// 加入關注／取消關注也是。
 export const QUICK_ACTION_KEYS = [
   "replyComment",
   "copyComment",
@@ -10,6 +11,7 @@ export const QUICK_ACTION_KEYS = [
   "filterCommentOp",
   "clearCommentFilter",
   "addAuthorFollow",
+  "removeAuthorFollow",
   "addAuthorBlacklist",
 ];
 
@@ -37,6 +39,7 @@ export const QUICK_ACTION_LABEL_KEYS = {
   filterCommentOp: "cmenuShort_filterCommentOp",
   clearCommentFilter: "cmenuShort_clearCommentFilter",
   addAuthorFollow: "cmenuShort_addAuthorFollow",
+  removeAuthorFollow: "cmenuShort_removeAuthorFollow",
   addAuthorBlacklist: "cmenuShort_addAuthorBlacklist",
 };
 

@@ -24,11 +24,11 @@
 | 跳到第一篇未讀 | 當作中性（不算未讀，也不算進「連續已讀」的篇數），所以不會跳到看不到的那篇 |
 | agent `ptt_list_articles` | 不回傳；置底文的 `index` 與 `nextBefore` 照畫面算（`ptt_read_article` 照畫面位置找文章） |
 
-## 加入黑名單後的「復原」
+## 加入黑名單、取消關注後的「復原」
 
-右鍵／長按加入作者或標題黑名單（`ContextMenu#quickAddBlacklist`）之後跳一張小卡（`js/blacklist_undo.js`、`components/BlacklistUndo`），10 秒內可以復原。
+右鍵／長按加入作者或標題黑名單（`ContextMenu#quickAddBlacklist`）、取消關注（`quickRemoveFollow`）之後跳一張小卡（`js/blacklist_undo.js`、`components/BlacklistUndo`），10 秒內可以復原。
 
-- 復原從**目前**的名單刪那一行（`comment_parse#removeBlacklistEntry`）再走同一條存檔管線，不寫回加入前的舊名單：這 10 秒內設定頁、別的分頁、雲端同步的改動要留著。
+- 復原在**目前**的名單上增減那一行（`comment_parse#removeBlacklistEntry`；取消關注是反方向，`restoreBlacklistEntry` 放回原本的鄰居旁邊）再走同一條存檔管線，不寫回先前的舊名單：這 10 秒內設定頁、別的分頁、雲端同步的改動要留著。
 - 連續加好幾筆時卡片換成最新那筆；加關注不跳卡。只改本機顯示，不送鍵。
 
 ## 關注名單（反向黑名單）
@@ -38,7 +38,9 @@ pref `followList`（作者 id，一行一個）／`followTitleList`（標題關�
 - 文章列表：命中的列帶 `data-list-followed`（格線列與手機卡片都帶），`main.css` 在左緣畫一條色條。**黑名單優先**：被黑名單擋掉的列在 `screen_annotations` 已經先 `continue`，不會被標成關注；刪除列不標。
 - 推文：關注的人的 id 格包 `commentByFollow`（`comment_parse#markAuthorId`，`authorIdKind: 'follow'`）。優先序「我」＞原PO＞關注，跟黑名單同時中 ⇒ 照黑名單藏起來。
 - 只看該列自己的文字 ⇒ 逐列獨立，`annotationsAreRowIndependent` 不用改；名單本身進 `annotationsKey`。開關關掉時 `term_view` 給 `null`。
-- 右鍵「加入關注」跟「加入作者黑名單」同一個目標，走同一條存檔管線（`quickAddBlacklist(pttchrome, "followList", …)`）。
+- 右鍵「加入關注」跟「加入作者黑名單」同一個目標，走同一條存檔管線（`quickAddBlacklist(pttchrome, "followList", …)`）；已在名單 ⇒ 同一個位置改給「取消關注」。
+- 右鍵「關注這個標題」跟「加入標題黑名單」同一個目標與小視窗（預填也去掉類型記號），存到 `followTitleList`；已因某個關鍵字被關注 ⇒ 改給「取消關注標題「X」」。X 由 `list_row_filter#titleKeywordHit` 算，跟上色是同一個比對，多個都中時是名單上先列的。
+- 選單上的帳號與加進名單的那一行照畫面上的大小寫（`context_menu_items#displayUserId`；`data-pusher`／`data-list-author` 是比對用的小寫）。
 - 守護：`tests/unit/follow_list.test.js`。
 
 ## 只看關注（P36）

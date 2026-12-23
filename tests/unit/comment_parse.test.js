@@ -23,6 +23,8 @@ import {
   listColRegion,
   appendBlacklistEntry,
   removeBlacklistEntry,
+  restoreBlacklistEntry,
+  blacklistEntryAsWritten,
   parseListArticleNum,
   parseListArticleNumLoose,
   isPinnedListRow,
@@ -304,6 +306,31 @@ describe("removeBlacklistEntry（加入黑名單後的復原）", () => {
   test("append 之後 remove 回到原本的名單", () => {
     expect(removeBlacklistEntry(appendBlacklistEntry("a\nb", "c"), "c")).toBe("a\nb");
   });
+});
+
+describe("restoreBlacklistEntry（取消關注後的復原）", () => {
+  const LISTS = ["b", "a\nb\nc", "b\nc", "a\nb", "a\n  B \n\nc", "a\n\nb\nc", "a\n\nb\n", "x\na\n\n\nB\n\nc\n"];
+  test.each(LISTS)("這段時間沒人動過 ⇒ 整份回到原樣（大小寫、空行、順序）：%j", (before) => {
+    expect(restoreBlacklistEntry(removeBlacklistEntry(before, "b"), "b", before)).toBe(before);
+  });
+  test("加回目前的名單：別處新增、刪除的都留著，位置跟著還在的鄰居", () => {
+    const before = "a\nB\nc\nd";
+    expect(restoreBlacklistEntry("new\na\nc\nd", "b", before)).toBe("new\na\nB\nc\nd");
+    expect(restoreBlacklistEntry("new\nc\nd", "b", before)).toBe("new\nB\nc\nd");
+    expect(restoreBlacklistEntry("d\nnew", "b", before)).toBe("B\nd\nnew");
+    expect(restoreBlacklistEntry("new\n", "b", before)).toBe("new\nB");
+    expect(restoreBlacklistEntry("", "b", before)).toBe("B");
+  });
+  test("別處已經加回來 ⇒ null（不用存）", () => {
+    expect(restoreBlacklistEntry("a\n b", "B", "a\nB")).toBeNull();
+  });
+});
+
+test("blacklistEntryAsWritten：照使用者填的大小寫；整行相同才算", () => {
+  expect(blacklistEntryAsWritten("Holocure\n Holo ", "holo")).toBe("Holo");
+  expect(blacklistEntryAsWritten("Holocure", "holo")).toBeNull();
+  expect(blacklistEntryAsWritten("a\n\nb", "")).toBeNull();
+  expect(blacklistEntryAsWritten(undefined, "a")).toBeNull();
 });
 
 describe("appendBlacklistEntry（快速新增去重 append）", () => {

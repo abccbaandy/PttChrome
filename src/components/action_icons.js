@@ -1,6 +1,7 @@
 import {
   IconBan,
   IconStar,
+  IconStarOff,
   IconListCheck,
   IconChecks,
   IconHeart,
@@ -42,7 +43,10 @@ import {
 export const ACTION_ICONS = {
   addAuthorBlacklist: IconBan,
   addAuthorFollow: IconStar,
+  removeAuthorFollow: IconStarOff,
   addTitleBlacklist: IconBan,
+  addTitleFollow: IconStar,
+  removeTitleFollow: IconStarOff,
   markReadUnread: IconListCheck,
   boardMarkRead: IconChecks,
   boardFavToggle: IconHeart,

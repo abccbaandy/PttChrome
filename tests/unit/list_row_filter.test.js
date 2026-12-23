@@ -2,12 +2,14 @@
 // 列表列照 pttbbs bbs.c#readdoent 的欄位手寫：%7d 序號、空白、type、推文數、日期、作者 %-13.12s、標題。
 import {
   blacklistHit,
+  followHit,
+  titleKeywordHit,
   isHiddenListText,
   hiddenReason,
   listFilterOf,
   filterSummary,
 } from "../../src/js/list_row_filter";
-import { parseBlacklist, parseTitleBlacklist } from "../../src/js/comment_parse";
+import { parseBlacklist, parseListTitleRaw, parseTitleBlacklist } from "../../src/js/comment_parse";
 import { visibleListIndices } from "../../src/js/list_session";
 
 const row = (num, author, title, o = {}) =>
@@ -33,6 +35,23 @@ describe("blacklistHit", () => {
   test("沒有名單／空列 ⇒ null", () => {
     expect(blacklistHit(BOB, null, null)).toBeNull();
     expect(blacklistHit("", parseBlacklist("bob"), [])).toBeNull();
+  });
+});
+
+// 選單的「取消關注標題「X」」手上只有列的標題（data-list-title）：說的關鍵字要跟上色用的同一個。
+describe("titleKeywordHit：與 followHit 同一個答案", () => {
+  test.each([
+    ["Holo\n閒聊", "[閒聊] HOLO 新曲", "holo"],
+    ["閒聊\nHolo", "[閒聊] HOLO 新曲", "閒聊"],
+    ["□ [閒聊", "[閒聊] 早安", "□ [閒聊"],
+    ["抽獎", "[閒聊] 早安", null],
+    ["", "[閒聊] 早安", null],
+  ])("名單 %j、標題 %j ⇒ %j", (list, title, want) => {
+    const text = row(105, "dave", title);
+    const keywords = parseTitleBlacklist(list);
+    expect(titleKeywordHit(parseListTitleRaw(text), keywords)).toBe(want);
+    const hit = followHit(text, new Set(), keywords);
+    expect(hit && hit.keyword).toBe(want);
   });
 });
 

@@ -35,10 +35,16 @@ export function blacklistHit(text, blacklistSet, titleKeywords) {
     if (author && blacklistSet.has(author)) return { by: 'author' };
   }
   if (titleKeywords && titleKeywords.length > 0) {
-    const keyword = matchTitleBlacklist(parseListTitle(text), titleKeywords);
+    const keyword = titleKeywordHit(parseListTitle(text), titleKeywords);
     if (keyword) return { by: 'title', keyword: keyword };
   }
   return null;
+}
+
+// 標題區文字（大小寫不拘）命中的第一個關鍵字，或 null。右鍵選單手上只有列的標題
+// （data-list-title，未去類型記號）時用這支，跟上色（followHit）是同一個比對。
+export function titleKeywordHit(title, titleKeywords) {
+  return matchTitleBlacklist((title || '').toLowerCase(), titleKeywords);
 }
 
 // 關注名單（P33，pref followList／followTitleList）：判準跟黑名單同一套（作者 id 精確、標題

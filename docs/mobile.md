@@ -623,7 +623,7 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
     （`data-position="float"`、`data-float-side`），無拖曳把手（遮罩／返回照樣收）。量不到對象 ⇒ 退回貼底 sheet。
     收起時沿用開著時的位置（退場不跳位）。舊版「對象在下半部就貼頂」離手指一整個畫面遠，已廢。
   - 長按推文時，常用項目收成選單最上面一排圖示鈕（`ContextMenu/context_sheet_quick.js#splitQuickActions`：
-    回覆／複製／只看他／只看原PO（篩選中換「看全部」）／關注／黑名單，依序取前 5 顆，畫面上是短字、完整的字在
+    回覆／複製／只看他／只看原PO（篩選中換「看全部」）／關注（已關注換「取消關注」）／黑名單，依序取前 5 顆，畫面上是短字、完整的字在
     `aria-label`），其餘照舊列在下面，少捲一次。只在有推文項目且 ≥3 顆時收（列表卡片長按的黑名單／關注照舊一列一項）。
     項目本身（出現條件、handler、反灰）仍只來自 `context_menu_entries.js`，這裡只重新分組。守 `context_sheet_quick.test.js`、
     `context_sheet.test.jsx`。

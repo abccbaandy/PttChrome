@@ -3,7 +3,7 @@ import { i18n } from "../../js/i18n";
 import { BLACKLIST_UNDO_ID } from "../../js/blacklist_undo";
 import "./BlacklistUndo.css";
 
-// 加入黑名單後的「復原」小卡（邏輯與計時在 js/blacklist_undo.js，這裡照畫）。
+// 加入黑名單、取消關注後的「復原」小卡（邏輯與計時在 js/blacklist_undo.js，這裡照畫）。
 // 不是 modal：不搶 #t 焦點、不擋打字（事件規則同 WhatsNewCard）。
 const keepFocus = (e) => {
   e.preventDefault();
@@ -16,6 +16,9 @@ const swallow = (e) => {
 const TEXT = {
   blacklist: { title: "blacklistUndo_author", hint: "blacklistUndo_hint" },
   titleBlacklist: { title: "blacklistUndo_title", hint: null },
+  // 關注名單只有「取消」會跳卡（加關注沒有東西會不見）。
+  followList: { title: "blacklistUndo_unfollowAuthor", hint: null },
+  followTitleList: { title: "blacklistUndo_unfollowTitle", hint: null },
 };
 
 export const BlacklistUndoCard = ({ pttchrome }) => {

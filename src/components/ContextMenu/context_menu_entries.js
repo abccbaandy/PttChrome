@@ -43,22 +43,42 @@ export function buildContextMenuEntries(p) {
       (e) => p.onMenuSelect("addAuthorBlacklist", e),
       { disabled: !!p.authorBlacklistExists },
     );
-  // 關注名單（P33）：跟「加入作者黑名單」同一個目標；已在關注 ⇒ 反灰（同上的理由）。
-  if (p.normalEnabled && p.authorBlacklistId && p.authorFollowEnabled)
-    item(
-      "addAuthorFollow",
-      p.authorFollowExists
-        ? `'${p.authorBlacklistId}' ${i18n("cmenu_authorFollowExists")}`
-        : `${i18n("cmenu_addAuthorFollow")} '${p.authorBlacklistId}'`,
-      (e) => p.onMenuSelect("addAuthorFollow", e),
-      { disabled: !!p.authorFollowExists },
-    );
+  // 關注名單（P33）：跟「加入作者黑名單」同一個目標；已在關注 ⇒ 同一個位置改給「取消關注」。
+  if (p.normalEnabled && p.authorBlacklistId && p.followEnabled) {
+    if (p.authorFollowExists)
+      item(
+        "removeAuthorFollow",
+        `${i18n("cmenu_removeAuthorFollow")} '${p.authorBlacklistId}'`,
+        (e) => p.onMenuSelect("removeAuthorFollow", e),
+      );
+    else
+      item(
+        "addAuthorFollow",
+        `${i18n("cmenu_addAuthorFollow")} '${p.authorBlacklistId}'`,
+        (e) => p.onMenuSelect("addAuthorFollow", e),
+      );
+  }
   if (p.normalEnabled && p.titleBlacklistText)
     item(
       "addTitleBlacklist",
       i18n("cmenu_addTitleBlacklist"),
       p.onTitleBlacklistClick,
     );
+  // 關注標題：跟「加入標題黑名單」同一個目標。已經因為某個關鍵字被關注 ⇒ 改給「取消關注」並寫出
+  // 是哪一個（titleFollowKeyword，同時中好幾個時是先列的那個）。
+  if (p.normalEnabled && p.titleBlacklistText && p.followEnabled) {
+    if (p.titleFollowKeyword)
+      item(
+        "removeTitleFollow",
+        i18n("cmenu_removeTitleFollow").replace(
+          "{name}",
+          () => p.titleFollowKeyword,
+        ),
+        (e) => p.onMenuSelect("removeTitleFollow", e),
+      );
+    else
+      item("addTitleFollow", i18n("cmenu_addTitleFollow"), p.onTitleFollowClick);
+  }
   // 「前已讀後未讀」：只在列表好讀模式、右鍵落在有序號的文章列時出現
   // （判定在 list_session.markReadTargetAtRow）。不加確認對話框 ——
   // 原生 PTT 的 prompt 由我們代打，後果只能靠這行字說清楚。
