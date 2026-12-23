@@ -6,6 +6,7 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
+const { waitRectStable } = require('../helpers/layout');
 const { bottomOverlayViolations, floatToolsViolations } = require('../helpers/overlay_guard');
 
 async function feed(page, map, cursor, col) {
@@ -146,7 +147,45 @@ test.describe('底部提示不疊在推文列上', () => {
     expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
-    await card.locator('.blacklistUndoButton').tap();
+    await card.locator('.undoCardButton').tap();
     await expect(card).toHaveCount(0);
+  });
+
+  // 清空水球收件匣的「復原」卡（docs/message-inbox.md）跟黑名單那張同時在：上下排開，都按得到。
+  test('手機：清空水球與黑名單的「復原」卡不互相蓋住，都在推文列上方', async ({ page }) => {
+    await bootOffline(page, ptt, { commentBar: true });
+    await ptt.applyPrefs(page, { enableEasyReadingList: false });
+    await openArticle(page, { full: false });
+    await expect(page.locator('#commentBar')).toBeVisible();
+    // 直接餵收件匣（不經 onData）：水球列會蓋掉第 0 列，畫面就不是文章了。
+    await page.evaluate(() => {
+      const u2b = window.lib.u2bArray;
+      const c = '★'.charCodeAt(0);
+      const ball = String.fromCharCode(u2b[2 * c], u2b[2 * c + 1]);
+      window.__app.messageInbox.noteData('\x1b[1;33;46m' + ball + 'friend01\x1b[0;1;37;45m hello \x1b[m');
+    });
+    await page.locator('[data-inbox-bell]').tap();
+    await page.locator('[data-inbox-clear]').tap();
+    await page.evaluate(() => window.__app.blacklistUndo.show('blacklist', 'fish770130'));
+    const inboxCard = page.locator('#inboxClearUndo');
+    const blackCard = page.locator('#blacklistUndo');
+    await expect(inboxCard).toBeVisible();
+    await expect(blackCard).toBeVisible();
+    const a = await waitRectStable(page, '#blacklistUndo');
+    const b = await waitRectStable(page, '#inboxClearUndo');
+    const bar = await waitRectStable(page, '#commentBar');
+    const width = page.viewportSize().width;
+    expect(a.top + a.height).toBeLessThanOrEqual(b.top);
+    expect(b.top + b.height).toBeLessThanOrEqual(bar.top);
+    expect(a.top).toBeGreaterThanOrEqual(0);
+    for (const r of [a, b]) {
+      expect(r.left).toBeGreaterThanOrEqual(0);
+      expect(r.left + r.width).toBeLessThanOrEqual(width);
+    }
+    await inboxCard.locator('.undoCardButton').tap();
+    await expect(inboxCard).toHaveCount(0);
+    await expect(page.locator('[data-inbox-bell]')).toBeVisible();
+    await blackCard.locator('.undoCardButton').tap();
+    await expect(blackCard).toHaveCount(0);
   });
 });

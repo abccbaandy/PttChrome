@@ -26,7 +26,7 @@
 
 ## 加入黑名單、取消關注後的「復原」
 
-右鍵／長按加入作者或標題黑名單（`ContextMenu#quickAddBlacklist`）、取消關注（`quickRemoveFollow`）之後跳一張小卡（`js/blacklist_undo.js`、`components/BlacklistUndo`），10 秒內可以復原。
+右鍵／長按加入作者或標題黑名單（`ContextMenu#quickAddBlacklist`）、取消關注（`quickRemoveFollow`）之後跳一張小卡（`js/blacklist_undo.js`、`components/BlacklistUndo`，外殼 `components/UndoCard` 與清空水球收件匣共用），10 秒內可以復原。
 
 - 復原在**目前**的名單上增減那一行（`comment_parse#removeBlacklistEntry`；取消關注是反方向，`restoreBlacklistEntry` 放回原本的鄰居旁邊）再走同一條存檔管線，不寫回先前的舊名單：這 10 秒內設定頁、別的分頁、雲端同步的改動要留著。
 - 連續加好幾筆時卡片換成最新那筆；加關注不跳卡。只改本機顯示，不送鍵。

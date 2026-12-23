@@ -758,7 +758,7 @@ test.describe('手機 Phase 4：列表卡片（離線重放）', () => {
     await menu.locator('[data-cmenu="removeTitleFollow"]').tap();
     await expect(menu).toHaveCount(0);
     await expect.poll(allAre(false)).toBe(true);
-    await undoCard.locator('.blacklistUndoButton').tap();
+    await undoCard.locator('.undoCardButton').tap();
     await expect(undoCard).toHaveCount(0);
     await expect.poll(allAre(true)).toBe(true);
     expect(await takeCapture(page)).toBe('');

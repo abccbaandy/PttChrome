@@ -80,6 +80,40 @@ test.describe('水球收件匣', () => {
     expect(errors).toEqual([]);
   });
 
+  test('清空 → 右下角「復原」小卡 → 點了鈴鐺回來，不送鍵；斷線時小卡一起收', async ({ page }) => {
+    await feedBig5(page, waterball('friend01', '七點老地方見'));
+    await feedBig5(page, waterball('friend02', '收到請回'));
+    const inbox = page.locator('#messageInbox');
+    const card = page.locator('#inboxClearUndo');
+    const clear = async () => {
+      await page.locator('[data-inbox-bell]').click();
+      await page.locator('[data-inbox-clear]').click();
+      await expect(inbox).toHaveCount(0);
+      await expect(card).toBeVisible();
+    };
+    await startCapture(page);
+    await expectOnlyFence(
+      page,
+      async () => {
+        await clear();
+        await expect(card).toContainText('已清空 2 則水球');
+        await card.locator('.undoCardButton').click();
+        await expect(card).toHaveCount(0);
+        await page.keyboard.press('x');
+      },
+      'x',
+      '清空與復原都不送鍵，焦點還在終端機（只有對照的 x）'
+    );
+    await page.locator('[data-inbox-bell]').click();
+    await expect(page.locator('.inboxItem .inboxFrom')).toHaveText(['friend02', 'friend01']);
+    await page.locator('[data-inbox-bell]').click();
+
+    await clear();
+    await page.evaluate(() => window.__app.onClose());
+    await expect(card).toHaveCount(0);
+    await expect(inbox).toHaveCount(0);
+  });
+
   const replyOf = (page, from) =>
     page.locator('.inboxItem', { has: page.locator('.inboxFrom', { hasText: from }) }).locator('[data-inbox-reply]');
 

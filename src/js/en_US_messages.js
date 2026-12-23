@@ -221,7 +221,7 @@ export const en_US = {
   "blacklistUndo_unfollowTitle": {
     "message": "Unfollowed title \"{name}\""
   },
-  "blacklistUndo_close": {
+  "undoCard_close": {
     "message": "Close"
   },
   "titleBlacklistModal_confirm": {
@@ -1396,6 +1396,12 @@ export const en_US = {
   },
   "inbox_clear": {
     "message": "Clear"
+  },
+  "inbox_cleared": {
+    "message": "Messages cleared: {count}"
+  },
+  "inbox_cleared_hint": {
+    "message": "You can undo this for {seconds} seconds"
   },
   "inbox_close": {
     "message": "Close"

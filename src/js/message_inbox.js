@@ -4,6 +4,8 @@
 // - 收只看收到的資料、一個 byte 都不送；認不出的格式 ⇒ 不收（畫面照原生顯示）。唯一會
 //   送的是使用者點「回覆」時的 Ctrl+R（見 reply；回別人時會再按幾下換對象，waterball_reply.js）。
 // - 只放記憶體、跟著連線走：斷線清空（App.onClose），不寫 localStorage、不上雲。
+// - 使用者按「清空」後 10 秒內可以復原（clearByUser／undoClear；小卡在 components/InboxClearUndo）。
+//   斷線、關設定、故障停用走 clear()：不留，已經出現的小卡一起收。
 // - 解析：string_util.parseWaterball 的同一組格式（wmsg.c 的水球列、doupdate 的廣播列），
 //   但收件匣**每個 chunk 都解析**（失焦通知那條只在 !appFocused 時跑）。WebSocket 會在
 //   任意位元組切塊 ⇒ 一則水球可能跨兩包：沒收尾的開頭留到下一包再接（carry）。
@@ -17,6 +19,7 @@ import { NEW_MAIL_MARK } from './mobile_app_bar';
 import { i18n } from './i18n';
 import { startWaterballReply } from './waterball_reply';
 import { PAGE_STATE } from './screen_model';
+import { UNDO_MS } from './blacklist_undo';
 
 export const MESSAGE_INBOX_ID = 'messageInbox';
 export const INBOX_LIMIT = 100;
@@ -80,6 +83,22 @@ export function isRepaint(last, msg, now) {
   );
 }
 
+// 復原「清空」：清掉的（held）接在之後才收到的（fresh）後面，兩份都是新的在前。
+// 清空後 ^L 會把還在畫面上的那則當新的再收一次 ⇒ 跟 held 接起來是重畫的不留（同 _noteData 的
+// 去重；新信提示不走重畫去重，每則都是真的又來一封）。held 都看過了（清空鈕在打開的清單裡），
+// 未讀只算 fresh 最新的 unread 則裡留下來的。
+export function mergeCleared(fresh, unread, held) {
+  let items = held;
+  let kept = 0;
+  for (let i = fresh.length - 1; i >= 0; i--) {
+    const it = fresh[i];
+    if (it.kind !== 'mail' && isRepaint(items.find((x) => x.kind === it.kind), it, it.at)) continue;
+    items = [it].concat(items);
+    if (i < unread) kept++;
+  }
+  return { items: items.slice(0, INBOX_LIMIT), unread: kept };
+}
+
 // 清單裡最新一則水球的寄件人（清單新的在前；廣播不算）。
 export function latestSender(items) {
   for (const it of items || []) if (it.kind === 'waterball') return it.from;
@@ -108,7 +127,10 @@ export function MessageInbox(core, opts) {
   this._carry = '';
   this._seq = 0;
   this._mail = false;
-  this._state = { items: [], unread: 0, open: false };
+  // cleared：小卡上的「已清空幾則」，0＝沒有東西可復原（內容在 _held，不進 state）。
+  this._held = [];
+  this._clearTimer = null;
+  this._state = { items: [], unread: 0, open: false, cleared: 0 };
   const buf = core && core.buf;
   const self = this;
   // 故障停用（docs/feature-isolation.md）：settle（新信提示）或 onData（每包解析，經
@@ -179,7 +201,7 @@ MessageInbox.prototype = {
     if (!enabled()) {
       // 使用中途關掉：已收的一起收掉（鈴鐺跟著消失）。
       this._carry = '';
-      if (this._state.items.length) this.clear();
+      this.clear();
       return [];
     }
     const r = scanMessages(this._carry, data);
@@ -230,8 +252,39 @@ MessageInbox.prototype = {
     this.setOpen(!this._state.open);
   },
 
+  // 全部收掉、不能復原（斷線、關設定、故障停用）。
   clear: function() {
+    this._hold([]);
+    if (this._state.items.length) this._set({ items: [], unread: 0, open: false });
+  },
+
+  // 使用者按「清空」：照樣馬上清掉，留一份 UNDO_MS 內可以復原。前一次清空的還沒過期就併在
+  // 一起（重新計時），不會因為再按一次就提早丟掉。
+  clearByUser: function() {
+    const s = this._state;
+    if (!s.items.length) return;
+    const held = mergeCleared(s.items, 0, this._held).items;
     this._set({ items: [], unread: 0, open: false });
+    this._hold(held);
+  },
+
+  undoClear: function() {
+    const held = this._held;
+    if (!held.length) return;
+    this._hold([]);
+    this._set(mergeCleared(this._state.items, this._state.unread, held));
+  },
+
+  // 小卡的 ✕、時間到：放棄復原，現在的清單不動。
+  dismissCleared: function() {
+    this._hold([]);
+  },
+
+  _hold: function(held) {
+    clearTimeout(this._clearTimer);
+    this._held = held;
+    this._clearTimer = held.length ? setTimeout(() => this.dismissCleared(), UNDO_MS) : null;
+    this._set({ cleared: held.length });
   },
 
   // 點一則水球直接回覆：送的就是使用者自己會按的 Ctrl+R（view.sendKeyAsUser，跟真鍵盤

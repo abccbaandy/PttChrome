@@ -98,7 +98,10 @@ export class BlacklistUndo {
   }
 }
 
-/** @param {any} el */
-export function isBlacklistUndoTarget(el) {
-  return !!(el && el.closest && el.closest('#' + BLACKLIST_UNDO_ID));
+/**
+ * 「復原」小卡（黑名單／關注，和水球收件匣清空的那張：同一個元件 UndoCard）。
+ * @param {any} el
+ */
+export function isUndoCardTarget(el) {
+  return !!(el && el.closest && el.closest('.undoCard'));
 }

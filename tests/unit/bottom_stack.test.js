@@ -131,7 +131,7 @@ describe("aboveStackCss／stackClearOf", () => {
     const upload = readFolded("src/components/ImageUpload.css");
     expect(upload.split("bottom: " + aboveStackCss(16) + ";").length - 1).toBe(1);
     expect(upload).not.toMatch(/bottom: calc\(var\(--term-bottom-inset/);
-    const undo = readFolded("src/components/BlacklistUndo/BlacklistUndo.css");
+    const undo = readFolded("src/components/UndoCard/UndoCard.css");
     expect(undo).toContain("bottom: " + aboveStackCss(16) + ";");
   });
 });
