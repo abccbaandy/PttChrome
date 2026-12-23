@@ -523,6 +523,12 @@ export const en_US = {
   "commentBar_listGone": {
     "message": "The comment menu is gone. Nothing was sent."
   },
+  "commentBar_listOfflineSaved": {
+    "message": "Disconnected, nothing was sent. Your text is saved as a draft: reconnect, open a post, then choose long comment."
+  },
+  "commentBar_listLostDraft": {
+    "message": "The comment you were typing before the disconnect is saved as a draft. Open a post, then choose long comment."
+  },
   "commentBar_send": {
     "message": "Post"
   },

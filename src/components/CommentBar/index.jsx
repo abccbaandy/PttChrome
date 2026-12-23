@@ -119,6 +119,12 @@ export const CommentBar = ({ pttchrome }) => {
     setType("push");
   }, [targetKey]);
 
+  // 列表上打的字回報給 bar：目標因為斷線消失時由它存進長推文草稿（上面那條會把輸入框清掉）。
+  useEffect(() => {
+    if (bar && typeof bar.noteListText === "function")
+      bar.noteListText(listMode ? text : "");
+  }, [bar, listMode, text]);
+
   // 禁噓板（列表模式讀到的類型選單沒有 2.）：選著噓就改回推。
   useEffect(() => {
     if (arrowOnly && type !== "arrow") setType("arrow");
@@ -259,9 +265,12 @@ export const CommentBar = ({ pttchrome }) => {
             : r && r.reason === "empty"
               ? null
               : r && r.reason === "disconnected"
-                ? "longPushError_disconnected"
+                ? r.saved
+                  ? "commentBar_listOfflineSaved"
+                  : "longPushError_disconnected"
                 : "commentBar_listGone";
-      if (key) pttchrome.view?.flashListHint?.(i18n(key), 4000);
+      if (key)
+        pttchrome.view?.flashListHint?.(i18n(key), r && r.saved ? 8000 : 4000);
       return;
     }
     if (!pttchrome.openQuickPush) return;

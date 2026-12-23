@@ -523,6 +523,12 @@
   "commentBar_listGone": {
     "message": "畫面已經不是推文選單，這次沒有送出"
   },
+  "commentBar_listOfflineSaved": {
+    "message": "連線已中斷，沒有送出。內容已存成草稿，重新連線後打開文章，按「長推文」就找得回來。"
+  },
+  "commentBar_listLostDraft": {
+    "message": "斷線前打的推文已存成草稿，打開文章按「長推文」就找得回來。"
+  },
   "commentBar_send": {
     "message": "送出"
   },

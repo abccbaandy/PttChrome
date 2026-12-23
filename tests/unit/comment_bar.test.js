@@ -2,6 +2,16 @@
 //   - 探路回來之後直接送，還是退回長推文輸入框（quickPushPlan）；
 //   - 什麼時候出現（只在好讀文章、長推文與本功能都開著、不在安全模式）、畫在哪。
 const prefOverride = vi.hoisted(() => ({}));
+// 斷線時打到一半的字存進長推文草稿 ⇒ 要有 localStorage（node 環境沒有；user_data 讀 window.localStorage）。
+const storage = vi.hoisted(() => {
+  const map = new Map();
+  const localStorage = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => void map.set(k, String(v)),
+    removeItem: (k) => void map.delete(k),
+  };
+  return { map, localStorage };
+});
 vi.mock("../../src/js/pref_storage", async (importOriginal) => {
   const real = await importOriginal();
   return { ...real, readEffectivePrefs: () => ({ ...real.readEffectivePrefs(), ...prefOverride }) };
@@ -23,6 +33,8 @@ import {
   QUICK_PUSH_MAX_SEGMENTS,
 } from "../../src/js/comment_bar";
 import { pushMaxBytes } from "../../src/js/long_push";
+import { readDraft, writeDraft, resetDraftCacheForTests } from "../../src/js/long_push_draft";
+import { i18n } from "../../src/js/i18n";
 import { Event, setListenerErrorPolicy } from "../../src/js/event";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 
@@ -748,6 +760,107 @@ describe("CommentBar 列表模式（P90）", () => {
     expect(h.bar.submitList({ text: "補充", type: "push" })).toMatchObject({ ok: false, reason: "disconnected" });
     expect(h.session.startFromList).not.toHaveBeenCalled();
     expect(h.bar.state).toMatchObject({ visible: true, mode: "list" });
+  });
+
+  describe("斷線讓推文選單消失 ⇒ 打到一半的字進長推文草稿", () => {
+    const LOGIN = "請輸入代號，或以 guest 參觀，或以 new 註冊: ";
+    beforeEach(() => {
+      vi.stubGlobal("localStorage", storage.localStorage);
+      if (typeof window === "undefined") vi.stubGlobal("window", { localStorage: storage.localStorage, innerHeight: 600, addEventListener() {} });
+      storage.map.clear();
+      resetDraftCacheForTests();
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    function open() {
+      const h = makeListCore();
+      h.hints = [];
+      h.core.view.flashListHint = (msg) => h.hints.push(msg);
+      h.core.conn = { id: 1 };
+      h.settle();
+      h.drop = () => (h.core.isConnected = () => false);
+      // 重連：新的連線物件，PTT 畫出登入畫面。
+      h.reconnect = () => {
+        h.core.conn = { id: 2 };
+        h.core.isConnected = () => true;
+        h.paint(LOGIN);
+        h.settle();
+      };
+      return h;
+    }
+
+    test("按過送出：當下就存好（說在哪裡找回），重連後草稿還在、列收起", () => {
+      const h = open();
+      h.bar.noteListText("打了很久的一段");
+      h.drop();
+      expect(h.bar.submitList({ text: "打了很久的一段", type: "push" })).toMatchObject({ reason: "disconnected", saved: true });
+      expect(readDraft()).toBe("打了很久的一段");
+      h.reconnect();
+      expect(h.bar.state).toMatchObject({ visible: false, listTarget: null });
+      expect(readDraft()).toBe("打了很久的一段");
+      expect(h.hints).toEqual([i18n("commentBar_listLostDraft")]);
+    });
+
+    test("沒按送出：重連後第一幀才存，並提示草稿在哪裡", () => {
+      const h = open();
+      h.bar.noteListText("打到一半");
+      h.drop();
+      expect(readDraft()).toBe("");
+      h.reconnect();
+      expect(readDraft()).toBe("打到一半");
+      expect(h.hints).toEqual([i18n("commentBar_listLostDraft")]);
+    });
+
+    test("草稿裡有別的內容 ⇒ 接在後面、不蓋掉；同一段改過再存只換自己那一段", () => {
+      writeDraft("上次沒送完的");
+      const h = open();
+      h.drop();
+      h.bar.noteListText("第一版");
+      h.bar.submitList({ text: "第一版", type: "push" });
+      expect(readDraft()).toBe("上次沒送完的\n第一版");
+      h.bar.noteListText("第二版");
+      h.reconnect();
+      expect(readDraft()).toBe("上次沒送完的\n第二版");
+    });
+
+    test("沒打字 ⇒ 不動草稿、不提示", () => {
+      writeDraft("上次沒送完的");
+      const h = open();
+      h.bar.noteListText("  ");
+      h.drop();
+      h.reconnect();
+      expect(readDraft()).toBe("上次沒送完的");
+      expect(h.hints).toEqual([]);
+    });
+
+    test("沒斷線：選單收了、或自己取消 ⇒ 照舊丟掉，不進草稿", () => {
+      const h = open();
+      h.bar.noteListText("不要了");
+      h.paint("");
+      h.settle();
+      h.paint(MENU);
+      h.settle();
+      h.bar.noteListText("也不要了");
+      h.bar.cancelList();
+      expect(readDraft()).toBe("");
+      expect(h.hints).toEqual([]);
+    });
+
+    test("已經重連、畫面還停在斷線前的選單 ⇒ 送出、取消都不送鍵", () => {
+      const h = open();
+      h.core.conn = { id: 2 };
+      h.core.isConnected = () => true;
+      expect(h.bar.submitList({ text: "補充", type: "push" })).toMatchObject({ ok: false, reason: "disconnected" });
+      expect(h.session.startFromList).not.toHaveBeenCalled();
+      h.bar.cancelList();
+      expect(h.session.dismissListMenu).not.toHaveBeenCalled();
+    });
+
+    test("存不進去（localStorage 被關掉）⇒ 不說已存成草稿", () => {
+      const h = open();
+      vi.stubGlobal("window", { localStorage: null, innerHeight: 600, addEventListener() {} });
+      h.drop();
+      expect(h.bar.submitList({ text: "補充", type: "push" })).toMatchObject({ reason: "disconnected", saved: false });
+    });
   });
 
   test("takesOverListPrompt：推文列接手的那一幀才是 true（手機工具列靠它讓位）", () => {

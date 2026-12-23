@@ -13,6 +13,9 @@
 // （LongPushSession._finish({kind:'done'}) → onSent）。送出失敗／取消都保留，
 // 使用者才有機會把沒送出去的那段救回來。
 //
+// 列表推文列打到一半斷線（comment_bar.js）走 keepInDraft：使用者沒有按「換成這段」⇒ 不可以蓋掉
+// 草稿裡原本的內容，接在後面。
+//
 // 守護 tests/unit/long_push_draft.test.js。
 
 import { readRaw, writeRaw, removeData } from './user_data';
@@ -44,6 +47,22 @@ export function writeDraft(text) {
 
 export function clearDraft() {
   writeDraft('');
+}
+
+/**
+ * 把 text 存進草稿、不蓋掉草稿裡別的內容（有的話接在後面，換一行）。
+ * prev：上一次 keepInDraft 的回傳值。草稿還是那次存的樣子 ⇒ 只換掉那次接上去的那一段
+ * （同一段字改過再存一次，不會兩版都留著）。
+ * 回 { base, whole }；沒有字、或存不進去（localStorage 被關掉）回 null。
+ */
+export function keepInDraft(text, prev) {
+  const mine = typeof text === 'string' ? text : '';
+  if (!mine.trim()) return null;
+  const now = readDraft();
+  const base = prev && prev.whole === now ? prev.base : now;
+  const whole = !base.trim() || base === mine ? mine : base + '\n' + mine;
+  writeDraft(whole);
+  return readDraft() === whole ? { base, whole } : null;
 }
 
 // 只給測試用：模組層的 lastWritten 是 page-lifetime 快取，跨 case 會互相污染。

@@ -10,6 +10,7 @@ import {
   readDraft,
   writeDraft,
   clearDraft,
+  keepInDraft,
   resetDraftCacheForTests,
 } from "../../src/js/long_push_draft";
 
@@ -49,6 +50,36 @@ describe("round-trip", () => {
     resetDraftCacheForTests();
     writeDraft({ a: 1 });
     expect(readDraft()).toBe("");
+  });
+});
+
+describe("keepInDraft：不蓋掉草稿裡別的內容", () => {
+  test("草稿空的 ⇒ 就是這段；已經是同一段 ⇒ 不重複", () => {
+    expect(keepInDraft("這段")).toEqual({ base: "", whole: "這段" });
+    expect(readDraft()).toBe("這段");
+    keepInDraft("這段");
+    expect(readDraft()).toBe("這段");
+  });
+
+  test("有別的內容 ⇒ 接在後面；帶上一次的結果 ⇒ 只換自己那一段", () => {
+    writeDraft("原本的");
+    const first = keepInDraft("第一版");
+    expect(readDraft()).toBe("原本的\n第一版");
+    keepInDraft("第二版", first);
+    expect(readDraft()).toBe("原本的\n第二版");
+  });
+
+  test("之間草稿被使用者改過 ⇒ 不當成自己存的，整份留著接在後面", () => {
+    const first = keepInDraft("第一版");
+    writeDraft("第一版，使用者又補了字");
+    keepInDraft("第二版", first);
+    expect(readDraft()).toBe("第一版，使用者又補了字\n第二版");
+  });
+
+  test("只有空白 ⇒ null，草稿不動", () => {
+    writeDraft("原本的");
+    expect(keepInDraft("  ")).toBeNull();
+    expect(readDraft()).toBe("原本的");
   });
 });
 
