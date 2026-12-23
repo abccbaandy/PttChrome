@@ -101,21 +101,23 @@ test.describe('手機：長按 vs 更多', () => {
     await openArticle(page);
     await page.setViewportSize({ width: 360, height: 740 });
     await waitPreviewsSettled(page);
+    // 不在列上做記號（data-e2e-*）：縮視窗與改名單都會把列整個換掉，記號跟著不見。
     const pusher = await page.evaluate(() => {
       const op = window.__app.view.articleAuthorId();
-      const el = Array.from(document.querySelectorAll('#mainContainer [data-pusher]')).find(
-        (r) => r.getAttribute('data-pusher') !== op && !r.querySelector('a, img')
-      );
+      const seen = new Set();
+      // 他的第一則推文沒有連結與圖片（按在連結上開的是另一組項目）。
+      const el = Array.from(document.querySelectorAll('#mainContainer [data-pusher]')).find((r) => {
+        const id = r.getAttribute('data-pusher');
+        const first = !seen.has(id);
+        seen.add(id);
+        return first && id !== op && !r.querySelector('a, img');
+      });
       return el.getAttribute('data-pusher');
     });
     await ptt.applyPrefs(page, { followList: pusher });
-    await page.evaluate((p) => {
-      Array.from(document.querySelectorAll(`#mainContainer [data-pusher="${p}"]`))
-        .find((r) => !r.querySelector('a, img'))
-        .querySelector('.commentCardText [data-type="bbsline"]')
-        .setAttribute('data-e2e-comment', '1');
-    }, pusher);
-    await rightClickElement(page, '[data-e2e-comment]');
+    const card = `#mainContainer [data-pusher="${pusher}"]`;
+    await expect(page.locator(`${card} .commentByFollow`).first()).toBeVisible();
+    await rightClickElement(page, `${card} .commentCardText [data-type="bbsline"]`);
     const item = page.locator(`${CONTEXT_SHEET} .mobileSheetQuickRow [data-cmenu="removeAuthorFollow"]`);
     await expect(item).toHaveText(await label(page, 'cmenuShort_removeAuthorFollow'));
     await waitDialogSettled(page, CONTEXT_SHEET);
