@@ -52,10 +52,40 @@ const linkCardLimiter = createLimiter(LINK_CARD_CONCURRENCY);
 
 export const of = (src) => Promise.resolve({ src });
 
+// 暫時性失敗（斷網、逾時、對方 5xx／限流）：跟「確定沒有」分開，不能快取成整頁不再試。
+const TRANSIENT = "previewTransient";
+const transientError = (message) =>
+  Object.assign(new Error(message), { [TRANSIENT]: true });
+const isTransientError = (e) => !!(e && e[TRANSIENT]);
+
+// 解析網址用的 API 共用：連不上、回應讀不完、404／410 以外的錯誤碼都算暫時性。
+const fetchJson = (url, label, init) =>
+  fetch(url, { mode: "cors", ...init }).then(
+    (r) => {
+      if (r.status === 404 || r.status === 410)
+        throw new Error(`${label}: not found`);
+      if (!r.ok) throw transientError(`${label}: fetch failed`);
+      return r.json().catch(() => {
+        throw transientError(`${label}: bad response`);
+      });
+    },
+    () => {
+      throw transientError(`${label}: offline`);
+    },
+  );
+
+// 暫時性失敗多久之後才准重新抓。同一條連結會因為重畫、捲遠再捲回來一直來要，
+// 這段時間內照給上次的失敗，不重打 API。
+export const PREVIEW_RETRY_AFTER_MS = 15000;
+const previewRetryAt = new Map();
 const previewRequestCache = new Map();
 // 同一 href 永遠回傳同一個 Promise 參考，讓 <ImagePreviewer>（PureComponent）
 // 在整列重繪（如 pusherHighlight 切換）時 props 穩定、跳過更新，避免 iframe 重掛閃爍。
 export const requestPreview = (href) => {
+  if (Date.now() >= (previewRetryAt.get(href) ?? Infinity)) {
+    previewRetryAt.delete(href);
+    previewRequestCache.delete(href);
+  }
   let p = previewRequestCache.get(href);
   if (p === undefined) {
     p = of(href).then(resolveSrcToImageUrl);
@@ -66,7 +96,10 @@ export const requestPreview = (href) => {
     // 回傳的仍是原 promise，消費端照常收到 reject（state.error 路徑不變）。
     // 預覽卡排到時已經沒人要（STALE）⇒ 這一格作廢，下次捲回來重新排隊（不是「這頁沒有卡」）。
     p.catch((e) => {
-      if (isLinkCardStale(e) && previewRequestCache.get(href) === p) previewRequestCache.delete(href);
+      if (previewRequestCache.get(href) !== p) return;
+      if (isLinkCardStale(e)) previewRequestCache.delete(href);
+      else if (isTransientError(e))
+        previewRetryAt.set(href, Date.now() + PREVIEW_RETRY_AFTER_MS);
     });
     // 「不可預覽」（落到 Default）不進快取：那是**開關當下**的判斷（預覽卡、圖片代理關著時），
     // 快取起來的話之後打開開關，看過的連結要重整頁面才會出卡。重算只是一次 regex 掃描。
@@ -505,7 +538,12 @@ const InlineVideo = React.memo(function InlineVideo({ src, gif }) {
 const IFRAME_BOX = { position: "relative", margin: "0.5em auto" };
 const iframeBoxStyle = (aspect) => {
   if (aspect === "9/16")
-    return { ...IFRAME_BOX, height: "min(80vh, 640px)", aspectRatio: aspect, maxWidth: "100%" };
+    return {
+      ...IFRAME_BOX,
+      height: "min(80vh, 640px)",
+      aspectRatio: aspect,
+      maxWidth: "100%",
+    };
   if (aspect) return { ...IFRAME_BOX, maxWidth: "800px", aspectRatio: aspect };
   return { ...IFRAME_BOX, maxWidth: "800px", height: "450px" };
 };
@@ -537,7 +575,10 @@ const VideoFacade = ({ poster, onPlay }) => {
       )}
       <span className="videoFacadePlay" aria-hidden="true">
         <svg viewBox="0 0 68 48" width="68" height="48">
-          <path d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.3.3 34 .3 34 .3s-21.3 0-26.5 1.4a8.5 8.5 0 0 0-6 6C.1 13 .1 24 .1 24s0 11 1.4 16.3a8.5 8.5 0 0 0 6 6C12.7 47.7 34 47.7 34 47.7s21.3 0 26.5-1.4a8.5 8.5 0 0 0 6-6C67.9 35 67.9 24 67.9 24s0-11-1.4-16.3z" fill="rgba(20,20,20,.8)" />
+          <path
+            d="M66.5 7.7a8.5 8.5 0 0 0-6-6C55.3.3 34 .3 34 .3s-21.3 0-26.5 1.4a8.5 8.5 0 0 0-6 6C.1 13 .1 24 .1 24s0 11 1.4 16.3a8.5 8.5 0 0 0 6 6C12.7 47.7 34 47.7 34 47.7s21.3 0 26.5-1.4a8.5 8.5 0 0 0 6-6C67.9 35 67.9 24 67.9 24s0-11-1.4-16.3z"
+            fill="rgba(20,20,20,.8)"
+          />
           <path d="M27 14v20l18-10z" fill="#fff" />
         </svg>
       </span>
@@ -545,7 +586,12 @@ const VideoFacade = ({ poster, onPlay }) => {
   );
 };
 
-const InlineIframe = React.memo(function InlineIframe({ src, aspect, poster, facade }) {
+const InlineIframe = React.memo(function InlineIframe({
+  src,
+  aspect,
+  poster,
+  facade,
+}) {
   const [loaded, setLoaded] = React.useState(false);
   // 只在掛載時決定一次：開關切換對之後新掛的播放器生效，不把播到一半的收回成縮圖。
   const [showFacade, setShowFacade] = React.useState(
@@ -575,7 +621,13 @@ const InlineIframe = React.memo(function InlineIframe({ src, aspect, poster, fac
         allowFullScreen
         referrerPolicy="origin-when-cross-origin"
         onLoad={() => setLoaded(true)}
-        style={{ position: "absolute", inset: 0, border: "none", width: "100%", height: "100%" }}
+        style={{
+          position: "absolute",
+          inset: 0,
+          border: "none",
+          width: "100%",
+          height: "100%",
+        }}
       />
     </div>
   );
@@ -756,15 +808,13 @@ const imgurAlbumMedia = (link) => {
 const resolveImgurAlbum = (hash) => {
   const clientId =
     IMGUR_CLIENT_IDS[Math.floor(Math.random() * IMGUR_CLIENT_IDS.length)];
-  return fetch(`https://api.imgur.com/3/album/${hash}?client_id=${clientId}`, {
-    mode: "cors",
-    referrerPolicy: "no-referrer",
-  })
-    .then((r) => r.json())
-    .then((j) =>
-      j.data && j.data.images ? j.data.images.map((i) => i.link) : [],
-    )
-    .catch(() => []);
+  return fetchJson(
+    `https://api.imgur.com/3/album/${hash}?client_id=${clientId}`,
+    "imgur album",
+    { referrerPolicy: "no-referrer" },
+  ).then((j) =>
+    j.data && j.data.images ? j.data.images.map((i) => i.link) : [],
+  );
 };
 
 // Ordered most-specific → most-generic. `.find` returns the first matching
@@ -921,18 +971,16 @@ const imageUrlResolvers = [
           nojsoncallback: 1,
         },
       )}`;
-      return fetch(apiURL, { mode: "cors" })
-        .then((r) => r.json())
-        .then((data) => {
-          if (!data.photo) {
-            throw new Error("Not found");
-          }
-          const { farm, server: svr, id, secret } = data.photo;
-          return {
-            type: "image",
-            src: `https://farm${farm}.staticflickr.com/${svr}/${id}_${secret}.jpg`,
-          };
-        });
+      return fetchJson(apiURL, "flickr").then((data) => {
+        if (!data.photo) {
+          throw new Error("Not found");
+        }
+        const { farm, server: svr, id, secret } = data.photo;
+        return {
+          type: "image",
+          src: `https://farm${farm}.staticflickr.com/${svr}/${id}_${secret}.jpg`,
+        };
+      });
     },
   },
   {
@@ -950,16 +998,11 @@ const imageUrlResolvers = [
       // 代理關閉 → 不預覽（reject），**不可**掉回泛用規則，否則又變回破圖。
       if (!endpoint)
         return Promise.reject(new Error("tenor: resolver disabled"));
-      return fetch(endpoint, { mode: "cors" })
-        .then((r) => {
-          if (!r.ok) throw new Error("tenor: resolve failed");
-          return r.json();
-        })
-        .then((json) => {
-          const descriptor = tenorMediaDescriptor(json);
-          if (!descriptor) throw new Error("tenor: no media");
-          return descriptor;
-        });
+      return fetchJson(endpoint, "tenor").then((json) => {
+        const descriptor = tenorMediaDescriptor(json);
+        if (!descriptor) throw new Error("tenor: no media");
+        return descriptor;
+      });
     },
   },
   {
@@ -1007,30 +1050,38 @@ const imageUrlResolvers = [
        同時最多 LINK_CARD_CONCURRENCY 個請求；排到時已經沒人要（捲過去了）就不打，見 link_card.js。 */
     isLinkCard: true,
     test(src) {
-      return !!linkCardSource(src, getImageProxyConfig(), linkPreviewCardOn(), androidCanFetchOg());
+      return !!linkCardSource(
+        src,
+        getImageProxyConfig(),
+        linkPreviewCardOn(),
+        androidCanFetchOg(),
+      );
     },
     request(src) {
       return linkCardLimiter(() => {
         if (!linkCardWanted(src)) throw new Error(LINK_CARD_STALE);
         // APK 認得 'fetchOg' ⇒ https 連結由原生直接抓（不經 Worker），見 link_card.linkCardSource。
-        const source = linkCardSource(src, getImageProxyConfig(), linkPreviewCardOn(), androidCanFetchOg());
+        const source = linkCardSource(
+          src,
+          getImageProxyConfig(),
+          linkPreviewCardOn(),
+          androidCanFetchOg(),
+        );
         if (!source) throw new Error("link-card: disabled");
         const loaded =
           source.kind === "native"
             ? androidFetchOg(src).then((json) => {
-                if (!json) throw new Error("link-card: native failed");
+                if (!json) throw transientError("link-card: native failed");
                 return json;
               })
-            : fetch(source.url, { mode: "cors", referrerPolicy: "no-referrer" }).then((r) => {
-                if (!r.ok) throw new Error("link-card: fetch failed");
-                return r.json();
+            : fetchJson(source.url, "link-card", {
+                referrerPolicy: "no-referrer",
               });
-        return loaded
-          .then((json) => {
-            const descriptor = linkCardDescriptor(json, src);
-            if (!descriptor) throw new Error("link-card: none");
-            return descriptor;
-          });
+        return loaded.then((json) => {
+          const descriptor = linkCardDescriptor(json, src);
+          if (!descriptor) throw new Error("link-card: none");
+          return descriptor;
+        });
       });
     },
   },
