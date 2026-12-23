@@ -31,6 +31,12 @@ class ConnectionService : Service() {
     private lateinit var proxy: LocalWebSocketProxy
     private lateinit var settings: AppSettings
 
+    /**
+     * 已經收掉（[quit]／onDestroy）。收尾時斷線會觸發「連線數變了」，那則更新排在通知移除之後才跑，
+     * 不擋就會再貼一張沒人收的通知。服務還沒銷毀又被 start（馬上再開 App）就恢復。只在主執行緒讀寫。
+     */
+    private var stopped = false
+
     /** MainActivity 綁上時設定：通知的「中斷連線並關閉」要連畫面一起收掉。 */
     var onQuitRequested: (() -> Unit)? = null
 
@@ -55,6 +61,7 @@ class ConnectionService : Service() {
             quit()
             return START_NOT_STICKY
         }
+        stopped = false
         val n = notification(proxy.activeSessions > 0)
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -70,6 +77,7 @@ class ConnectionService : Service() {
      * 「登出並關閉 App」（bridge 'quitApp'，網頁已先走完 PTT 正常登出、server 關了線）。
      */
     fun quit() {
+        stopped = true
         proxy.disconnectAll()
         onQuitRequested?.invoke()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -79,6 +87,7 @@ class ConnectionService : Service() {
     override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
+        stopped = true
         proxy.close()
         super.onDestroy()
     }
@@ -87,6 +96,7 @@ class ConnectionService : Service() {
     fun refreshNotification() = updateNotification(proxy.activeSessions > 0)
 
     private fun updateNotification(connected: Boolean) {
+        if (stopped) return
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(connected))
     }
 
