@@ -43,6 +43,35 @@ describe("座標與 adb 輸出", () => {
   });
 });
 
+describe("dumpsys 解析", () => {
+  test("activeNotificationTexts：只收該套件現在掛著的，歷史紀錄不算", () => {
+    const dump = [
+      "  Notification List:",
+      "    NotificationRecord(0x0a1: pkg=a.b.debug user=UserHandle{0} id=1 tag=null importance=2 key=0|a.b.debug|1|null|10192: Notification(...))",
+      "      extras={",
+      "        android.title=String (PttChrome)",
+      "        android.text=String (未連線)",
+      "    NotificationRecord(0x0a2: pkg=a.b.debug.other user=UserHandle{0} id=1 tag=null)",
+      "        android.text=String (別的 App)",
+      "  mArchive=Archive (1 notification)",
+      "    StatusBarNotification(pkg=a.b.debug user=UserHandle{0} id=1)",
+    ].join("\n");
+    expect(androidEnv.activeNotificationTexts(dump, "a.b.debug")).toEqual(["未連線"]);
+    expect(androidEnv.activeNotificationTexts("", "a.b.debug")).toEqual([]);
+  });
+  test("imeShowRequests：只收叫出鍵盤的那幾筆", () => {
+    const dump = [
+      "    SoftInputShowHideHistory #0:",
+      "      time=2026-12-23 17:37:48.884 (timestamp=82604)",
+      "      reason=SHOW_AUTO_EDITOR_FORWARD_NAV inFullscreenMode=false",
+      "    SoftInputShowHideHistory #1:",
+      "      time=2026-12-23 17:37:50.101 (timestamp=83822)",
+      "      reason=HIDE_SOFT_INPUT inFullscreenMode=false",
+    ].join("\n");
+    expect(androidEnv.imeShowRequests(dump)).toEqual(["2026-12-23 17:37:48.884 SHOW_AUTO_EDITOR_FORWARD_NAV"]);
+  });
+});
+
 describe("classifyReport：0／1／2 的依據", () => {
   const report = (results, extra = {}) => ({
     suites: [{ specs: [{ tests: [{ results }] }] }],

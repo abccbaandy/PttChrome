@@ -13,7 +13,7 @@ const {
   offlineImageProfile,
   waitConnected,
 } = require('../helpers/replay');
-const { toDevicePoint } = require('./android_env');
+const { toDevicePoint, imeShowRequests } = require('./android_env');
 
 const article = findCassette('article');
 
@@ -219,6 +219,8 @@ async function recordKeyboard(page, { toLogcat = false } = {}) {
       ['focus', 'blur'].forEach((t) => window.addEventListener(t, () => log(t)));
       document.addEventListener('visibilitychange', () => log('visibility'));
       window.addEventListener('pttandroid:ime', (e) => log('ime', `=${e.detail.inset}`));
+      window.addEventListener('keydown', (e) => log('keydown', `=${e.key}`), true);
+      if (on) window.__stubWSSent = (s) => log('sent', `=${JSON.stringify(s)}`);
     },
     { tag: KB_LOG, on: toLogcat }
   );
@@ -230,6 +232,10 @@ const keyboardLogcat = (device) =>
       .map((l) => l.slice(at(l) + KB_LOG.length + 1).replace(/", source:.*/, ''));
   });
 const keyboardLog = (page) => page.evaluate(() => window.__kbLog.join('\n')).catch((e) => String(e));
+// 系統叫出鍵盤的每一次（時間＋理由）。
+const imeShows = (device) => device.shell('dumpsys input_method').then((b) => imeShowRequests(String(b)));
+// App 自己的 logcat（tag PttChromeApp）。
+const appLog = (device) => device.shell('logcat -d -v raw -s PttChromeApp:I').then((b) => String(b).split('\n').filter(Boolean));
 // 系統這邊叫出／收起鍵盤的紀錄（含理由，例如 SHOW_AUTO_EDITOR_FORWARD_NAV）。
 const imeHistory = (device) =>
   device.shell('dumpsys input_method').then((b) => {
@@ -309,4 +315,6 @@ module.exports = {
   keyboardLog,
   keyboardLogcat,
   imeHistory,
+  imeShows,
+  appLog,
 };
