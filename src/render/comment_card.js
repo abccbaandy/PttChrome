@@ -485,6 +485,7 @@ export function buildModernCommentCont(o) {
         srow: row,
         class: cx("commentCard", "commentCardCont", {
           mentionsSelf: o.mentionsSelf,
+          justPushed: o.justPushed,
         }),
       },
       [el("span", { class: "commentCardText" }, builder.build())],
