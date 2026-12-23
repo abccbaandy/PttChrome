@@ -21,6 +21,7 @@ import { loadBig5Tables } from "./helpers/load_big5_tables";
 import { setupI18n, i18n } from "../../src/js/i18n";
 import { DEFAULT_PREFS } from "../../src/js/pref_storage";
 import { pushMaxBytes } from "../../src/js/long_push";
+import { PROMPT_PENDING_HINT } from "../../src/js/serialized_op_gate";
 import {
   readDraft,
   writeDraft,
@@ -149,6 +150,24 @@ describe("pttchrome.openLongPushModal 橋接", () => {
       opened = pttchrome.openLongPushModal();
     });
     expect(opened).toBeFalsy();
+  });
+
+  test("PTT 正在等輸入 → 底部推文列按送出：接不下來，提示先完成輸入，字留在草稿", () => {
+    const pttchrome = makePttchrome();
+    pttchrome.buf.isPromptPending = () => true;
+    pttchrome.view = { flashListHint: vi.fn() };
+    pttchrome.longPush.startPreflight = vi.fn(() => false);
+    mount(pttchrome);
+    let sent;
+    act(() => {
+      sent = pttchrome.openQuickPush({ text: "打好的推文", type: "push" });
+    });
+    expect(sent).toBe(false);
+    expect(pttchrome.view.flashListHint).toHaveBeenCalledWith(
+      PROMPT_PENDING_HINT,
+      3000,
+    );
+    expect(readDraft()).toBe("打好的推文");
   });
 
   // 攔截這條沒有「開右鍵選單」那一刻，若沿用開選單時算好的值就會拿到 initialState

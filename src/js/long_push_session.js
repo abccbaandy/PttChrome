@@ -63,7 +63,7 @@ import { recordFor } from './reading_record';
 import { isLiveRepeatPrompt, LIVE_REPEAT_DECLINE } from './open_prompt';
 import { PAGE_STATE } from './screen_model';
 import { holdWireWhile } from './wire_lease';
-import { serializedOpHint } from './serialized_op_gate';
+import { serializedOpHint, promptPendingNow } from './serialized_op_gate';
 import { listPushTarget, listPushFactsOf, sameListPushTarget } from './list_push';
 
 function isLiveScreen(buf) {
@@ -466,6 +466,10 @@ LongPushSession.prototype = {
     // 它剩下的鍵就落在別的畫面上（列表上的 ⏎ 開成別篇）。工具列、右鍵選單、手機「更多」、推文列的
     // Enter 都不經過鍵盤／滑鼠的閘門，只有這裡擋得到。自己這時沒佔線（busy 上面擋掉了）。
     if (serializedOpHint(this._core)) return false;
+    // PTT 正在等使用者輸入（自己在原生畫面打留言、文章裡的 / 搜尋、: 跳行；pageState 黏在文章）：X 會
+    // 打進他的字裡，收尾的 ^C、y⏎ 再把整份草稿放棄掉。startFromList／dismissListMenu 不加這道：
+    // 它們接手的就是 PTT 開著的那個 prompt。
+    if (promptPendingNow({ buf: this._termBuf })) return false;
     this._reset();
     this._armedLost = false;
     this._phase = 'preflight';

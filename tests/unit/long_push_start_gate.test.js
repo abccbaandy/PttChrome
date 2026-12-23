@@ -7,6 +7,18 @@ import { DeepLinkController } from "../../src/js/deep_link_controller";
 import { LongPushSession } from "../../src/js/long_push_session";
 import { serializedOpHint } from "../../src/js/serialized_op_gate";
 import { acquireWire } from "../../src/js/wire_lease";
+import { loadBig5Tables } from "./helpers/load_big5_tables";
+import {
+  harness,
+  ROWS,
+  ARTICLE_FOOTER,
+  MODERN_INPUT,
+  MODERN_GIVE_UP,
+  modernInputRows,
+  modernAreaRows,
+} from "./helpers/long_push_harness";
+
+beforeAll(() => loadBig5Tables());
 
 const STATUS =
   "  瀏覽 第 1/2 頁 ( 45%)  目前顯示: 第 1~23 行  (y)回應(X%)推文(h)說明(←)離開 ";
@@ -154,5 +166,44 @@ describe("線路被別的序列佔著", () => {
     h.drain();
     expect(h.push.startPreflight({})).toBe(true);
     expect(h.ptt.wire.length).toBeGreaterThan(0);
+  });
+});
+
+// 使用者自己在原生畫面按出來的 prompt：探路的 X 會打進他正在打的內容，收尾的 ^C、y⏎ 再把草稿放棄掉。
+describe("PTT 正在等使用者輸入", () => {
+  const typing = (lastRow, over) => {
+    const h = harness();
+    h.settle(lastRow, over);
+    h.setPrompt(true);
+    return h;
+  };
+
+  test("多行留言打到一半 ⇒ 不送任何鍵", () => {
+    const h = typing(" 留言 ", modernAreaRows());
+    const started = h.session.startPreflight({});
+    if (started) {
+      h.settle(" 留言 ", modernAreaRows()); // X 打進草稿
+      h.settle(MODERN_GIVE_UP); // ^C ⇒ 有字，問要不要放棄
+    }
+    expect(h.sent).toEqual([]);
+    expect(started).toBe(false);
+  });
+
+  test("單行留言打到一半 ⇒ 不送任何鍵", () => {
+    const h = typing(MODERN_INPUT + "打到一半的留言", modernInputRows());
+    const started = h.session.startPreflight({});
+    if (started) h.settle(MODERN_INPUT + "打到一半的留言X", modernInputRows());
+    expect(h.sent).toEqual([]);
+  });
+
+  test("文章裡開著 / 搜尋（底列狀態列還在）⇒ 不送任何鍵；搜尋結束後照常探路", () => {
+    const h = typing(ARTICLE_FOOTER, {
+      rows: { [ROWS - 2]: "[搜尋] 關鍵字: abc" },
+    });
+    expect(h.session.startPreflight({})).toBe(false);
+    expect(h.sent).toEqual([]);
+    h.setPrompt(false);
+    expect(h.session.startPreflight({})).toBe(true);
+    expect(h.sent).toEqual(["X"]);
   });
 });
