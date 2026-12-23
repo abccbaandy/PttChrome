@@ -27,6 +27,9 @@ const {
   sentText,
   imeShown,
   leaveAndReturn,
+  recordKeyboard,
+  keyboardLog,
+  imeHistory,
 } = require('./screen');
 
 // 左鍵關掉：真 tap 落在終端機上時不可以自己送鍵（左側退出帶、邊緣翻頁）。
@@ -203,8 +206,11 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
 
   // 殼的視窗是 adjustResize：Android 在「往前進到這個視窗」時，只要有焦點的 View 說自己是
   // 文字輸入（WebView 不看 inputmode="none"），就會自己把鍵盤叫出來（docs/mobile.md「切出去再回來」）。
+  // 網頁擋不擋得住要看離開前後有沒有出幀 ⇒ 連做幾次，其中幾次讓主執行緒忙到離開前一定出不了幀、
+  // 幾次切出去馬上切回。判準：取樣（約 0.4 秒一次）中不可以連兩次都開著、最後三次一定要是關的
+  // ——系統真的叫了鍵盤、網頁馬上收掉的那一瞬間可以被拍到一次，停在畫面上不行。
   test('鍵盤沒開著時切出 App 再回來：鍵盤不會自己跳出來；接著按 ⌨ 一次就叫得出來', async ({ apk }) => {
-    test.setTimeout(150000);
+    test.setTimeout(240000);
     const { device, page } = apk;
     await openScreen(page, PREFS, { reload: true });
     await recordTouches(page);
@@ -213,12 +219,35 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
     expect(await imeShown(device)).toBe(false);
 
     const inFront = () => resumedPackage(device).then((p) => p === apk.pkg);
-    const seen = await leaveAndReturn(device, {
-      component: apk.activity,
-      away: () => inFront().then((x) => !x),
-      back: inFront,
-    });
-    expect(seen, '回來之後鍵盤自己跳出來').not.toContain(true);
+    const rounds = [
+      { name: '一般' },
+      { name: '主執行緒忙', busyMs: 1500 },
+      { name: '馬上切回', quick: true },
+      { name: '一般' },
+      { name: '主執行緒忙', busyMs: 1500 },
+      { name: '馬上切回', quick: true },
+      { name: '一般' },
+    ];
+    const bad = [];
+    for (const [i, round] of rounds.entries()) {
+      await recordKeyboard(page, round.busyMs);
+      const seen = await leaveAndReturn(device, {
+        component: apk.activity,
+        away: () => inFront().then((x) => !x),
+        back: inFront,
+        quick: round.quick,
+      });
+      console.log(`[android] 第 ${i + 1} 次切出再回來（${round.name}）：${JSON.stringify(seen)}`);
+      const stuck = seen.slice(-3).includes(true) || seen.some((v, k) => v && seen[k + 1]);
+      if (stuck) {
+        bad.push(`第 ${i + 1} 次（${round.name}）${JSON.stringify(seen)}\n網頁：\n${await keyboardLog(page)}\n系統：\n${await imeHistory(device)}`);
+      }
+      // 下一輪從「焦點在 #t、鍵盤關著」開始（這一輪紅了也一樣，後面幾輪才各自作數）。
+      if (await imeShown(device)) await keyevent(device, 'KEYCODE_BACK');
+      await expect.poll(() => imeShown(device), { timeout: 10000 }).toBe(false);
+      await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('t');
+    }
+    expect(bad.join('\n\n'), '回來之後鍵盤自己跳出來').toBe('');
 
     // 焦點回到 #t（實體鍵盤打得了字），鍵盤鈕照常。
     await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('t');
