@@ -785,6 +785,29 @@ describe("AidNavigation 返回", () => {
     );
   });
 
+  test("從首頁儀表板點文章（startExternal）⇒ 落地或失敗都把面板的捲動位置交回去，onEnd 照叫", () => {
+    const anchor = { kind: "home", key: "later:test/1aaaaaaa", offset: -5, scrollTop: 900 };
+    const go = () => {
+      const h = withListRecord(makeHarness(), null);
+      h.core.homeDashboard = { readingPosition: () => anchor, requestViewportRestore: vi.fn() };
+      h.termBuf.rowTexts = MAIN_MENU_SCREEN;
+      h.onEnd = vi.fn();
+      h.nav.startExternal("1gIeu-3A", "Gossiping", h.onEnd);
+      expect(h.core.homeDashboard.requestViewportRestore).not.toHaveBeenCalled();
+      return h;
+    };
+    const ok = go();
+    settle(ok.queue, facts("clean-list", { boardName: "gossiping" }));
+    settle(ok.queue, facts("clean-list", { boardName: "gossiping", cursorRowNum: 42, curY: 10 }));
+    settle(ok.queue, facts("article"));
+    expect(ok.core.homeDashboard.requestViewportRestore).toHaveBeenCalledWith(anchor);
+    expect(ok.onEnd).toHaveBeenCalledWith({ ok: true });
+    const bad = go();
+    bad.nav._fail("x");
+    expect(bad.core.homeDashboard.requestViewportRestore).toHaveBeenCalledWith(anchor);
+    expect(bad.onEnd.mock.calls[0][0].ok).toBe(false);
+  });
+
   test("deep link 從主功能表帶進來（沒有列表紀錄）⇒ 照舊沒有返回", () => {
     const h = withListRecord(makeHarness(), null);
     h.termBuf.rowTexts = MAIN_MENU_SCREEN;

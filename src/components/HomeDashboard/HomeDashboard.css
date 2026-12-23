@@ -140,7 +140,8 @@
   white-space: nowrap;
 }
 
-.homeWhatsNewAll {
+.homeWhatsNewAll,
+.homeShowAll {
   margin-top: 4px;
   border-color: transparent;
   background: none;
@@ -153,6 +154,7 @@
   align-items: center;
   gap: 10px;
   margin-bottom: 8px;
+  scroll-margin-top: 8px;
 }
 
 .homeSectionHead h3 {
@@ -172,6 +174,11 @@
 
 .homeStatus {
   flex: 1 1 auto;
+  font-size: 12px;
+  color: #888;
+}
+
+.homeArticleCount {
   font-size: 12px;
   color: #888;
 }

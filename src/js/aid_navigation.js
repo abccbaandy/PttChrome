@@ -705,8 +705,13 @@ AidNavigation.prototype = {
   startExternal: function(aid, board, onEnd, opts) {
     if (this.active) return false;
     if (!aid || !board) return false;
-    this._onRunEnd = onEnd || null;
-    const bm = recordFor(this._core).begin('deep-link-jump', this._ctx());
+    const rr = recordFor(this._core);
+    const bm = rr.begin('deep-link-jump', this._ctx());
+    // 收尾交回閱讀紀錄：從首頁儀表板出發的，回到首頁時捲回原處（其餘畫面的決策都是不動）。
+    this._onRunEnd = function(result) {
+      rr.end(bm, result.ok ? 'done' : 'fail');
+      if (onEnd) onEnd(result);
+    };
     this._history.beginJump(externalOriginAnchor(bm, board), { board: board, aid: aid });
     this._hint('跳至 #' + aid + ' (' + board + ')…', PROGRESS_HINT_MS);
     const run = makeRun({ board: board, kind: 'aid', aid: aid }, 'forward');

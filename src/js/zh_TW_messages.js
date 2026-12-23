@@ -1738,6 +1738,15 @@
   "home_unread": {
     "message": "有新文章"
   },
+  "home_articleCount": {
+    "message": "{n} 篇"
+  },
+  "home_showAllArticles": {
+    "message": "看全部 {n} 篇"
+  },
+  "home_collapseArticles": {
+    "message": "收起"
+  },
   "home_hint": {
     "message": "直接打字照常操作主功能表（按任何鍵會切回原生畫面）"
   },
