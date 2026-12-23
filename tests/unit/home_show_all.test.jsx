@@ -4,7 +4,8 @@
 //   1. 存了 23 篇只看得到 8 篇、畫面沒說還有更多；
 //   2. 離開首頁再回來展開狀態不見、或捲動位置跑掉（同一篇在兩區都有時跑到另一區）；
 //   3. 長清單收起後人被丟到別區，看不到剛才那一區的標題；
-//   4. 跟「復原」列一起時：篇數把刪掉的也算進去、按鈕先消失害下面的列跳動。
+//   4. 跟「復原」列一起時：篇數把刪掉的也算進去、按鈕先消失害下面的列跳動；
+//   5. 點的是視窗頂端那顆「最近去過的看板」：它排到最前面，捲動位置跟著跳上去。
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { HomeDashboard } from "../../src/components/HomeDashboard";
 import { applyHomeAnchor, homeAnchorOf } from "../../src/js/home_dashboard";
@@ -36,7 +37,7 @@ const article = (src, i) => q(`[data-home-articles="${src}"] [data-home-article=
 const topOf = (el) => el.getBoundingClientRect().top - root().getBoundingClientRect().top;
 
 // 三區各 n 篇（新的在前：第 0 篇最新），同樣的文章三區都有。
-function mount({ later = 0, saved = 0, recent = 0 }) {
+function mount({ later = 0, saved = 0, recent = 0, boards = [] }) {
   const items = (n) =>
     Array.from({ length: n }, (_, i) => ({ board: "Test", aid: aidOf(i), title: "第 " + i + " 篇", at: 1000 - i }));
   const store = new Map([
@@ -57,7 +58,7 @@ function mount({ later = 0, saved = 0, recent = 0 }) {
   const listeners = new Set();
   let pending = null;
   const home = {
-    state: { visible: true, fetching: false, boards: null, savedAt: null, recents: [], newMail: false },
+    state: { visible: true, fetching: false, boards: null, savedAt: null, recents: boards, newMail: false },
     onChange(fn) {
       listeners.add(fn);
       fn(home.state);
@@ -84,7 +85,11 @@ function mount({ later = 0, saved = 0, recent = 0 }) {
     if (during) act(during);
     show(true);
   };
-  return { articles, leaveAndReturn };
+  // 進了一個看板：它排到「最近去過的看板」最前面。
+  const visitBoard = (name) => {
+    home.state = { ...home.state, recents: [name, ...home.state.recents.filter((b) => b !== name)] };
+  };
+  return { articles, leaveAndReturn, visitBoard };
 }
 
 test("8 篇 ⇒ 有總數、沒有「看全部」；9 篇 ⇒ 列 8 篇＋「看全部 9 篇」", () => {
@@ -142,6 +147,40 @@ test("最近讀過：讀了下面那一篇 ⇒ 視窗頂端那一列不動", () 
   root().scrollTop += topOf(article("recent", 10));
   leaveAndReturn(() => articles.noteRead({ board: "Test", aid: aidOf(13), title: "第 13 篇" }));
   expect(topOf(article("recent", 10))).toBeCloseTo(0, 0);
+});
+
+describe("最近去過的看板：點的就是視窗頂端那一顆（回來時它排到最前面）", () => {
+  const BOARDS = Array.from({ length: 12 }, (_, i) => "Board" + String(i).padStart(2, "0"));
+  const chip = (name) => q(`[data-home-recent="${name}"]`);
+  // 一列兩顆、下面有一長串文章 ⇒ 看板鈕那幾列捲得到視窗頂端。
+  const setup = (boards) => {
+    const m = mount({ later: 60, recent: 60, boards });
+    click(button("later"));
+    click(button("recent"));
+    const style = document.createElement("style");
+    style.textContent = "[data-home-recents]{display:grid!important;grid-template-columns:1fr 1fr}";
+    root().parentNode.appendChild(style);
+    return m;
+  };
+
+  test("其餘各顆停在原處，不跟著跳到清單開頭", () => {
+    const { leaveAndReturn, visitBoard } = setup(BOARDS);
+    root().scrollTop += topOf(chip("Board06"));
+    expect(topOf(chip("Board08"))).toBeGreaterThan(0);
+    const before = topOf(chip("Board08"));
+    leaveAndReturn(() => visitBoard("Board06"));
+    expect(topOf(chip("Board06"))).toBeLessThan(0);
+    expect(topOf(chip("Board08"))).toBeCloseTo(before, 0);
+  });
+
+  test("是清單最後一顆 ⇒ 下面那一區停在原處", () => {
+    const { leaveAndReturn, visitBoard } = setup(BOARDS.slice(0, 11));
+    root().scrollTop += topOf(chip("Board10"));
+    const before = topOf(article("later", 0));
+    leaveAndReturn(() => visitBoard("Board10"));
+    expect(topOf(chip("Board10"))).toBeLessThan(0);
+    expect(topOf(article("later", 0))).toBeCloseTo(before, 0);
+  });
 });
 
 test("收起：標題在視窗上面 ⇒ 捲回看得到；標題看得到 ⇒ 不動", () => {

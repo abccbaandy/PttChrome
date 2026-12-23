@@ -300,22 +300,28 @@ export function homeAnchorOf(container) {
     if (r.bottom > top + 1) {
       record.key = anchorKeyOf(items[i]);
       record.offset = r.top - top;
-      if (anchorKindOf(items[i]) === 'read') record.rows = readRowsFrom(container, items[i], top);
+      if (REORDERED_KINDS.includes(anchorKindOf(items[i]))) record.rows = rowsFrom(items, i, top);
       return record;
     }
   }
   return record;
 }
 
-// 最近讀過：讀完的那篇會排到最前面。頂端那一列剛好就是點進去的那篇時，跟著它就跳到清單開頭
-// ⇒ 連同它下面的各列一起記，還原時用第一個沒往前移的（別人排到前面只會讓它往後移）。
-function readRowsFrom(container, el, top) {
-  const all = Array.from(container.querySelectorAll(kindSelector('read')));
-  return all.slice(all.indexOf(el)).map((x, i) => ({
-    key: anchorKeyOf(x),
-    offset: x.getBoundingClientRect().top - top,
-    index: all.indexOf(el) + i
-  }));
+// 最近讀過、最近去過的看板：點進去的那個會排到最前面。頂端剛好就是它時，跟著它就跳到清單開頭
+// ⇒ 連同它後面的各個一起記，還原時用第一個沒往前移的（別人排到前面只會讓它往後移）。它是清單
+// 最後一個時後面沒有同類可用 ⇒ 再記緊接的下一區第一個（沒有 index：別區不會跟著重排）。
+const REORDERED_KINDS = ['read', 'recent'];
+function rowsFrom(items, at, top) {
+  const all = Array.from(items);
+  const kind = anchorKindOf(all[at]);
+  const first = all.findIndex((x) => anchorKindOf(x) === kind);
+  const rows = [];
+  for (let i = at; i < all.length; ++i) {
+    const row = { key: anchorKeyOf(all[i]), offset: all[i].getBoundingClientRect().top - top };
+    if (anchorKindOf(all[i]) !== kind) return rows.concat(row);
+    rows.push(Object.assign(row, { index: i - first }));
+  }
+  return rows;
 }
 
 // 認不出（那張卡片不在了）⇒ 不動，回 false。key 為 null ＝ 量的時候還在卡片之上
@@ -326,10 +332,11 @@ export function applyHomeAnchor(container, record) {
     container.scrollTop = record.scrollTop || 0;
     return true;
   }
-  const read = record.rows ? Array.from(container.querySelectorAll(kindSelector('read'))) : [];
+  const kind = record.key.slice(0, record.key.indexOf(':'));
+  const group = record.rows ? Array.from(container.querySelectorAll(kindSelector(kind))) : [];
   for (const c of record.rows || [record]) {
     const el = container.querySelector(anchorSelector(c.key));
-    if (!el || (record.rows && read.indexOf(el) < c.index)) continue;
+    if (!el || (c.index != null && group.indexOf(el) < c.index)) continue;
     container.scrollTop +=
       el.getBoundingClientRect().top - container.getBoundingClientRect().top - (c.offset || 0);
     return true;

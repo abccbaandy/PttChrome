@@ -13,7 +13,7 @@
 | 文章 | `board`、`lineIndex`（文章的絕對列索引＋列內比例）、`atBottom`、`easy`（好讀或原生 pmore） | `term_view.currentLineIndex`：量節點，所以圖片／預覽高度、手機換行版面、收起的列都算對。反向讀取（End）未接合時 tail 的 srow 換算成 `tailStartLine-1+(srow-J)`：消費端都是從頭重讀後才還原 |
 | 文章列表 | `board`（看板身分鍵）、`mode`（`plain`／`select`）、`topNum` 或 `topPinnedKey`、`scrollFrac`（px）、`cursorNum` | `list_session.readingPosition`：視口在 DOM 上就從 scrollTop 現場換算（不改欄位），否則用 session 的錨；idle 時回原生列表的身分 |
 | 看板列表 | `variant`、`topNum`、`scrollFrac`、`cursorNum` | `board_list_session.readingPosition` |
-| 首頁儀表板 | `key`（面板頂端那張卡片：`board:<板>`／`recent:<板>`，或那一列文章：`later:`／`read:`／`saved:<板>/<AID>`）、`offset`（它離面板上緣幾 px）、`scrollTop`；`read:` 另帶 `rows`（它和下面各列的 key／offset／index：讀完的那篇會排到最前面，還原時用第一個沒往前移的） | `home_dashboard.readingPosition`：面板畫著才有；不切原生，不凍結 |
+| 首頁儀表板 | `key`（面板頂端那張卡片：`board:<板>`／`recent:<板>`，或那一列文章：`later:`／`read:`／`saved:<板>/<AID>`）、`offset`（它離面板上緣幾 px）、`scrollTop`；`read:`／`recent:` 另帶 `rows`（它和後面各個的 key／offset／index，加上緊接的下一區第一個：點進去的那個會排到最前面，還原時用第一個沒往前移的） | `home_dashboard.readingPosition`：面板畫著才有；不切原生，不凍結 |
 
 `mode`：底列 caption 是「系列文章」或「文摘列表」時為 `select`（MODE_SELECT／MODE_DIGEST，獨立的編號空間，見 `docs/pttbbs-screen-protocol.md` §8）。舊版 caption 一律是「文章選讀」，分不出來，當成 `plain`（已知限制，與重新整理相同）。
 
