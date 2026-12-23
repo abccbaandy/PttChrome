@@ -42,10 +42,16 @@ export const SHEET_DISMISS_DRAG_PX = 80;
 export const SHEET_DARK_VARS_ID = "mobileSheetDarkVars";
 export function sheetDarkVarsCss(theme) {
   const { dark } = defaultCssVariablesResolver(theme);
-  return convertCssVariables({ variables: {}, dark, light: {} }, ".mobileSheet");
+  return convertCssVariables(
+    { variables: {}, dark, light: {} },
+    ".mobileSheet",
+  );
 }
 function ensureSheetDarkVars(theme) {
-  if (typeof document === "undefined" || document.getElementById(SHEET_DARK_VARS_ID))
+  if (
+    typeof document === "undefined" ||
+    document.getElementById(SHEET_DARK_VARS_ID)
+  )
     return;
   const style = document.createElement("style");
   style.id = SHEET_DARK_VARS_ID;
@@ -93,10 +99,14 @@ export const MobileSheet = ({
   }, [pttchrome, opened, onClose]);
 
   useEffect(() => {
-    if (!opened) setDrag(0);
+    if (opened) return;
+    // 拖到一半被別的路徑收起（系統返回）：把手卸下後收不到放開的事件。
+    startY.current = null;
+    setDrag(0);
   }, [opened]);
 
   const onPointerDown = useCallback((e) => {
+    if (e.button !== 0) return; // 觸控的 button 也是 0
     startY.current = e.clientY;
     if (e.currentTarget.setPointerCapture)
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -116,6 +126,12 @@ export const MobileSheet = ({
     [onClose],
   );
 
+  // 手勢被系統接走不是使用者放開 ⇒ 彈回，不收。
+  const onPointerCancel = useCallback(() => {
+    startY.current = null;
+    setDrag(0);
+  }, []);
+
   const handle = (
     <div
       className="mobileSheetHandle"
@@ -123,7 +139,7 @@ export const MobileSheet = ({
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerEnd}
+      onPointerCancel={onPointerCancel}
     >
       <span />
     </div>

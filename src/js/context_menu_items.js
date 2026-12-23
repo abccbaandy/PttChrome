@@ -9,6 +9,7 @@
 import { formatArticleCode } from "./article_link_target";
 import { buildDeepLink } from "./deep_link";
 import { articleUrl } from "./article_tools";
+import { stripListTitleMark } from "./comment_parse";
 
 // 右鍵當下要畫哪一組選項。
 //
@@ -162,9 +163,11 @@ export function shouldClearTouchSelection({ mobile, touch, selectMode }) {
 //     兩個選項就都不出現（使用者回報）。
 //   否則（桌機 80 欄格線）：region（comment_parse.listColRegion）分作者欄／標題區。
 // 刪除列沒有作者、標題是空字串 ⇒ 該項為 null（不出現）。
+// 標題去掉開頭的類型記號（□／R:／轉…）：這是黑名單關鍵字的預填，比對是「標題包含關鍵字」，
+// 帶著記號的話從原文加入就擋不到回文與轉錄。
 export function listBlacklistTargets({ cards, region, listAuthor, listTitle }) {
   const author = listAuthor || null;
-  const title = listTitle || null;
+  const title = stripListTitleMark(listTitle) || null;
   if (cards) return { author, title };
   return {
     author: region === "author" ? author : null,

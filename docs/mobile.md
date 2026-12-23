@@ -228,6 +228,10 @@ PTT 問「選一個」時，底部導覽上方浮出可點選項（`MobileToolba
 - pref `showMergeCaptionButton`／`showLightsOnButton`（預設 true，增強分頁）→ `enhance.mergeCaptionButton`／`lightsButton`。
   關掉時 `screen.js#update` 還原效果（合併狀態、軌 A）；軌 B（已切純文字）要送鍵，按鈕保留到使用者切回。
 
+**自己做拖曳的浮層**（「⋯」、輸入小幫手 `InputHelperModal`、`MobileSheet` 把手、`ArticleNav`、`ListFastScroll`）共同規則：
+只收主鍵（`e.button === 0`，觸控也是 0）；`pointercancel` 也要收尾且**之後不會有 click**；拖到一半元件消失時放開的事件收不到，
+要自己清狀態。可以自由擺的那兩個，可用範圍取 `mobile_layout.floatVerticalBounds`（扣掉 App Bar 與底部導覽）。
+
 ## 設定頁窄版（`PrefModal.jsx` `PREF_NARROW_QUERY` = max-width 640px）
 
 看視窗寬、不看 App 的 mobile 旗標（桌機拉窄同樣適用）。`fullScreen`＋content class `PrefModal--narrow`；標題移到 Modal header；「重設」移到右欄最底。

@@ -147,6 +147,26 @@ export function clampFloatPos(pos, { vw, vh, w, h }, defaults) {
   };
 }
 
+// 可以自由擺的浮層能用的上下範圍（視窗座標 px）：桌機＝整個視窗；手機扣掉頂部 App Bar 與
+// 底部導覽（它們疊在浮層上面，進去就按不到）。數值取 App._onVisualViewport 寫的 CSS 變數。
+export function floatVerticalBounds(win = window) {
+  const doc = win.document;
+  if (!doc.body.classList.contains('mobile-layout')) return { top: 0, bottom: win.innerHeight };
+  const px = (name) => parseFloat(doc.documentElement.style.getPropertyValue(name)) || 0;
+  return {
+    top: MOBILE_APPBAR_PX + px('--safe-top'),
+    bottom: win.innerHeight - px('--term-bottom-inset')
+  };
+}
+
+// 把以左上角定位的面板（w×h）夾進範圍內。放不下時對齊左上：標題列與關閉鈕在上面。
+export function clampPanelPos(pos, { vw, top, bottom, w, h }) {
+  return {
+    top: Math.max(top, Math.min(pos.top, bottom - h)),
+    left: Math.max(0, Math.min(pos.left, vw - w))
+  };
+}
+
 // storage 注入（測試用）；沒給＝window.localStorage。私密視窗／封鎖網站資料時存取會
 // throw ⇒ 一律退回預設位置，不影響功能（user_data 讀不到回 null）。
 export function loadFloatPos(defaults, storage) {

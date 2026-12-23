@@ -1,4 +1,10 @@
-import { useState, useCallback, useRef } from "react";
+import {
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+} from "react";
 import {
   Paper,
   Tabs,
@@ -13,6 +19,7 @@ import {
 import cx from "classnames";
 
 import { i18n } from "../../js/i18n";
+import { clampPanelPos, floatVerticalBounds } from "../../js/mobile_layout";
 import "./InputHelperModal.css";
 
 // 顏色預覽方塊。核心渲染鏈 2026-08 去 React 化後 <ColorSpan> 不再存在（純 JS 版在
@@ -660,32 +667,77 @@ export const InputHelperModal = ({
   );
 
   // 拖曳：位置存 state（React 控制 inline top/left → re-render 不會跑位），只從
-  // 標題列拖動。pointerdown 後掛 window 監聽追蹤位移，pointerup 卸載。
+  // 標題列拖動。pointerdown 後掛 window 監聽追蹤位移，pointerup／pointercancel 卸載。
+  // 不用 setPointerCapture：關閉鈕在標題列裡，capture 會把它的 click 改派給標題列。
+  // 位置一律夾在看得到的範圍內（moveTo），面板跑到畫面外就按不到關閉鈕。
   const [pos, setPos] = useState({ top: 80, left: 360 });
-  const dragRef = useRef(null);
-  const onHeaderPointerDown = useCallback((e) => {
-    e.preventDefault();
-    dragRef.current = { x: e.clientX, y: e.clientY };
-    const onMove = (ev) => {
-      window.getSelection().removeAllRanges();
-      setPos((p) => ({
-        top: p.top + (ev.clientY - dragRef.current.y),
-        left: p.left + (ev.clientX - dragRef.current.x),
-      }));
-      dragRef.current = { x: ev.clientX, y: ev.clientY };
+  const panelRef = useRef(null);
+  const endDragRef = useRef(null);
+  const moveTo = useCallback((next) => {
+    const el = panelRef.current;
+    if (!el) return;
+    const box = {
+      ...floatVerticalBounds(),
+      vw: window.innerWidth,
+      w: el.offsetWidth,
+      h: el.offsetHeight,
     };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    setPos((p) => {
+      const q = clampPanelPos(next || p, box);
+      return q.top === p.top && q.left === p.left ? p : q;
+    });
   }, []);
+  // 打開、視窗縮放／轉向、面板換分頁變高 ⇒ 重新夾一次。
+  useLayoutEffect(() => {
+    if (!show) return undefined;
+    const refit = () => moveTo(null);
+    refit();
+    const ro = new ResizeObserver(refit);
+    ro.observe(panelRef.current);
+    window.addEventListener("resize", refit);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", refit);
+    };
+  }, [show, moveTo]);
+  // 拖到一半被關掉／卸載：放開的事件之後才到，監聽要當場收掉。
+  useEffect(() => () => endDragRef.current && endDragRef.current(), [show]);
+  const onHeaderPointerDown = useCallback(
+    (e) => {
+      e.preventDefault();
+      // 只有主鍵（觸控的 button 也是 0）能拖；拖動中別的手指按下不算。
+      if (e.button !== 0 || endDragRef.current) return;
+      const { pointerId } = e;
+      const rect = panelRef.current.getBoundingClientRect();
+      const dx = rect.left - e.clientX;
+      const dy = rect.top - e.clientY;
+      const onMove = (ev) => {
+        if (ev.pointerId !== pointerId) return;
+        window.getSelection().removeAllRanges();
+        moveTo({ top: ev.clientY + dy, left: ev.clientX + dx });
+      };
+      const end = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+        endDragRef.current = null;
+      };
+      const onUp = (ev) => {
+        if (ev.pointerId === pointerId) end();
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+      endDragRef.current = end;
+    },
+    [moveTo],
+  );
 
   if (!show) return null;
 
   return (
     <Paper
+      ref={panelRef}
       shadow="md"
       withBorder
       className="InputHelperModal__Dialog"

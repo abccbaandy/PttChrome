@@ -17,8 +17,8 @@ import { el, applyStyle } from "./dom";
 import {
   FLOAT_TOOLS_DEFAULT_POS,
   KEYPAD_DRAG_THRESHOLD_PX,
-  MOBILE_APPBAR_PX,
   clampFloatPos,
+  floatVerticalBounds,
   loadFloatPos,
   saveFloatPos,
 } from "../js/mobile_layout";
@@ -72,11 +72,7 @@ export function createFloatingTools(storage, { onHidden } = {}) {
   // 手機：拖不進頂部 App Bar 底下（它疊在「⋯」上面，進去就抓不回來）。
   const limits = () => {
     const v = viewport();
-    if (!document.body.classList.contains("mobile-layout")) return v;
-    const safeTop = parseFloat(
-      document.documentElement.style.getPropertyValue("--safe-top"),
-    );
-    return { ...v, vh: v.vh - MOBILE_APPBAR_PX - (safeTop || 0) };
+    return { ...v, vh: v.vh - floatVerticalBounds().top };
   };
   // 畫面上實際離底多遠：被底部堆疊（工具列／推文列）往上推時比 pos.bottom 大。
   const shownBottom = () => {
@@ -135,6 +131,9 @@ export function createFloatingTools(storage, { onHidden } = {}) {
     if (!drag) place();
   });
   fab.addEventListener("pointerdown", (e) => {
+    // 只有主鍵（觸控的 button 也是 0）算抓住：右鍵／中鍵放開不會有 click。
+    if (e.button !== 0) return;
+    suppressClick = false;
     drag = {
       id: e.pointerId,
       x: e.clientX,
@@ -153,6 +152,8 @@ export function createFloatingTools(storage, { onHidden } = {}) {
   });
   fab.addEventListener("pointermove", (e) => {
     if (!drag || drag.id !== e.pointerId) return;
+    // 沒按著卻還在拖＝放開的事件沒送到（拖到一半「⋯」被拿掉，例如離開文章）。
+    if (e.buttons === 0) return endDrag(e);
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < KEYPAD_DRAG_THRESHOLD_PX) return;
@@ -169,7 +170,8 @@ export function createFloatingTools(storage, { onHidden } = {}) {
     const moved = drag.moved;
     drag = null;
     if (!moved) return;
-    suppressClick = true;
+    // 只有正常放開才接著來一個 click；取消的沒有，留著會吞掉下一次真的點擊。
+    suppressClick = e.type === "pointerup";
     saveFloatPos(pos, storage);
   };
   fab.addEventListener("pointerup", endDrag);

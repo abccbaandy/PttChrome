@@ -9,6 +9,7 @@ const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayCassette } = require('../helpers/replay');
 const { startCapture, takeCapture } = require('../helpers/capture');
 const { waitPreviewsSettled, waitRectStable, waitScrollStable } = require('../helpers/layout');
+const { nextFrames } = require('../helpers/real_input');
 const { commentMarkDrift } = require('../helpers/article_nav');
 
 const article = loadCassette('stock-huang');
@@ -57,6 +58,33 @@ test.describe('文章導覽軸', () => {
     await waitScrollStable(page, '#BBSWindow > .main');
     expect(await scrollTop(page)).toBeGreaterThan(0);
     expect(await takeCapture(page)).toBe('');
+  });
+
+  // 拖到一半軸消失（這裡用關掉設定；離開文章、斷線同一條路）⇒ 放開的事件收不到。
+  test('拖到一半軸消失，回來後滑鼠只是滑過 ⇒ 不捲動文章', async ({ page }) => {
+    test.setTimeout(90000);
+    await boot(page);
+    const box = await waitRectStable(page, '#articleNav');
+    const x = box.left + box.width / 2;
+    await page.mouse.move(x, box.top + box.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(x, box.top + box.height * 0.3, { steps: 3 });
+    const setNav = async (on) => {
+      await ptt.applyPrefs(page, { enableArticleNav: on });
+      await page.evaluate(() => window.__app.articleNav.refresh());
+      await expect(nav(page)).toHaveCount(on ? 1 : 0);
+    };
+    await setNav(false);
+    await page.mouse.up();
+    await setNav(true);
+    const back = await waitRectStable(page, '#articleNav');
+    await waitScrollStable(page, '#BBSWindow > .main');
+    const before = await scrollTop(page);
+    const bx = back.left + back.width / 2;
+    await page.mouse.move(bx, back.top + back.height * 0.6, { steps: 3 });
+    await page.mouse.move(bx, back.top + back.height * 0.9, { steps: 3 });
+    await nextFrames(page);
+    expect(await scrollTop(page)).toBe(before);
   });
 
   // 症狀：「推」標在列號比例上，圖片多的文章離真正的推文區起點差一大截（滑塊用的是

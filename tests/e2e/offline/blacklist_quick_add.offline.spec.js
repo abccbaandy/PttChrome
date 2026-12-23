@@ -135,7 +135,7 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
     expect((await readPref(page, 'blacklist')).toLowerCase()).not.toContain(t.value.toLowerCase());
   });
 
-  test('標題欄右鍵 → Modal 預填完整標題 → 確認 → 通知列出現且 pref 落地', async ({ page }) => {
+  test('標題欄右鍵 → Modal 預填標題（不含 □／R:／轉 記號）→ 確認 → 通知列出現且 pref 落地', async ({ page }) => {
     test.setTimeout(90000);
     await bootOffline(page, ptt);
     // 這個 describe 驗的是**原生列表**（通知列而非整列移除）。列表好讀自
@@ -152,10 +152,12 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
     await expect(item).toBeVisible();
     await item.click();
 
-    // Modal 開啟且預填「該列完整標題」（原大小寫）。
+    // Modal 開啟且預填該列標題（原大小寫），不含開頭的類型記號（帶著就擋不到回文）。
+    const title = t.value.replace(/^\S+ +/, '');
+    expect(t.value).toMatch(/^(?:R:|[□轉鎖ˇ]) /); // 前提
     const input = page.locator('input[name="titleBlacklistKeyword"]');
     await expect(input).toBeVisible();
-    await expect(input).toHaveValue(t.value);
+    await expect(input).toHaveValue(title);
 
     const noticeCnt = () =>
       page.evaluate(
@@ -169,7 +171,7 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
 
     await expect(input).toBeHidden();
     await expect.poll(noticeCnt).toBeGreaterThan(before);
-    await expect.poll(() => readPref(page, 'titleBlacklist')).toContain(t.value);
+    await expect.poll(() => readPref(page, 'titleBlacklist')).toBe(title);
   });
 
   test('已在黑名單的作者 → 選項反灰不可點', async ({ page }) => {

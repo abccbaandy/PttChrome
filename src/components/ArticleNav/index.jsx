@@ -53,7 +53,11 @@ function useScrollThumb(view, visible, navHeight, rootRef, thumbRef, onActive) {
         if (size !== lastSize) thumb.style.height = size + "%";
         lastSize = size;
       }
-      if (rootRef.current) rootRef.current.setAttribute("aria-valuenow", String(Math.round(top * 100)));
+      if (rootRef.current)
+        rootRef.current.setAttribute(
+          "aria-valuenow",
+          String(Math.round(top * 100)),
+        );
     };
     const read = () => {
       raf = 0;
@@ -101,7 +105,14 @@ export const ArticleNav = ({ pttchrome }) => {
     }, IDLE_MS);
   }, []);
   useEffect(() => () => clearTimeout(idleTimer.current), []);
-  useScrollThumb(pttchrome && pttchrome.view, visible, visible ? state.height : 0, rootRef, thumbRef, wake);
+  useScrollThumb(
+    pttchrome && pttchrome.view,
+    visible,
+    visible ? state.height : 0,
+    rootRef,
+    thumbRef,
+    wake,
+  );
 
   useEffect(() => {
     if (!nav || typeof nav.onChange !== "function") return undefined;
@@ -132,21 +143,31 @@ export const ArticleNav = ({ pttchrome }) => {
     },
     [nav, fractionAt],
   );
+  const endDrag = useCallback(() => {
+    dragRef.current = null;
+    setDragging(false);
+  }, []);
+  // 拖到一半軸消失（離開文章、斷線）：元素卸下後收不到放開的事件。
+  useEffect(() => {
+    if (!visible) endDrag();
+  }, [visible, endDrag]);
   const onPointerMove = useCallback(
     (e) => {
       if (dragRef.current !== e.pointerId) return;
       e.stopPropagation();
-      nav.scrollToFraction(fractionAt(e));
+      // 沒按著卻還在拖＝放開的事件沒送到。
+      if (e.buttons === 0) endDrag();
+      else nav.scrollToFraction(fractionAt(e));
     },
-    [nav, fractionAt],
+    [nav, fractionAt, endDrag],
   );
-  const onPointerUp = useCallback((e) => {
-    e.stopPropagation();
-    if (dragRef.current === e.pointerId) {
-      dragRef.current = null;
-      setDragging(false);
-    }
-  }, []);
+  const onPointerUp = useCallback(
+    (e) => {
+      e.stopPropagation();
+      if (dragRef.current === e.pointerId) endDrag();
+    },
+    [endDrag],
+  );
 
   if (!visible) return null;
   return (

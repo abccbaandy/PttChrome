@@ -62,6 +62,9 @@ export const HelpMenu = ({ pttchrome, mobile }) => {
   const onKeyDown = useCallback(
     (e) => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
+      // 焦點在清單以外的按鈕（原生畫面／小天使／關閉）⇒ Enter 是按那顆按鈕，不是執行清單項目。
+      const button = e.key === "Enter" && e.target.closest("button");
+      if (button && !button.hasAttribute("data-help-item")) return;
       const n = snap.items.length;
       let handled = true;
       switch (e.key) {

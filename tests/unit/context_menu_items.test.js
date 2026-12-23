@@ -13,6 +13,8 @@ import {
   listBlacklistTargets,
   replyTargetId
 } from "../../src/js/context_menu_items";
+import { parseListTitleRaw, parseTitleBlacklist } from "../../src/js/comment_parse";
+import { blacklistHit } from "../../src/js/list_row_filter";
 
 describe("replyTargetId", () => {
   test("照推文上顯示的大小寫（data-pusher 是小寫過的）", () => {
@@ -57,6 +59,28 @@ describe("listBlacklistTargets", () => {
       author: null,
       title: null
     });
+  });
+});
+
+// 症狀：「加入標題黑名單」照預填字直接按加入，從原文（□）加的擋不到回文（R:）與轉錄，反過來也是。
+// 比對是「小寫後的標題區包含關鍵字」⇒ 預填字不能帶開頭的類型記號。
+describe("標題黑名單預填字：原文、回文、轉錄互相都擋得到", () => {
+  const row = (mark) => ` 350024 + 2 6/14 a0930307148  ${mark} [閒聊] Re:Zero 烙印勇士384`;
+  const prefill = (mark) =>
+    listBlacklistTargets({ cards: false, region: "title", listTitle: parseListTitleRaw(row(mark)) }).title;
+  const MARKS = ["□", "R:", "轉", "鎖", "ˇ"];
+
+  test.each(MARKS)("從「%s」加入：去掉記號、保留大小寫，五種列都擋得到", (mark) => {
+    expect(prefill(mark)).toBe("[閒聊] Re:Zero 烙印勇士384");
+    const keywords = parseTitleBlacklist(prefill(mark));
+    for (const other of MARKS) expect(blacklistHit(row(other), null, keywords)).not.toBeNull();
+  });
+
+  test("標題本身的開頭不動；只剩記號 ⇒ 不給這個選項", () => {
+    const title = (listTitle) => listBlacklistTargets({ cards: true, listTitle }).title;
+    expect(title("□ R: 開頭的標題")).toBe("R: 開頭的標題");
+    expect(title("轉職心得")).toBe("轉職心得");
+    expect(title("□")).toBeNull();
   });
 });
 
