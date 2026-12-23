@@ -1,8 +1,19 @@
 // real-input: tests/e2e/android/apk.android.spec.js（真的按 Home 再回來，問系統鍵盤有沒有開）
 // 手機切出 App 再回來，軟鍵盤不可以自己跳出來（src/js/keyboard_on_return.js、docs/mobile.md）。
-import { installKeyboardOnReturn, isTextEntry, SETTLE_MS } from "../../src/js/keyboard_on_return";
+import {
+  HARD_KEY_MS,
+  installKeyboardOnReturn,
+  isTextEntry,
+  MAX_CLOSES,
+  PUT_BACK_MS,
+  QUIET_MS,
+  RECHECK_MS,
+  SETTLE_MS,
+} from "../../src/js/keyboard_on_return";
 
-// 假的視窗與頁面：只有「焦點在誰」「看不看得見」「視窗有沒有焦點」三件事。
+// 假的視窗與頁面：「焦點在誰」「看不看得見」「視窗有沒有焦點」，加上一個 16ms 的畫面幀。
+// WebView 只在幀的結尾才把「現在有沒有輸入框」告訴系統 ⇒ 每一幀記一次（toSystem）。
+const FRAME = 16;
 function makeStage() {
   const on = {};
   const listen = (prefix) => ({
@@ -12,7 +23,16 @@ function makeStage() {
   const body = { tagName: "BODY" };
   const st = { focused: true, collapsed: true };
   const doc = { ...listen("d:"), hidden: false, hasFocus: () => st.focused, activeElement: body };
-  const win = { ...listen("w:"), getSelection: () => ({ isCollapsed: st.collapsed }) };
+  const toSystem = [];
+  const win = {
+    ...listen("w:"),
+    getSelection: () => ({ isCollapsed: st.collapsed }),
+    requestAnimationFrame: (cb) =>
+      setTimeout(() => {
+        cb();
+        toSystem.push(doc.activeElement === body ? "none" : "editor");
+      }, FRAME),
+  };
   const makeInput = (tagName = "INPUT", type = "text") => {
     const el = {
       tagName,
@@ -29,6 +49,7 @@ function makeStage() {
     _keyboardInset: 0,
     _keyboardAway: false,
     _focusParked: false,
+    _focusSettling: false,
     inputArea: input,
     view: { isComposition: false },
     setInputAreaFocus: vi.fn(() => input.focus()),
@@ -39,7 +60,9 @@ function makeStage() {
     settleKeyboard: vi.fn(() => (app._keyboardAway = false)),
   };
   input.focus();
-  const uninstall = installKeyboardOnReturn(app, win, doc);
+  const { uninstall, onKeyboardInset } = installKeyboardOnReturn(app, win, doc);
+  // 鍵盤高度變了（App._onVisualViewport 的順序：先寫 _keyboardInset 再通知）。
+  const inset = (px) => ((app._keyboardInset = px), onKeyboardInset());
   // Android 的順序：離開＝視窗先失去焦點、頁面後變成看不見；回來＝先看得見、視窗後拿到焦點。
   const steps = {
     blur: () => ((st.focused = false), on["w:blur"]()),
@@ -48,8 +71,12 @@ function makeStage() {
     focus: () => ((st.focused = true), on["w:focus"]()),
   };
   const leave = () => (steps.blur(), steps.hide());
-  return { app, doc, input, makeInput, st, steps, leave, uninstall, body, on };
+  const comeBack = () => (steps.show(), steps.focus());
+  return { app, doc, input, makeInput, st, steps, leave, comeBack, inset, uninstall, body, on, toSystem };
 }
+const twoFrames = () => vi.advanceTimersByTime(FRAME * 2);
+// 回來之後等到焦點放回 #t 為止。
+const settle = () => vi.advanceTimersByTime(FRAME * 2 + PUT_BACK_MS);
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -69,14 +96,61 @@ describe("鍵盤沒開著時離開", () => {
     steps.show();
     expect(doc.activeElement).toBe(body);
     steps.focus();
+    settle();
     expect(doc.activeElement).toBe(input);
     expect(app._focusParked).toBe(false);
+    expect(app._focusSettling).toBe(false);
+  });
+
+  test("REGRESSION：App 裡只收得到 visibilitychange、離開後一幀都沒出 ⇒ 回來先讓 WebView 回報「沒有輸入框」，等系統決定完才放回焦點", () => {
+    const { app, doc, input, st, steps, body, toSystem } = makeStage();
+    st.focused = true; // WebView：切出去網頁仍以為視窗有焦點
+    steps.hide();
+    steps.show();
+    expect(app._focusSettling).toBe(true);
+    twoFrames();
+    expect(doc.activeElement).toBe(body);
+    settle();
+    expect(doc.activeElement).toBe(input);
+    expect(toSystem[0]).toBe("none");
+  });
+
+  test("放回之前又切出去 ⇒ 維持收起來，下次回來才放回", () => {
+    const { app, doc, input, leave, comeBack, body } = makeStage();
+    leave();
+    comeBack();
+    leave();
+    settle();
+    expect(doc.activeElement).toBe(body);
+    expect(app._focusParked).toBe(true);
+    comeBack();
+    settle();
+    expect(doc.activeElement).toBe(input);
+  });
+
+  test("放回之前按了實體鍵盤 ⇒ 立刻放回，那個字不會漏", () => {
+    const { doc, input, leave, comeBack, on } = makeStage();
+    leave();
+    comeBack();
+    on["w:keydown"]();
+    expect(doc.activeElement).toBe(input);
+  });
+
+  test("放回之前使用者已經點進推文列 ⇒ 不搶", () => {
+    const { doc, makeInput, leave, comeBack } = makeStage();
+    leave();
+    comeBack();
+    const other = makeInput("TEXTAREA");
+    other.focus();
+    settle();
+    expect(doc.activeElement).toBe(other);
   });
 
   test("只有視窗失去焦點又拿回（通知列拉下來）⇒ 焦點放回", () => {
     const { doc, input, steps } = makeStage();
     steps.blur();
     steps.focus();
+    settle();
     expect(doc.activeElement).toBe(input);
   });
 
@@ -85,6 +159,7 @@ describe("鍵盤沒開著時離開", () => {
     steps.hide();
     expect(doc.activeElement).toBe(body);
     steps.show();
+    settle();
     expect(doc.activeElement).toBe(input);
   });
 
@@ -104,6 +179,7 @@ describe("鍵盤沒開著時離開", () => {
     expect(doc.activeElement).toBe(body);
     steps.show();
     steps.focus();
+    settle();
     expect(doc.activeElement).toBe(input);
   });
 
@@ -113,6 +189,7 @@ describe("鍵盤沒開著時離開", () => {
     st.collapsed = false;
     steps.show();
     steps.focus();
+    settle();
     expect(app.setInputAreaFocus).not.toHaveBeenCalled();
     expect(app._focusParked).toBe(false);
   });
@@ -124,6 +201,7 @@ describe("鍵盤沒開著時離開", () => {
       expect(doc.activeElement).toBe(body);
       steps.show();
       steps.focus();
+      settle();
       expect(doc.activeElement).toBe(input);
     }
   });
@@ -155,6 +233,102 @@ describe("鍵盤開著時離開（打字到一半）", () => {
     app._keyboardInset = 300;
     leave();
     expect(doc.activeElement).toBe(other);
+  });
+});
+
+describe("鍵盤自己出現（沒有人要它）", () => {
+  test("REGRESSION：切出去馬上切回，網頁沒收到 blur ⇒ 鍵盤一出現就失焦、讓 WebView 回報「沒有輸入框」（它收到就會收鍵盤）、再放回 #t", () => {
+    const { doc, input, inset, body, toSystem } = makeStage();
+    inset(300);
+    expect(doc.activeElement).toBe(body);
+    twoFrames();
+    expect(toSystem[0]).toBe("none");
+    expect(doc.activeElement).toBe(input);
+  });
+
+  test("回來、焦點還沒放回時鍵盤就出現 ⇒ WebView 自己會收，先不動；放回後還開著才再收", () => {
+    const { doc, input, leave, comeBack, inset, toSystem } = makeStage();
+    leave();
+    comeBack();
+    const blur = vi.spyOn(input, "blur");
+    inset(300);
+    settle();
+    expect(toSystem[0]).toBe("none");
+    expect(doc.activeElement).toBe(input);
+    expect(blur).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(RECHECK_MS);
+    expect(blur).toHaveBeenCalledTimes(1);
+    inset(0);
+    twoFrames();
+    vi.advanceTimersByTime(RECHECK_MS * 3);
+    expect(doc.activeElement).toBe(input);
+    expect(blur).toHaveBeenCalledTimes(1);
+  });
+
+  test("怎麼收都收不掉，或收了又冒出來 ⇒ 連續最多收 MAX_CLOSES 次就停，不會反覆開關", () => {
+    const stuck = makeStage();
+    const a = vi.spyOn(stuck.input, "blur");
+    stuck.inset(300);
+    for (let i = 0; i < 20; ++i) {
+      vi.advanceTimersByTime(QUIET_MS / 2);
+      stuck.inset(300 + (i % 2));
+    }
+    expect(a).toHaveBeenCalledTimes(MAX_CLOSES);
+    expect(stuck.app._focusSettling).toBe(false);
+
+    const again = makeStage();
+    const b = vi.spyOn(again.input, "blur");
+    for (let i = 0; i < 6; ++i) {
+      again.inset(300);
+      vi.advanceTimersByTime(300);
+      again.inset(0);
+      vi.advanceTimersByTime(300);
+    }
+    expect(b).toHaveBeenCalledTimes(MAX_CLOSES);
+  });
+
+  test("REGRESSION：每隔幾秒切出切回一次，第三次以後也照樣收", () => {
+    expect(QUIET_MS).toBeLessThanOrEqual(2000);
+    const { input, inset } = makeStage();
+    const blur = vi.spyOn(input, "blur");
+    for (let i = 1; i <= 4; ++i) {
+      inset(300);
+      vi.advanceTimersByTime(100);
+      inset(0);
+      vi.advanceTimersByTime(QUIET_MS);
+      expect(blur).toHaveBeenCalledTimes(i);
+    }
+  });
+
+  test("有人要的鍵盤 ⇒ 不收", () => {
+    const cases = {
+      鍵盤鈕: ({ app }) => (app.softKeyboard = true),
+      推文列: ({ makeInput }) => makeInput("TEXTAREA").focus(),
+      組字中: ({ app }) => (app.view.isComposition = true),
+      離開時就開著: ({ app }) => (app._keyboardAway = true),
+      實體鍵盤剛按過鍵: ({ on }) => on["w:keydown"](),
+      桌機: ({ app }) => (app.mobile = false),
+    };
+    for (const [name, arrange] of Object.entries(cases)) {
+      const s = makeStage();
+      arrange(s);
+      const el = s.doc.activeElement;
+      s.inset(300);
+      vi.advanceTimersByTime(RECHECK_MS * 3);
+      expect(s.doc.activeElement, name).toBe(el);
+      expect(s.toSystem, name).toEqual([]);
+    }
+  });
+
+  test("按鍵盤鈕收起、關掉推文列：鍵盤還在畫面上的那段時間不算「出現」", () => {
+    const { app, input, inset } = makeStage();
+    const blur = vi.spyOn(input, "blur");
+    app.softKeyboard = true;
+    inset(300);
+    app.softKeyboard = false;
+    inset(280);
+    vi.advanceTimersByTime(HARD_KEY_MS);
+    expect(blur).not.toHaveBeenCalled();
   });
 });
 

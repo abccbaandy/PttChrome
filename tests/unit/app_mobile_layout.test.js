@@ -436,6 +436,27 @@ describe('App 手機模式：軟鍵盤與 visualViewport', () => {
     hasFocus.mockRestore();
   });
 
+  test('回來了、還在等 WebView 回報沒有輸入框 ⇒ 誰來要都先不放回 #t', () => {
+    const app = makeApp();
+    input.blur();
+    app._focusSettling = true;
+    app.setInputAreaFocus();
+    expect(document.activeElement).not.toBe(input);
+    app._focusSettling = false;
+    app.setInputAreaFocus();
+    expect(document.activeElement).toBe(input);
+  });
+
+  test('鍵盤高度有變（系統自己叫出來的也算）就通知 keyboard_on_return', () => {
+    const app = makeApp();
+    const seen = [];
+    app._keyboardOnReturn = { onKeyboardInset: () => seen.push(app._keyboardInset > 0) };
+    setVV(480);
+    app._onVisualViewport();
+    setVV(800);
+    expect(seen).toEqual([true, false]);
+  });
+
   test('剛按下鍵盤鈕、鍵盤還沒升起（inset 0）不可誤判成已收起', () => {
     const app = makeApp();
     app.toggleSoftKeyboard();

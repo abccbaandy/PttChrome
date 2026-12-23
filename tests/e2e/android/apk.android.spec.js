@@ -27,6 +27,10 @@ const {
   sentText,
   imeShown,
   leaveAndReturn,
+  recordKeyboard,
+  keyboardLog,
+  keyboardLogcat,
+  imeHistory,
 } = require('./screen');
 
 // 左鍵關掉：真 tap 落在終端機上時不可以自己送鍵（左側退出帶、邊緣翻頁）。
@@ -203,8 +207,66 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
 
   // 殼的視窗是 adjustResize：Android 在「往前進到這個視窗」時，只要有焦點的 View 說自己是
   // 文字輸入（WebView 不看 inputmode="none"），就會自己把鍵盤叫出來（docs/mobile.md「切出去再回來」）。
+  // 判準：每 0.4 秒取樣一次，不可以連三次都開著、最後三次一定要是關的——系統真的叫了鍵盤、網頁馬上
+  // 收掉的那一瞬間可以被拍到，停在畫面上不行。
+  const stuck = (seen) => seen.slice(-3).includes(true) || /true,true,true/.test(seen.join());
+  const inFrontOf = (apk) => () => resumedPackage(apk.device).then((p) => p === apk.pkg);
+  const goAndReturn = (apk, opts) => {
+    const back = inFrontOf(apk);
+    return leaveAndReturn(apk.device, { component: apk.activity, away: () => back().then((x) => !x), back, ...opts });
+  };
+
+  // 真手機的情形：Playwright 接著網頁時會讓它「永遠看得見」，網頁收不到 visibilitychange
+  // （docs/mobile.md）⇒ 先斷開，之後只靠 adb：鍵盤開沒開問系統，網頁的事件從 logcat 讀。
+  test('鍵盤沒開著時切出 App 再回來，連做八次：鍵盤都不會停在畫面上', async ({ apk }) => {
+    test.setTimeout(240000);
+    const { device, page } = apk;
+    await openScreen(page, PREFS, { reload: true });
+    await recordTouches(page);
+    await tap(page, device, 'blank-terminal');
+    await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('t');
+    expect(await imeShown(device)).toBe(false);
+    await recordKeyboard(page, { toLogcat: true });
+    await tap(page, device, byKey('__keys'));
+    await expect(page.locator('#mobileKeypad')).toBeVisible();
+    await tap(page, device, byKey('__keyboard'));
+    await expect.poll(() => imeShown(device), { timeout: 10000 }).toBe(true);
+    await page.context().close(); // 只斷線，WebView 照跑
+
+    const typing = await goAndReturn(apk);
+    console.log(`[android] 鍵盤開著時切出再回來：${JSON.stringify(typing)}\n    ${(await keyboardLogcat(device)).join('\n    ')}`);
+    if (await imeShown(device)) await keyevent(device, 'KEYCODE_BACK');
+    await expect.poll(() => imeShown(device), { timeout: 10000 }).toBe(false);
+
+    const bad = [];
+    for (let i = 1; i <= 8; ++i) {
+      const from = (await keyboardLogcat(device)).length;
+      const newLog = async () => (await keyboardLogcat(device)).slice(from);
+      // 單數次等網頁真的收到「看不見」才回來（沒收到＝又測到假的情形了）；雙數次一離開就回來；
+      // 第 4、8 次連離開都不等。
+      const quick = i % 4 === 0;
+      const beforeReturn = i % 2 && (() =>
+        expect
+          .poll(async () => (await newLog()).some((l) => / visibility el=\S+ hidden/.test(l)), {
+            timeout: 15000,
+            message: '網頁應該收到 visibilitychange（hidden）',
+          })
+          .toBe(true));
+      const seen = await goAndReturn(apk, { quick, beforeReturn });
+      const log = await newLog();
+      console.log(`[android] 第 ${i} 次切出再回來${quick ? '（馬上切回）' : ''}：${JSON.stringify(seen)}\n    ${log.join('\n    ')}`);
+      if (stuck(seen)) {
+        bad.push(`第 ${i} 次 ${JSON.stringify(seen)}\n網頁：\n${log.join('\n')}\n系統：\n${await imeHistory(device)}`);
+      }
+      // 下一輪從鍵盤關著開始（這一輪紅了也一樣，後面幾輪才各自作數）。
+      if (await imeShown(device)) await keyevent(device, 'KEYCODE_BACK');
+      await expect.poll(() => imeShown(device), { timeout: 10000 }).toBe(false);
+    }
+    expect(bad.join('\n\n'), '回來之後鍵盤自己跳出來').toBe('');
+  });
+
   test('鍵盤沒開著時切出 App 再回來：鍵盤不會自己跳出來；接著按 ⌨ 一次就叫得出來', async ({ apk }) => {
-    test.setTimeout(150000);
+    test.setTimeout(240000);
     const { device, page } = apk;
     await openScreen(page, PREFS, { reload: true });
     await recordTouches(page);
@@ -212,13 +274,14 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
     await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('t');
     expect(await imeShown(device)).toBe(false);
 
-    const inFront = () => resumedPackage(device).then((p) => p === apk.pkg);
-    const seen = await leaveAndReturn(device, {
-      component: apk.activity,
-      away: () => inFront().then((x) => !x),
-      back: inFront,
-    });
-    expect(seen, '回來之後鍵盤自己跳出來').not.toContain(true);
+    // 這裡 Playwright 還接著，網頁不知道自己離開過 ⇒ 驗的是最後一道（鍵盤一出現就收）。
+    for (let i = 1; i <= 3; ++i) {
+      await recordKeyboard(page);
+      const seen = await goAndReturn(apk);
+      const log = await keyboardLog(page);
+      console.log(`[android] 網頁不知道自己離開過，第 ${i} 次：${JSON.stringify(seen)}\n${log.replace(/^/gm, '    ')}`);
+      expect(stuck(seen), `回來之後鍵盤自己跳出來 ${JSON.stringify(seen)}\n${log}\n${await imeHistory(device)}`).toBe(false);
+    }
 
     // 焦點回到 #t（實體鍵盤打得了字），鍵盤鈕照常。
     await expect.poll(() => page.evaluate(() => document.activeElement.id)).toBe('t');
@@ -230,12 +293,10 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
 
     // 鍵盤開著時離開再回來：還不還原由系統決定，但網頁的狀態要跟系統一致
     // （不一致＝鍵盤蓋住底列，或鍵盤鈕要按兩下）。
-    const again = await leaveAndReturn(device, {
-      component: apk.activity,
-      away: () => inFront().then((x) => !x),
-      back: inFront,
-    });
+    await recordKeyboard(page);
+    const again = await goAndReturn(apk);
     console.log(`[android] 鍵盤開著時切出再回來：${JSON.stringify(again)}`);
+    console.log((await keyboardLog(page)).replace(/^/gm, '    '));
     await expect
       .poll(async () => {
         const shown = await imeShown(device);

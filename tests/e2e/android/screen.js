@@ -175,21 +175,70 @@ const imeShown = (device) =>
   device.shell('dumpsys input_method').then((b) => /\bmInputShown=true\b/.test(String(b)));
 
 // 按 Home 離開、再從桌面圖示那條路回來（launcher intent），然後看一段時間鍵盤有沒有自己跳出來。
-// 回傳觀察期間每次取樣的結果。
-async function leaveAndReturn(device, { component, away, back }) {
-  await device.shell('input keyevent KEYCODE_HOME');
-  await expect.poll(away, { timeout: 15000, message: '按 Home 後沒有離開' }).toBe(true);
-  await device.shell(`am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${component}`);
+// 回傳觀察期間每次取樣的結果。quick：不等離開完成就叫回來（切出去馬上切回）；beforeReturn：叫回來之前先等它。
+async function leaveAndReturn(device, { component, away, back, quick, beforeReturn }) {
+  const launch = `am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${component}`;
+  if (quick) {
+    await device.shell(`input keyevent KEYCODE_HOME; sleep 0.3; ${launch}`);
+  } else {
+    await device.shell('input keyevent KEYCODE_HOME');
+    await expect.poll(away, { timeout: 15000, message: '按 Home 後沒有離開' }).toBe(true);
+    if (beforeReturn) await beforeReturn();
+    await device.shell(launch);
+  }
   await expect.poll(back, { timeout: 15000, message: '沒有回到前景' }).toBe(true);
   const seen = [];
-  const end = Date.now() + 4000;
-  while (Date.now() < end) {
+  const end = Date.now() + 3000;
+  while (Date.now() < end || seen.length < 7) {
     seen.push(await imeShown(device));
     // sleep-ok: 要證明的是「這段時間內都沒有出現」，沒有事件可等；取樣間隔。
     await new Promise((r) => setTimeout(r, 400));
   }
   return seen;
 }
+
+// 「鍵盤為什麼自己出現」的現場：網頁這邊每次焦點／可見性／鍵盤高度變化。toLogcat：同時寫進
+// logcat（tag KB_LOG），Playwright 斷開之後也看得到。
+const KB_LOG = '[kb-e2e]';
+async function recordKeyboard(page, { toLogcat = false } = {}) {
+  await page.evaluate(
+    ({ tag, on }) => {
+      window.__kbLog = [];
+      window.__kbToLogcat = on;
+      if (window.__kbInstalled) return;
+      window.__kbInstalled = true;
+      const app = window.__app;
+      const log = (ev, more) => {
+        const a = document.activeElement;
+        const flags = `${document.hidden ? 'hidden' : 'visible'}${document.hasFocus() ? '+win' : ''}`;
+        const line = `${Date.now()} ${ev}${more || ''} el=${a ? a.id || a.tagName : '-'} ${flags} soft=${app.softKeyboard} kb=${app._keyboardInset}`;
+        window.__kbLog.push(line);
+        if (window.__kbToLogcat) console.log(`${tag} ${line}`);
+      };
+      ['focusin', 'focusout'].forEach((t) => document.addEventListener(t, () => log(t), true));
+      ['focus', 'blur'].forEach((t) => window.addEventListener(t, () => log(t)));
+      document.addEventListener('visibilitychange', () => log('visibility'));
+      window.addEventListener('pttandroid:ime', (e) => log('ime', `=${e.detail.inset}`));
+    },
+    { tag: KB_LOG, on: toLogcat }
+  );
+}
+const keyboardLogcat = (device) =>
+  device.shell('logcat -d -v raw -s chromium:I').then((b) => {
+    const at = (l) => l.indexOf(KB_LOG);
+    return String(b).split('\n').filter((l) => at(l) >= 0)
+      .map((l) => l.slice(at(l) + KB_LOG.length + 1).replace(/", source:.*/, ''));
+  });
+const keyboardLog = (page) => page.evaluate(() => window.__kbLog.join('\n')).catch((e) => String(e));
+// 系統這邊叫出／收起鍵盤的紀錄（含理由，例如 SHOW_AUTO_EDITOR_FORWARD_NAV）。
+const imeHistory = (device) =>
+  device.shell('dumpsys input_method').then((b) => {
+    const lines = String(b).split('\n');
+    const at = lines.findIndex((l) => /SoftInputShowHideHistory/.test(l));
+    if (at < 0) return '(沒有 SoftInputShowHideHistory)';
+    const end = lines.findIndex((l, i) => i > at && /History:/.test(l));
+    return lines.slice(at, end < 0 ? undefined : end).slice(-24).map((l) => l.trim().slice(0, 200)).join('\n');
+  });
 
 // 底部工具列的按鍵（MobileToolbar 的 data-key）。
 const byKey = (k) => `[data-key="${k}"]`;
@@ -256,4 +305,8 @@ module.exports = {
   keyboardCover,
   imeShown,
   leaveAndReturn,
+  recordKeyboard,
+  keyboardLog,
+  keyboardLogcat,
+  imeHistory,
 };
