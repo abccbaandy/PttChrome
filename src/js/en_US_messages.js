@@ -2932,6 +2932,9 @@ export const en_US = {
   "alert_connectionSshRelay": {
     "message": "Couldn't reach the SSH relay, or it rejected this page."
   },
+  "alert_connectionSshClosed": {
+    "message": "Reached the SSH relay, but the connection was closed before SSH was ready: PTT may be under maintenance or not accepting connections right now. Try again later."
+  },
   "alert_connectionSshUnsupported": {
     "message": "SSH isn't supported in this browser or on this address (needs https or localhost)."
   },

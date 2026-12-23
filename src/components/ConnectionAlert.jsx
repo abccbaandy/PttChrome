@@ -39,6 +39,7 @@ const VERDICT_TEXT = {
   sshHostKey: "alert_connectionSshHostKey",
   sshRelay: "alert_connectionSshRelay",
   sshUnreachable: "alert_connectionSshUnreachable",
+  sshClosed: "alert_connectionSshClosed",
   sshUnsupported: "alert_connectionSshUnsupported",
   sshProtocol: "alert_connectionSshProtocol",
 };

@@ -147,6 +147,11 @@ describe("relay close → reason", () => {
     expect(relayCloseReason(RELAY_CLOSE.ORIGIN_REJECTED, false)).toBe("relay");
   });
 
+  test("PTT closed the connection (1000) ⇒ closed, even before any byte was relayed", () => {
+    expect(relayCloseReason(1000, false)).toBe("closed");
+    expect(relayCloseReason(1000, true)).toBe("closed");
+  });
+
   test("relay never opens ⇒ close detail.reason 'relay'", async () => {
     const t = new SshTransport("wss://r/ssh", { WebSocketImpl: FakeWs });
     const ws = FakeWs.last;

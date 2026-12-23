@@ -68,6 +68,7 @@ describe("SSH failed", () => {
     ["relay", "sshRelay", ["useWebsocket", "checkRelay"]],
     ["tcp", "sshUnreachable", ["useWebsocket"]],
     ["hostkey", "sshHostKey", ["useWebsocket"]],
+    ["closed", "sshClosed", ["useWebsocket"]],
     ["unsupported", "sshUnsupported", ["useWebsocket"]],
     ["protocol", "sshProtocol", ["useWebsocket"]],
     ["auth", "sshProtocol", ["useWebsocket"]],

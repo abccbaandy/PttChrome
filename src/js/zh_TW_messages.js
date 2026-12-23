@@ -2931,6 +2931,9 @@
   "alert_connectionSshRelay": {
     "message": "連不上 SSH relay，或 relay 拒絕了這個網頁。"
   },
+  "alert_connectionSshClosed": {
+    "message": "連上 SSH relay 了，但 SSH 還沒接好，連線就被關掉：可能 PTT 維護中或暫時不接受連線，請稍後再試。"
+  },
   "alert_connectionSshUnsupported": {
     "message": "這個瀏覽器或網址不支援 SSH 連線 (需要 https 或 localhost)。"
   },

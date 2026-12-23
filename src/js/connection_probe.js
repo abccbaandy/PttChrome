@@ -84,6 +84,7 @@ export async function diagnoseConnectFailure({ site, opened, defaultSite, proxyS
 //   sshHostKey      host key 不在指紋表（relay 可能被中間人攔截）
 //   sshRelay        relay 連不上／拒絕
 //   sshUnreachable  relay 通、relay 連不到 PTT 的 SSH（ptt.cc:22）
+//   sshClosed       relay 通，但 SSH 接好之前連線就斷了（PTT 關線）
 //   sshUnsupported  瀏覽器不支援（WebCrypto）
 //   sshProtocol     SSH 協商／認證失敗
 //
@@ -125,6 +126,8 @@ function sshVerdict(reason) {
       return 'sshRelay';
     case 'tcp':
       return 'sshUnreachable';
+    case 'closed':
+      return 'sshClosed';
     case 'unsupported':
       return 'sshUnsupported';
     default:
