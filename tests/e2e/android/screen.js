@@ -174,15 +174,6 @@ const keyboardCover = (page) =>
 const imeShown = (device) =>
   device.shell('dumpsys input_method').then((b) => /\bmInputShown=true\b/.test(String(b)));
 
-// Playwright 一接上頁面就開焦點模擬（Emulation.setFocusEmulationEnabled）：網頁永遠以為自己有焦點、
-// 看得見，切出 App 時收不到 blur／focus ⇒ 測的不是真手機的行為。關掉它。
-// 關不掉的部分：瀏覽器那邊的「保持可見」握在 Playwright 自己的 session 手上，所以 visibilitychange
-// 仍然不會發生（Chromium EmulationHandler::SetFocusEmulationEnabled）。
-async function useRealFocus(page) {
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: false });
-}
-
 // 按 Home 離開、再從桌面圖示那條路回來（launcher intent），然後看一段時間鍵盤有沒有自己跳出來。
 // 回傳觀察期間每次取樣的結果。quick：不等離開完成就叫回來（切出去馬上切回）。
 async function leaveAndReturn(device, { component, away, back, quick }) {
@@ -205,37 +196,38 @@ async function leaveAndReturn(device, { component, away, back, quick }) {
   return seen;
 }
 
-// 「鍵盤為什麼自己出現」的現場：網頁這邊每次焦點／可見性／鍵盤高度變化，加上失去、拿回視窗焦點
-// 之後第一個畫面幀的時間（WebView 在幀的結尾才把「現在有沒有輸入框」告訴系統，docs/mobile.md
-// 「切出去再回來」）。busyMs > 0：視窗一失去焦點就把主執行緒佔住那麼久 ⇒ 離開前一定來不及出幀
-// （忙碌的機器）。一頁只裝一次，之後再呼叫＝清空記錄、換 busyMs。
-async function recordKeyboard(page, busyMs = 0) {
-  await page.evaluate((ms) => {
-    window.__kbLog = [];
-    window.__kbBusyMs = ms;
-    if (window.__kbInstalled) return;
-    window.__kbInstalled = true;
-    const app = window.__app;
-    const log = (ev, more) => {
-      const a = document.activeElement;
-      const flags = `${document.hidden ? 'hidden' : 'visible'}${document.hasFocus() ? '+win' : ''}`;
-      window.__kbLog.push(
-        `${Date.now()} ${ev}${more || ''} el=${a ? a.id || a.tagName : '-'} ${flags} soft=${app.softKeyboard} kb=${app._keyboardInset}`
-      );
-    };
-    const frameAfter = (ev) => requestAnimationFrame(() => log(`frame(${ev})`));
-    ['focusin', 'focusout'].forEach((t) => document.addEventListener(t, () => log(t), true));
-    document.addEventListener('visibilitychange', () => log('visibility'));
-    window.addEventListener('pttandroid:ime', (e) => log('ime', `=${e.detail.inset}`));
-    window.addEventListener('focus', () => (log('focus'), frameAfter('focus')));
-    window.addEventListener('blur', () => {
-      log('blur');
-      frameAfter('blur');
-      const end = performance.now() + window.__kbBusyMs;
-      while (performance.now() < end);
-    });
-  }, busyMs);
+// 「鍵盤為什麼自己出現」的現場：網頁這邊每次焦點／可見性／鍵盤高度變化。toLogcat：同時寫進
+// logcat（tag KB_LOG），Playwright 斷開之後也看得到。
+const KB_LOG = '[kb-e2e]';
+async function recordKeyboard(page, { toLogcat = false } = {}) {
+  await page.evaluate(
+    ({ tag, on }) => {
+      window.__kbLog = [];
+      window.__kbToLogcat = on;
+      if (window.__kbInstalled) return;
+      window.__kbInstalled = true;
+      const app = window.__app;
+      const log = (ev, more) => {
+        const a = document.activeElement;
+        const flags = `${document.hidden ? 'hidden' : 'visible'}${document.hasFocus() ? '+win' : ''}`;
+        const line = `${Date.now()} ${ev}${more || ''} el=${a ? a.id || a.tagName : '-'} ${flags} soft=${app.softKeyboard} kb=${app._keyboardInset}`;
+        window.__kbLog.push(line);
+        if (window.__kbToLogcat) console.log(`${tag} ${line}`);
+      };
+      ['focusin', 'focusout'].forEach((t) => document.addEventListener(t, () => log(t), true));
+      ['focus', 'blur'].forEach((t) => window.addEventListener(t, () => log(t)));
+      document.addEventListener('visibilitychange', () => log('visibility'));
+      window.addEventListener('pttandroid:ime', (e) => log('ime', `=${e.detail.inset}`));
+    },
+    { tag: KB_LOG, on: toLogcat }
+  );
 }
+const keyboardLogcat = (device) =>
+  device.shell('logcat -d -v raw -s chromium:I').then((b) => {
+    const at = (l) => l.indexOf(KB_LOG);
+    return String(b).split('\n').filter((l) => at(l) >= 0)
+      .map((l) => l.slice(at(l) + KB_LOG.length + 1).replace(/", source:.*/, ''));
+  });
 const keyboardLog = (page) => page.evaluate(() => window.__kbLog.join('\n')).catch((e) => String(e));
 // 系統這邊叫出／收起鍵盤的紀錄（含理由，例如 SHOW_AUTO_EDITOR_FORWARD_NAV）。
 const imeHistory = (device) =>
@@ -312,8 +304,8 @@ module.exports = {
   keyboardCover,
   imeShown,
   leaveAndReturn,
-  useRealFocus,
   recordKeyboard,
   keyboardLog,
+  keyboardLogcat,
   imeHistory,
 };

@@ -403,7 +403,7 @@ export const App = function() {
   this._keyboardAway = false;
   //   _focusParked    ：切出去時把 #t 的焦點收起來了，回來才放回（同上）。
   this._focusParked = false;
-  //   _focusSettling  ：回來了，但要等 WebView 告訴系統「沒有輸入框」才放回 #t（同上）。
+  //   _focusSettling  ：回來了，要等 WebView 告訴系統「沒有輸入框」才放回 #t（同上）。
   this._focusSettling = false;
   //   _keysPanelInset ：底部工具列的按鍵面板展開時蓋住的高度。暫態 ⇒ 不改列數，
   //                     併進 view.setKeyboardInset（同軟鍵盤），見 setMobileKeysPanelInset。

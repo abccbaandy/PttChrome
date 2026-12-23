@@ -41,18 +41,19 @@
   Android 在使用者「往前進到」`adjustResize` 的視窗、而有焦點的 View 是文字輸入時，會自己叫出鍵盤
   （AOSP `ImeVisibilityStateComputer.computeState` 的 `SHOW_AUTO_EDITOR_FORWARD_NAV`；WebView 的 `onCheckIsTextEditor`
   只看輸入框類型、不看 inputmode）⇒ `#t` 停著焦點離開，從桌面點圖示回來鍵盤就在了，網頁還以為沒開。所以：
-  - 離開時鍵盤沒開著 ⇒ window `blur` 當下讓輸入框失去焦點（等 visibilitychange 就太晚：WebView 要到下一幀才告訴系統），
-    順便把沒跟上的 `softKeyboard` 歸零。通知列之類只是失去視窗焦點也走這條，無害。
+  - 離開時鍵盤沒開著 ⇒ 讓輸入框失去焦點，順便把沒跟上的 `softKeyboard` 歸零。掛 window `blur` 與 `visibilitychange` 兩個：
+    **App 裡切出去網頁收不到 `blur`**（WebView 的 `ActivityWindowAndroid` 不聽 Activity 狀態，`AwContents.java` 的
+    `listenToActivityState = false`，113 與 143 都是），只有 `visibilitychange`；瀏覽器版才有比較早的 `blur`。
   - 回來要等**頁面看得見而且 `document.hasFocus()`** 才放回 `#t`；期間 `setInputAreaFocus` 看 `_focusParked` 不動作
     （斷線、重連都會呼叫它）。畫面上選著字就不搶焦點。別的輸入框（推文列、搜尋）只收不放：文字都留著，要再點一下。
-  - 離開時機器忙、切得快 ⇒ 失焦後可能一幀都沒出，系統記得的仍是「有輸入框」，回來照樣叫鍵盤。所以放回前**先過兩個畫面幀**
-    （`_focusSettling`，期間 `setInputAreaFocus` 不動作）：WebView 在幀的結尾回報「沒有輸入框」，並因此主動收鍵盤
-    （`WidgetBase::DidBeginMainFrame` → `ImeAdapterImpl.updateState` → `hideKeyboard`）。拿到視窗焦點就立刻放回的話，
-    WebView 看不出焦點離開過 ⇒ 鍵盤一直開著。這種情況鍵盤可能閃一下就收。
-  - 切出去馬上切回，App 的視窗可能一路沒收到「失去焦點」（`ViewRootImpl` 只處理最新的一次，失去、拿回合成一次）⇒ 網頁沒有
-    `blur` 也沒有 `visibilitychange`，系統卻照樣叫出鍵盤（模擬器實測：網頁只收到 `pttandroid:ime`，焦點一直在 `#t`）。
-    這種只能看結果（`onKeyboardInset`）：鍵盤高度從 0 變成有，而 `softKeyboard` 為假、焦點不在別的輸入框、沒在組字、
-    實體鍵盤 2 秒內沒按過鍵 ⇒ 失焦、兩幀、放回，讓 WebView 收掉；連續最多兩次，不會反覆開關。鍵盤會閃一下。
+  - 光是離開時失焦不夠：看不見之後 WebView 不再出幀，而它在幀的結尾才回報輸入框狀態（`WidgetBase::DidBeginMainFrame`）
+    ⇒ 系統記得的仍是「有輸入框」，回來照樣叫鍵盤。所以回來先過兩幀讓它報出「沒有輸入框」（收到時它也會主動收鍵盤，
+    `ImeAdapterImpl.updateState` → `hideKeyboard`），再等 0.7 秒（`PUT_BACK_MS`）讓系統決定完才放回 `#t`；期間 `_focusSettling`
+    為真、`setInputAreaFocus` 不動作，按實體鍵盤則立刻放回。立刻放回的話 WebView 看不出焦點離開過 ⇒ 鍵盤一直開著。
+  - 最後一道（`onKeyboardInset`）：鍵盤高度從 0 變成有，而 `softKeyboard` 為假、焦點不在別的輸入框、沒在組字、實體鍵盤 2 秒內
+    沒按過鍵 ⇒ 失焦、兩幀、放回，讓 WebView 收掉；連續最多兩次，不會反覆開關。走到這一道時鍵盤會閃一下。
+  - 模擬器測試要分兩種（`apk.android.spec.js`）：Playwright 接著網頁時會開焦點模擬，瀏覽器那邊因此一直當它看得見，
+    `visibilitychange` 不會發生（只驗得到最後一道）；要驗離開／回來那段就得先斷開 Playwright，從系統與 logcat 看結果。
   - 離開時鍵盤開著 ⇒ 不動，由系統還原；途中鍵盤消失不算使用者收的（`_keyboardAway`），回來 1 秒後照實際狀況結算。
   - 殼的 `windowSoftInputMode` 刻意沒改：網頁這邊就擋得住，不必等使用者更新 APK；改成 `stateHidden` 還會連
     「打字到一半切出去」的還原一起關掉。

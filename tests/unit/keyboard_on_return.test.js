@@ -5,6 +5,7 @@ import {
   installKeyboardOnReturn,
   isTextEntry,
   MAX_CLOSES,
+  PUT_BACK_MS,
   QUIET_MS,
   RECHECK_MS,
   SETTLE_MS,
@@ -74,6 +75,8 @@ function makeStage() {
   return { app, doc, input, makeInput, st, steps, leave, comeBack, inset, uninstall, body, on, toSystem };
 }
 const twoFrames = () => vi.advanceTimersByTime(FRAME * 2);
+// 回來之後等到焦點放回 #t 為止。
+const settle = () => vi.advanceTimersByTime(FRAME * 2 + PUT_BACK_MS);
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -93,18 +96,21 @@ describe("鍵盤沒開著時離開", () => {
     steps.show();
     expect(doc.activeElement).toBe(body);
     steps.focus();
-    twoFrames();
+    settle();
     expect(doc.activeElement).toBe(input);
     expect(app._focusParked).toBe(false);
     expect(app._focusSettling).toBe(false);
   });
 
-  test("REGRESSION：離開前一幀都沒出 ⇒ 回來後先讓 WebView 回報一次「沒有輸入框」才放回焦點", () => {
-    const { app, doc, input, leave, comeBack, toSystem } = makeStage();
-    leave();
-    comeBack();
+  test("REGRESSION：App 裡只收得到 visibilitychange、離開後一幀都沒出 ⇒ 回來先讓 WebView 回報「沒有輸入框」，等系統決定完才放回焦點", () => {
+    const { app, doc, input, st, steps, body, toSystem } = makeStage();
+    st.focused = true; // WebView：切出去網頁仍以為視窗有焦點
+    steps.hide();
+    steps.show();
     expect(app._focusSettling).toBe(true);
     twoFrames();
+    expect(doc.activeElement).toBe(body);
+    settle();
     expect(doc.activeElement).toBe(input);
     expect(toSystem[0]).toBe("none");
   });
@@ -114,11 +120,19 @@ describe("鍵盤沒開著時離開", () => {
     leave();
     comeBack();
     leave();
-    twoFrames();
+    settle();
     expect(doc.activeElement).toBe(body);
     expect(app._focusParked).toBe(true);
     comeBack();
-    twoFrames();
+    settle();
+    expect(doc.activeElement).toBe(input);
+  });
+
+  test("放回之前按了實體鍵盤 ⇒ 立刻放回，那個字不會漏", () => {
+    const { doc, input, leave, comeBack, on } = makeStage();
+    leave();
+    comeBack();
+    on["w:keydown"]();
     expect(doc.activeElement).toBe(input);
   });
 
@@ -128,7 +142,7 @@ describe("鍵盤沒開著時離開", () => {
     comeBack();
     const other = makeInput("TEXTAREA");
     other.focus();
-    twoFrames();
+    settle();
     expect(doc.activeElement).toBe(other);
   });
 
@@ -136,7 +150,7 @@ describe("鍵盤沒開著時離開", () => {
     const { doc, input, steps } = makeStage();
     steps.blur();
     steps.focus();
-    twoFrames();
+    settle();
     expect(doc.activeElement).toBe(input);
   });
 
@@ -145,7 +159,7 @@ describe("鍵盤沒開著時離開", () => {
     steps.hide();
     expect(doc.activeElement).toBe(body);
     steps.show();
-    twoFrames();
+    settle();
     expect(doc.activeElement).toBe(input);
   });
 
@@ -165,7 +179,7 @@ describe("鍵盤沒開著時離開", () => {
     expect(doc.activeElement).toBe(body);
     steps.show();
     steps.focus();
-    twoFrames();
+    settle();
     expect(doc.activeElement).toBe(input);
   });
 
@@ -175,7 +189,7 @@ describe("鍵盤沒開著時離開", () => {
     st.collapsed = false;
     steps.show();
     steps.focus();
-    twoFrames();
+    settle();
     expect(app.setInputAreaFocus).not.toHaveBeenCalled();
     expect(app._focusParked).toBe(false);
   });
@@ -187,7 +201,7 @@ describe("鍵盤沒開著時離開", () => {
       expect(doc.activeElement).toBe(body);
       steps.show();
       steps.focus();
-      twoFrames();
+      settle();
       expect(doc.activeElement).toBe(input);
     }
   });
@@ -232,18 +246,23 @@ describe("鍵盤自己出現（沒有人要它）", () => {
     expect(doc.activeElement).toBe(input);
   });
 
-  test("放回焦點之前鍵盤就出現 ⇒ 等這一次放回；還開著才再收", () => {
-    const { doc, input, leave, comeBack, inset, body } = makeStage();
+  test("回來、焦點還沒放回時鍵盤就出現 ⇒ WebView 自己會收，先不動；放回後還開著才再收", () => {
+    const { doc, input, leave, comeBack, inset, toSystem } = makeStage();
     leave();
     comeBack();
+    const blur = vi.spyOn(input, "blur");
     inset(300);
-    twoFrames();
+    settle();
+    expect(toSystem[0]).toBe("none");
     expect(doc.activeElement).toBe(input);
-    vi.advanceTimersByTime(RECHECK_MS - FRAME * 2);
-    expect(doc.activeElement).toBe(body);
+    expect(blur).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(RECHECK_MS);
+    expect(blur).toHaveBeenCalledTimes(1);
     inset(0);
     twoFrames();
+    vi.advanceTimersByTime(RECHECK_MS * 3);
     expect(doc.activeElement).toBe(input);
+    expect(blur).toHaveBeenCalledTimes(1);
   });
 
   test("怎麼收都收不掉，或收了又冒出來 ⇒ 連續最多收 MAX_CLOSES 次就停，不會反覆開關", () => {

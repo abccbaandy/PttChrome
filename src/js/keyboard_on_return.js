@@ -6,18 +6,18 @@
 // onCheckIsTextEditor 只看輸入框的類型）。所以離開時鍵盤若沒開著，就先讓輸入框失去焦點，
 // 回來、視窗拿到焦點之後再放回 `#t`。
 //
-// - **離開要掛在 window blur**：WebView 要到下一幀才把「沒有輸入框了」告訴系統，等 visibilitychange
-//   時已經沒有下一幀。visibilitychange 只是沒有 blur 可用時的備援。
-// - **放回要等視窗真的有焦點**（document.hasFocus）：畫面先變成可見、視窗後拿到焦點，中間就放回去
-//   等於沒做。
-// - **放回前還要先過兩個畫面幀**：離開時若連一幀都來不及出（機器忙、切得快），系統記得的還是
-//   「有輸入框」，回來照樣叫鍵盤；這時立刻放回，WebView 從頭到尾看不出焦點離開過，鍵盤就一直開著。
-//   WebView 在幀的結尾才回報輸入框狀態（WidgetBase::DidBeginMainFrame），而收到「沒有輸入框」會主動
-//   收鍵盤（ImeAdapterImpl.updateState）⇒ 讓它至少看到一次「沒有」再放回。
-// - **最後一道：鍵盤自己出現就收掉**。切出去馬上切回時，App 的視窗可能一路沒收到「失去焦點」（系統把
-//   失去、拿回兩次合成一次），網頁沒有 blur、沒有 visibilitychange 可掛，鍵盤卻照樣被系統叫出來 ⇒ 只能看
-//   結果：鍵盤高度從 0 變成有，而沒有人要它（softKeyboard 為假、焦點不在別的輸入框、不是實體鍵盤剛按過鍵）
-//   ⇒ 失焦、過兩幀、再放回，讓 WebView 收掉。連續最多 MAX_CLOSES 次，不會反覆開關。
+// - **離開的通知，App 裡只有 visibilitychange**：WebView 不聽 Activity 狀態（AwContents 建
+//   ActivityWindowAndroid 時 listenToActivityState=false），切出去網頁收不到 blur。瀏覽器版才有 blur，
+//   而且比較早，所以兩個都掛。
+// - **光是離開時失焦不夠**：WebView 要到畫面幀的結尾才把「現在有沒有輸入框」告訴系統
+//   （WidgetBase::DidBeginMainFrame），看不見之後沒有幀 ⇒ 系統記得的還是「有輸入框」，回來照樣叫鍵盤。
+//   回來就立刻放回的話，WebView 從頭到尾看不出焦點離開過，鍵盤會一直開著。所以回來先讓它出幾幀、報出
+//   「沒有輸入框」（它收到這個也會主動收鍵盤，ImeAdapterImpl.updateState），再等 PUT_BACK_MS 讓系統
+//   決定完才放回；App 的視窗拿到焦點比頁面變成可見晚，而網頁看不到那一刻，只能用等的。
+//   等的時候按了實體鍵盤 ⇒ 立刻放回，那個字不會漏。
+// - **最後一道：鍵盤自己出現就收掉**。鍵盤高度從 0 變成有，而沒有人要它（softKeyboard 為假、焦點不在
+//   別的輸入框、不是實體鍵盤剛按過鍵）⇒ 失焦、過兩幀、再放回，讓 WebView 收掉。連續最多 MAX_CLOSES 次，
+//   不會反覆開關。
 // - 收起來之後、回來之前，背景裡的事（斷線、重連、提示關閉）不可以又把焦點放回去：
 //   App.setInputAreaFocus 看 App._focusParked。
 // - 離開時鍵盤正開著（使用者打字到一半）⇒ 什麼都不動，回來由系統還原。途中鍵盤一定會先消失，
@@ -26,6 +26,7 @@
 import { keyboardSample } from './debug_recorder';
 
 export const SETTLE_MS = 1000;
+export const PUT_BACK_MS = 700;
 export const MAX_CLOSES = 2;
 // 上次收掉之後安靜了這麼久，才算另一次。
 export const QUIET_MS = 5000;
@@ -54,26 +55,26 @@ export function installKeyboardOnReturn(app, win, doc) {
   let closedAt = -Infinity;
   let keyAt = -Infinity;
   let recheckTimer = null;
-  let settling = null; // 正在等畫面幀、還沒放回焦點（App._focusSettling 同步）
+  let settling = null; // 正在等 WebView 回報、還沒放回焦點（App._focusSettling 同步）
 
   const stopSettling = function() {
     settling = null;
     app._focusSettling = false;
   };
 
-  // 過兩個畫面幀再把焦點放回 #t：第一幀結束時 WebView 才回報，第二幀開始時一定報完了。
-  const settleThenFocus = function() {
+  const putBack = function() {
+    stopSettling();
+    // 使用者正選著畫面上的字：聚焦會把選取清掉，等他下一次點畫面再說。
+    if (isTextEntry(d.activeElement) || !w.getSelection().isCollapsed) return;
+    app.setInputAreaFocus();
+  };
+
+  // 過兩個畫面幀（第一幀結束時 WebView 才回報，第二幀開始時一定報完了）、再等 ms，才把焦點放回 #t。
+  const settleThenFocus = function(ms) {
     const token = (settling = {});
     app._focusSettling = true;
-    w.requestAnimationFrame(function() {
-      w.requestAnimationFrame(function() {
-        if (settling !== token) return;
-        stopSettling();
-        // 使用者正選著畫面上的字：聚焦會把選取清掉，等他下一次點畫面再說。
-        if (isTextEntry(d.activeElement) || !w.getSelection().isCollapsed) return;
-        app.setInputAreaFocus();
-      });
-    });
+    const finish = () => settling === token && putBack();
+    w.requestAnimationFrame(() => w.requestAnimationFrame(() => (ms ? setTimeout(finish, ms) : finish())));
   };
 
   const clearSuspect = function() {
@@ -98,7 +99,7 @@ export function installKeyboardOnReturn(app, win, doc) {
       closedAt = Date.now();
       app.debugRecorder?.log('keyboard', keyboardSample(app, 'close', d));
       if (d.activeElement === app.inputArea) app.inputArea.blur();
-      settleThenFocus();
+      settleThenFocus(0);
     }
     clearTimeout(recheckTimer);
     recheckTimer = setTimeout(check, RECHECK_MS);
@@ -156,11 +157,14 @@ export function installKeyboardOnReturn(app, win, doc) {
       }, SETTLE_MS);
       return;
     }
-    settleThenFocus();
+    settleThenFocus(PUT_BACK_MS);
   };
 
   const onVisibility = () => (d.hidden ? leave() : back());
-  const onKeydown = () => (keyAt = Date.now());
+  const onKeydown = function() {
+    keyAt = Date.now();
+    if (settling) putBack();
+  };
   w.addEventListener('keydown', onKeydown, true);
   w.addEventListener('blur', leave);
   w.addEventListener('focus', back);
