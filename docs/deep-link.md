@@ -234,7 +234,7 @@ reset()       ← App.onClose：清 pending 與 _loggedIn
   - ptt.cc：`/bbs/<Board>/<M|G>.<v1>.A[.<hex3>].html` → `<Board>/<檔名>`（正規形式）。Board／檔名 regex 與 `aid_codec` 同一份；query／錨點忽略。
   - 本站：恆以 `AppConfig.PAGE_URL` 判定（dev server 模式也一樣，fragment 與頁面來源無關）；fragment 原樣轉交，`?board&aid` 改寫成 hash 的 `board=…&aid=…`。完整驗證留給網頁 `parseDeepLink`。
 - **`NotOurs` 必須用 browser selector 交還**（`openInBrowserOnly`：`selector = makeMainSelectorActivity(MAIN, APP_BROWSER)`）：一般 ACTION_VIEW 在使用者勾選 ptt.cc 後會解析回自己 ⇒ 無限循環。無預設瀏覽器時跳選擇器，只列瀏覽器（模擬器 CONFIRMED）。
-- **熱啟動必須 `location.replace`，不可 `location.hash =`**：後者每次多疊一筆 entry 蓋在返回鍵 sentinel 上 ⇒ 下一次返回落回 sentinel、被 guard 視為「沒往外退」而無聲吞掉，history 也越疊越長（手機實測 20 筆）。replace 換掉當前 entry、hashchange 照發。守護 JVM `DeepLinkTest`。
+- **熱啟動必須 `location.replace`，不可 `location.hash =`**：後者每次多疊一筆 entry 蓋在返回鍵 sentinel 上 ⇒ 下一次返回落回 sentinel、被 guard 視為「沒往外退」而無聲吞掉，history 也越疊越長（手機實測 20 筆）。replace 換掉當前 entry、hashchange 照發。守護 JVM `DeepLinkTest`。replace 會洗掉 sentinel 的標記、也會派發 `popstate`，由 guard 收拾（`docs/mouse.md` 坑 7）。
 - **返回鍵**：從連結開 App 常常全程沒碰畫面 ⇒ 沒有 sentinel。原生 `canGoBack()` 為 false 時改問網頁 `pttHostBack()`，見 `docs/mouse.md`「APK 的返回鍵」。
 - **系統還原不重跳**：`savedInstanceState != null` 或 `FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY` ⇒ 忽略啟動 intent（同「pending 只在記憶體」）。
 - 本站 filter：`autoVerify=true`，path 只收 `/PttChrome`、`/PttChrome/`、`/PttChrome/index.html`（fragment 不參與比對）。網域根 assetlinks 已含 `handle_all_urls`（正式＋`.debug` 兩組），DAL API `assetlinks:check` 回 `linked:true`（CONFIRMED）。

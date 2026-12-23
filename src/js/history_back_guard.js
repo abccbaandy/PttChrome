@@ -14,7 +14,7 @@
 //
 // window 是注入的（比照 deep_link_entry.js），unit 給假的即可。
 //
-// 五個坑，改這支之前先讀：
+// 六個坑，改這支之前先讀：
 //  1. **順序**：必須排在 installDeepLink() 的 consume()（history.replaceState 清掉
 //     hash）之後。否則 sentinel 會把「還帶著 #Board/AID」的網址留在 stack 裡，
 //     使用者按 back 回到那個 URL → hashchange → 又跳一次文。
@@ -39,7 +39,13 @@
 //     觸發條件是「我們用不到的 back」（navKeyAllowed 擋下）連兩次；**送得出去的
 //     back 會重置計數**，否則「文章→列表→看板列表」連退兩層很容易落在同一個
 //     時窗內而把使用者丟出站。
-import { beginSelfNavigation } from './self_navigation';
+//  6. **換 fragment 也會派發 popstate**（state 為 null）：App 開著時從外面點 PTT 連結，
+//     原生用 location.replace('#…') 把連結交進來（android DeepLink.kt）。那不是返回，
+//     不可以送 ←；而且我們站著的那一筆 state 被換成 null ⇒ 要把標記補回去，否則之後
+//     forward() 回來認不出自己，又走回坑 3 的 pushState。**標記要等 deep_link_entry 收完
+//     連結才補**：它看到標記就當成是本站自己的回音而不收。它的 hashchange 先掛（坑 1 的
+//     安裝順序），所以這裡也掛 hashchange、排在它後面補。
+import { beginSelfNavigation, isSelfNavigating } from './self_navigation';
 
 export const DOUBLE_BACK_MS = 800;
 // forward() 之後多久檢查有沒有真的回到 sentinel（沒有就補一層，否則下一次
@@ -59,6 +65,8 @@ export function installHistoryBackGuard(app, win, opts) {
   let armed = false;
   let restoring = false;
   let passThrough = false;
+  // 正在換網址（不是上一頁／下一頁）的 navigate 事件，見坑 6。
+  let fragmentNav = null;
   // 只累計「我們用不到的 back」（見坑 5）。
   let lastBlockedAt = 0;
 
@@ -77,6 +85,23 @@ export function installHistoryBackGuard(app, win, opts) {
       // file:// 之類會 throw —— 沒有 sentinel 就退回瀏覽器原本的行為，不是錯誤。
       return false;
     }
+  }
+
+  // 我們站著的那一筆被換掉或蓋上一筆沒有標記的：就地標成 sentinel（新 id，網址不動）。
+  function markCurrentEntry() {
+    const st = w.history && w.history.state;
+    if (!armed || (st && st.pttchromeBackGuard) || !w.history.replaceState) return;
+    const next = { pttchromeBackGuard: ++seq };
+    try {
+      w.history.replaceState(next, '');
+      myId = next.pttchromeBackGuard;
+    } catch (e) {
+      // 同 pushSentinel：補不上就維持原樣，不是錯誤。
+    }
+  }
+
+  function onHashChange() {
+    if (!restoring && !isSelfNavigating()) markCurrentEntry();
   }
 
   // sentinel 被消耗掉之後補回來。**用 traversal 走回既有的那一層**（坑 3）。
@@ -144,7 +169,17 @@ export function installHistoryBackGuard(app, win, opts) {
   // 「退五層」⇒ 有 Navigation API（Chrome/Edge/Firefox 都有）時用 index 差算
   // delta，一次跳多層就整個放行不接管。沒有這個 API 的引擎照吃一層。
   function onNavigate(e) {
-    if (!e || e.navigationType !== 'traverse') return;
+    if (!e) return;
+    if (e.navigationType !== 'traverse') {
+      // 換 fragment 的 popstate 在同一個 task 裡同步派發 ⇒ 過了就不算，絕不可以留著
+      // 吃掉使用者之後真的返回（pushState／replaceState 也會走到這裡，但不派發 popstate）。
+      fragmentNav = e;
+      later(() => {
+        if (fragmentNav === e) fragmentNav = null;
+      }, 0);
+      return;
+    }
+    fragmentNav = null;
     const nav = w.navigation;
     const from = nav && nav.currentEntry ? nav.currentEntry.index : null;
     const to = e.destination ? e.destination.index : null;
@@ -153,6 +188,13 @@ export function installHistoryBackGuard(app, win, opts) {
   }
 
   function onPopState(e) {
+    if (fragmentNav) {
+      // fragment 沒變（又點了同一篇的連結）不會有 hashchange ⇒ 現在就補標記。
+      const hashChange = fragmentNav.hashChange;
+      fragmentNav = null;
+      if (!hashChange) markCurrentEntry();
+      return;
+    }
     // 我們自己 forward() 回來的那一發，不是使用者的返回。
     if (restoring) {
       restoring = false;
@@ -221,6 +263,7 @@ export function installHistoryBackGuard(app, win, opts) {
   w.addEventListener('pointerdown', onActivation, true);
   w.addEventListener('keydown', onActivation, true);
   w.addEventListener('popstate', onPopState);
+  w.addEventListener('hashchange', onHashChange);
   if (w.navigation && w.navigation.addEventListener)
     w.navigation.addEventListener('navigate', onNavigate);
 
@@ -231,6 +274,7 @@ export function installHistoryBackGuard(app, win, opts) {
       w.removeEventListener('pointerdown', onActivation, true);
       w.removeEventListener('keydown', onActivation, true);
       w.removeEventListener('popstate', onPopState);
+      w.removeEventListener('hashchange', onHashChange);
       if (w.navigation && w.navigation.removeEventListener)
         w.navigation.removeEventListener('navigate', onNavigate);
       if (hostBack && w.pttHostBack === hostBack) delete w.pttHostBack;
