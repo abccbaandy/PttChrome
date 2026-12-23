@@ -37,6 +37,7 @@ import { MessageInbox } from './message_inbox';
 import { NewComments } from './new_comments';
 import { ArticleNav } from './article_nav';
 import { BoardTabs } from './board_tabs';
+import { DesktopToolbar } from './desktop_toolbar';
 
 /**
  * `settle: false`＝這個功能沒有 screenSettled 監聽者（只掛 DOM 事件或給別人呼叫），所以也沒有故障停用登記；
@@ -128,6 +129,9 @@ export const LATE_PERIPHERAL_FEATURES = Object.freeze([
   { name: 'articleNav', pref: 'enableArticleNav', create: (app) => construct(ArticleNav, app), after: ['commentBar'] },
   // 看板分頁。
   { name: 'boardTabs', pref: 'enableBoardTabs', create: (app) => construct(BoardTabs, app) },
+  // 電腦版工具列（終端機右邊空白的一欄按鈕）。建構時訂閱側欄、稍後閱讀與收件匣的變化 ⇒ 排在它們後面
+  // （settle 派發順序無所謂：它們一變就會通知）。
+  { name: 'desktopToolbar', pref: 'enableDesktopToolbar', create: (app) => construct(DesktopToolbar, app) },
 ]);
 
 /** 所有宣告表（給守護測試逐一對）。 */

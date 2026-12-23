@@ -1849,6 +1849,18 @@
   "articleNav_image": {
     "message": "圖片"
   },
+  "options_enableDesktopToolbar": {
+    "message": "電腦版工具列"
+  },
+  "tooltip_enableDesktopToolbar": {
+    "message": "終端機右邊的空白放一排按鈕：全部已讀、稍後閱讀、分享、長推文、指令面板、設定等，不用先開右鍵選單。右鍵選單的項目照舊；空白不夠寬時只剩圖示。"
+  },
+  "desktopToolbar_readLaterCursor": {
+    "message": "稍後閱讀游標所在的這一篇"
+  },
+  "desktopToolbar_saveLocal": {
+    "message": "存到本機"
+  },
   "options_enableArticleTools": {
     "message": "文章工具側欄"
   },

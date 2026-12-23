@@ -117,6 +117,9 @@ async function installReplay(page, opts = {}) {
   if (!opts.homeDashboard) off.enableHomeDashboard = false;
   if (!opts.splitReader) off.enableSplitReading = false;
   if (!opts.articleTools) off.enableArticleTools = false;
+  // 電腦版工具列（pref enableDesktopToolbar）是終端機右邊空白的一欄按鈕，每個畫面都有 ⇒ 會接走落在
+  // 那裡的滑鼠，預設關，只有 desktop_toolbar.offline.spec.js 與浮層矩陣以 opts.desktopToolbar 打開。
+  if (!opts.desktopToolbar) off.enableDesktopToolbar = false;
   if (!opts.commentBar) off.enableCommentBar = false;
   if (!opts.nextArticle) off.enableNextArticleCard = false;
   if (!opts.commentBarFold) off.mobileCommentBarFold = false;
@@ -833,6 +836,7 @@ async function bootOffline(page, ptt, opts = {}) {  // eslint-disable-line no-un
     homeDashboard: !!opts.homeDashboard,
     splitReader: !!opts.splitReader,
     articleTools: !!opts.articleTools,
+    desktopToolbar: !!opts.desktopToolbar,
     commentBar: !!opts.commentBar,
     commentBarFold: !!opts.commentBarFold,
     nextArticle: !!opts.nextArticle,

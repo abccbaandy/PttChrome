@@ -286,7 +286,8 @@ describe("設定頁：一般分區的小標與跳轉列", () => {
       (it) => it.key,
     );
     expect(desktopOnly).toEqual([
-      // 一般：手機沒有的雙欄／側欄、只有實體鍵盤按得到的熱鍵與 F5 攔截（靜靜收起）。
+      // 一般：手機沒有的工具列、雙欄／側欄、只有實體鍵盤按得到的熱鍵與 F5 攔截（靜靜收起）。
+      "enableDesktopToolbar",
       "enableSplitReading",
       "enableArticleTools",
       "easyReadingEndSwitchKey",
@@ -397,6 +398,7 @@ describe("設定頁：一般分區的小標與跳轉列", () => {
   test("手機版面：一般裡只在桌機有用的格子不畫，每段小標仍在、緊接這段第一個畫出來的項目", async () => {
     const input = (name) => document.querySelector(`[name="${name}"]`);
     const gone = [
+      "enableDesktopToolbar",
       "enableSplitReading",
       "enableArticleTools",
       "easyReadingEndSwitchKey",

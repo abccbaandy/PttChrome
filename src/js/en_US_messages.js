@@ -1850,6 +1850,18 @@ export const en_US = {
   "articleNav_image": {
     "message": "Image"
   },
+  "options_enableDesktopToolbar": {
+    "message": "Desktop toolbar"
+  },
+  "tooltip_enableDesktopToolbar": {
+    "message": "Puts a column of buttons in the empty space to the right of the terminal: mark all read, read later, share, long comment, command palette, settings and more, without opening the right-click menu first. The right-click menu keeps all its items; when the space is narrow only icons are shown."
+  },
+  "desktopToolbar_readLaterCursor": {
+    "message": "Read later: the post under the cursor"
+  },
+  "desktopToolbar_saveLocal": {
+    "message": "Save"
+  },
   "options_enableArticleTools": {
     "message": "Article tools sidebar"
   },

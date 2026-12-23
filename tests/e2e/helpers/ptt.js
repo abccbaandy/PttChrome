@@ -304,6 +304,8 @@ async function installAutoLoginPrefs(page, extra) {
           enableSplitReading: false,
           // 文章工具側欄同理（好讀文章右邊的浮層）。
           enableArticleTools: false,
+          // 電腦版工具列同理（終端機右邊空白的一欄按鈕）。
+          enableDesktopToolbar: false,
           // 底部常駐推文列同理（疊在好讀文章最下面）。
           enableCommentBar: false,
           // 文末的下一篇標題卡同理（好讀累積頁尾端多一張卡片）。

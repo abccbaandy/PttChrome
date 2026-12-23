@@ -45,6 +45,7 @@
 - [`next-article.md`](next-article.md)：讀完接著讀下一篇：下一篇＝列表快照的下一列／好讀文末的標題卡住在 .main 不寫 #mainContainer／atBottom 要扣卡片高度／手機往上拉；動 next_article.js、pull_next_article.js 前先讀
 - [`new-comments.md`](new-comments.md)：新推文標記：推文數法＝樓層數法／讀完才記、localStorage 不上雲／標註層 newCommentsRow 與 applyNewCommentsMark；動 new_comments.js 前先讀
 - [`article-tools.md`](article-tools.md)：文章工具側欄：資料全取自好讀累積頁、一個 byte 都不送／只在好讀文章／只用終端機右邊的空白；動 article_tools.js 或 components/ArticleTools 前先讀
+- [`desktop-toolbar.md`](desktop-toolbar.md)：電腦版工具列：終端機右邊空白的一欄按鈕、項目判定與右鍵選單同一份、依空白寬度分級；動 desktop_toolbar.js、components/DesktopToolbar 或右鍵選單的出現條件前先讀
 - [`message-inbox.md`](message-inbox.md)：水球收件匣：每包解析／跨包接續／重畫去重／斷線清空；動 message_inbox.js 或 App.onData 水球解析前先讀
 - [`help-menu.md`](help-menu.md)：新版 h 說明選單的好讀彈窗：psb.c 版型／補頁與執行鍵序列／認不出⇒原生；動 help_menu.js 或 components/HelpMenu 前先讀
 - [`android-e2e.md`](android-e2e.md)：真 Android Chrome 模擬器 e2e：`yarn test:e2e:android`／exit 0/1/2／本機 WHPX＋SDK 設定／模擬器踩坑表；寫 android spec 或動 tests/e2e/android 前先讀

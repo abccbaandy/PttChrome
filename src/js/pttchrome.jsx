@@ -83,6 +83,7 @@ import { isMessageInboxTarget } from './message_inbox';
 import { isSplitReaderTarget } from './split_reader';
 import { filterSummary } from './list_row_filter';
 import { isArticleToolsTarget } from './article_tools';
+import { isDesktopToolbarTarget } from './desktop_toolbar';
 import { isNextArticleTarget } from './next_article';
 import { isCommentBarTarget } from './comment_bar';
 import { isArticleNavTarget } from './article_nav';
@@ -2152,6 +2153,8 @@ App.prototype.onValuesPrefChange = function(values, opts) {
   for (var name in applied) {
     this.onPrefChange(name, applied[name]);
   }
+  // 自己的開關之外，項目還看上傳圖片、指令面板等好幾個設定 ⇒ 整份套完重算一次。
+  if (this.desktopToolbar) this.desktopToolbar.refresh();
 
   // Enhanced Add-on: cache the credentials for this session's reconnects, but
   // ONLY when they come from the user editing the settings dialog
@@ -2693,7 +2696,7 @@ App.prototype._onUploadLayer = function(e) {
   // 首頁儀表板、雙欄閱讀的左欄、文章工具側欄、文末的下一篇標題卡同理：點／捲面板不是點終端機（放過去會被當成滑鼠瀏覽送鍵）。
   const t = e && e.target;
   return (
-    isUploadLayerTarget(t) || isHomeDashboardTarget(t) || isSplitReaderTarget(t) || isArticleToolsTarget(t) ||
+    isUploadLayerTarget(t) || isHomeDashboardTarget(t) || isSplitReaderTarget(t) || isArticleToolsTarget(t) || isDesktopToolbarTarget(t) ||
     isCommentBarTarget(t) || isMessageInboxTarget(t) || isNextArticleTarget(t) || isResumeToastTarget(t) || isRecentResumeTarget(t) ||
     isSearchStatusTarget(t) || isArticleNavTarget(t) || isBoardTabsTarget(t) || isWhatsNewTarget(t) ||
     isCommentFilterBarTarget(t) || isFollowOnlyTarget(t) || isListFastScrollTarget(t) ||
