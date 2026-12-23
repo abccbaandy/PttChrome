@@ -262,4 +262,17 @@ describe("電腦版工具列併在最上面", () => {
     document.body.removeEventListener("keydown", leaked);
     expect(leaked).toHaveBeenCalledTimes(1);
   });
+
+  test("展開著時「分享」自己消失（斷線、瀏覽器上一頁）⇒ 下一個 Esc 照常送；項目回來時是收起的", () => {
+    const bar = mount();
+    fireEvent.click(q('[data-toolbar-item="share"]'));
+    act(() => bar.push({ groups: desktopToolbarGroups({ markAllRead: true }) }));
+    const leaked = vi.fn();
+    document.body.addEventListener("keydown", leaked);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    document.body.removeEventListener("keydown", leaked);
+    expect(leaked).toHaveBeenCalledTimes(1);
+    act(() => bar.push({ groups: GROUPS }));
+    expect(cells()).toContain("share");
+  });
 });

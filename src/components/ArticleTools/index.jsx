@@ -76,15 +76,22 @@ function Toolbar({ toolbar }) {
   const [expanded, setExpanded] = useState(null);
   const ref = useRef(null);
   useEffect(() => toolbar.onChange((s) => setState(s)), [toolbar]);
+  // 展開的那一項還在不在：項目自己消失（斷線、瀏覽器上一頁）就當成收起，見 DesktopToolbar。
+  const open =
+    state.sidePanel &&
+    state.groups.some((g) => g.some((it) => it.key === expanded && it.chips));
+  useEffect(() => {
+    if (!open) setExpanded(null);
+  }, [open]);
   useEffect(
     () =>
-      expanded
+      open
         ? dismissWatch(
             (el) => !!ref.current && ref.current.contains(el),
             () => setExpanded(null),
           )
         : undefined,
-    [expanded],
+    [open],
   );
   if (!state.sidePanel || !state.groups.length) return null;
 
