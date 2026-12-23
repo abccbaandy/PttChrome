@@ -61,6 +61,15 @@ test.describe('說明選單好讀（桌機）', () => {
     expect(await takeCapture(page)).toBe(HOME + DOWN.repeat(2) + '\r');
   });
 
+  test('焦點在「原生畫面」按 Enter ⇒ 按的是那顆按鈕，不執行清單目前那一項', async ({ page }) => {
+    await openFull(page);
+    await page.locator('[data-help-native]').focus();
+    await page.keyboard.press('Enter');
+    await expect(items(page)).toHaveCount(0);
+    await expect.poll(() => peekCapture(page)).toBe(HOME);
+    expect(await takeCapture(page)).toBe(HOME);
+  });
+
   test('Esc 離開 ⇒ 送 q（同原生）', async ({ page }) => {
     await openFull(page);
     await page.keyboard.press('Escape');

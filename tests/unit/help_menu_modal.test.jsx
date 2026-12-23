@@ -7,6 +7,7 @@
 //   - 開著＝modal（setModalOpen("helpMenu")），收起就解除。
 // real-input: tests/e2e/offline/help_menu.offline.spec.js
 import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
+import { userEvent } from "vitest/browser";
 import { MantineProvider } from "@mantine/core";
 import HelpMenu from "../../src/components/HelpMenu";
 import { setupI18n, i18n } from "../../src/js/i18n";
@@ -85,6 +86,26 @@ test("桌機鍵盤：↓↓ Enter 執行第 3 項", async () => {
   expect(items()[2].hasAttribute("data-active")).toBe(true);
   fireEvent.keyDown(list, { key: "Enter" });
   expect(a.sent).toEqual([KEY_HOME + KEY_DOWN.repeat(2) + "\r"]);
+});
+
+// 症狀：Tab 到「原生畫面／小天使／關閉」按 Enter，對 PTT 執行的卻是清單裡目前那一項，按鈕沒反應。
+test("焦點在 footer 按鈕上按 Enter／空白鍵 ⇒ 按的是那顆按鈕，不執行清單項目", async () => {
+  const { sent, feed } = setup();
+  feed(HELP_FAV_PAGE1);
+  await waitItems(25);
+  sent.length = 0;
+  for (const attr of ["data-help-native", "data-help-angel", "data-help-close"]) {
+    const button = document.querySelector(`[${attr}]`);
+    // 沒被 preventDefault ⇒ 瀏覽器會照常對按鈕發 click。
+    for (const key of ["Enter", " "]) expect(fireEvent.keyDown(button, { key })).toBe(true);
+  }
+  expect(sent).toEqual([]);
+  expect(items()).toHaveLength(25);
+  // 真鍵盤：關閉鈕上按 Enter ⇒ 離開（送 q）。
+  document.querySelector("[data-help-close]").focus();
+  await userEvent.keyboard("{Enter}");
+  await waitItems(0);
+  expect(sent).toEqual(["q"]);
 });
 
 test("q 離開；開著＝modal，收起就解除", async () => {

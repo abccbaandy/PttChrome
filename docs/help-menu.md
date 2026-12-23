@@ -40,7 +40,7 @@ bottom sheet（手機）一次列出**全部頁**的指令，點一下＝執行�
 ## UI
 
 - 桌機：Mantine Modal，三欄（鍵／名稱／說明）用 subgrid 對齊；焦點在第一項，↑↓／Home／End 移動、Enter／→ 執行、
-  q／←／Esc 離開（同原生鍵位）。開著時經 `App.setModalOpen("helpMenu")` 擋終端機鍵盤。
+  q／←／Esc 離開（同原生鍵位）；焦點 Tab 到下面的按鈕時 Enter 是按那顆按鈕。開著時經 `App.setModalOpen("helpMenu")` 擋終端機鍵盤。
 - 手機：`MobileSheet`（系統返回＝離開），每項兩行、至少 44px 高，不畫鍵盤游標底色與焦點框。
 
 ## 入口
