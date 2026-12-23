@@ -46,6 +46,8 @@ export function navKeyBlockReason(core) {
   // bbs.c#vote_post_prompt 收到 ← 就是取消、回原畫面，正是返回手勢要的。
   if (classifyPushScreen([screen.lastRowText], 1).kind === 'typeMenu')
     return 'pushTypeMenu';
+  // 新留言系統的多行文字區：← 是在草稿裡移動游標，不是離開。
+  if (typeof buf.promptKind === 'function' && buf.promptKind() === 'textArea') return 'textArea';
   return null;
 }
 

@@ -7,6 +7,9 @@
 //
 // 舊版一對一水球名單（wmsg.c#ofo_my_write，row 0「丟<id>:」等 vkey）：↑／^T、↓／^R 換人，← 離開，
 // 其他鍵（PgUp／PgDn、字母…）一律開始回覆目前那位，可印的字直接成為訊息的第一個字。
+//
+// 新留言系統的多行文字區（bbs.c#comment 的 CONFIG_NEST 分支 → vtuikit.c#vtextarea）：游標停在已打文字後面的
+// 普通空白上，不是反白輸入欄；↑ 在草稿裡移動、⏎ 換行、← 移動游標。畫面照 push_screen.js 檔頭的序列手建。
 import fs from "node:fs";
 import path from "node:path";
 import { TermBuf } from "../../src/js/term_buf";
@@ -193,5 +196,33 @@ describe("舊版一對一水球名單（還在選人）", () => {
     const buf = bufAt(waterballOfo, "ofo-1");
     expect(navKeyBlockReason({ modalShown: false, conn: { isConnected: true }, buf })).toBe(null);
     expect(bottomPromptShown(buf)).toBe(false);
+  });
+});
+
+describe("新留言系統的多行文字區（游標在已打文字後面）", () => {
+  const AREA = u2b(
+    "\x1b[21;1H\x1b[K請輸入留言 (Enter換行, ^Y刪行, ^X送出, ^C取消)" +
+      "\x1b[22;1H\x1b[Ktestuser: 第一行\x1b[23;1H\x1b[K\x1b[24;1H\x1b[K 留言 \x1b[22;17H",
+  );
+
+  test.each(["list", "article"])("從 %s 開的：點列、滾輪、中鍵都不送", (from) => {
+    const buf = bufAt(pushFlow, from, AREA);
+    expect(buf.isCursorOnInputField()).toBe(false);
+    expect(mouseSends(buf)).toEqual(NOTHING);
+    expect(buf.promptKind()).toBe("textArea");
+  });
+
+  test("換板、搜尋、AID 跳文不出發，提示先完成輸入", () => {
+    expect(serializedSends(bufAt(pushFlow, "list", AREA))).toEqual(BLOCKED);
+  });
+
+  test("上方殘留的功能鍵一顆都不掃", () => {
+    const buf = bufAt(pushFlow, "list", AREA);
+    expect(functionKeyRows(buf.pageState, buf.rows, buf.isMenuScreen(), buf.promptKind())).toBeNull();
+  });
+
+  test("返回手勢不送 ←：在這裡是移動草稿裡的游標，不是離開", () => {
+    const buf = bufAt(pushFlow, "list", AREA);
+    expect(navKeyBlockReason({ modalShown: false, conn: { isConnected: true }, buf })).toBe("textArea");
   });
 });

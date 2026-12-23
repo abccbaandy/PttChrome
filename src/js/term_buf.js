@@ -19,7 +19,7 @@ import {
 } from './mouse_regions';
 import { MouseReportState } from './mouse_report';
 import { resolveDismiss } from './screen_dismiss';
-import { classifyPushScreen } from './push_screen';
+import { classifyPushScreen, isModernAreaPromptRow } from './push_screen';
 import { isChatWindowScreen, isOfoReplyScreen } from './waterball_reply';
 import { parseMenuItemRow, isMenuScreen } from './menu_items';
 import { isMailListFooter, isMailListRows, mailHeaderRow, MAIL_HEADER_SCAN_ROWS } from './mail_list';
@@ -1647,7 +1647,8 @@ TermBuf.prototype = {
   // （bbs.c#recommend 的 vkey：不是輸入欄，數字以外的鍵一律當「推」前進到內容列），
   // 或評分選單（bbs.c#vote_post_prompt 的 vkey：⏎／空白＝推，方向鍵只是收掉選單、剩下的鍵落在列表上），
   // 或 chat.c 的聊天畫面（輸入欄沒有反白；點列送的 ↑⏎ 會把輸入歷史送給對方），
-  // 或舊版一對一水球名單（wmsg.c#ofo_my_write 的 vkey：↑↓ 換人，其他鍵開始寫訊息給那個人）。
+  // 或舊版一對一水球名單（wmsg.c#ofo_my_write 的 vkey：↑↓ 換人，其他鍵開始寫訊息給那個人），
+  // 或新留言系統的多行文字區（vtuikit.c#vtextarea：游標停在已打文字後面的普通空白；↑↓← 在草稿裡移動、⏎ 換行）。
   // 這幾種畫面上方都是殘影、pageState 也黏在原畫面 ⇒ 滑鼠點列／游標底色／功能鍵都不該
   // 生效（resolveMouseRegion、resolveHighlightRow 的 inputPrompt）。nav_key_gate 另外
   // 分兩個 reason 回報，判準相同（評分選單、水球名單除外：返回手勢的 ← 在那裡就是取消）。
@@ -1656,15 +1657,27 @@ TermBuf.prototype = {
   },
 
   // 上面那件事的細分：'input'（反白輸入欄）｜'chat'（chat.c 的聊天畫面）｜'typeMenu'
-  // （推文型別選單）｜'ratingMenu'（% 的評分選單）｜'ofoReply'（舊版水球名單）｜null（沒在等）。**條件只列在這裡**：需要分辨是
+  // （推文型別選單）｜'ratingMenu'（% 的評分選單）｜'ofoReply'（舊版水球名單）｜'textArea'（多行文字區）｜null（沒在等）。**條件只列在這裡**：需要分辨是
   // 哪一種的呼叫端（footer_keys.functionKeyRows：兩種選單自己那一列的 [1] 是真的選項，要留著）用它，
   // 不要各自再列一次。
   promptKind: function() {
     if (this.isCursorOnInputField()) return 'input';
     if (this.isChatWindowNow()) return 'chat';
     if (isOfoReplyScreen(this.getRowText(0, 0, this.cols), this.getRowText(1, 0, this.cols))) return 'ofoReply';
-    var kind = classifyPushScreen([this.getRowText(this.rows - 1, 0, this.cols)], 1).kind;
-    return kind === 'typeMenu' || kind === 'ratingMenu' ? kind : null;
+    var last = this.getRowText(this.rows - 1, 0, this.cols);
+    var kind = classifyPushScreen([last], 1).kind;
+    if (kind === 'typeMenu' || kind === 'ratingMenu') return kind;
+    return this._isCommentTextArea(last) ? 'textArea' : null;
+  },
+
+  // 新留言系統的多行文字區：提示列（push_screen.js）在游標上面。底列是已知的狀態列 ⇒ 那一行只是文章或
+  // 列表的內容。每幀、每次滑鼠移動都會問 ⇒ 先看列首幾格，像才讀整列。
+  _isCommentTextArea: function(last) {
+    if (parseStatusRow(last) || footerCaption(last) != null) return false;
+    for (var y = this.cur_y - 1; y >= 0; --y)
+      if (this.getRowText(y, 0, 6) === '請輸入' && isModernAreaPromptRow(this.getRowText(y, 0, this.cols)))
+        return true;
+    return false;
   },
 
   // 游標所在那條反白輸入欄有幾格；不在輸入欄上回 null。
