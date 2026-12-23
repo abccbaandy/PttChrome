@@ -174,6 +174,30 @@ export function screenKeyframe(buf) {
   return out;
 }
 
+// 「鍵盤為什麼自己跳出來」要看的東西（tag `keyboard`）。焦點只記標籤與 id，不記內容。
+//   ev    什麼事觸發的（blur／focus＝視窗；hidden／visible＝頁面；focusin／focusout＝輸入框；
+//         inset＝鍵盤高度變了；toggle＝按了鍵盤鈕；start＝錄製開始時的現況）
+//   el    現在的焦點；win＝視窗有沒有焦點；vis＝頁面看不看得見
+//   soft  App.softKeyboard；mode＝#t 的 inputmode；kb＝鍵盤高度 px；away＝切出去時的處置
+export function keyboardSample(app, ev, doc) {
+  try {
+    const d = doc || document;
+    const a = d.activeElement;
+    return {
+      ev,
+      el: a ? a.tagName.toLowerCase() + (a.id ? '#' + a.id : '') : null,
+      win: d.hasFocus(),
+      vis: !d.hidden,
+      soft: !!app.softKeyboard,
+      mode: app.inputArea ? app.inputArea.getAttribute('inputmode') : null,
+      kb: app._keyboardInset || 0,
+      away: app._keyboardAway ? 'open' : app._focusParked ? 'parked' : null,
+    };
+  } catch (e) {
+    return { ev, error: String(e) };
+  }
+}
+
 const LIST_VIEW_SEL = '.listBodyView';
 const TOUCH_TYPES = ['touchstart', 'touchend', 'touchcancel'];
 
@@ -299,6 +323,7 @@ export class DebugRecorder {
     setDiagSink((tag, info) => this.log(tag, info));
     this._watchScroller(app.view && app.view.mainDisplay);
     this._watchList();
+    this._watchKeyboard();
 
     this.log('record.start', { url: app.connectedUrl && app.connectedUrl.url });
     // 錄製是中途開始的：之後只在「變了」才記 article.context／appBar（term_view
@@ -398,6 +423,33 @@ export class DebugRecorder {
     this._onTouch = null;
   }
 
+  // 視窗／頁面／輸入框的焦點變化（keyboardSample）。鍵盤高度與鍵盤鈕由 App 自己記。
+  _watchKeyboard() {
+    if (typeof document === 'undefined') return;
+    const log = (ev) => this.log('keyboard', keyboardSample(this.app, ev));
+    this._onKbWindow = (e) => {
+      if (e.target === window) log(e.type);
+    };
+    this._onKbVisibility = () => log(document.hidden ? 'hidden' : 'visible');
+    this._onKbFocus = (e) => log(e.type);
+    window.addEventListener('blur', this._onKbWindow);
+    window.addEventListener('focus', this._onKbWindow);
+    document.addEventListener('visibilitychange', this._onKbVisibility);
+    document.addEventListener('focusin', this._onKbFocus, true);
+    document.addEventListener('focusout', this._onKbFocus, true);
+    log('start');
+  }
+
+  _unwatchKeyboard() {
+    if (typeof document === 'undefined' || !this._onKbWindow) return;
+    window.removeEventListener('blur', this._onKbWindow);
+    window.removeEventListener('focus', this._onKbWindow);
+    document.removeEventListener('visibilitychange', this._onKbVisibility);
+    document.removeEventListener('focusin', this._onKbFocus, true);
+    document.removeEventListener('focusout', this._onKbFocus, true);
+    this._onKbWindow = null;
+  }
+
   _unwatchScroller() {
     if (!this._scroller) return;
     this._scroller.removeEventListener('wheel', this._onWheel, { passive: true });
@@ -421,6 +473,7 @@ export class DebugRecorder {
     setDiagSink(null);
     this._unwatchScroller();
     this._unwatchList();
+    this._unwatchKeyboard();
     if (this._origOnData) this.app.onData = this._origOnData;
     this._unpatchConn();
     this._origOnData = null;

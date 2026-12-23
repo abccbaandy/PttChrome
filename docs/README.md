@@ -30,7 +30,7 @@
 - [`terminal-size.md`](terminal-size.md)：終端機大小兩模式／NAWS 與 server 端 clamp／欄數恆 80 與水平置中的 LOCKED 條款；動 term_size.js、setTermFontSize 或任何「畫面靠左/置中」的念頭前先讀
 - [`android-app.md`](android-app.md)：Android APK：WebView 殼＋前景服務本機 proxy＋原生密碼管理員 bridge／不寫回 prefs／origin 與 token 鎖／assetlinks／建置發佈；動 android/**、android_bridge.js、credential_store.js、boot_site.js 前先讀
 - [`ptt-announcement-bot.md`](ptt-announcement-bot.md)：PttCurrent 公告→issue→Claude routine 的 Cloudflare Worker cron bot；動 proxy/ptt-announcements-worker 或 scripts/ptt-announcements.mjs 前先讀
-- [`mobile.md`](mobile.md)：手機版面：分階段狀態／runtime 覆寫不寫回 prefs／`#t` inputmode／底部導覽送鍵規則與黏滯 Ctrl／App Bar／收起標頭列與列表視口幾何／bottom sheet 與系統返回；動 mobile_layout.js、MobileToolbar、MobileAppBar、MobileSheet 或任何觸控相關前先讀
+- [`mobile.md`](mobile.md)：手機版面：分階段狀態／runtime 覆寫不寫回 prefs／`#t` inputmode 與切出 App 再回來的焦點／底部導覽送鍵規則與黏滯 Ctrl／App Bar／收起標頭列與列表視口幾何／bottom sheet 與系統返回；動 mobile_layout.js、MobileToolbar、MobileAppBar、MobileSheet 或任何觸控相關前先讀
 - [`article-search.md`](article-search.md)：搜尋彈窗：PTT 輸入記憶被跳號污染的根因／攔截決策表／prompt 指紋／送出兩條路；動 article_search.js、search_history.js、SearchModal 前先讀
 - [`board-note-skip.md`](board-note-skip.md)：跳過進板畫面：arm 條件／畫面決策表／動畫送 q；動 board_note_skip.js 前先讀
 - [`screen-refresh.md`](screen-refresh.md)：重新整理：PTT 無原生重整鍵的讀碼依據／三種畫面各自的原生路徑（s<板>⏎、/⏎、AID 重開）／F5 攔截範圍／手機下拉重整為何是「原生不准模擬」的例外；動 screen_refresh.js、pull_refresh.js、single_touch.js、aid_navigation.refresh 前先讀

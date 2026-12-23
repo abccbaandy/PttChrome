@@ -227,5 +227,22 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
     await tap(page, device, byKey('__keyboard'));
     await expect.poll(() => imeShown(device), { timeout: 10000 }).toBe(true);
     await expect.poll(() => kbInset(page), { timeout: 10000 }).toBeGreaterThan(100);
+
+    // 鍵盤開著時離開再回來：還不還原由系統決定，但網頁的狀態要跟系統一致
+    // （不一致＝鍵盤蓋住底列，或鍵盤鈕要按兩下）。
+    const again = await leaveAndReturn(device, {
+      component: apk.activity,
+      away: () => inFront().then((x) => !x),
+      back: inFront,
+    });
+    console.log(`[android] 鍵盤開著時切出再回來：${JSON.stringify(again)}`);
+    await expect
+      .poll(async () => {
+        const shown = await imeShown(device);
+        const soft = await page.evaluate(() => window.__app.softKeyboard);
+        const inset = await kbInset(page);
+        return shown === soft && shown === inset > 100;
+      })
+      .toBe(true);
   });
 });

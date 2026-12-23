@@ -112,6 +112,8 @@ import { isAndroidApp, androidImeInset, onAndroidIme, quitAndroidApp, androidCan
 import { setNetworkMetered, setTapToLoadEnabled } from './image_load_gate';
 import { setVideoThumbFirst } from './video_facade';
 import { setLinkPreviewCard } from './link_card';
+import { installKeyboardOnReturn } from './keyboard_on_return';
+import { keyboardSample } from './debug_recorder';
 import { bootSite } from './boot_site';
 import { shouldWarnBeforeUnload } from './unload_guard';
 import {
@@ -395,6 +397,12 @@ export const App = function() {
   this.mobileCtrlArmed = false;
   this._mobileListeners = new Set();
   this._keyboardSeen = false;
+  //   _keyboardInset  ：此刻任何輸入框叫出的鍵盤高度（不看 softKeyboard），唯一寫入點 _onVisualViewport。
+  this._keyboardInset = 0;
+  //   _keyboardAway   ：鍵盤開著時切出去了，還沒回來結算（keyboard_on_return.js）。
+  this._keyboardAway = false;
+  //   _focusParked    ：切出去時把 #t 的焦點收起來了，回來才放回（同上）。
+  this._focusParked = false;
   //   _keysPanelInset ：底部工具列的按鍵面板展開時蓋住的高度。暫態 ⇒ 不改列數，
   //                     併進 view.setKeyboardInset（同軟鍵盤），見 setMobileKeysPanelInset。
   this._keysPanelInset = 0;
@@ -546,6 +554,7 @@ export const App = function() {
   if (isAndroidApp()) onAndroidIme(() => this._onVisualViewport());
   // Android APK：行動數據／計費網路 ⇒ 好讀改成點了才開圖（js/image_load_gate.js）。
   watchAndroidMeteredNetwork(setNetworkMetered);
+  this._uninstallKeyboardOnReturn = installKeyboardOnReturn(this);
   this.applyMobileLayout();
 };
 
@@ -939,6 +948,9 @@ App.prototype.setDblclickTimer = function() {
 App.prototype.setInputAreaFocus = function() {
   if (this.modalShown)
     return;
+  // 手機切出去的期間不放回焦點，不然回來時系統會自己叫出鍵盤（keyboard_on_return.js）。
+  if (this._focusParked && !document.hasFocus())
+    return;
   //this.DocInputArea.disabled="";
   this.inputArea.focus({ preventScroll: true });
 };
@@ -961,6 +973,7 @@ App.prototype.applyMobileLayout = function() {
   this.mobile = mobile;
   if (!mobile) {
     this.softKeyboard = false;
+    this._keyboardAway = false;
     this.mobileSelectMode = false;
     this.mobileCtrlArmed = false;
     this._keysPanelInset = 0;
@@ -1110,13 +1123,30 @@ App.prototype.setMobileSelectMode = function(on) {
 // 回傳新狀態。
 App.prototype.toggleSoftKeyboard = function() {
   if (!this.mobile || this.modalShown) return this.softKeyboard;
+  if (this._keyboardAway) this.settleKeyboard();
   this.softKeyboard = !this.softKeyboard;
   this._keyboardSeen = false;
   this._applyInputMode();
   this.inputArea.blur();
   this.inputArea.focus({ preventScroll: true });
   this._onVisualViewport();
+  this.debugRecorder?.log('keyboard', keyboardSample(this, 'toggle'));
   return this.softKeyboard;
+};
+
+// 鍵盤不在了 ⇒ 狀態歸零、通知按鍵列。
+App.prototype.dropSoftKeyboard = function() {
+  this._keyboardSeen = false;
+  this._keyboardAway = false;
+  this.softKeyboard = false;
+  this._applyInputMode();
+  this._emitMobileState();
+};
+
+// 鍵盤開著時切出去、回來之後：照鍵盤現在在不在結算（keyboard_on_return.js）。
+App.prototype.settleKeyboard = function() {
+  this._keyboardAway = false;
+  this._onVisualViewport();
 };
 
 // visualViewport resize/scroll（建構子掛）。兩件事：
@@ -1125,6 +1155,7 @@ App.prototype.toggleSoftKeyboard = function() {
 //   2. 鍵盤被**別的方式**收起（Android 返回鍵、點網址列）：看過鍵盤出現、之後又
 //      不見了 ⇒ softKeyboard 歸零，否則下次按鍵盤鈕會是「收起」、要按兩下才叫得出來。
 //      「看過出現」是必要條件：剛按下鍵盤鈕的那幾幀鍵盤還沒升起，inset 也是 0。
+//      切出 App 時鍵盤也會不見，那不是使用者收的（_keyboardAway）⇒ 回來再結算。
 App.prototype._onVisualViewport = function() {
   var vv = window.visualViewport;
   var vvFacts = vv ? {
@@ -1139,16 +1170,16 @@ App.prototype._onVisualViewport = function() {
   var inset = vvFacts ? keyboardInset(vvFacts) : 0;
   // 手機 bottom sheet 的輸入框（搜尋）叫出的鍵盤：只讓浮層讓位（CSS 變數），
   // 終端機幾何不動。見 mobile_layout.overlayKeyboardInset。
-  document.documentElement.style.setProperty(
-    '--vv-kb-inset', (vvFacts ? overlayKeyboardInset(vvFacts) : 0) + 'px'
-  );
+  var anyInset = vvFacts ? overlayKeyboardInset(vvFacts) : 0;
+  document.documentElement.style.setProperty('--vv-kb-inset', anyInset + 'px');
+  if (anyInset !== (this._keyboardInset || 0)) {
+    this._keyboardInset = anyInset;
+    this.debugRecorder?.log('keyboard', keyboardSample(this, 'inset'));
+  }
   if (inset > 0) {
     this._keyboardSeen = true;
-  } else if (this._keyboardSeen && this.softKeyboard) {
-    this._keyboardSeen = false;
-    this.softKeyboard = false;
-    this._applyInputMode();
-    this._emitMobileState();
+  } else if (this._keyboardSeen && this.softKeyboard && !this._keyboardAway) {
+    this.dropSoftKeyboard();
   }
   // --kb-inset 只算軟鍵盤（工具列靠它浮在鍵盤上）。終端機的上／下 inset 另加常駐的
   // App Bar、底部工具列、展開中的按鍵面板與 safe-area：終端機只排在它們中間

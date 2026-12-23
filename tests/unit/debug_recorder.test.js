@@ -1,7 +1,7 @@
 // @unit-env browser
 // real-input: tests/e2e/offline/debug_record.offline.spec.js
 //   （好讀長頁的真滾輪寫進錄製檔；本檔手捏事件只測分支邏輯，見 tests/unit/e2e_real_input.test.js）
-import { DebugRecorder, snapshotState, cursorGeomSample } from "../../src/js/debug_recorder";
+import { DebugRecorder, snapshotState, cursorGeomSample, keyboardSample } from "../../src/js/debug_recorder";
 import { diag, diagActive } from "../../src/js/diag";
 
 // mock app：只給 recorder 用到的面。onData / conn._sendRaw 保留原行為可驗證。
@@ -329,6 +329,31 @@ describe("DebugRecorder", () => {
       { id: 3, x: 60, y: 500, on: false },
       { id: 4, x: 200, y: 100, on: true },
     ]);
+  });
+
+  it("焦點與鍵盤狀態寫進錄製檔：只有標籤與 id，沒有輸入框的內容；停止後不再記", () => {
+    const { app } = makeApp();
+    const input = document.createElement("input");
+    input.id = "kbTest";
+    input.value = "secret-text";
+    input.setAttribute("inputmode", "none");
+    document.body.appendChild(input);
+    Object.assign(app, { inputArea: input, softKeyboard: false, _keyboardInset: 0, _focusParked: true });
+    const rec = new DebugRecorder(app);
+    rec.start();
+    input.dispatchEvent(new window.FocusEvent("focusin", { bubbles: true }));
+    window.dispatchEvent(new window.Event("blur"));
+    const events = rec.events.filter((e) => e.tag === "keyboard");
+    expect(events.map((e) => e.info.ev)).toEqual(["start", "focusin", "blur"]);
+    expect(events[2].info).toMatchObject({ vis: true, soft: false, mode: "none", kb: 0, away: "parked" });
+    input.focus();
+    expect(keyboardSample(app, "x").el).toBe("input#kbTest");
+    expect(JSON.stringify(rec.events)).not.toContain("secret-text");
+    rec.stop();
+    const n = rec.events.length;
+    window.dispatchEvent(new window.Event("blur"));
+    expect(rec.events).toHaveLength(n);
+    input.remove();
   });
 
   it("未錄製時 log() no-op；重複 stop 回 null", () => {
