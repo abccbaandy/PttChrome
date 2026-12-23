@@ -12,7 +12,7 @@
 
 import { STORAGE_KEYS } from './user_data_keys';
 import { readFlag, writeFlag } from './user_data';
-import { parseArticleHeader, mentionsUser } from './comment_parse';
+import { parseArticleHeader, articleBylineFromScreen, mentionsUser } from './comment_parse';
 import { parseCommentLine, parseModernCommentLine } from './agent_parse';
 import { modernCommentBodyText } from './comment_parse';
 import { RE_IMAGE_EXT, RE_IMGUR_SINGLE, RE_TWIMG, RE_TENOR } from './image_url_detect';
@@ -66,8 +66,8 @@ export function thumbCandidates(url, config) {
 // 好讀累積頁（每列一個字串，索引＝pageLines 索引）→ 側欄要的全部資料。
 //   author：檔頭的作者（小寫 userid；沒有檔頭 ⇒ null）
 //   stats：{ push, boo, arrow, modern }（新格式推文沒有推／噓之分，另計）
-//   comments：[{ row, type, user, content }]（user 小寫）
-//   users：[{ user, count, op }] 依則數多到少（同數照第一次出現）
+//   comments：[{ row, type, user, name, content }]（user 小寫、比對用；name 保留大小寫、顯示用）
+//   users：[{ user, name, count, op }] 依則數多到少（同數照第一次出現）
 //   images：[{ url, row, thumbs }]（同網址只收第一次，最多 IMAGE_LIMIT 張）
 //   mentions：內容提到 selfId 的推文（同 comments 的形狀；自己推的不算；沒有 selfId ⇒ []）。
 //     判準與推文列左緣的標示同一支（comment_parse.mentionsUser）。
@@ -75,6 +75,7 @@ export function analyzeArticle(lines, config, selfId) {
   const t = lines || [];
   const header = parseArticleHeader(t[0] || '');
   const author = header && header.author ? header.author : null;
+  const authorName = author ? articleBylineFromScreen(t[0]).author : null;
   const stats = { push: 0, boo: 0, arrow: 0, modern: 0 };
   const comments = [];
   const counts = new Map();
@@ -101,7 +102,7 @@ export function analyzeArticle(lines, config, selfId) {
     }
     modern = null;
     modernHead = null;
-    let c = parseModernCommentLine(text, author);
+    let c = parseModernCommentLine(text, authorName);
     if (c) {
       stats.modern++;
       if (!c.deleted) modernHead = { bodyCol: c.bodyCol, contPrefix: c.contPrefix };
@@ -112,13 +113,16 @@ export function analyzeArticle(lines, config, selfId) {
       else if (c.type === '噓') stats.boo++;
       else stats.arrow++;
     }
-    const user = String(c.user || '').toLowerCase();
-    const entry = { row, type: c.type, user, content: c.content || '' };
+    const name = String(c.user || '');
+    const user = name.toLowerCase();
+    const entry = { row, type: c.type, user, name, content: c.content || '' };
     comments.push(entry);
     if (c.type === 'modern') modern = entry;
-    counts.set(user, (counts.get(user) || 0) + 1);
+    const seenUser = counts.get(user);
+    if (seenUser) seenUser.count++;
+    else counts.set(user, { user, name, count: 1, op: user === author });
   }
-  const users = Array.from(counts, ([user, count]) => ({ user, count, op: user === author }));
+  const users = Array.from(counts.values());
   users.sort((a, b) => b.count - a.count);
   const me = selfId ? String(selfId).toLowerCase() : null;
   const mentions = me ? comments.filter((c) => c.user !== me && mentionsUser(c.content, me)) : [];

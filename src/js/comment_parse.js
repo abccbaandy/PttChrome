@@ -591,6 +591,13 @@ export function parseArticleAuthor(text) {
   return m[1].toLowerCase();
 }
 
+// 帳號在這一列上原本的大小寫（userid＝比對用的小寫）；這一列沒有它 ⇒ null。只拿來顯示。
+export function userIdAsWritten(text, userid) {
+  if (!text || !userid) return null;
+  for (const m of text.matchAll(/[0-9A-Za-z]+/g)) if (m[0].toLowerCase() === userid) return m[0];
+  return null;
+}
+
 // 作者欄的「身分 key」，不要求是合法帳號 —— 給錨點比對（long_push_anchor）用，**不給**
 // 黑名單／原PO 高亮（那些要的是帳號，繼續用 parseArticleAuthor／parseListAuthor）。
 // 系統發的文章 owner 是 `[系統]`（mbbsd/syspost.c#post_msg2 原樣 STRLCPY 進 fhdr.owner）：

@@ -76,7 +76,7 @@ export const ArticleInfoSheet = ({
     onClose();
     const view = pttchrome && pttchrome.view;
     if (view && typeof view.setCommentFilter === "function")
-      view.setCommentFilter(u.user, !!u.op);
+      view.setCommentFilter(u.name || u.user, !!u.op);
   };
   const onImage = (row) => {
     onClose();
@@ -149,7 +149,7 @@ export const ArticleInfoSheet = ({
                     onClick={() => onUser(u)}
                   >
                     <span className="articleInfoUserName">
-                      {u.user}
+                      {u.name || u.user}
                       {u.op && (
                         <span className="articleInfoOp">
                           {i18n("tools_op")}

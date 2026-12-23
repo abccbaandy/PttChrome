@@ -1542,7 +1542,7 @@ describe("文章資訊（P102）", () => {
     comments: 6,
     users: [
       { user: "bob", count: 3, op: false },
-      { user: "alice", count: 2, op: true },
+      { user: "alice", name: "Alice", count: 2, op: true },
     ],
     images: [{ url: "https://i.imgur.com/abc.jpg", row: 7, thumbs: [] }],
   };
@@ -1580,9 +1580,11 @@ describe("文章資訊（P102）", () => {
     expect(parseFloat(segs[1][1])).toBeCloseTo(100 / 6, 3);
     expect(parseFloat(segs[2][1])).toBeCloseTo(200 / 6, 3);
     expect([...panel.querySelectorAll("[data-info-user]")].map((e) => e.dataset.infoUser)).toEqual(["bob", "alice"]);
+    // 帳號照推文上的大小寫顯示。
+    expect(panel.querySelector('[data-info-user="alice"]').textContent).toContain("Alice");
     fireEvent.click(panel.querySelector('[data-info-user="alice"]'));
     // alice 是原 PO ⇒ 篩選橫幅寫「只看原 PO」（同長按選單）。
-    expect(core.view.setCommentFilter).toHaveBeenCalledWith("alice", true);
+    expect(core.view.setCommentFilter).toHaveBeenCalledWith("Alice", true);
     await vi.waitFor(() => expect(document.querySelector('[data-panel="articleInfo"]')).toBeNull());
     expect(core.view.sendKeyAsUser).not.toHaveBeenCalled();
   });

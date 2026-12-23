@@ -85,6 +85,18 @@ test("不可見就不畫；可見時照 state 畫（寬度、AID、統計、推�
   expect(root()).toBeNull();
 });
 
+test("帳號照推文上的大小寫顯示", () => {
+  const tools = fakeTools({
+    users: [{ user: "bobthecat", name: "BobTheCat", count: 3, op: false }],
+    mentions: [{ row: 3, type: "推", user: "bobthecat", name: "BobTheCat", content: "@me" }],
+  });
+  render(<ArticleTools pttchrome={{ articleTools: tools }} />);
+  expect(q("[data-tools-user]").textContent).toContain("BobTheCat");
+  expect(q("[data-tools-mention]").textContent).toContain("BobTheCat");
+  fireEvent.click(q("[data-tools-user]"));
+  expect(tools.selectUser).toHaveBeenCalledWith("bobthecat");
+});
+
 test("沒有 AID ⇒ 不畫複製區；有新格式推文 ⇒ 另列", () => {
   const tools = fakeTools({ aid: null, url: null, stats: { push: 0, boo: 0, arrow: 0, modern: 5 } });
   render(<ArticleTools pttchrome={{ articleTools: tools }} />);

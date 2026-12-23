@@ -61,7 +61,13 @@ test.describe('推文篩選（離線重放）', () => {
 
     await expect.poll(async () => [...new Set(await visiblePushers(page))]).toEqual([target]);
     await expect(page.locator('#mainContainer .commentFilterSkip').first()).toBeAttached();
-    await expect(page.locator('#commentFilterBar')).toContainText(target);
+    // 橫幅上的帳號照推文上的大小寫（target 是比對用的小寫）。
+    const shown = await page.evaluate((p) => {
+      const el = document.querySelector(`#mainContainer span[type="bbsrow"][data-pusher="${p}"]`);
+      return (el.textContent.match(/[0-9A-Za-z]+/g) || []).find((w) => w.toLowerCase() === p);
+    }, target);
+    expect(shown).toBeTruthy();
+    await expect(page.locator('#commentFilterBar [data-filter="user"]')).toContainText(shown);
 
     // P38：點「略過 N 則」⇒ 就地展開那幾則（細線變「收起」、留在手指下）；再點收回去。
     const SKIP = '#mainContainer .commentFilterSkip';
