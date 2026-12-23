@@ -27,6 +27,8 @@ import {
   endInFlight
 } from './article_search';
 import { recordFor } from './reading_record';
+import { disconnectedNow, disconnectedHint } from './serialized_op_gate';
+import { HINT_ERROR } from './status_hint';
 
 // IDLEN（include/pttstruct.h）：看板名稱最長 12 字元。
 export const BOARD_NAME_MAX = 12;
@@ -176,6 +178,7 @@ BoardSearchBridge.prototype = {
 
   // 回 false ＝ 橋接用不了（prompt 沒開出來／已收尾），呼叫端改走 submitSearch。
   submit: function(text, cb) {
+    if (disconnectedNow(this._core) && !this._final && !this._dead) this._lost();
     if (this._final || this._dead) return false;
     this._closed = true;
     this._final = { type: 'submit', text: sanitizeBoardQuery(text), cb: cb || {} };
@@ -188,6 +191,7 @@ BoardSearchBridge.prototype = {
     if (this._closed) return;
     this._closed = true;
     const cb = this._cancelCb;
+    if (disconnectedNow(this._core) && !this._dead) this._lost();
     if (this._dead) {
       // prompt 沒開出來（或已丟失）：沒有東西要收。
       if (cb.onFail) cb.onFail(this._opened ? 'lost' : 'no-prompt');
@@ -209,6 +213,12 @@ BoardSearchBridge.prototype = {
   _open: function() {
     const self = this;
     const core = this._core;
+    if (disconnectedNow(core)) {
+      this._dead = true;
+      if (core.view && core.view.flashListHint)
+        core.view.flashListHint(disconnectedHint(), 4000, HINT_ERROR);
+      return;
+    }
     const step = {
       keys: 's',
       kind: 'search-board-open',
@@ -277,6 +287,7 @@ BoardSearchBridge.prototype = {
 
   _pump: function() {
     if (this._busy || !this._opened || this._dead) return;
+    if (disconnectedNow(this._core)) return this._lost();
     if (this._final) return this._runFinal();
     if (this._desired === this._queried) return;
     this._sync(this._desired);

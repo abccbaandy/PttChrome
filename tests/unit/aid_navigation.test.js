@@ -4,6 +4,7 @@
 // harness style as command_queue.test.js / list_session.test.js.
 
 import { recordFor } from "../../src/js/reading_record";
+import { i18n } from "../../src/js/i18n";
 import { CommandQueue } from "../../src/js/command_queue";
 import {
   AidNavigation,
@@ -235,6 +236,32 @@ describe("AidNavigation", () => {
     expect(nav.active).toBe(false);
     expect(sent).toEqual([]);
     expect(hints.some(h => h.includes("看板"))).toBe(true);
+  });
+
+  // 斷線後畫面還停在文章，連結照樣點得到。以前照樣出發：鍵送不出去、佇列空等約 4 秒，這期間重連
+  // ⇒ 下一步的 s<板名>⏎ 打進登入畫面的帳號欄；沒重連則說成「切換看板失敗」。
+  test("斷線後點 #AID、按返回、開下一篇 ⇒ 一個鍵都不送，馬上說連線斷了", () => {
+    const { nav, queue, sent, hints, core } = makeHarness();
+    core.isConnected = () => false;
+    nav.start("1gIeu-3A", "Android");
+    expect(hints).toEqual([i18n("disconnectedHint")]);
+    nav.back();
+    expect(nav.startNum("Android", 123, () => {})).toBe(false);
+    expect(hints).toEqual(new Array(3).fill(i18n("disconnectedHint")));
+    expect(nav.active).toBe(false);
+    expect(queue.idle).toBe(true);
+    expect(sent).toEqual([]);
+    expect(core.easyReading.enterFunctionModeCalls).toBe(0);
+  });
+
+  test("跳文途中斷線、新連線開始前清佇列 ⇒ 放開鍵盤，原因說的是斷線", () => {
+    const { nav, queue, sent, hints, core } = makeHarness();
+    nav.start("1gIeu-3A", "Android");
+    core.isConnected = () => false;
+    queue.dropForNewConnection();
+    expect(nav.active).toBe(false);
+    expect(hints[hints.length - 1]).toContain("連線已中斷");
+    expect(sent).toEqual(["Q"]);
   });
 
   test("not in an open post (startedEasyReading false) → ignored", () => {

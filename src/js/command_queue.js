@@ -64,6 +64,9 @@
 // 1 = worst case two probe windows on top of the soft window.
 const MAX_PROBE_EXTENSIONS = 1;
 
+// dropForNewConnection 最多清幾輪（失敗回呼可能再排下一步；一失敗就重排自己的也要停得下來）。
+const MAX_DROP_ROUNDS = 20;
+
 // App 實際接上的線路靜默寬限（見檔頭 opts.stallCapMs）。實錄的靜默長度
 // 1.1～2.0 秒，留一倍餘裕；死線最壞多凍這麼久，之後照舊降級原生。
 export const LINK_STALL_CAP_MS = 4000;
@@ -109,6 +112,7 @@ export function CommandQueue(opts) {
   this._stallCapMs = opts.stallCapMs || 0;
   this._inFlight = null;
   this._pending = [];
+  this._dropping = false; // dropForNewConnection 進行中：回呼裡排的命令不送
   this._softTimer = null;
   this._hardTimer = null;
 }
@@ -256,6 +260,33 @@ CommandQueue.prototype = {
     if (wasBusy) this._maybeIdle();
   },
 
+  // 新連線開始前（App.onConnect，線路還沒接通）：清掉在飛與排隊中的每一條，並通知每一條
+  // （onFlushed，沒有就 onFail('disconnected')）。斷線那一刻的清法是列表 session cleanup 的
+  // flush()，只在它接管畫面時才跑，而且斷線之後還排得進新的命令：它的鍵被關掉的線路吃掉，自己
+  // 卻還在等回應 ⇒ 幾秒內重連的話，下一步（s<板名>⏎）會打進登入畫面。
+  // 跟 flush() 不同：排隊中的也通知（這裡沒有「別的擁有者接手」，不說就永遠握著輸入閘門）；
+  // 回呼裡接著排的命令不送出去、下一輪一起清；不叫 onIdle（好讀不該對登入畫面翻頁）。
+  // 登入後才跳的（深層連結、回到原處）等看到主功能表才排，不在這裡。
+  dropForNewConnection: function() {
+    this._dropping = true;
+    try {
+      for (let round = 0; round < MAX_DROP_ROUNDS && !this.idle; ++round) {
+        const cmds = this._inFlight ? [this._inFlight].concat(this._pending) : this._pending;
+        this._finish();
+        this._pending = [];
+        cmds.forEach((cmd) => {
+          this._emit('flush', cmd);
+          if (cmd.onFlushed) cmd.onFlushed();
+          else if (cmd.onFail) cmd.onFail('disconnected');
+        });
+      }
+    } finally {
+      this._finish();
+      this._pending = [];
+      this._dropping = false;
+    }
+  },
+
   // Drop only the queued-but-unsent commands, keeping the in-flight one so its
   // response stays PAIRED (v5): flushing an in-flight command turns its
   // still-on-the-wire response into an ownerless settle that can prematurely
@@ -327,7 +358,7 @@ CommandQueue.prototype = {
   },
 
   _maybeSendNext: function() {
-    if (this._inFlight || this._pending.length === 0) return;
+    if (this._dropping || this._inFlight || this._pending.length === 0) return;
     const cmd = this._pending.shift();
     this._inFlight = cmd;
     cmd._probed = false;

@@ -74,7 +74,13 @@ import { openPromptText, openPromptHint } from './open_prompt';
 import { recordFor } from './reading_record';
 import { toPostAid } from './aid_codec';
 import { isMailboxOverLimitNotice, MAILBOX_OVER_LIMIT_HINT } from './mail_list';
-import { PROMPT_PENDING_HINT, promptPendingNow, serializedOpHint } from './serialized_op_gate';
+import {
+  PROMPT_PENDING_HINT,
+  promptPendingNow,
+  serializedOpHint,
+  disconnectedNow,
+  disconnectedHint
+} from './serialized_op_gate';
 import { holdWireWhile } from './wire_lease';
 import { BOARD_PROMPT_RE } from './board_note_skip';
 import {
@@ -454,6 +460,8 @@ AidNavigation.prototype = {
   // hint：給了就整句換成它（一般級、會自己消失），不是錯誤（例：開文換來 PTT 的問題，
   // open_prompt.js）。收尾照舊：停在原生畫面、身後紀錄與返回堆疊一樣處理。
   _fail: function(msg, hint) {
+    // 途中斷線：步驟回報的是「畫面已變更」「切換看板失敗（timeout）」，真正的原因是連線。
+    if (disconnectedNow(this._core)) msg = '連線已中斷';
     this.active = false;
     this.opHint = null;
     // 停在哪裡都一樣：把列表 session 的外部 hold 交回靜置探針（否則列表好讀會
@@ -585,6 +593,11 @@ AidNavigation.prototype = {
   // （refresh）的 refreshTargetFromFacts 遇輸入欄就不給目標；回到原處（startResume）
   // 從新登入的畫面出發。
   _cannotStart: function() {
+    // 最先問：斷線時畫面還停在斷線前那一幀，後面從畫面推出來的原因都不是真的。
+    if (disconnectedNow(this._core)) {
+      this._hint(disconnectedHint(), 4000, HINT_ERROR);
+      return true;
+    }
     // 別的序列佔著線路（按 Q 複製本篇連結、找未讀、重新整理…）：出發會清掉它的佇列、把我們的鍵
     // 插進它開到一半的畫面。鍵盤／滑鼠入口本來就擋著，點 #AID 連結、「← 返回」走到這裡才擋得到。
     const busy = serializedOpHint(this._core);

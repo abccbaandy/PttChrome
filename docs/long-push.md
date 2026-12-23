@@ -19,7 +19,7 @@ PTT 端的協定事實（畫面序列、每個字串、冷卻分類）全部整�
 |---|---|
 | `src/js/long_push.js` | 送出端純邏輯：`stripNonBig5` / `big5ByteLength` / `pushMaxBytes` / `splitPushSpans`(+`splitPushSegments`) / `findUrlSpans` |
 | `src/js/push_screen.js` | **共用**的畫面判讀：`classifyPushScreen` / `detectIpLogged` / `parseVmsgText` / `parseCooldownSeconds`。另一個消費者是圖片上傳（`image_upload.js#decideInsertMode`）⇒ 改這裡要同時想兩邊，也**不准**任一邊自己另寫 regex（分歧實錄見 `docs/image-upload.md`） |
-| `src/js/long_push_draft.js` | 草稿暫存（localStorage，**自帶 key、不進 `pttchrome.pref.v1`** ⇒ 推文內容不會被雲端同步／設定匯出帶走）：`readDraft` / `writeDraft` / `clearDraft`。單一份、不綁文章 |
+| `src/js/long_push_draft.js` | 草稿暫存（localStorage，**自帶 key、不進 `pttchrome.pref.v1`** ⇒ 推文內容不會被雲端同步／設定匯出帶走）：`readDraft` / `writeDraft` / `clearDraft` / `keepInDraft`（接在原有草稿後面，不蓋掉）。單一份、不綁文章 |
 | `src/js/long_push_anchor.js` | **游標錨定**純邏輯：`articleAnchor` / `captureCursorAnchor` / `checkCursorAnchor` / `findAnchorRowNum` / `subjectMatches`。檔頭有完整的 pttbbs 推導 |
 | `src/js/long_push_session.js` | 狀態機（形狀比照 `aid_navigation.js`）：**三階段** `preflight` → `armed` → `sending`，每一步一個 `CommandQueue` command。`active`＝線路上有命令在飛、`busy`＝這個功能還握著畫面（含 armed 與冷卻倒數） |
 | `src/components/ContextMenu/LongPushModal.jsx` | 輸入框（Textarea ＋ 類型 ＋ 即時則數 ＋ 濾字提示 ＋ >20 則二次確認 ＋ 圖片上傳，見下節）。手機改 bottom sheet 外殼、按鈕列放 sheet footer（鍵盤不擋送出鍵，見 `docs/mobile.md` Phase 9） |
@@ -546,7 +546,7 @@ modal 用來判斷的 `maxBytes` 是探路量到的欄寬（量不到時才是�
 內容交回錯誤框（草稿不清），之後不再送任何鍵。不能只靠 queue 的 `onFlushed`：冷卻倒數（最長 240 秒）與
 `armed` 期間 queue 是空的 ⇒ 倒數完會在重連後的登入畫面按 X。`armed` 時斷線、重連後才按送出 ⇒ `start()`
 不送鍵、直接回報（`_armedLost`；重新按 X 探路就恢復）。斷線之後才按推文列的 Enter 或「長推文」⇒
-`preflightBlock` 回 `disconnected`（列表推文列是 `submitList`），不探路，推文列留著字。確定的 `y` 在路上時訊息會說「不確定有沒有送出」。
+`preflightBlock` 回 `disconnected`（列表推文列是 `submitList`，見下面 P90「斷線」），不探路，推文列留著字。確定的 `y` 在路上時訊息會說「不確定有沒有送出」。
 
 收工的每一條路（關框 `disarm`、送出失敗 `_finish`、送出取消、斷線）都會把 `busy`
 翻成 false，而那一刻**必須主動叫醒好讀**（不變量 18）。
@@ -628,6 +628,7 @@ offline e2e 各有數處）會一起靜默失效。輔助技術那份改由 `ari
 | 第二則起 | 落地畫面一定要是乾淨列表、且游標那列身分（作者＋主題＋日期）對得上才重按 X；被水球蓋住、footer 對不上、看起來像文章 ⇒ 停手（`_gate` 的 `_fromList` 分支）。同一頁同作者＋同主題＋同日期兩篇（例：同一天自己在同一串的原文與回文，主題比對會剝掉 `Re:`）分不出來、又沒有 AID 可確認 ⇒ 第二則必停（安全方向，剩下的字放錯誤框） | 文章流程「還在文章裡 ⇒ X 推的就是這篇」在列表上不成立 |
 | 不再跳出 | 送出、取消之後，或長推文握著畫面期間的任何一幀 ⇒ 看到一幀不是類型選單之前都不出現（`_listSuppressed`）；長推文放手（`_releaseWire`）時用當下畫面再判一次，列表推文關掉時直接解除 | 失敗或收尾沒成功時畫面可能還停在我們按出來的選單，列再出現會把焦點從錯誤框搶走 |
 | 換目標 | 文章 ↔ 列表、或列表換一篇 ⇒ 輸入框的字與類型清空 | 列收起時元件 state 留著，不清會把 A 篇的字推到 B 篇 |
+| 斷線 | 目標記著讀到它的那條連線（`_listConn`）。目標消失時那條連線已經斷了 ⇒ 輸入框的字先 `keepInDraft` 再清，提示去哪裡找；斷線後按送出也當下就存（`submitList` 回 `saved`）。草稿原本有別的內容 ⇒ 接在後面換一行，同一段改過再存只換自己那一段。使用者自己按 ✕ 取消不存。重連後選單還留在畫面上的那一刻，送出與取消都不送鍵 | 重連的第一幀是登入畫面，選單與那一篇都沒了：字留在輸入框會推到別篇，只清掉就是白打 |
 | 擋下 | emoji 等 Big5 收不下的字、超過 20 則 ⇒ 不送、提示（列表上沒有長推文輸入框可以退回） | 同 `quickPushPlan` 退回的理由 |
 | 取消 | ✕／Esc／系統返回 ⇒ `dismissListMenu`：類型選單沒有取消鍵，Ctrl-C（被當成推）進內容列、再 Ctrl-C 放棄 | PTT 原生的取消；不開錯誤框 |
 | 錯誤框 | `fromList` 時不給「改成只送剩下的」（那條走文章裡的探路，列表上開不起來）；成功不清草稿（列表模式沒寫草稿） | — |

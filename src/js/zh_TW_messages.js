@@ -487,6 +487,9 @@
   "tooltip_commentBarCounter": {
     "message": "推文列打字時右邊顯示還能打幾個字；超過一則時改成顯示會分成幾則。字數是預估，實際以送出時 PTT 的推文欄寬為準。"
   },
+  "disconnectedHint": {
+    "message": "連線已中斷，請重新連線後再操作"
+  },
   "commentBar_remaining": {
     "message": "剩 {0} 字"
   },
@@ -522,6 +525,12 @@
   },
   "commentBar_listGone": {
     "message": "畫面已經不是推文選單，這次沒有送出"
+  },
+  "commentBar_listOfflineSaved": {
+    "message": "連線已中斷，沒有送出。內容已存成草稿，重新連線後打開文章，按「長推文」就找得回來。"
+  },
+  "commentBar_listLostDraft": {
+    "message": "斷線前打的推文已存成草稿，打開文章按「長推文」就找得回來。"
   },
   "commentBar_send": {
     "message": "送出"

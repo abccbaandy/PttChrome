@@ -265,6 +265,27 @@ describe("CommentBar UI", () => {
     act(() => bar.emit({ left: 20, listTarget: { ...C } }));
     expect(input().value).toBe("給 C 的字");
   });
+
+  // 斷線時列表推文列的目標跟著消失、字會被上面那條清掉 ⇒ 由 bar 存進長推文草稿（comment_bar.js），
+  // 所以列表上打的字要回報給它；文章模式的字不回報（不屬於這條）。
+  test("列表上打的字回報給 bar；斷線時按送出 ⇒ 提示已存成草稿、去哪裡找，字留著", () => {
+    const A = { board: "Test", num: 102, author: "bob", date: "9/02", subject: "[閒聊] A" };
+    const { input, bar, pttchrome } = setup();
+    bar.noteListText = vi.fn();
+    pttchrome.view = { flashListHint: vi.fn() };
+    fireEvent.change(input(), { target: { value: "文章裡的字" } });
+    expect(bar.noteListText.mock.calls.every(([t]) => t === "")).toBe(true);
+    act(() => bar.emit({ mode: "list", listTarget: A }));
+    fireEvent.change(input(), { target: { value: "列表上的字" } });
+    expect(bar.noteListText).toHaveBeenLastCalledWith("列表上的字");
+    bar.submitList = () => ({ ok: false, reason: "disconnected", saved: true });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(pttchrome.view.flashListHint.mock.lastCall[0]).toBe(i18n("commentBar_listOfflineSaved"));
+    expect(input().value).toBe("列表上的字");
+    bar.submitList = () => ({ ok: false, reason: "disconnected", saved: false });
+    fireEvent.keyDown(input(), { key: "Enter" });
+    expect(pttchrome.view.flashListHint.mock.lastCall[0]).toBe(i18n("longPushError_disconnected"));
+  });
 });
 
 // 症狀：推文列只有一行，長推文打到後面前面就捲出框外，看不到自己打了什麼（手機尤其短：

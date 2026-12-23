@@ -27,6 +27,7 @@ import { UNREAD_JUMP_FLAG, UNREAD_JUMP_HINT } from "../../src/js/unread_jump";
 import { CommandQueue } from "../../src/js/command_queue";
 import { BoardListSession } from "../../src/js/board_list_session";
 import { SLOW_STEP_BUDGET } from "../../src/js/aid_navigation";
+import { i18n } from "../../src/js/i18n";
 import { serializedOpHint } from "../../src/js/serialized_op_gate";
 import { writeValues, readValuesWithDefault } from "../../src/js/pref_storage";
 import { wireFakeSessions } from "./helpers/session_wire";
@@ -316,6 +317,18 @@ describe("submitSearch（原生：共用 CommandQueue）", () => {
     expect(sent).toEqual(["a\f", "someone\r"]);
     // 步驟自帶的預算原生路徑也照用（以前只有列表 session 那條吃得到）。
     expect(queue._inFlight.hardTimeoutMs).toBe(SLOW_STEP_BUDGET.hardTimeoutMs);
+  });
+
+  test("斷線 ⇒ 不送、不佔線路，提示說的是斷線（不是「請稍候」）", () => {
+    const { core, queue, sent } = nativeCore();
+    core.isConnected = () => false;
+    const onFail = vi.fn();
+    expect(submitSearch(core, "title", "abc", { onFail })).toBe(false);
+    expect(submitSerializedSteps(core, buildSearchSteps("title", "abc"))).toBe(false);
+    expect(queue.idle).toBe(true);
+    expect(sent).toEqual([]);
+    expect(serializedOpHint(core)).toBeNull();
+    expect(submitBlockedHint(core, "請稍候")).toBe(i18n("disconnectedHint"));
   });
 
   test("prompt 一直沒出現（探針幀也不是）⇒ 關鍵字絕不送、回報失敗", () => {

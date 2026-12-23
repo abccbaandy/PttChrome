@@ -14,6 +14,7 @@ import {
   resolvedBoardName,
   sanitizeBoardQuery,
 } from "../../src/js/board_search_bridge";
+import { i18n } from "../../src/js/i18n";
 import { CommandQueue } from "../../src/js/command_queue";
 
 const ROWS = 24;
@@ -149,7 +150,7 @@ function setup(opts) {
   };
   const core = { commandQueue: queue, buf, searchInFlight: false, ...(opts && opts.core) };
   const updates = [];
-  const bridge = new BoardSearchBridge(core, (u) => updates.push(u));
+  const bridge = new BoardSearchBridge(core, (u) => updates.push(u), opts && opts.bridge);
   const settle = (f) => {
     screen = f;
     queue.onSettle(null, f);
@@ -290,6 +291,34 @@ describe("BoardSearchBridge（共用 CommandQueue）", () => {
     expect(t.bridge.status).toBe("unavailable");
     expect(t.core.searchInFlight).toBe(false);
     expect(onFail).toHaveBeenCalledWith("lost");
+  });
+
+  test("斷線時開啟 ⇒ 不送 s、馬上說連線斷了；送出交回呼叫端", () => {
+    const flashListHint = vi.fn();
+    const t = setup({ core: { isConnected: () => false, view: { flashListHint } } });
+    expect(t.bridge.status).toBe("unavailable");
+    expect(flashListHint.mock.calls[0][0]).toBe(i18n("disconnectedHint"));
+    expect(t.bridge.submit("Test", {})).toBe(false);
+    expect(t.sent).toEqual([]);
+    expect(t.queue.idle).toBe(true);
+  });
+
+  test("開著的時候斷線 ⇒ 打字、送出、取消都不再排鍵；取消回報丟失", () => {
+    for (const act of ["query", "submit", "cancel"]) {
+      const onFail = vi.fn();
+      const line = { up: true };
+      const t = setup({ core: { isConnected: () => line.up }, bridge: { onCancel: { onFail } } });
+      t.settle(promptFrame("", null));
+      expect(t.bridge.status).toBe("ready");
+      line.up = false;
+      const before = t.sent.length;
+      const r = act === "cancel" ? t.bridge.cancel() : t.bridge[act]("Test", {});
+      if (act === "submit") expect(r).toBe(false);
+      if (act === "cancel") expect(onFail).toHaveBeenCalledWith("lost");
+      expect(t.bridge.status).toBe("unavailable");
+      expect(t.sent.length).toBe(before);
+      expect(t.core.searchInFlight).toBe(false);
+    }
   });
 
   test("列表 session 接管中：開啟走它的 passthrough（cursor sync＋原生鏡像）；凍結中則不送", () => {

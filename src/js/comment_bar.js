@@ -16,6 +16,9 @@ import { detectIpLogged, detectAlignedComments } from './push_screen';
 import { screenOf, SCREEN_KIND } from './screen_model';
 import { disconnectedNow } from './serialized_op_gate';
 import { listPushTarget, listPushFactsOf, sameListPushTarget } from './list_push';
+import { keepInDraft } from './long_push_draft';
+import { i18n } from './i18n';
+import { HINT_ERROR } from './status_hint';
 import { measureContentEdge, stackFloorOf, stackClearOf, publishStackClear } from './bottom_stack';
 
 export const COMMENT_BAR_ID = 'commentBar';
@@ -206,6 +209,10 @@ export function CommentBar(core) {
   this._listeners = new Set();
   this._state = Object.assign({}, HIDDEN);
   this._listSuppressed = false;
+  // 列表模式：輸入框現在的字（noteListText）、目標是在哪一條連線上讀到的、斷線時存進草稿的那一段。
+  this._listText = '';
+  this._listConn = null;
+  this._draftKept = null;
   const self = this;
   // 故障停用（docs/feature-isolation.md）：settle 出錯 ⇒ 列收起、這次連線不再派發。列表上蓋著的
   // 推文類型選單露出來給使用者原生回答（_hide 會解除擋鍵、交還系統返回）。其他入口（resize、
@@ -340,7 +347,36 @@ CommentBar.prototype = {
     return true;
   },
 
+  // 元件：列表模式輸入框的字變了（文章模式給空字串）。目標因為斷線消失時由 _leaveListTarget 存起來。
+  noteListText: function(text) {
+    this._listText = text || '';
+  },
+
+  // 列表上的那一篇是在已經斷掉的連線上讀到的（還沒重連，或重連了而畫面還沒換）。
+  _listLineLost: function() {
+    return disconnectedNow(this._core) || this._core.conn !== this._listConn;
+  },
+
+  // 斷線：打到一半的字存進長推文草稿（不蓋掉草稿裡別的內容）。回有沒有存進去。
+  _keepListText: function(text) {
+    const kept = keepInDraft(text, this._draftKept);
+    if (kept) this._draftKept = kept;
+    return !!kept;
+  },
+
+  // 列表模式的目標要沒了（元件會跟著清字，免得推到別篇）。是斷線造成的 ⇒ 字進草稿並說去哪裡找；
+  // 使用者自己換到別篇、取消、送出去了 ⇒ 不留。
+  _leaveListTarget: function() {
+    if (this._state.mode !== 'list') return;
+    const text = this._listText;
+    this._listText = '';
+    if (!this._listLineLost() || !this._keepListText(text)) return;
+    const view = this._core.view;
+    if (view && view.flashListHint) view.flashListHint(i18n('commentBar_listLostDraft'), 8000, HINT_ERROR);
+  },
+
   _hide: function() {
+    this._leaveListTarget();
     this.releasePendingInput();
     this._releaseBack();
     if (this._state.visible || this._state.available || this._state.expanded || this._state.mode !== 'article')
@@ -445,6 +481,9 @@ CommentBar.prototype = {
     // 新出現（或換了一篇）⇒ 聚焦輸入框（使用者剛按 X，就是要打字），系統返回＝取消。
     const entering = prev.mode !== 'list' || !prev.visible || !sameListPushTarget(prev.listTarget, target);
     if (entering) {
+      this._leaveListTarget();
+      this._listConn = core.conn;
+      this._draftKept = null;
       this._holdTerminalKeys(true);
       this._releaseBack();
       if (core.registerSheetDismiss) this._unregisterBack = core.registerSheetDismiss(() => this.cancelList());
@@ -498,10 +537,11 @@ CommentBar.prototype = {
   },
 
   // 列表模式按送出（components/CommentBar）。回 { ok, reason }：ok ＝長推文狀態機接手了。
+  // 斷線 ⇒ 不送、字先存進草稿（saved ＝存進去了）：重連後這一篇的選單就沒了。
   submitList: function(quick) {
     const st = this._state;
-    if (disconnectedNow(this._core)) return { ok: false, reason: 'disconnected' };
     if (st.mode !== 'list' || !st.listTarget) return { ok: false, reason: 'gone' };
+    if (this._listLineLost()) return { ok: false, reason: 'disconnected', saved: this._keepListText(quick && quick.text) };
     const maxBytes = this.maxBytes();
     const plan = listPushPlan(quick, maxBytes, st.modern);
     if (!plan.ok) return plan;
@@ -515,6 +555,7 @@ CommentBar.prototype = {
     });
     if (!started) return { ok: false, reason: 'gone' };
     this._listSuppressed = true;
+    this._listText = '';
     this._hide();
     return { ok: true, reason: 'ok', text: plan.text };
   },
@@ -523,8 +564,12 @@ CommentBar.prototype = {
   cancelList: function() {
     if (this._state.mode !== 'list') return false;
     const session = this._core.longPush;
+    const lost = this._listLineLost();
     this._listSuppressed = true;
+    this._listText = '';
     this._hide();
+    // 選單是上一條連線的：取消鍵會打進重連後的登入畫面。
+    if (lost) return false;
     return !!(session && session.dismissListMenu && session.dismissListMenu());
   },
 

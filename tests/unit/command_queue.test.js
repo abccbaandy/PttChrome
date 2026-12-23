@@ -315,6 +315,46 @@ describe("CommandQueue", () => {
     expect(fail).not.toHaveBeenCalled(); // flush 仍不是 onFail
   });
 
+  describe("dropForNewConnection（新連線開始前清掉上一條連線的命令）", () => {
+    test("在飛與排隊中的都收到通知：有 onFlushed 用它，沒有就 onFail；之後照常可用", () => {
+      const { q, sent } = makeQueue();
+      const got = [];
+      q.enqueue(cmd("a", { onFlushed: () => got.push("a:flushed"), onFail: () => got.push("a:fail") }));
+      q.enqueue(cmd("b", { onFail: (reason) => got.push("b:" + reason) }));
+      q.enqueue(cmd("c", { onFlushed: () => got.push("c:flushed") }));
+      q.enqueue(cmd("d"));
+      q.dropForNewConnection();
+      expect(got).toEqual(["a:flushed", "b:disconnected", "c:flushed"]);
+      expect(q.idle).toBe(true);
+      vi.advanceTimersByTime(60000); // 沒有殘留的計時器（探針、逾時）
+      expect(sent).toEqual(["a"]);
+      q.enqueue(cmd("e"));
+      expect(sent).toEqual(["a", "e"]);
+    });
+
+    test("失敗回呼裡接著排的步驟不送出去、也一樣收到通知", () => {
+      const { q, sent } = makeQueue();
+      const last = vi.fn();
+      q.enqueue(cmd("Q", { onFail: () => q.enqueue(cmd("sTest\r", { onFlushed: last })) }));
+      q.dropForNewConnection();
+      expect(last).toHaveBeenCalledTimes(1);
+      expect(sent).toEqual(["Q"]);
+      expect(q.idle).toBe(true);
+    });
+
+    test("一失敗就重排自己的命令也停得下來；回呼丟例外之後佇列照常可用", () => {
+      const { q, sent } = makeQueue();
+      const again = () => q.enqueue(cmd("x", { onFail: again }));
+      again();
+      q.dropForNewConnection();
+      expect(q.idle).toBe(true);
+      q.enqueue(cmd("y", { onFail: () => { throw new Error("boom"); } }));
+      expect(() => q.dropForNewConnection()).toThrow("boom");
+      q.enqueue(cmd("z"));
+      expect(sent).toEqual(["x", "y", "z"]);
+    });
+  });
+
   test("onEvent 診斷時間軸：enqueue → send → probe → fail（debugRecorder 用）", () => {
     const events = [];
     const q = new CommandQueue({
