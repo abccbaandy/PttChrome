@@ -535,6 +535,8 @@ LongPushSession.prototype = {
       return false;
     }
     this._maxBytes = (armed && armed.maxBytes) || o.maxBytes || pushMaxBytes({});
+    // 要在 _recount 之前：新留言系統一則可以多行，算法不同（_pendingSpans）。
+    this._modern = !!(armed && armed.screen && armed.screen.modern);
     this._recount();
     if (!this._total) return false;
 
@@ -555,7 +557,6 @@ LongPushSession.prototype = {
           ? armed.screen.ipLogged
           : null;
       this._fieldWidth = (armed.screen && armed.screen.fieldWidth) || null;
-      this._modern = !!(armed.screen && armed.screen.modern);
       // 期間被帶到列表 ⇒ X 推的是游標那篇，要先看清楚再過守門。
       const landed = armed.landedInArticle && this._termBuf.pageState === PAGE_STATE.READING;
       this.disarm();
