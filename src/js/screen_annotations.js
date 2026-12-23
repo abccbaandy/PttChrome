@@ -320,6 +320,7 @@ export function detectRowExtras(chars, text, ann, opts) {
 //   wrap  ：內文跨行網址鏈——最後一列寫滿 maxcol（猜測接合，wrapGuess）或以 OSC 8 連結
 //           收尾時鏈還開著（body_wrap.bodyWrapFrontier）。
 //   blank ：手機文末補白——最後一個非空白列之後。
+//   pending：最後一列是留言裡還分不出是不是續行的空行（ModernCommentThread.blankPending）⇒ 那一列。
 //   quote ：長引言收起（P106）——結尾那一段連續引言下一頁可能再變長（收起幾行、要不要收都會變）
 //           ⇒ 那一段的第一列。
 // 圖文合併塊不在這裡：它由呼叫端的 captionSettled 把關（掃描停點在前沿之前才放行）。
@@ -368,6 +369,7 @@ function annotationFrontier(lines, texts, result, opts) {
     while (r > 0 && q[r - 1]) --r;
     f = Math.min(f, r);
   }
+  if (opts.pending) f = Math.min(f, n - 1);
   if (opts.blank) {
     let r = n;
     while (r > 0 && !texts[r - 1].trim()) --r;
@@ -658,6 +660,13 @@ export function computeAnnotations(
       if (giveaways) r = { ...(r || {}), giveaways };
       if (bareDomains) r = { ...(r || {}), bareDomains };
       base[row] = r;
+      // 留言中間的空行（整列空白）到下一列才知道是這一則的 ⇒ 回頭補標，黑名單、篩選才會整則一起藏。
+      // 上一列落在前沿快路徑的前綴裡也不會漏：annotationFrontier 把還在等的空行留在前沿之後。
+      if (ann && ann.blankBefore && row > 0) {
+        const { hidden, filtered, modernBodyCol } = ann;
+        base[row - 1] = { ...(base[row - 1] || {}), hidden, modernBody: true, modernBodyCol };
+        if (filtered) base[row - 1].filtered = true;
+      }
     }
     // 有候選的列（遞增）。純 append 時前綴沿用、只掃新列 ⇒ 串候選是 O(候選數)。
     let candRows;
@@ -1033,6 +1042,7 @@ export function computeAnnotations(
             blank: !!enhance.commentCards,
             filter: !!(easyReading && commentFilter),
             quote: !!(easyReading && enhance.quoteCollapse),
+            pending: ctx.modernThread.blankPending,
           })
         : null;
     // 前沿只會往後走（推導見 annotationFrontier）。萬一沒有，下一幀走全量——寧可慢

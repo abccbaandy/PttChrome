@@ -13,7 +13,7 @@ import {
   parseArticleTitle,
   parseComment,
   parseModernCommentHeader,
-  modernCommentBodyText,
+  ModernCommentThread,
 } from './comment_parse';
 import { COMMENT_TIME_RE, charCells } from './string_util';
 
@@ -94,7 +94,7 @@ export function parseCommentLine(text) {
 }
 
 // 新格式推文（post.svc，見 comment_parse.parseModernCommentHeader）的標頭列 →
-// { type: 'modern', seq, user, content, ip, time }；續行由呼叫端用 modernCommentBodyText 接上。
+// { type: 'modern', seq, user, content, ip, time }；續行由呼叫端用 ModernCommentThread 接上。
 // 時間是 creation 原樣（`MM/DD/YYYY HH:MM`），與舊格式的 `MM/DD HH:MM` 不同形；87c3a1f3 之後
 // 塞不下時 pmore 會退成 `MM/DD HH:MM` 或只有 `HH:MM`，照畫面給。內容在標頭列上（之前是空的）。
 const MODERN_TAIL_RE = /(?:\s(\d{1,3}(?:\.\d{1,3}){3}))?\s+(\d{2}\/\d{2}\/\d{4} \d{2}:\d{2})\s*$/;
@@ -160,18 +160,24 @@ export function parseArticleLines(lines) {
   const body = [];
   const comments = [];
   let modern = null; // 新格式推文：目前這一則
-  let modernHead = null; // 它的續行怎麼認（modernCommentBodyText）；刪除的沒有續行
+  const thread = new ModernCommentThread(); // 它的續行怎麼認；刪除的沒有續行
   for (; i < lines.length; i++) {
     const text = lines[i];
-    const part = modernHead ? modernCommentBodyText(text, modernHead) : null;
-    if (part != null) {
+    const next = thread.follow(text);
+    if (next && !next.pending) {
+      // 空行先當內文收著（下面的 pending），下一列接得上才搬回這一則。
+      if (next.blankBefore) body.pop();
+      const part = (next.blankBefore ? '\n' : '') + next.body;
       modern.content = modern.content ? modern.content + '\n' + part : part;
       continue;
     }
-    modernHead = null;
+    if (next) {
+      body.push(text);
+      continue;
+    }
     modern = parseModernCommentLine(text, author);
     if (modern) {
-      if (!modern.deleted) modernHead = { bodyCol: modern.bodyCol, contPrefix: modern.contPrefix };
+      if (!modern.deleted) thread.start({ userid: modern.user, bodyCol: modern.bodyCol, contPrefix: modern.contPrefix });
       delete modern.bodyCol;
       delete modern.contPrefix;
       comments.push(modern);

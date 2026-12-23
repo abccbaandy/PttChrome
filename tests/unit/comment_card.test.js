@@ -10,8 +10,10 @@ import {
   commentCardRegions,
   commentCardCopyText,
 } from "../../src/render/comment_card";
+import mainCss from "../../src/css/main.css?raw";
 import { mountScreen, unmountAll } from "./helpers/mount_screen";
 import { row, seg, color, SCENARIOS } from "./helpers/screen_fixtures";
+import { headRow, moreRow } from "./helpers/modern_comment_rows";
 
 afterEach(() => unmountAll());
 
@@ -214,6 +216,43 @@ test("原PO 裸文字的卡片：帳號照檔頭的大小寫", () => {
   expect(mounted("MyName")).toBe("MyName");
   expect(mounted(undefined)).toBe("myname");
   expect(mounted("Someone")).toBe("myname"); // 對不上比對用的那個人 ⇒ 不採用
+});
+
+describe("新留言系統的長留言卡片", () => {
+  const cards = (rows, over) => {
+    const m = mountScreen({
+      ...easy,
+      lines: rows.map((t) => row(seg(t))),
+      enhance: { ...easy.enhance, commentCards: true, modernCommentCards: true, ...over },
+    });
+    return Array.from(m.container.querySelectorAll('[type="bbsrow"]'));
+  };
+  test("第一列塞不下時間（右邊只有樓號）⇒ 照畫卡片，樓號不混進內容、沒有時間欄", () => {
+    const long = "一二三四五六七八九十".repeat(3);
+    const [card] = cards([headRow("simple", "gooduser", long, "12/23 10:00", 5)]);
+    expect(card.classList.contains("modernCommentCard")).toBe(true);
+    expect(text(card.querySelector(".commentCardId"))).toBe("gooduser");
+    expect(text(card.querySelector(".floorBadge"))).toBe("5");
+    expect(text(card.querySelector(".commentCardText"))).toBe(long);
+    expect(card.querySelector(".commentCardMeta")).toBeNull();
+  });
+  test.each(["simple", "aligned"])("%s：中間的空行也是續行卡片、佔一行高，後半段接在同一則", (th) => {
+    const m = (t) => moreRow(th, "gooduser", t);
+    const nodes = cards([headRow(th, "gooduser", "第一段", "12/23 10:00", 5), m(""), m("第二段"), m(" 縮排")]);
+    expect(nodes.map((n) => n.classList.contains("commentCardCont"))).toEqual([false, true, true, true]);
+    expect(nodes.slice(1).map((n) => text(n).replace(/\u00a0/g, " "))).toEqual([" ", "第二段", " 縮排"]);
+    // 高度靠真的樣式（.commentCardText 的 block＋pre-wrap）：只有一格空白的列也要撐出一行。
+    const style = document.createElement("style");
+    style.textContent = mainCss;
+    document.head.appendChild(style);
+    try {
+      const height = (n) => n.querySelector(".commentCardText").getBoundingClientRect().height;
+      expect(height(nodes[1])).toBeGreaterThan(0);
+      expect(height(nodes[1])).toBeCloseTo(height(nodes[2]), 0);
+    } finally {
+      style.remove();
+    }
+  });
 });
 
 // 症狀（使用者回報）：手機上很難複製推文 —— 內容從卡片左緣起，第一個字貼著螢幕邊，

@@ -51,8 +51,13 @@ export function commentBarEnabled(prefs) {
  * 也是 PTT 自己改成 → 直接進內容輸入，不多問一次；連推是推文列最常見的用法，退回等於每
  * 第二則都要多按一次送出。送出狀態機每一步都讀畫面，沒有型別選單時本來就不送型別鍵。
  *
+ * 新留言系統的留言不帶推噓：選了推／噓、PTT 卻沒有型別選單 ⇒ 退回（輸入框會寫「留言不帶推噓」），不可以
+ * 不聲不響變成一般留言。例外是評過分的文章（alreadyRated，傳統推文模式）選推：同 degraded，PTT 自己就改成留言。
+ * 反過來，推文列只給 → 而 PTT 問了推／噓／只留言（commentOnly：文章底列看不出使用者開著傳統推文模式）⇒ 也退回，
+ * 讓使用者選；之後推文列就照樣給三種（LongPushSession.legacyTypeMenu）。
+ *
  * @param {object} result  LongPushSession.onPreflight 的參數（blocked 為 false 的那種）
- * @param {{text: string, type: string}} quick
+ * @param {{text: string, type: string, arrowOnly?: boolean}} quick
  * @param {number} maxBytes
  * @returns {{direct: boolean, reason: string, text: string}}
  */
@@ -63,6 +68,9 @@ export function quickPushPlan(result, quick, maxBytes) {
   const { text, dropped } = stripNonBig5(raw);
   if (!text.trim()) return { direct: false, reason: 'empty', text };
   if (type === 'boo' && r.booAllowed === false) return { direct: false, reason: 'noBoo', text };
+  if (r.modern && !r.commentOnly && type !== 'arrow' && !(r.alreadyRated && type === 'push'))
+    return { direct: false, reason: 'noRating', text };
+  if (r.commentOnly && quick.arrowOnly) return { direct: false, reason: 'chooseType', text };
   if (dropped && dropped.length) return { direct: false, reason: 'dropped', text };
   if (splitCommentSegments(text, r.maxBytes || maxBytes, !!r.modern).length > QUICK_PUSH_MAX_SEGMENTS)
     return { direct: false, reason: 'tooMany', text };
@@ -73,6 +81,13 @@ export function quickPushPlan(result, quick, maxBytes) {
 // 照舊原生類型選單）。安全模式下 enableCommentBar 已經是 false。
 export function listPushEnabled(prefs) {
   return commentBarEnabled(prefs) && !!(prefs && prefs.pushKeyOpensLongPush);
+}
+
+// 文章底列的 X 標「留言」（bbs.c#read_post_cmds 的 COMMENT_STR）＝新留言系統；標「推文」＝舊系統。
+// 畫面太窄時 cmd bar 會丟掉這一項、換頁途中底列也可能不是狀態列 ⇒ null（看不出來，沿用上一次的判斷）。
+export function modernArticleFooter(lastRowText) {
+  const m = /\(X[%/]*\)(留言|推文)/.exec(String(lastRowText || ''));
+  return m ? m[1] === '留言' : null;
 }
 
 // 列表上按送出：直接送，還是擋下來請使用者先改字（列表上沒有長推文輸入框可以退回）。
@@ -178,7 +193,7 @@ const HIDDEN = {
   booAllowed: true,
   // P91：PTT 已經直接進 → 輸入列（作者本人／90 秒內連推）⇒ 類型只剩 →，notice 是 PTT 那一行原話。
   arrowOnly: false,
-  // 新留言系統的直接輸入列（list_push.listPushTarget 的 modern）。
+  // 新留言系統：列表模式＝直接輸入列（list_push.listPushTarget 的 modern），文章模式＝底列寫「(X)留言」。
   modern: false,
   notice: null,
   // 列要往上多蓋的高度（px，P91 蓋住 PTT 的說明列）。
@@ -339,7 +354,8 @@ CommentBar.prototype = {
     const userId = view._selfId || readEffectivePrefs().autoLoginUser || '';
     // 列表上看不到推文列（認不出 IP 欄）⇒ 保守值；送出時第一則的輸入列欄寬會校正。
     // 新留言系統的輸入列寬度固定（vtextarea 的 60）。
-    if (this._state.mode === 'list') return this._state.modern ? pushMaxBytes({ modern: true }) : commentBarMaxBytes([], userId);
+    if (this._state.modern) return pushMaxBytes({ modern: true });
+    if (this._state.mode === 'list') return commentBarMaxBytes([], userId);
     const acc = (buf && buf.pageLines) || [];
     const key = acc.length + ':' + userId;
     if (this._maxBytesKey === key) return this._maxBytesVal;
@@ -350,6 +366,13 @@ CommentBar.prototype = {
     this._maxBytesKey = key;
     this._maxBytesVal = commentBarMaxBytes(rows, userId);
     return this._maxBytesVal;
+  },
+
+  _isModernArticle: function() {
+    const buf = this._core.buf;
+    const seen = modernArticleFooter(buf.rows ? buf.getRowText(buf.rows - 1, 0, buf.cols) : '');
+    if (seen !== null) this._modernArticle = seen;
+    return !!this._modernArticle;
   },
 
   _inEasyArticle: function() {
@@ -522,6 +545,10 @@ CommentBar.prototype = {
     // 收合關掉（設定改了、轉成桌機）⇒ 展開狀態沒有意義了。
     if (!folded && this._state.expanded) this._releaseBack();
     const expanded = folded && this._state.expanded;
+    // 新留言系統的留言不帶推噓 ⇒ 只給 →（同列表推文列）。開著傳統推文模式的人 PTT 還是會問推／噓／只留言，
+    // 底列看不出來 ⇒ 最近一次按 X 出現過那個選單就照樣給三種。
+    const modern = this._isModernArticle();
+    const legacyTypes = !!(core.longPush && core.longPush.legacyTypeMenu);
     this._set({
       visible: !folded || expanded,
       available: true,
@@ -535,6 +562,8 @@ CommentBar.prototype = {
       mode: 'article',
       listTarget: null,
       booAllowed: true,
+      arrowOnly: modern && !legacyTypes,
+      modern: modern,
     });
   },
 };

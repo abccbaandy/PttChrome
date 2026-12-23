@@ -367,3 +367,18 @@ describe("輸入框開著時畫面被別的操作帶走，才按送出", () => {
     expect(h.sent).toEqual(["\f"]);
   });
 });
+
+// 新留言系統一則可以多行：探路時就知道是新系統 ⇒ 送出的第一個進度就要照多行算總則數。
+test("新留言系統：三行的內容一則就送完，進度從頭就寫總共 1 則", () => {
+  const h = harness();
+  h.session.onPreflight = () => {};
+  h.session.startPreflight({});
+  h.settle(MODERN_INPUT, modernInputRows());
+  h.settleList([ANCHOR_ROW(101, true)], 0);
+  h.settle(ARTICLE_FOOTER);
+  const totals = [];
+  h.session.onChange = (p) => p && totals.push(p.total);
+  expect(h.session.start({ text: "第一行\n第二行\n第三行", type: "arrow" })).toBe(true);
+  expect(totals.length).toBeGreaterThan(0);
+  expect(new Set(totals)).toEqual(new Set([1]));
+});

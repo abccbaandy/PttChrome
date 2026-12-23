@@ -252,6 +252,13 @@ const MODERN_HINT_ROW_RES = [
   /^ {2}如 >>5 或 >>5-8 /,
   /^ {2}此類標註在網頁上會變成連結。\s*$/
 ];
+// 按 X 的這一幀說已經評過分（傳統推文模式的人在評過分的文章：PTT 不再問推噓，這一則只是留言）。
+function hasRatedHint(rowTexts, n) {
+  const from = n - 1 - modernPromptRowCount(rowTexts, n);
+  for (let y = Math.max(0, from); y < n - 1; ++y) if (MODERN_HINT_ROW_RES[0].test(String(rowTexts[y] || ''))) return true;
+  return false;
+}
+
 export function modernPromptRowCount(rowTexts, rows) {
   const n = rows == null ? (rowTexts ? rowTexts.length : 0) : rows;
   if (!parseModernCommentInput(rowTexts, n)) return 0;
@@ -282,7 +289,7 @@ export function isTextAreaPromptRow(rowText) {
 //   'typeMenu'    型別選單（booAllowed ＝ 這塊板讓不讓噓；commentOnly ＝ 新留言系統的傳統推文模式，
 //                 第 3 項是「只留言」）
 //   'inputPrompt' 內容輸入列（userId ＝ 從 prompt 讀到的自己的帳號；modern ＝ 新留言系統的單行
-//                 輸入列，type 是 null）
+//                 輸入列，type 是 null；alreadyRated ＝ 上面寫著「已評分過，使用留言方式」）
 //   'confirm'     確定[y/N]／新留言系統的「確定要送出嗎？[y/N]」（modern）
 //   'angel'       小天使匿名詢問
 //   'forceComment' 禁推板問板主要不要強制推文（message；不能替使用者答，Ctrl-C 收掉）
@@ -340,7 +347,11 @@ export function classifyPushScreen(rowTexts, rows) {
   if (above.indexOf(MODERN_CONFIRM_TEXT) === 0 && MODERN_INPUT_RE.test(last))
     return { kind: 'confirm', modern: true };
   const modern = parseModernCommentInput(rowTexts, n);
-  if (modern) return { kind: 'inputPrompt', type: null, modern: true, userId: modern.userId, typed: modern.typed };
+  if (modern) {
+    const r = { kind: 'inputPrompt', type: null, modern: true, userId: modern.userId, typed: modern.typed };
+    if (hasRatedHint(rowTexts, n)) r.alreadyRated = true;
+    return r;
+  }
   if (rowTexts && hasModernAreaPrompt(rowTexts, n)) return { kind: 'textArea' };
 
   // 內容輸入列：型別符 + id + ':' 且**沒有行尾時間戳**（有時間戳的是已完成的推文

@@ -287,8 +287,11 @@ export function modernCommentCardRegions(chars, opAuthor) {
     const contentEndIdx = h.bodyIdx + h.content.length;
     contentStart = h.bodyCol;
     contentEnd = cellColOf(text, contentEndIdx);
-    metaStart = contentEnd;
-    metaEnd = cellColOf(text, seq.index);
+    // 長留言的第一列塞不下時間（右邊只剩「#N」）⇒ 沒有 meta。
+    if (h.time) {
+      metaStart = contentEnd;
+      metaEnd = cellColOf(text, seq.index);
+    }
   } else {
     // 768b172a 之前：「[N] id …… creation」或「[N] id 留言已刪除」，內容在後面的「│」列。
     const t = MODERN_TIME_TAIL_RE.exec(text);
@@ -471,8 +474,8 @@ export function buildModernCommentCard(o) {
 export function buildModernCommentCont(o) {
   const { chars, row, bodyCol } = o;
   if (bodyCol == null || !chars || bodyCol >= chars.length) return null;
-  const end = trimmedEnd(chars, bodyCol, chars.length);
-  if (end <= bodyCol) return null;
+  // 留言中間的空行：留一格空白撐出一行高（段落之間看得出隔開）。
+  const end = Math.max(trimmedEnd(chars, bodyCol, chars.length), bodyCol + 1);
   const builder = contentBuilder(o, chars, bodyCol, end);
   return {
     node: el(
@@ -482,6 +485,7 @@ export function buildModernCommentCont(o) {
         srow: row,
         class: cx("commentCard", "commentCardCont", {
           mentionsSelf: o.mentionsSelf,
+          justPushed: o.justPushed,
         }),
       },
       [el("span", { class: "commentCardText" }, builder.build())],

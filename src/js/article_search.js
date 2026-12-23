@@ -56,7 +56,7 @@ const BOTTOM_PROMPTS = {
     '增加條件 推噓數 '
   ]
 };
-// 新留言系統的 Z 正在問「留言數」（不收負數）／「推噓數」（意思同舊的推文數，可以打負數）。
+// 新留言系統的 Z 正在問「留言數」（不收負數）／「推噓數」（可以打負數）。
 const PUSH_BY_COMMENTS = ['搜尋留言數高於多少', '增加條件 留言數 '];
 const PUSH_BY_SCORE = ['搜尋推噓數高於多少', '增加條件 推噓數 '];
 // 輸入欄裡的單鍵（read.c#score_search_peek）：按下馬上換成推噓數重問，不必 ⏎。
@@ -231,9 +231,11 @@ export function buildSearchSteps(kind, text, cb) {
       onDone: c.onDone
     }
   ];
-  if (kind === 'push') {
-    // 新留言系統問的是留言數 ⇒ 先換成推噓數，畫面真的換過來才送數字（留言數不收負號，
-    // 「-10」會變成 10）。已經是推噓數、或舊系統的推文數 ⇒ 第一步落地時把這一步拿掉。
+  if (kind === 'push' && value.charAt(0) === '-') {
+    // 新留言系統先問哪一種看列表顯示哪一種（沒開評分的板是留言數，bbs.c#board_lists_comments；那裡新文章的
+    // 推噓數恆為 0）⇒ 正數照 PTT 問的直接送，跟使用者自己按 Z 打同一個數字一樣。只有負數而且問的是留言數
+    // 才先換成推噓數（留言數不收負號，「-10」會變成 10），畫面真的換過來才送數字。
+    // 已經是推噓數、或舊系統的推文數 ⇒ 第一步落地時把這一步拿掉。
     steps[0].onDone = function() {
       if (!askingComments) steps.splice(1, 1);
     };

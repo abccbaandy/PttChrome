@@ -127,6 +127,7 @@ describe("pttchrome.openQuickPush（底部推文列送出）", () => {
 
   test.each([
     ["禁噓板選了噓", { booAllowed: false }, "不推", "boo"],
+    ["新留言系統沒有型別選單、選了噓", { modern: true }, "不推", "boo"],
   ])("%s ⇒ 不直接送，開長推文輸入框且內容就是剛打的", async (_l, result, text, type) => {
     const pttchrome = makePttchrome();
     mount(pttchrome);
