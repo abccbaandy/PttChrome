@@ -62,6 +62,24 @@ describe("onClose 逐功能收攤", () => {
   });
 });
 
+// 斷線期間才排進佇列的命令（關掉的線路吃掉它的鍵）留到新連線，下一步就會打進登入畫面。
+test("onConnect：線路接通之前先清掉上一條連線的命令；自動登入在那之後才開始", () => {
+  const order = [];
+  const conn = { isConnected: false };
+  const app = {
+    conn,
+    commandQueue: { dropForNewConnection: () => order.push("drop:" + conn.isConnected) },
+    buf: inert(),
+    view: inert(),
+    connectedUrl: { opened: false },
+    updateTabIcon() {},
+    autoLogin: { start: () => order.push("login:" + conn.isConnected) },
+  };
+  App.prototype.onConnect.call(app);
+  app.timerEverySec.cancel();
+  expect(order).toEqual(["drop:false", "login:true"]);
+});
+
 test("關掉水球收件匣 ⇒ 當下就收掉（含「清空」的復原小卡），不等下一包資料；開著不動", () => {
   const messageInbox = { clear: vi.fn() };
   App.prototype.onPrefChange.call({ messageInbox }, "enableMessageInbox", true);

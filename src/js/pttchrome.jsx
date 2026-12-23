@@ -199,7 +199,8 @@ export const App = function() {
   this.readingRecord = new ReadingRecord(this);
   // List easy reading (v4): serialized machine keys + explicit state machine.
   // The queue only ever talks to the live connection; a dropped link makes the
-  // send a no-op and the command dies by its own timeout (benign by design).
+  // send a no-op and the command dies by its own timeout, or by
+  // dropForNewConnection when a new link opens first (onConnect).
   this.commandQueue = new CommandQueue({
     send: (d) => {
       if (this.conn && this.conn.isConnected) wire.sendBytes(WIRE_SOURCE.QUEUE, this.conn, d);
@@ -680,6 +681,8 @@ App.prototype._onFeatureError = function(info) {
 };
 
 App.prototype.onConnect = function() {
+  // 上一條連線（含斷線之後才排的）留在佇列的命令：線路接通前清掉，不然下一步會打進登入畫面。
+  runIsolated('connect:commandQueue', () => this.commandQueue.dropForNewConnection());
   this.conn.isConnected = true;
   // 上一條連線因出錯暫停的功能恢復（event.js 的故障隔離只停一條連線）。
   this.buf.enableAllListeners?.();

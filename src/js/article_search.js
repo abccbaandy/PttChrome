@@ -19,7 +19,13 @@ import { rowHasTitle, MAIN_MENU } from './screen_titles';
 import { readEffectivePrefs } from './pref_storage';
 import { recordFor } from './reading_record';
 import { SLOW_STEP_BUDGET } from './aid_navigation';
-import { serializedOpHint, PROMPT_PENDING_HINT, promptPendingNow } from './serialized_op_gate';
+import {
+  serializedOpHint,
+  PROMPT_PENDING_HINT,
+  promptPendingNow,
+  disconnectedNow,
+  disconnectedHint
+} from './serialized_op_gate';
 import { acquireWire, releaseWire } from './wire_lease';
 import { KEY_ABORT } from './screen_dismiss';
 export { PROMPT_PENDING_HINT, promptPendingNow };
@@ -345,6 +351,7 @@ export function submitSearch(core, kind, text, cb) {
     }
   });
   if (!built || !core) return false;
+  if (disconnectedNow(core)) return false;
   if (promptPendingNow(core)) return false;
   // 別的序列在線上：submitSerializedSteps 也會擋，這裡先擋是為了不留下沒收尾的閱讀紀錄書籤。
   if (serializedOpHint(core)) return false;
@@ -363,16 +370,20 @@ export function submitSearch(core, kind, text, cb) {
 // vans／getans 的一鍵 prompt 當成答案（[Y/n] 預設 Y 的 prompt 上 s 就是 Y）。認不出＝不送。
 // submitSearch／submitSerializedSteps 回 false 時給使用者的提示（呼叫端共用）。
 export function submitBlockedHint(core, fallback) {
+  // 斷線時畫面還停在斷線前那一幀 ⇒ 排在從畫面推出來的原因之前。
+  if (disconnectedNow(core)) return disconnectedHint();
   if (promptPendingNow(core)) return PROMPT_PENDING_HINT;
   return serializedOpHint(core) || fallback || '指令處理中，請稍候再試';
 }
 // submitSearch 的送出半段：多步序列（每步 {keys, kind, expect, onDone, onFail}）交給
 // 「現在誰在畫列表」。opts.kind ＝ passthrough 的診斷名稱，opts.flag／opts.hint ＝線路使用權的
 // owner 與提示字（預設 'searchInFlight'／搜尋中，見 beginInFlight），opts.resumeOnLanding ＝列表好讀時走凍結交易、落地即回好讀
-// （list_session._beginLandingTransaction 寫了誰能用）。回 false ＝沒送（線路被別的交易
+// （list_session._beginLandingTransaction 寫了誰能用）。回 false ＝沒送（斷線／線路被別的交易
 // 佔住／沒有佇列）。
 export function submitSerializedSteps(core, built, opts) {
   if (!built || !built.length || !core) return false;
+  // 斷線：鍵送不出去，排進佇列只會空等，重連後下一步還會打進登入畫面。
+  if (disconnectedNow(core)) return false;
   // 第一步就會送鍵：prompt 開著時一個 byte 都不送（見 promptPendingNow）。
   if (promptPendingNow(core)) return false;
   // 別的序列在線上（AID 跳文、長推文、跳到第一篇未讀…）：一個 byte 都不送。序列是邊走邊長的、

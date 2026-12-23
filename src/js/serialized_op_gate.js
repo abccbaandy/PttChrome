@@ -18,6 +18,7 @@
 // functionKeyClickPlan **之後**（_enterFunctionMode / stopEasyReading 要先跑），位置
 // 本身有語意，搬進來會改行為。
 import { wireLeaseHint } from './wire_lease';
+import { i18n } from './i18n';
 
 export function serializedOpHint(core, opts) {
   if (!core) return null;
@@ -32,6 +33,13 @@ export function serializedOpHint(core, opts) {
 // byte，不問就會把沒送出去的當成送了。測試的假 core 沒有 isConnected ⇒ 當作連著。
 export function disconnectedNow(core) {
   return !!(core && typeof core.isConnected === 'function' && !core.isConnected());
+}
+
+// 斷線時替使用者送多步序列的入口（submitSearch／submitSerializedSteps、AID 跳文、看板補全）
+// 一個鍵都不排，提示用這句：照排的話空等到逾時才說錯原因，而且幾秒內重連時下一步會打進登入畫面
+// （漏網的由 CommandQueue.dropForNewConnection 清掉）。
+export function disconnectedHint() {
+  return i18n('disconnectedHint');
 }
 
 // PTT 正等著一個 prompt（輸入欄、推文型別選單；term_buf.isPromptPending，本幀事實）。

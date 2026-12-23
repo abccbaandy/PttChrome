@@ -487,6 +487,9 @@
   "tooltip_commentBarCounter": {
     "message": "推文列打字時右邊顯示還能打幾個字；超過一則時改成顯示會分成幾則。字數是預估，實際以送出時 PTT 的推文欄寬為準。"
   },
+  "disconnectedHint": {
+    "message": "連線已中斷，請重新連線後再操作"
+  },
   "commentBar_remaining": {
     "message": "剩 {0} 字"
   },

@@ -487,6 +487,9 @@ export const en_US = {
   "tooltip_commentBarCounter": {
     "message": "While typing, the comment bar shows how many characters still fit in one comment, or how many comments the text will be split into. The count is an estimate; the PTT input width decides when sending."
   },
+  "disconnectedHint": {
+    "message": "Disconnected. Please reconnect and try again."
+  },
   "commentBar_remaining": {
     "message": "{0} left"
   },
