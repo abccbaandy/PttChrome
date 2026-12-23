@@ -7,6 +7,7 @@
 //
 // **檔案層級 import**：載入 App 會拖進整條主程式（見 tests/unit/module_load_cost.test.js）。
 import { App } from "../../src/js/pttchrome";
+import { acquireWire } from "../../src/js/wire_lease";
 
 // 什麼方法都吃、什麼都不做的替身（onClose 的收攤會碰一長串 session）。
 const inert = () => new Proxy({}, { get: () => () => {} });
@@ -92,6 +93,15 @@ describe("startLogout", () => {
     expect(App.prototype.startLogout.call(app, { quitApp: true })).toBe(true);
     expect(app.logout.start).toHaveBeenCalledWith({ quitApp: true });
     expect(quitOps()).toHaveLength(0);
+  });
+
+  test("線路正忙 ⇒ 不登出，說明在等誰（確認畫面已經收掉，不能像沒按到）", () => {
+    const hints = [];
+    const app = { ...appWith(true), view: { flashListHint: (m) => hints.push(m) } };
+    acquireWire(app, "otherInFlight", "別的事進行中", 0);
+    expect(App.prototype.startLogout.call(app, { quitApp: false })).toBe(false);
+    expect(app.logout.start).not.toHaveBeenCalled();
+    expect(hints).toEqual(["別的事進行中"]);
   });
 
   test("本來就沒連線 ⇒ 直接關 App", () => {
