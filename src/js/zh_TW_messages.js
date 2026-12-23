@@ -221,7 +221,7 @@
   "blacklistUndo_unfollowTitle": {
     "message": "已取消關注標題「{name}」"
   },
-  "blacklistUndo_close": {
+  "undoCard_close": {
     "message": "關閉"
   },
   "titleBlacklistModal_confirm": {
@@ -1395,6 +1395,12 @@
   },
   "inbox_clear": {
     "message": "清空"
+  },
+  "inbox_cleared": {
+    "message": "已清空 {count} 則水球"
+  },
+  "inbox_cleared_hint": {
+    "message": "{seconds} 秒內可以復原"
   },
   "inbox_close": {
     "message": "關閉"

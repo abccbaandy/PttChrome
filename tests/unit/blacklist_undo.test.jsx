@@ -16,7 +16,7 @@ import {
 import {
   BlacklistUndo,
   UNDO_MS,
-  isBlacklistUndoTarget,
+  isUndoCardTarget,
 } from "../../src/js/blacklist_undo";
 import {
   readValuesWithDefault,
@@ -32,7 +32,7 @@ const prefs = () => readValuesWithDefault();
 const setPrefs = (patch) => writeValues({ ...prefs(), ...patch });
 const mount = () => render(<BlacklistUndoCard pttchrome={app} />).container;
 const card = () => document.getElementById("blacklistUndo");
-const undoButton = () => card().querySelector(".blacklistUndoButton");
+const undoButton = () => card().querySelector(".undoCardButton");
 const add = (key, entry) => act(() => quickAddBlacklist(app, key, entry));
 const unfollow = (key, entry) =>
   act(() => quickRemoveFollow(app, key, entry));
@@ -173,7 +173,7 @@ test("✕ 收卡、名單不變；按鍵與捲動不會提早收", () => {
   fireEvent.keyDown(window, { key: "ArrowDown" });
   fireEvent.wheel(window, { deltaY: 100 });
   expect(card()).not.toBeNull();
-  fireEvent.click(card().querySelector(".blacklistUndoClose"));
+  fireEvent.click(card().querySelector(".undoCardClose"));
   expect(card()).toBeNull();
   expect(prefs().blacklist).toBe("someone");
 });
@@ -188,12 +188,12 @@ test("不搶焦點、滑鼠事件不冒泡到 window（終端機不會跟著動�
   try {
     // fireEvent 回 false＝有 preventDefault（焦點留在 #t）。
     expect(fireEvent.mouseDown(undoButton())).toBe(false);
-    fireEvent.click(card().querySelector(".blacklistUndoText"));
+    fireEvent.click(card().querySelector(".undoCardText"));
   } finally {
     window.removeEventListener("mousedown", spy);
     window.removeEventListener("click", spy);
   }
   expect(seen).toEqual([]);
-  expect(isBlacklistUndoTarget(undoButton())).toBe(true);
-  expect(isBlacklistUndoTarget(document.body)).toBe(false);
+  expect(isUndoCardTarget(undoButton())).toBe(true);
+  expect(isUndoCardTarget(document.body)).toBe(false);
 });

@@ -13,8 +13,16 @@
 - **每包都解析**：`App.onData` 每個 chunk 都餵 `noteData`；失焦通知（`enableNotifications`）那條照舊只在 `!appFocused` 時跑，兩者互不影響。
 - **跨包接續**：WebSocket 會在任意位元組切塊。最後一則之後若有開頭標記（`ESC[1;33;46m`／`ESC[1;37;46m`／`ESC[24;`）但還沒有 `ESC[m` 收尾，就把 raw 從標記起留到下一包（最多 `CARRY_LIMIT`）。標記只用 ASCII 的 ESC 序列：b2u 不會吃掉或生出 ESC，raw 與轉碼後的字串裡找到的是同一個標記；★ 在 Big5 線路上是兩個 byte，不能當標記。
 - **重畫去重**：^L 會把還在畫面上的水球列再送一次 ⇒ 跟最後一則同類、同人、同字且在 `REPAINT_WINDOW_MS` 內就不收。代價是十分鐘內有人連丟兩次一模一樣的字只留一則。
-- **跟著連線走**：只放記憶體，`App.onClose` 清空（含沒收尾的半則）；不寫 localStorage、不上雲。最多 `INBOX_LIMIT` 則。pref 中途關掉 ⇒ 下一包資料進來時已收的一起收掉。
+- **跟著連線走**：只放記憶體，`App.onClose` 清空（含沒收尾的半則）；不寫 localStorage、不上雲。最多 `INBOX_LIMIT` 則。pref 中途關掉 ⇒ 已收的當下一起收掉（`App.onPrefChange`；別的分頁改的則等下一包資料）。
 - **位置**：桌機 fixed 右上角，文章工具側欄展開時讓到它左邊（不蓋住收合鈕）；手機由 `MobileAppBar` 以 `inline` 渲染，浮動版不畫。z-index 160：低於 Mantine overlay（200）。
+
+## 清空與復原
+
+- 按「清空」（`clearByUser`）馬上清掉，右下角跳「已清空 N 則水球」小卡，`UNDO_MS`（10 秒）內可以復原。留的那份只在記憶體（`_held`），state 只給則數（`cleared`）。
+- 斷線、pref 關掉、故障停用走 `clear()`：不留，已經出現的小卡一起收，不會把上一次連線的水球帶到下一次。
+- 復原（`mergeCleared`）：這段時間內新收到的留著、排在前面，合起來最多 `INBOX_LIMIT` 則（留最新的）。清掉的都看過了（清空鈕在打開的清單裡）⇒ 未讀只算新收到的。清空後 ^L 重畫會把還在畫面上的那則再收一次，復原時照重畫去重。
+- 10 秒內又清空一次 ⇒ 兩次的併在一起、重新計時。
+- 小卡外殼 `components/UndoCard` 跟加入黑名單那張（`docs/list-row-filter.md`）共用，計時與內容各管各的；兩張同時在就在 `.undoCards` 裡上下排。
 
 ## 新信提示
 
@@ -37,4 +45,4 @@
 
 ## 測試
 
-unit：`waterball_reply.test.js`（兩種模式的畫面認法、換人、還沒回應不多送、認不出等待／逾時、換滿收手）、`message_inbox.test.js`（解析、跨包、去重、上限、斷線清空、pref、新信提示的認法與由無變有）、`message_inbox_ui.test.jsx`（照 state 畫、不搶焦點、點外面收起、桌機／手機只畫一個、讓開側欄、新信那則的寫法）。回覆畫面的認法另由 upstream 原始碼產的畫面守（`ptt_src_screens.test.js` 的 `waterball_default`／`waterball_ofo`，見 `docs/ptt-src-screens.md`）。offline e2e：`message_inbox.offline.spec.js`（真 onData → 鈴鐺、真滑鼠點開不送鍵、點終端機收起、斷線清空、pref 關；回較早寄件人時模擬一對一模式的回覆畫面，只送兩下 ^R 就停手）。
+unit：`waterball_reply.test.js`（兩種模式的畫面認法、換人、還沒回應不多送、認不出等待／逾時、換滿收手）、`message_inbox.test.js`（解析、跨包、去重、上限、斷線清空、pref、新信提示的認法與由無變有）、`message_inbox_undo.test.js`（清空的復原、逾時、期間新收到的、斷線、關設定）、`message_inbox_ui.test.jsx`（照 state 畫、復原小卡、不搶焦點、點外面收起、桌機／手機只畫一個、讓開側欄、新信那則的寫法）。回覆畫面的認法另由 upstream 原始碼產的畫面守（`ptt_src_screens.test.js` 的 `waterball_default`／`waterball_ofo`，見 `docs/ptt-src-screens.md`）。offline e2e：`message_inbox.offline.spec.js`（真 onData → 鈴鐺、真滑鼠點開不送鍵、點終端機收起、斷線清空、清空後復原、pref 關；回較早寄件人時模擬一對一模式的回覆畫面，只送兩下 ^R 就停手）、`mobile_bottom_overlay.offline.spec.js`（手機上兩張復原卡不互相蓋住、不壓到推文列）。

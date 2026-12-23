@@ -5,6 +5,7 @@
 //  1. 還沒收到任何一則就不畫；收到後鈴鐺帶未讀數，點開列出（新的在前）、未讀清零；
 //  2. mousedown preventDefault（不搶 #t 焦點）、滑鼠事件不外洩到 window；
 //  3. 點清單外面收起、清空鈕把鈴鐺一起收掉；
+//     按「清空」跳「復原」小卡，跟黑名單那張各管各的；
 //  4. 桌機浮動版／手機 App Bar 內嵌版只畫其中一個；文章工具側欄展開時讓到它左邊。
 import { render, fireEvent, act } from "@testing-library/react";
 import { MessageInbox as InboxView } from "../../src/components/MessageInbox";
@@ -14,6 +15,10 @@ import {
   isMessageInboxTarget
 } from "../../src/js/message_inbox";
 import { u2b } from "../../src/js/string_util";
+import { InboxClearUndo } from "../../src/components/InboxClearUndo";
+import { BlacklistUndoCard } from "../../src/components/BlacklistUndo";
+import { UndoCards } from "../../src/components/UndoCard";
+import { BlacklistUndo, isUndoCardTarget } from "../../src/js/blacklist_undo";
 import { setupI18n, i18n } from "../../src/js/i18n";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 
@@ -100,6 +105,69 @@ test("點外面收起；清空把鈴鐺一起收掉", () => {
   fireEvent.click(q("[data-inbox-bell]"));
   fireEvent.click(q("[data-inbox-clear]"));
   expect(root()).toBeNull();
+});
+
+describe("清空後的「復原」小卡", () => {
+  const card = () => document.getElementById("inboxClearUndo");
+  const clearTwo = (app) => {
+    render(
+      <>
+        <InboxView pttchrome={app} />
+        <UndoCards>
+          <BlacklistUndoCard pttchrome={app} />
+          <InboxClearUndo pttchrome={app} />
+        </UndoCards>
+      </>
+    );
+    expect(card()).toBeNull();
+    act(() => {
+      app.messageInbox.noteData(wire("aaa", "一"));
+      app.messageInbox.noteData(wire("bbb", "二"));
+    });
+    fireEvent.click(q("[data-inbox-bell]"));
+    fireEvent.click(q("[data-inbox-clear]"));
+  };
+
+  test("寫出幾則；按「復原」鈴鐺回來；不搶焦點、不當成點終端機", () => {
+    clearTwo(fakeApp());
+    expect(root()).toBeNull();
+    expect(card().textContent).toContain(i18n("inbox_cleared").replace("{count}", "2"));
+    expect(card().textContent).toContain("10");
+    const undo = card().querySelector(".undoCardButton");
+    expect(fireEvent.mouseDown(undo)).toBe(false);
+    expect(isUndoCardTarget(undo)).toBe(true);
+    fireEvent.click(undo);
+    expect(card()).toBeNull();
+    expect(q("[data-inbox-bell]")).not.toBeNull();
+    expect(q("[data-inbox-unread]")).toBeNull();
+  });
+
+  test("✕ 與斷線都把卡收掉，鈴鐺不回來", () => {
+    const app = fakeApp();
+    clearTwo(app);
+    fireEvent.click(card().querySelector(".undoCardClose"));
+    expect(card()).toBeNull();
+    expect(root()).toBeNull();
+    act(() => app.messageInbox.noteData(wire("ccc", "三")));
+    act(() => app.messageInbox.clearByUser());
+    expect(card()).not.toBeNull();
+    act(() => app.messageInbox.reset());
+    expect(card()).toBeNull();
+  });
+
+  test("跟黑名單的卡同時在：兩張都在，復原其中一張不動另一張", () => {
+    const app = fakeApp({ onValuesPrefChange() {} });
+    app.blacklistUndo = new BlacklistUndo(app);
+    clearTwo(app);
+    act(() => app.blacklistUndo.show("blacklist", "someone"));
+    const other = () => document.getElementById("blacklistUndo");
+    expect(card()).not.toBeNull();
+    expect(other()).not.toBeNull();
+    fireEvent.click(card().querySelector(".undoCardButton"));
+    expect(card()).toBeNull();
+    expect(other().textContent).toContain("someone");
+    act(() => app.blacklistUndo.dismiss());
+  });
 });
 
 test("桌機只畫浮動版、手機只畫 App Bar 內嵌版", () => {

@@ -120,7 +120,7 @@ test.describe('只看關注（離線重放）', () => {
 
     const undoCard = page.locator('#blacklistUndo');
     await expect(undoCard).toContainText(kw);
-    await undoCard.locator('.blacklistUndoButton').click();
+    await undoCard.locator('.undoCardButton').click();
     await expect(page.locator(CHIP)).toHaveAttribute('aria-pressed', 'true');
     await expect.poll(onlyKw).toBe(true);
     expect(await nonPrefetchKinds(page)).toEqual([]);

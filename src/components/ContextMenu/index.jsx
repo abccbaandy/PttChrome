@@ -37,6 +37,8 @@ import MobileAppBar from "../MobileAppBar";
 import HomeDashboard from "../HomeDashboard";
 import WhatsNewCard from "../WhatsNew";
 import BlacklistUndoCard from "../BlacklistUndo";
+import InboxClearUndo from "../InboxClearUndo";
+import { UndoCards } from "../UndoCard";
 import CommentFilterBar from "../CommentFilterBar";
 import SplitReader from "../SplitReader";
 import ArticleTools from "../ArticleTools";
@@ -2139,7 +2141,10 @@ export const ContextMenu = ({ pttchrome }) => {
         onOpenSetting={onOpenSettingFromHome}
       />
       <WhatsNewCard pttchrome={pttchrome} />
-      <BlacklistUndoCard pttchrome={pttchrome} />
+      <UndoCards>
+        <BlacklistUndoCard pttchrome={pttchrome} />
+        <InboxClearUndo pttchrome={pttchrome} />
+      </UndoCards>
       <CommentFilterBar pttchrome={pttchrome} />
       <SplitReader pttchrome={pttchrome} />
       <ArticleTools pttchrome={pttchrome} />

@@ -62,6 +62,14 @@ describe("onClose 逐功能收攤", () => {
   });
 });
 
+test("關掉水球收件匣 ⇒ 當下就收掉（含「清空」的復原小卡），不等下一包資料；開著不動", () => {
+  const messageInbox = { clear: vi.fn() };
+  App.prototype.onPrefChange.call({ messageInbox }, "enableMessageInbox", true);
+  expect(messageInbox.clear).not.toHaveBeenCalled();
+  App.prototype.onPrefChange.call({ messageInbox }, "enableMessageInbox", false);
+  expect(messageInbox.clear).toHaveBeenCalledTimes(1);
+});
+
 describe("onPrefChange 逐 key", () => {
   // mobileLayout 會呼叫 this.applyMobileLayout：替身沒有這個方法 ⇒ 丟 TypeError。
   test("正式版：交給 onError（帶 key），不往外丟", () => {

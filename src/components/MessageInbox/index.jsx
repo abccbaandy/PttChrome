@@ -142,7 +142,7 @@ export const MessageInbox = ({ pttchrome, inline = false }) => {
             <Button
               className="inboxAction"
               data-inbox-clear=""
-              onClick={() => inbox.clear()}
+              onClick={() => inbox.clearByUser()}
             >
               {i18n("inbox_clear")}
             </Button>
