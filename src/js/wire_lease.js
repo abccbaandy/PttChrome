@@ -129,14 +129,16 @@ export function holdWireWhile(core, owner, hintOf) {
  * 現在拿著線路的人的提示字；沒人拿著回 null。session 型持有者先問（照名次），再來是使用權
  * （照先來後到），最後是列表的凍結交易。
  * @param {(LeaseCore & { _wireHolders?: WireHolder[] }) | null | undefined} core
- * @param {{ exceptLists?: boolean }} [opts] exceptLists＝不問列表的凍結交易（只給鍵盤分派用：
- *   列表自己的 onKeyDown 會吞鍵＋提示，還要放行複製這類瀏覽器快捷鍵、作廢忙時點的那一下）
+ * @param {{ exceptLists?: boolean, exceptOwner?: string }} [opts] exceptLists＝不問列表的凍結交易
+ *   （只給鍵盤分派用：列表自己的 onKeyDown 會吞鍵＋提示，還要放行複製這類瀏覽器快捷鍵、作廢忙時點的
+ *   那一下）；exceptOwner＝不問這個 session 型持有者（它自己問「除了我還有沒有別人」）
  * @returns {string | null}
  */
 export function wireLeaseHint(core, opts) {
   if (!core) return null;
+  const except = opts && opts.exceptOwner;
   /** @type {WireHolder[]} */
-  const holders = core._wireHolders || [];
+  const holders = (core._wireHolders || []).filter((h) => h.owner !== except);
   for (const h of holders) {
     const hint = h.rank < LIST_RANK && h.hintOf();
     if (hint) return hint;

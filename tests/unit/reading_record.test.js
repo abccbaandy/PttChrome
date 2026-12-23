@@ -43,7 +43,7 @@ describe("決策表", () => {
     // [功能, 結果, 文章, 列表, 看板列表]
     ["long-push", "done", "bottom", "none", "none"],
     ["long-push", "cancel", "origin", "none", "none"],
-    ["long-push", "fail", "origin", "none", "none"],
+    ["long-push", "fail", "none", "none", "none"],
     ["aid-jump", "done", "none", "none", "none"],
     ["aid-back", "done", "origin", "none", "none"],
     ["aid-board-pick", "done", "none", "none", "none"],

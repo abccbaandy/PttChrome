@@ -402,7 +402,7 @@ term.ptt.cc 送來的實錄（`\e[1m` 已開著所以選單上
     的失敗模式。
 10b. **回文章時的落點**（`_enqueueReopen`）：**送完推文**＝`requestScrollToBottom`（落在文末看自己
     剛推的，等同按 End：讀取中走反向讀取，判斷排在 forward 送 PageDown 之前，見
-    `easy_reading._onViewUpdated`）；**探路／被擋**＝`requestScrollRestore(閱讀位置)`。
+    `easy_reading._onViewUpdated`）；**探路／被擋／送到一半取消**＝`requestScrollRestore(閱讀位置)`。
     守護 `long_push_flow.test.js`、`easy_reading_reverse.test.js`「推完回文章」。
 11. **ORDER INVARIANT 的採樣權屬於 `startPreflight()`**：閱讀位置、文章標頭錨點與
     **AID** 都只在那裡採一次，`start()` 一律沿用 `_armed`、**絕不重採**（那時畫面早就
@@ -503,7 +503,22 @@ modal 用來判斷的 `maxBytes` 是探路量到的欄寬（量不到時才是�
 - 輸入列／確認列 → `\x03`（Ctrl-C：`vgetstring` 清空 + abort ⇒ `getdata` 回 0 ⇒
   `comment()` 什麼都不寫就 return）
 - ◆ 橫幅 → `' '`
-- 已回到文章／列表 → 不送任何鍵
+- 已回到文章／列表 → 不送收尾鍵
+
+**收乾淨之後回到原來那篇**（`_canReturnToArticle` → `_enqueueReopen(…, { cancelled: true })`）：`comment()` 的每一條
+出口（getdata 被 Ctrl-C、確定答非 y、`vtextarea` 放棄、寫完、橫幅）回到 `read_post` 都是 `FULLUPDATE`，新舊推文系統
+相同 ⇒ 人在列表、游標行號不動。以下**全部**成立才替使用者按**一個** `⏎` 並還原原列，少一項就一個鍵都不送、停在原地，
+錯誤框照舊：
+
+- 從文章發起（不是列表推文列）、收尾的每一步都有等到回應（逾時的那一步可能遲到：遲到的 `X` 會打開類型選單，
+  那時 `⏎`＝選「推」）；
+- 最後一幀是乾淨列表、現在的畫面跟那一幀逐列相同（冷卻倒數中取消時那一幀是幾秒前的）、不是實況、PTT 沒在等輸入；
+- 佇列是空的、線路使用權沒有別人拿著（`wireLeaseHint(core, { exceptOwner: 'longPush' })`）；
+- 游標那列的作者＋標題跟錨點相符，而且這一頁只有這一列相符。不符就停，**不**用 `#AID`／編號找回來（取消是要停手；
+  轉錄文第一則就取消因此會停在列表）。
+
+重開途中的實況提示照 `_enqueueReopen` 既有作法答 n；回不去（逾時、斷線、被 flush）照取消收工、不還原。
+**失敗不回文章**：畫面停在哪不確定，也要讓使用者看得到發生什麼事。
 
 型別選單**沒有取消**（任何非數字都會被當成預設值），所以那一步是先進到輸入列再 Ctrl-C
 出來。`MAX_ABORT_STEPS` 是 **4**：小天使板（`BRD_ANGELANONYMOUS`）上 Ctrl-C 會被 `vans`

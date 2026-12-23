@@ -173,7 +173,8 @@ export function harness(opts) {
   };
   // 一幀**文章列表**畫面。rows 從第 3 列開始鋪，cursorRow 是其中第幾列（0-based）。
   // facts 的欄位與 list_session._collectFacts 一致。
-  const settleList = (rows, cursorRow) => {
+  // over：蓋掉其中幾欄（例：{ kind: "transient" } ＝ 內容像列表、但沒被判成乾淨列表）。
+  const settleList = (rows, cursorRow, over) => {
     rowTexts = new Array(ROWS).fill("");
     rowTexts[0] = "【看板 Test】";
     rowTexts[2] = "  編號    日 期 作  者       文  章  標  題";
@@ -193,6 +194,7 @@ export function harness(opts) {
         boardName: "Test",
         nums,
         cursorRowNum: nums[curY] == null ? null : nums[curY],
+        ...over,
       },
     );
   };

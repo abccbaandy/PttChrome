@@ -64,6 +64,20 @@ describe("從列表的類型選單接手", () => {
     expect(h.results).toEqual([]);
   });
 
+  test("送到一半取消 ⇒ 收尾完停在列表，不按 ⏎ 開文", () => {
+    const { h, target } = setup();
+    h.session.startFromList({ text: "hello", type: "push", target });
+    h.settle(PROMPT);
+    h.session.cancel();
+    h.settle(CONFIRM);
+    const n = h.sent.length;
+    expect(h.sent[n - 1]).toBe("\x03");
+    h.settleList(PAGE(), 1);
+    expect(h.sent).toHaveLength(n);
+    expect(h.session.active).toBe(false);
+    expect(h.results[0]).toMatchObject({ phase: "cancelled", fromList: true });
+  });
+
   test("噓／→ 送對應的類型鍵；禁噓板選噓不接手", () => {
     const a = setup();
     expect(a.h.session.startFromList({ text: "x", type: "arrow", target: a.target })).toBe(true);
