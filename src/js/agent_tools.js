@@ -195,24 +195,41 @@ export function createAgentTools(core, opts = {}) {
     });
   }
 
-  // 好讀模式：等自動翻頁翻到底、累積頁不再長。
+  // 好讀模式：等自動翻頁翻到底、累積頁不再長。這段沒佔線（鍵是好讀自己翻的，使用者可以照常操作）⇒ 他可能
+  // 自己開了別篇：累積頁整份重建、_articleInstanceId 換掉。換了就停手，交出換走之前讀到的部分、complete: false。
+  // 同一篇重建（好讀補洞時從頭重讀）也會換 id ⇒ 再比開頭三列（作者／標題／時間）。
   async function collectEasyReading(timeoutMs) {
     const er = core.easyReading;
     const buf = core.buf;
+    const headOf = (rows) => rows.slice(0, 3).map((_, r) => buf.getRowText(r, 0, buf.cols, rows)).join('\n');
     let lastLen = -1;
     let stable = 0;
+    let inst;
+    let head = null;
+    let acc = []; // 要求的那篇的累積頁（每次長大都是新陣列，留著參考就是快照）
+    let replaced = false;
     const done = await waitUntil(() => {
       assertVisible();
-      const len = (buf.pageLines || []).length;
+      const now = buf.pageLines || [];
+      if (now.length) {
+        const nowInst = core.view._articleInstanceId;
+        if (head === null || nowInst !== inst) {
+          const nowHead = headOf(now);
+          if (head !== null && nowHead !== head) return (replaced = true);
+          head = nowHead;
+          inst = nowInst;
+        }
+        acc = now;
+      }
+      const len = now.length;
       const atEnd = er.easyReadingReachedPageEnd && !er._functionMode && !er._reverse;
       stable = atEnd && len === lastLen && len > 0 ? stable + 1 : 0;
       lastLen = len;
       return stable >= 3;
     }, timeoutMs, pollMs);
-    const acc = buf.pageLines || [];
     const lines = [];
     for (let r = 0; r < acc.length; r++) lines.push(buf.getRowText(r, 0, buf.cols, acc).replace(/\s+$/, ''));
-    return { lines, complete: done };
+    return { lines, complete: done && !replaced };
   }
 
   // 原生 pmore：自己 PgDn 到 100%，以內容重疊去重（同好讀的 findPageOverlap）。
