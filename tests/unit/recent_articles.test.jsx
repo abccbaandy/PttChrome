@@ -440,6 +440,25 @@ describe("接著上次讀到的地方", () => {
     expect(toast.hidden).toBe(true);
   });
 
+  test("首頁連點兩下同一篇 ⇒ 照樣捲到上次的位置", () => {
+    const core = readingCore();
+    const ra = new RecentArticles(core, memStorage());
+    core.settle();
+    core.view.line = 80;
+    ra.samplePosition();
+    core.buf.pageState = 2;
+    core.settle();
+
+    expect(ra.open(A1)).toBe(true);
+    core.deepLinkController.request.mockReturnValueOnce("already");
+    expect(ra.open(A1)).toBe(true);
+    core.buf.pageState = 3;
+    core.view._articleInstanceId = 2;
+    core.landed = { board: A1.board, aid: A1.aid };
+    core.settle();
+    expect(core.easyReading.requestScrollRestore).toHaveBeenCalledExactlyOnceWith(80);
+  });
+
   test("落在別篇、沒讀到一半、開關關掉 ⇒ 不捲", () => {
     const core = readingCore();
     const ra = new RecentArticles(core, memStorage());

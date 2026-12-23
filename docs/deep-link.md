@@ -78,6 +78,11 @@ rewrite: https://abccbaandy.github.io/PttChrome/#$1
    那段也滿足第 4 條；系統寫的只有一組 ⇒ 看到第二組就分不出誰是本篇。好讀累積頁命中後繼續掃新載入的列。
    已知盲點：只載到（或只看得到）貼來的那一組時仍會認錯，跟第 3 條的原生盲點同類。
 
+**複製／分享按 Q 那條路佔著線路**（`wire_lease`，owner `postLinkInFlight`）：從 Q 到文章重新開好。
+少了它，第一個 Q 還沒回應就再按一次，第二個 Q 會搶在關框的 `␣` 前送出 ⇒ `␣` 落在列表（翻頁）、`⏎` 開成別篇；
+電腦版工具列也會在途中換項目。再按一次、別的序列佔著線、CommandQueue 不閒 ⇒ 不送，給提示。
+免費路徑不問、不佔。每條收尾都要放，守護 `tests/unit/deep_link_copy_wire.test.js`。
+
 > `※ 文章網址:` 那行是 ptt.cc 私有 patch，不在開源 pttbbs 快照裡 ⇒ 一律當
 > best-effort，取不到就退回按 Q（行為與這條路徑不存在時完全相同）。
 
@@ -130,7 +135,8 @@ rewrite: https://abccbaandy.github.io/PttChrome/#$1
 ## 排程（`DeepLinkController`）
 
 ```
-request(target) → _canNavigate() ? _dispatch : _hold（存記憶體，等 screenSettled）
+request(target) → 正在跳往同一篇（aidNavigation.isJumpingTo）? 'already'（不送、不收，連點的第二下）
+                : _canNavigate() ? _dispatch : _hold（存記憶體，等 screenSettled）
 _canNavigate  = connectState===1 && _loggedIn && !aidNavigation.active && !serializedOpHint(core) && !promptPendingNow(buf)
 _loggedIn     = 這次連線的 screenSettled 看過 row0 是主功能表（`aid_navigation.isMainMenuRow`，【X】與 ` X ` 兩種形狀都吃）
 _dispatch     = autoLogin.stop()
@@ -152,7 +158,7 @@ reset()       ← App.onClose：清 pending 與 _loggedIn
   CommandQueue 正在等的那一幀。它自己看到主功能表也會 stop，但我們可能比它的下一次
   輪詢更早離開主功能表。
 - **使用者自己按出的 prompt 開著也收著**（`serialized_op_gate.promptPendingNow`：文章的「:」「/」、X 型別選單、列表的「跳至第幾項」）：
-  出發的第一個鍵會被打進輸入欄或當成答案。從 UI 出發的其他 AID 序列同一條（`aid_navigation._promptBlocks`）：文章裡點 #AID（`start`）、
+  出發的第一個鍵會被打進輸入欄或當成答案。從 UI 出發的其他 AID 序列同一條（`aid_navigation._cannotStart`，別的序列佔著線路時也擋、提示在等誰）：文章裡點 #AID（`start`）、
   F9／「← 返回」（`back`）、雙欄閱讀左欄與讀完接著讀（`startNum`／`startSubNum`）、agent 開板／置底文
   （`startBoard`／`startPinned`），直接提示「請先完成或取消目前的輸入」不出發。
 - **別的鍵序列在線上就收著**（`serializedOpHint`：長推文、登出、找未讀、設為已讀、搜尋、重新整理…）。

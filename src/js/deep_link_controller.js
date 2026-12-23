@@ -20,7 +20,12 @@ import { recordFor } from './reading_record';
 import { serializedOpHint, promptPendingNow, PROMPT_PENDING_HINT } from './serialized_op_gate';
 import { PAGE_STATE } from './screen_model';
 import { articleUrl } from './article_tools';
+import { beginInFlight, endInFlight } from './article_search';
 import { formatArticleCode } from './article_link_target';
+
+// 按 Q 問本篇代碼那條路（Q → 關框 → ⏎ 重開）的線路使用權（wire_lease）：owner 與被擋下時的提示字。
+export const POST_LINK_FLAG = 'postLinkInFlight';
+export const POST_LINK_HINT = '讀取本篇連結中，請稍候…';
 
 // 複製成功的提示：三種格式各說各的，使用者才知道剪貼簿裡是哪一種。
 const COPIED_HINT = {
@@ -43,7 +48,8 @@ export function DeepLinkController(core, view, termBuf) {
 
 DeepLinkController.prototype = {
   // 外部入口（啟動時的 URL、hashchange、PWA launchQueue、其他分頁的交接）。
-  // 回傳 'navigating'（已經開跳）或 'pending'（收下了，等登入）。
+  // 回傳 'navigating'（已經開跳）、'pending'（收下了，等登入／等別的操作做完）或
+  // 'already'（正在跳往同一篇，不再送）。
   //
   // opts.source === 'handoff'：**別的分頁**把連結交給我們（deep_link_entry 的
   // serveHandoff）。那代表使用者的眼睛在另一個分頁上，這個分頁得主動出聲；其餘
@@ -62,6 +68,12 @@ DeepLinkController.prototype = {
     if (opts && opts.source === 'handoff' && this._view &&
         this._view.notifyDeepLinkHandoff)
       this._view.notifyDeepLinkHandoff(target);
+    // 連點兩下：第一下已經在跳這一篇。照「正在忙」收著的話，落地後會對同一篇再跳一次。
+    const nav = this._core.aidNavigation;
+    if (nav && nav.isJumpingTo && nav.isJumpingTo(target.board, target.aid)) {
+      this._pending = null;
+      return 'already';
+    }
     if (this._canNavigate()) {
       this._pending = null;
       return this._dispatch(target, opts) ? 'navigating' : this._hold(target);
@@ -74,6 +86,8 @@ DeepLinkController.prototype = {
   reset: function() {
     this._pending = null;
     this._loggedIn = false;
+    // 問到一半斷線：這條序列不會再走完，不等逾時。
+    endInFlight(this._core, POST_LINK_FLAG);
   },
 
   hasPending: function() {
@@ -125,26 +139,47 @@ DeepLinkController.prototype = {
 
   _resolveCurrentPost: function(deliverOpts) {
     const nav = this._core.aidNavigation;
-    if (!nav || nav.active || this._core.connectState !== 1) return false;
+    if (!nav || this._core.connectState !== 1) return false;
+    // 跳文途中畫面隨時會換成別篇，連免費路徑都不給；吞掉要說明。
+    if (nav.active) {
+      this._hint(serializedOpHint(this._core), 3000);
+      return false;
+    }
     const buf = this._termBuf;
     // Q 只在 pager 裡才是「文章資訊」。用 parseStatusRow 而不是
     // parsePagerFooterContext 判：長文的 footer 會被頁碼擠掉（part3 消失）
     // ⇒ context 變成 'unknown'，但那仍然是一篇正常的文章。
-    if (!parseStatusRow(buf.getRowText(buf.rows - 1, 0, buf.cols))) {
-      this._hint('請在文章內使用「複製本篇連結」', 3000, HINT_ERROR);
-      return false;
-    }
+    const inPager = !!parseStatusRow(buf.getRowText(buf.rows - 1, 0, buf.cols));
     // 免費路徑（畫面上讀得到「※ 文章網址:」）什麼副作用都不該有：不進 functionMode、
     // 不記閱讀位置、不重開文章。所以先問一次，問到了就直接交件。
-    const local = nav.findLocalPostAid && nav.findLocalPostAid();
+    const local = inPager && nav.findLocalPostAid && nav.findLocalPostAid();
     if (local) {
       this._deliverLink(local, deliverOpts);
       return true;
+    }
+    // 線路上有別的序列，或自己上一趟還沒走完（連點、連按兩種格式）：第二個 Q 會搶在上一趟的
+    // 關框之前送出 ⇒ 框被它關掉，關框的空白落在列表上（翻頁）、接著的 ⏎ 開成別篇。
+    // 排在「請在文章內」之前：自己那一趟的途中畫面就是資訊框／列表。
+    const busy = serializedOpHint(this._core);
+    if (busy) {
+      this._hint(busy, 3000);
+      return false;
+    }
+    if (!inPager) {
+      this._hint('請在文章內使用「複製本篇連結」', 3000, HINT_ERROR);
+      return false;
     }
     // pmore 的 `/` 搜尋、`:` 跳行是 getdata(b_lines - 1, …)：底列的狀態列還在，上面的判斷照樣過。
     // 這時按 Q ＝ Q 打進輸入欄，資訊框不會出現（還要等逾時）。免費路徑一個鍵都不送，上面照給。
     if (promptPendingNow({ buf: buf })) {
       this._hint(PROMPT_PENDING_HINT, 3000, HINT_ERROR);
+      return false;
+    }
+    // 佇列上還有別的鍵：等它做完，Q 會按在哪個畫面上說不準；而且排隊中的命令被清掉時
+    // 不會通知（command_queue.flushPending），使用權就沒人放。
+    const queue = this._core.commandQueue;
+    if (queue && queue.idle === false) {
+      this._hint('指令處理中，請稍候再試', 3000);
       return false;
     }
     // 以下是按 Q 那條路。讀 AID 是有代價的：mbbsd/bbs.c:2375-2377 對 Q 的回應是
@@ -163,17 +198,25 @@ DeepLinkController.prototype = {
     const er = this._core.easyReading;
     if (er && er._enterFunctionMode) er._enterFunctionMode();
     const self = this;
+    // 從 Q 到文章重新開好都佔著線路：使用者的鍵、另一次複製／分享、外部連結都要等。
+    // 每一條收尾（問不到、被清掉、重開完成／失敗）都要放；漏了有逾時保底。
+    const release = function() {
+      endInFlight(self._core, POST_LINK_FLAG);
+    };
+    beginInFlight(this._core, POST_LINK_FLAG, POST_LINK_HINT);
     nav.queryPostAid({
       kind: 'deeplink-copy-info',
       onFlushed: function() {
+        release();
         self._hint('複製連結失敗：畫面已變更', 3000, HINT_ERROR);
       },
       onDone: function(info) {
         // 回原處永遠要做，就算沒問到 AID —— 不然使用者被丟在列表上。
-        nav.reopenAfterPostInfo(lineIndex);
+        nav.reopenAfterPostInfo(lineIndex, { onDone: release, onFail: release, onFlushed: release });
         self._deliverLink(info, deliverOpts);
       },
       onFail: function() {
+        release();
         self._hint('複製連結失敗：讀不到文章代碼', 3000, HINT_ERROR);
       }
     });

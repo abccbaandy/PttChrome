@@ -48,6 +48,7 @@ import { encodeClick, encodeWheel } from './mouse_report';
 import { dismissClickAllowed } from './screen_dismiss';
 import { functionKeyClickPlan, LEFT_ARROW } from './function_key_plan';
 import { serializedOpHint } from './serialized_op_gate';
+import { beginInFlight, endInFlight } from './article_search';
 import { HINT_ERROR } from './status_hint';
 import { decideKeepAlive, KEEP_ALIVE_TIMEOUT_MS } from './keep_alive';
 import * as wire from './wire_send';
@@ -1559,6 +1560,10 @@ App.prototype._notifyDebugRecordDownloaded = function() {
   this._debugRecordDownloadedListeners.forEach((fn) => fn());
 };
 
+// 開燈鈕送 `\` → 數字期間的線路使用權（wire_lease）。
+const LIGHTS_PREF_FLAG = 'lightsPrefInFlight';
+const LIGHTS_PREF_HINT = '切換顯示模式中，請稍候…';
+
 // 「開燈」按鈕的軌 B：替使用者切 pmore 的色彩顯示模式（bpref.rawmode）。
 //
 // 為什麼非切不可：PTT server 在送出畫面之前就把「前景色==背景色」的**半形**格換成
@@ -1603,6 +1608,10 @@ App.prototype.onLightsRawMode = function(mode) {
   if (this.view.useEasyReadingMode && this.buf.startedEasyReading)
     this.easyReading._enterFunctionMode();
   const self = this;
+  // 送出 `\` 到送出數字之間佔著線路：這時使用者按任何鍵都會先收掉設定頁，數字就落在文章上
+  // （＝跳至第 N 頁）。每個收尾都要放。
+  const release = () => endInFlight(this, LIGHTS_PREF_FLAG);
+  beginInFlight(this, LIGHTS_PREF_FLAG, LIGHTS_PREF_HINT);
   this.commandQueue.enqueue({
     keys: '\\',
     kind: 'lights-pref',
@@ -1616,13 +1625,16 @@ App.prototype.onLightsRawMode = function(mode) {
       // 什麼都沒發生；機器模式會補一個 ESC ⇒ 補的 ESC 收掉設定頁（vmsg 任何鍵都收），真的 `3`
       // 落到 pager ＝「跳至第 3 頁」，正是這條流程要避免的。
       self.view._send(key);
+      release();
       // 選項列在直選時不會被重畫，parseRawModeFromPrefRow 讀到的仍是切換前的值，
       // 所以程式化切換要自己記下目標（見 easy_reading.js 的 _rawMode 註解）。
       self.easyReading._rawMode = mode;
       if (self.view.flashListHint && mode === MFDISP_RAW_PLAIN)
         self.view.flashListHint(i18n('lightsOn_switchedPlain'), 5000);
     },
+    onFlushed: release,
     onFail: function() {
+      release();
       // 第一步沒等到設定頁 ⇒ **絕不送數字鍵**（會被當成 pmore 的「跳至第 N 頁」）。
       if (self.view.flashListHint)
         self.view.flashListHint(i18n('lightsOn_switchFailed'), 0, HINT_ERROR);

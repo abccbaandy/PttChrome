@@ -35,7 +35,15 @@ export const DesktopToolbar = ({ pttchrome }) => {
     return toolbar.onChange((s) => setState(s));
   }, [toolbar]);
 
-  const menuOpen = !!menu;
+  const shown = !!state && (state.mode === "wide" || state.mode === "narrow");
+  const items = shown ? state.groups.flat() : [];
+  const menuItem = menu && items.find((it) => it.key === menu.key && it.chips);
+  // 看的是「畫著沒有」：項目自己消失（斷線、瀏覽器上一頁）時選單跟著不見，不能還在等 Esc
+  // 把它收掉（下一個 Esc 就送不到 PTT），也不能等項目回來又自己打開。
+  const menuOpen = !!menuItem;
+  useEffect(() => {
+    if (!menuOpen) setMenu(null);
+  }, [menuOpen]);
   useEffect(
     () =>
       menuOpen
@@ -44,7 +52,6 @@ export const DesktopToolbar = ({ pttchrome }) => {
     [menuOpen],
   );
 
-  const shown = !!state && (state.mode === "wide" || state.mode === "narrow");
   // 直欄佔掉視窗右邊多少：首頁儀表板據此縮窄內容（HomeDashboard.css .homeInner）。
   const inset = shown ? window.innerWidth - state.left : 0;
   useEffect(() => {
@@ -54,14 +61,10 @@ export const DesktopToolbar = ({ pttchrome }) => {
     return () => style.removeProperty("--desktop-toolbar-inset");
   }, [inset]);
   useEffect(() => {
-    if (shown) return;
-    setTip(null);
-    setMenu(null);
+    if (!shown) setTip(null);
   }, [shown]);
   if (!shown) return null;
 
-  const items = state.groups.flat();
-  const menuItem = menu && items.find((it) => it.key === menu.key && it.chips);
   const tipItem = !menuItem && tip && items.find((it) => it.key === tip.key);
   const anchorOf = (el, key) => ({
     key,

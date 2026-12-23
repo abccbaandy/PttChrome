@@ -2933,6 +2933,27 @@ describe("AidNavigation.startSubNum：搜尋結果裡的第 N 篇", () => {
   });
 });
 
+describe("isJumpingTo（連點的第二下認得出是同一篇）", () => {
+  test("跳轉中：同一篇（板名不分大小寫）才算；別篇、別板、已經結束都不算", () => {
+    const { nav, queue } = makeHarness();
+    expect(nav.isJumpingTo("Android", "1gIeu-3A")).toBe(false);
+    nav.startExternal("1gIeu-3A", "Android");
+    expect(nav.isJumpingTo("android", "1gIeu-3A")).toBe(true);
+    expect(nav.isJumpingTo("Android", "1gKF7GO4")).toBe(false);
+    expect(nav.isJumpingTo("movie", "1gIeu-3A")).toBe(false);
+    queue.flush(); // 中斷
+    expect(nav.active).toBe(false);
+    expect(nav.isJumpingTo("Android", "1gIeu-3A")).toBe(false);
+  });
+
+  test("停在看板的跳法沒有目標文章 ⇒ 不算", () => {
+    const { nav } = makeHarness();
+    nav.startBoard("Android");
+    expect(nav.active).toBe(true);
+    expect(nav.isJumpingTo("Android", "1gIeu-3A")).toBe(false);
+  });
+});
+
 describe("開文的 ⏎ 換來 PTT 的提問（upstream f1a32e2：同一篇連開 10 次問要不要直接進實況）", () => {
   // 第 11 次開文前，列表殘影底列的 vans [Y/n] 輸入欄（真畫面見 ptt_src_screens.test.js 的 live_repeat_prompt）。
   const asking = (termBuf) => {

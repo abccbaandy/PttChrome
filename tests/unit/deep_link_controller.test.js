@@ -276,6 +276,25 @@ describe("已登入", () => {
     expect(h.autoLogin.stopCalls).toBe(1);
   });
 
+  test("正在跳往同一篇（連點的第二下）→ 'already'，落地後不再跳一次", () => {
+    const h = makeHarness();
+    h.arriveAtMainMenu();
+    h.nav.isJumpingTo = function(board, aid) {
+      return this.active && board === TARGET.board && aid === TARGET.aid;
+    };
+    expect(h.ctl.request(TARGET)).toBe("navigating");
+    const hints = h.hints.length;
+    expect(h.ctl.request(TARGET)).toBe("already");
+    expect(h.ctl.hasPending()).toBe(false);
+    expect(h.hints.length).toBe(hints);
+    // 別篇照舊收著；接著又點回正在跳的那篇 ⇒ 最後一個為準，不必再跳去別篇。
+    expect(h.ctl.request({ board: "movie", aid: "2AbCdEf0" })).toBe("pending");
+    expect(h.ctl.request(TARGET)).toBe("already");
+    h.nav.active = false;
+    h.settle();
+    expect(h.nav.externalCalls).toHaveLength(1);
+  });
+
   test("已有跳轉在跑 → 收著，下一次 settle 再試", () => {
     const h = makeHarness();
     h.arriveAtMainMenu();

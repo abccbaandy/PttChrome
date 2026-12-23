@@ -501,6 +501,8 @@ PTT 慣例把「雷」用低亮度黑字寫在黑底上（`ESC[30m`），讀者�
   ＝**快速設定頁**整幀：col 0 標題＋選項列＋底列 vmsg；完整設定頁沒有 1/2/3 直選，不算）→ 才送 `3`（`pmore.c` 的 `case '3'` 直選並立即 return，**不需要 Enter**）。
   - **兩個 byte 絕不可以一次送**（typeahead 會吞掉中間那一幀）；**第一步沒成功就絕不送數字鍵**
     （`3` 落回文章按鍵是 pmore 的「跳至第 N 頁」，會把使用者彈到別的地方）。
+  - `\` 送出到數字送出之間佔著線路（`wire_lease`，owner `lightsPrefInFlight`）：設定頁任意鍵結束，
+    中間插進使用者的一鍵，數字就落在文章上。
   - 第一步走 `CommandQueue`（`kind: 'lights-pref'`）；**第二步刻意不再排一條 queue 命令** ——
     EasyReading 的 `screenSettled` listener 註冊在 listSession（＝驅動 `queue.onSettle` 的那個）**之前**，
     所以「文章回來」那一幀 `_evalFunctionModeExit` 比 `queue.onDone` 先跑；此時若還有命令在飛，

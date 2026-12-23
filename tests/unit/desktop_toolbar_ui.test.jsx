@@ -11,6 +11,8 @@ import { MantineProvider } from "@mantine/core";
 import mainCss from "../../src/css/main.css?raw";
 import ContextMenu from "../../src/components/ContextMenu";
 import "./helpers/preload_context_menu_lazy";
+import { DesktopToolbar as DesktopToolbarColumn } from "../../src/components/DesktopToolbar";
+import { desktopToolbarGroups } from "../../src/components/DesktopToolbar/toolbar_items";
 import { MESSAGE_INBOX_ID } from "../../src/js/message_inbox";
 import { DesktopToolbar, isDesktopToolbarTarget } from "../../src/js/desktop_toolbar";
 import { setupI18n, i18n } from "../../src/js/i18n";
@@ -286,6 +288,35 @@ describe("按下＝右鍵選單同一個處理函式", () => {
     fireEvent.keyDown(t, { key: "ArrowDown" });
     expect(menu()).toBeNull();
     expect(got).toEqual(["ArrowDown"]);
+  });
+
+  test("分享小選單開著時文章自己消失（斷線、瀏覽器上一頁）⇒ 下一個 Esc 照常送；回到文章時是收起的", () => {
+    const st = (tools) => ({
+      mode: "wide", sidePanel: false, left: 0, top: 0, width: 64, groups: desktopToolbarGroups(tools),
+    });
+    let push;
+    const toolbar = {
+      state: st({ share: { chips: true } }),
+      run() {},
+      onChange(fn) {
+        push = fn;
+        return () => {};
+      },
+    };
+    render(<DesktopToolbarColumn pttchrome={{ desktopToolbar: toolbar }} />);
+    const menu = () => document.querySelector(".desktopToolbarMenu");
+    fireEvent.click(item("share"));
+    expect(menu()).not.toBeNull();
+    act(() => push(st({ markAllRead: true })));
+    expect(menu()).toBeNull();
+    const got = [];
+    const onKey = (e) => got.push(e.key);
+    document.body.addEventListener("keydown", onKey);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    document.body.removeEventListener("keydown", onKey);
+    expect(got).toEqual(["Escape"]);
+    act(() => push(st({ share: { chips: true } })));
+    expect(menu()).toBeNull();
   });
 
   test("上傳圖片（開了才有）→ openFilePicker；指令面板、設定開對應的對話框", async () => {

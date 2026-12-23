@@ -454,6 +454,10 @@ test.describe('文章列表好读模式（离线）', () => {
       const before = await waitState(page, (x) => x.state === 'active' && x.queueIdle);
 
       // ① Shift+Insert 本身：不送 byte、不转态（旧码会送 \x1b[2~ 并切原生）。
+      // Shift+Insert 在瀏覽器裡就是真的貼上，剪貼簿又是同一個 worker 的測試共用的：前面的測試留了字
+      // 就會被貼出去。這一步只看按鍵本身 ⇒ 先清空。
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await page.evaluate(() => navigator.clipboard.writeText(''));
       await page.locator('#t').focus();
       await page.keyboard.press('Shift+Insert');
       // 柵欄同 ①：按鍵排進佇列的指令要等它送完 queueIdle 才成立。
@@ -464,7 +468,6 @@ test.describe('文章列表好读模式（离线）', () => {
 
       // ② 真贴上：写进剪贴簿 → Ctrl/Cmd+V，paste 事件由浏览器生成（helpers/real_input）。
       // seed 落点 server 游标＝选取 → 免 sync 腿，整串直接进 native-paste。
-      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
       await pasteText(page, AID);
 
       const after = await waitState(

@@ -74,7 +74,7 @@ import { openPromptText, openPromptHint } from './open_prompt';
 import { recordFor } from './reading_record';
 import { toPostAid } from './aid_codec';
 import { isMailboxOverLimitNotice, MAILBOX_OVER_LIMIT_HINT } from './mail_list';
-import { PROMPT_PENDING_HINT, promptPendingNow } from './serialized_op_gate';
+import { PROMPT_PENDING_HINT, promptPendingNow, serializedOpHint } from './serialized_op_gate';
 import { holdWireWhile } from './wire_lease';
 import { BOARD_PROMPT_RE } from './board_note_skip';
 import {
@@ -383,6 +383,8 @@ export function AidNavigation(core, view, termBuf, queue, history) {
   holdWireWhile(core, 'aidNavigation', function() {
     return aidNavigationWireHint(self);
   });
+  // 目前（或上一輪）的 run，只給 isJumpingTo 問；要搭配 active 看。
+  this._run = null;
   // 目前這一輪是 refresh()（失敗訊息與收尾不同於跳文）。
   this._refreshing = false;
   // 目前這一輪是 startResume()（斷線重連後回到原處）。
@@ -549,7 +551,14 @@ AidNavigation.prototype = {
   // （startExternal）由 DeepLinkController._canNavigate 收著等下一次 settle；重整
   // （refresh）的 refreshTargetFromFacts 遇輸入欄就不給目標；回到原處（startResume）
   // 從新登入的畫面出發。
-  _promptBlocks: function() {
+  _cannotStart: function() {
+    // 別的序列佔著線路（按 Q 複製本篇連結、找未讀、重新整理…）：出發會清掉它的佇列、把我們的鍵
+    // 插進它開到一半的畫面。鍵盤／滑鼠入口本來就擋著，點 #AID 連結、「← 返回」走到這裡才擋得到。
+    const busy = serializedOpHint(this._core);
+    if (busy) {
+      this._hint(busy);
+      return true;
+    }
     if (!promptPendingNow({ buf: this._termBuf })) return false;
     this._hint(PROMPT_PENDING_HINT);
     return true;
@@ -562,7 +571,7 @@ AidNavigation.prototype = {
       this._hint(aidNavigationWireHint(this));
       return;
     }
-    if (this._promptBlocks()) return;
+    if (this._cannotStart()) return;
     if (!board) {
       this._hint('AID 跳文：無法判斷目標看板', 0, HINT_ERROR);
       return;
@@ -731,7 +740,7 @@ AidNavigation.prototype = {
   // onEnd({ ok, error? }) 在 run 結束時呼叫一次（成功或 _fail）。
   startBoard: function(board, opts, onEnd) {
     if (this.active || !board) return false;
-    if (this._promptBlocks()) return false;
+    if (this._cannotStart()) return false;
     const num = opts && opts.num != null ? Number(opts.num) : null;
     if (num != null && !(num > 0)) return false;
     this._onRunEnd = onEnd || null;
@@ -751,7 +760,7 @@ AidNavigation.prototype = {
   // → ↑ 移到板尾畫面第 index 篇置底 → ⏎。置底文沒有編號、跳號跳不到，只能這樣走。
   startPinned: function(board, index, onEnd) {
     if (this.active || !board || !(Number.isInteger(index) && index >= 0)) return false;
-    if (this._promptBlocks()) return false;
+    if (this._cannotStart()) return false;
     this._onRunEnd = onEnd || null;
     const run = makeRun({ board: board, kind: 'board', aid: null, end: true, pinnedIndex: index }, 'goto');
     run.external = true;
@@ -765,7 +774,7 @@ AidNavigation.prototype = {
   // 編號是位置，快照之後有人刪文／搬文，同一個編號就是別篇，開下去會把別篇記成讀過。
   startNum: function(board, num, onEnd, verify) {
     if (this.active || !board || !(num > 0)) return false;
-    if (this._promptBlocks()) return false;
+    if (this._cannotStart()) return false;
     this._onRunEnd = onEnd || null;
     const target = { board: board, kind: 'num', aid: null, num: num };
     if (typeof verify === 'function') target.verify = verify;
@@ -783,7 +792,7 @@ AidNavigation.prototype = {
   // 不猜。只從已證明是 READING 的 pager 出發（← 在別的畫面意思不同）。
   startSubNum: function(board, num, verify, onEnd) {
     if (this.active || !board || !(num > 0) || typeof verify !== 'function') return false;
-    if (this._promptBlocks()) return false;
+    if (this._cannotStart()) return false;
     if (this._pagerContext() !== 'reading') return false;
     this._onRunEnd = onEnd || null;
     const run = makeRun({ board: board, kind: 'num', aid: null, num: num, subList: true, verify: verify }, 'goto');
@@ -867,7 +876,7 @@ AidNavigation.prototype = {
   // toggled easy reading off), and the sequence drives the native screen anyway.
   back: function() {
     if (this.active) return;
-    if (this._promptBlocks()) return;
+    if (this._cannotStart()) return;
     const anchor = this._history.beginBack();
     if (!anchor) {
       this._hint('沒有可返回的文章', 0, HINT_ERROR);
@@ -1088,8 +1097,16 @@ AidNavigation.prototype = {
 
   // Shared entry for every run: lock input, put the REAL native screen on
   // screen, then pick the fast (in-article s) or slow (escape preamble) path.
+  // 正在跳往這一篇嗎（連點的第二下、同一條連結又送進來）。終點是同一篇就算，不分從哪個入口出發。
+  isJumpingTo: function(board, aid) {
+    if (!this.active || !this._run || !board || !aid) return false;
+    const t = this._run.target;
+    return t.kind === 'aid' && t.aid === aid && String(t.board).toLowerCase() === String(board).toLowerCase();
+  },
+
   _begin: function(run) {
     this.active = true;
+    this._run = run;
     this._updateBackButton(); // active → hidden: no second run mid-flight
     // Claim the leaveCurrentPost that our own landing will produce — see
     // noteLeftPost. Armed here (not on success) so a failed run's exit is
