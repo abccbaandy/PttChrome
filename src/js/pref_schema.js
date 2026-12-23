@@ -161,6 +161,13 @@ export const PREF_SEARCH_ITEMS = [
       titleKey: "options_showStatusHints",
       tooltipKey: "tooltip_showStatusHints",
     },
+    {
+      key: "enableDesktopToolbar",
+      desktopOnly: true,
+      type: "check",
+      titleKey: "options_enableDesktopToolbar",
+      tooltipKey: "tooltip_enableDesktopToolbar",
+    },
     { key: "enableEasyReading", type: "check", titleKey: "options_enableEasyReading" },
     {
       key: "enableHelpMenuPopup",

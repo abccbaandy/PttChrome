@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { i18n } from "../../js/i18n";
 import { ARTICLE_TOOLS_ID } from "../../js/article_tools";
+import { dismissWatch } from "../../js/desktop_toolbar";
 import { SPLIT_HANDLE_PX } from "../../js/split_reader";
+import { ACTION_ICONS } from "../action_icons";
+import { toolbarItemTip } from "../DesktopToolbar/toolbar_items";
 import "./ArticleTools.css";
 
 // 文章工具側欄（邏輯在 js/article_tools.js，設計見 docs/article-tools.md）。
@@ -65,6 +68,85 @@ function Thumb({ image, onOpen }) {
   );
 }
 
+// 電腦版工具列：側欄展開時右邊只留一欄 ⇒ 併成側欄最上面的 3 欄格狀（docs/desktop-toolbar.md）。
+// 項目與動作同右側直欄（pttchrome.desktopToolbar）。「分享」原地換成三種格式，滑鼠離開、點外面或
+// 按鍵才換回來：選完馬上換回去的話，游標底下會變成別顆，連點兩下就按錯。
+function Toolbar({ toolbar }) {
+  const [state, setState] = useState(toolbar.state);
+  const [expanded, setExpanded] = useState(null);
+  const ref = useRef(null);
+  useEffect(() => toolbar.onChange((s) => setState(s)), [toolbar]);
+  useEffect(
+    () =>
+      expanded
+        ? dismissWatch(
+            (el) => !!ref.current && ref.current.contains(el),
+            () => setExpanded(null),
+          )
+        : undefined,
+    [expanded],
+  );
+  if (!state.sidePanel || !state.groups.length) return null;
+
+  const cell = (it, props, shortKey, tip) => {
+    const Icon = ACTION_ICONS[it.action];
+    return (
+      <Button
+        key={props["data-toolbar-chip"] || it.key}
+        className="toolsToolbarItem"
+        title={tip}
+        aria-label={tip}
+        {...props}
+      >
+        <Icon size={18} stroke={1.75} aria-hidden="true" />
+        <span>{i18n(shortKey)}</span>
+      </Button>
+    );
+  };
+  return (
+    <div
+      ref={ref}
+      className="toolsToolbar"
+      role="toolbar"
+      aria-label={i18n("options_enableDesktopToolbar")}
+      onMouseLeave={() => setExpanded(null)}
+    >
+      {state.groups.map((group) => (
+        <div key={group[0].key} className="toolsToolbarGroup">
+          {group.map((it) =>
+            it.chips && it.key === expanded
+              ? it.chips.map((c) =>
+                  cell(
+                    it,
+                    {
+                      "data-toolbar-chip": c.key,
+                      onClick: () => toolbar.run(it.key, c.key),
+                    },
+                    c.labelKey,
+                    toolbarItemTip(
+                      { ...it, detail: i18n(c.labelKey), shortcut: c.shortcut },
+                      i18n,
+                    ),
+                  ),
+                )
+              : cell(
+                  it,
+                  {
+                    "data-toolbar-item": it.key,
+                    "aria-haspopup": it.chips ? "true" : undefined,
+                    onClick: () =>
+                      it.chips ? setExpanded(it.key) : toolbar.run(it.key),
+                  },
+                  it.shortKey,
+                  toolbarItemTip(it, i18n),
+                ),
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export const ArticleTools = ({ pttchrome }) => {
   const tools = pttchrome && pttchrome.articleTools;
   const [state, setState] = useState(() => (tools ? tools.state : null));
@@ -118,6 +200,9 @@ export const ArticleTools = ({ pttchrome }) => {
           {i18n("split_collapse")}
         </Button>
       </div>
+      {pttchrome.desktopToolbar && (
+        <Toolbar toolbar={pttchrome.desktopToolbar} />
+      )}
       <div className="toolsBody">
         {state.aid && (
           <section className="toolsSection" data-tools-info>

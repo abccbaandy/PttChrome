@@ -40,6 +40,8 @@ import BlacklistUndoCard from "../BlacklistUndo";
 import CommentFilterBar from "../CommentFilterBar";
 import SplitReader from "../SplitReader";
 import ArticleTools from "../ArticleTools";
+import DesktopToolbar from "../DesktopToolbar";
+import { desktopToolbarGroups } from "../DesktopToolbar/toolbar_items";
 import SelectTextPage from "../SelectTextPage";
 import SavedReaderOverlay from "../SavedReaderOverlay";
 import ArticleFindBar from "../ArticleFind";
@@ -63,6 +65,8 @@ import {
   appendBlacklistEntry,
   COMMENT_USERID_COL,
   isBlacklistableUserId,
+  parseListTitleRaw,
+  rowToText,
 } from "../../js/comment_parse";
 import {
   quickSearchQueryFor,
@@ -353,6 +357,39 @@ export function readLaterTargetOf(
     ...(contextArticle ? {} : { current: true }),
   };
 }
+
+// 畫面第 row 列能不能「稍後再讀」（P53）：列表好讀的那一份優先，沒有才問原生列表。
+// title：列表好讀那一列的標題（字串或現算的函式）。
+function readLaterListRowAt(pttchrome, row, title) {
+  // 列表好讀：同「前已讀後未讀」那組列條件，另外要自動回好讀開著（listSession 判）。
+  const num = pttchrome.listSession?.readLaterTargetAtRow
+    ? pttchrome.listSession.readLaterTargetAtRow(row)
+    : null;
+  if (num)
+    return {
+      num: num.num,
+      title: typeof title === "function" ? title() : title,
+    };
+  // 原生列表（列表好讀沒在畫）：同一個選單項，改走跳號＋Q（js/native_read_later.js）。
+  const native = nativeReadLaterTargetAt(pttchrome, row);
+  return native ? { num: native.num, title: native.title, native } : null;
+}
+
+// 電腦版工具列的「稍後閱讀」在列表上的對象：游標那一篇（鍵盤操作的同一篇）。
+function readLaterCursorRow(pttchrome) {
+  const buf = pttchrome.buf;
+  const drawn = pttchrome.listSession?.cursorRenderRow?.();
+  return readLaterListRowAt(pttchrome, drawn ?? buf.cur_y, () => {
+    const abs = pttchrome.listSession.getListView().cursorAbs;
+    return parseListTitleRaw(rowToText(buf.listLines[abs])) || "";
+  });
+}
+
+// 「複製本篇連結」只在文章畫面有意義（要按 Q 問文章資訊框）。pageState 3
+// = READING，與 term_view 判「可切回好讀模式」用的是同一個值。看板精華區的
+// 文章按 Q 只會退回精華區選單（TermBuf.pagerContext）⇒ 不給。
+const articleLinkAvailable = (buf) =>
+  buf.pageState === PAGE_STATE.READING && !buf.pagerFromEssence;
 
 // 推文篩選（P29）的選單目標：好讀文章裡的推文列（帳號、不是小天使）。篩選生效中 ⇒ 只給
 // 「顯示全部推文」（active）。op＝這篇的原PO（解析不到就不給「只看原 PO」）。
@@ -816,29 +853,13 @@ export const ContextMenu = ({ pttchrome }) => {
           pttchrome.listSession &&
           pttchrome.listSession.markReadTargetAtRow(pos.row)) ||
         null;
-      // 列表的「稍後再讀」（P53）：同一組列條件，另外要自動回好讀開著（listSession 判）。
-      const readLaterRowNum =
-        normalEnabled && pttchrome.listSession?.readLaterTargetAtRow
-          ? pttchrome.listSession.readLaterTargetAtRow(pos.row)
-          : null;
-      // 原生列表（列表好讀沒在畫）：同一個選單項，改走跳號＋Q（js/native_read_later.js）。
-      const readLaterNativeRow =
-        !readLaterRowNum && normalEnabled
-          ? nativeReadLaterTargetAt(pttchrome, pos.row)
-          : null;
-      const readLaterListRow = readLaterRowNum
-        ? {
-            num: readLaterRowNum.num,
-            title:
-              (rowElement && rowElement.getAttribute("data-list-title")) || "",
-          }
-        : readLaterNativeRow
-          ? {
-              num: readLaterNativeRow.num,
-              title: readLaterNativeRow.title,
-              native: readLaterNativeRow,
-            }
-          : null;
+      const readLaterListRow = normalEnabled
+        ? readLaterListRowAt(
+            pttchrome,
+            pos.row,
+            (rowElement && rowElement.getAttribute("data-list-title")) || "",
+          )
+        : null;
 
       update({
         open: true,
@@ -898,12 +919,7 @@ export const ContextMenu = ({ pttchrome }) => {
         menuAnchor: menuAnchorRect(target, event.clientY, event.clientX),
         quickSearchItems,
         quickSearchQuery,
-        // 「複製本篇連結」只在文章畫面有意義（要按 Q 問文章資訊框）。pageState 3
-        // = READING，與 term_view 判「可切回好讀模式」用的是同一個值。看板精華區的
-        // 文章按 Q 只會退回精華區選單（TermBuf.pagerContext）⇒ 不給。
-        articleLinkEnabled:
-          pttchrome.buf.pageState === PAGE_STATE.READING &&
-          !pttchrome.buf.pagerFromEssence,
+        articleLinkEnabled: articleLinkAvailable(pttchrome.buf),
         articleLinkRow: !!prefs.articleCopyLinkRow,
         // 圖片上傳與兩個小幫手的選項各自跟著自己的開關走（同樣是現讀）。
         imageUploadEnabled: !!prefs.enableImageUpload,
@@ -1560,6 +1576,75 @@ export const ContextMenu = ({ pttchrome }) => {
     },
     [pttchrome, update, openLongPush, openPalette],
   );
+  // 電腦版工具列（js/desktop_toolbar.js、docs/desktop-toolbar.md）：每次畫面靜止算一次。與右鍵選單
+  // 同一組判定，差別只有列表的稍後閱讀對象＝游標那一篇。
+  const queryDesktopTools = useCallback(() => {
+    const prefs = readValuesWithDefault();
+    const buf = pttchrome.buf;
+    const tools = queryToolbarTools();
+    return {
+      ...tools,
+      markAllRead: !!pttchrome.markAllRead?.available?.(),
+      readLater:
+        tools.readLater ||
+        readLaterTargetOf(
+          pttchrome,
+          prefs,
+          null,
+          null,
+          readLaterCursorRow(pttchrome),
+        ),
+      share: articleLinkAvailable(buf) && {
+        chips: !!prefs.articleCopyLinkRow,
+        shortcut: prefs.deepLinkCopyKey || "",
+      },
+      saveLocal: !!pttchrome.savedArticles?.canSave?.(),
+      uploadImage: !!prefs.enableImageUpload,
+      commandPaletteKey: prefs.commandPaletteKey || "",
+    };
+  }, [pttchrome, queryToolbarTools]);
+  // sub＝「分享」小選單選的格式（右鍵選單同名的 key）；沒有小選單時就是那個單一項。
+  const runDesktopTool = useCallback(
+    (key, sub) => {
+      onHide();
+      switch (key) {
+        case "markAllRead":
+        case "saveLocal":
+        case "uploadImage":
+          menuHandlerByEventKey[key](pttchrome);
+          return;
+        case "share":
+          menuHandlerByEventKey[sub || "copyArticleLink"](pttchrome);
+          return;
+        case "settings":
+          onToolbarSettings();
+          return;
+        case "readLater": {
+          // 對象現算：畫面上看到的游標在哪一篇就收哪一篇。
+          const tools = queryDesktopTools();
+          if (tools.readLater) onToolbarTool(key, tools);
+          else
+            pttchrome.view?.flashListHint?.(
+              serializedOpHint(pttchrome) || i18n("recent_list_busy"),
+              3000,
+              HINT_ERROR,
+            );
+          return;
+        }
+        default:
+          onToolbarTool(key);
+      }
+    },
+    [pttchrome, onHide, onToolbarSettings, onToolbarTool, queryDesktopTools],
+  );
+  useEffect(
+    () =>
+      pttchrome.desktopToolbar?.setSource({
+        query: () => desktopToolbarGroups(queryDesktopTools()),
+        run: runDesktopTool,
+      }),
+    [pttchrome, queryDesktopTools, runDesktopTool],
+  );
   // 首頁「這次更新」每條的「⚙ 設定」（P71）：開設定頁並停在那個開關（同指令面板挑設定項的 prefJump）。
   // 分頁要查設定搜尋索引：按下去才動態載入（索引會帶進兩份語系檔，不能進開站必載，
   // lazy_modal_chunks.test.js 守）。索引裡找不到 ⇒ 照樣開設定頁，只是不跳。
@@ -1989,6 +2074,7 @@ export const ContextMenu = ({ pttchrome }) => {
       <CommentFilterBar pttchrome={pttchrome} />
       <SplitReader pttchrome={pttchrome} />
       <ArticleTools pttchrome={pttchrome} />
+      <DesktopToolbar pttchrome={pttchrome} />
       <CommentBar pttchrome={pttchrome} />
       <ArticleNav pttchrome={pttchrome} />
       <BoardTabs pttchrome={pttchrome} />

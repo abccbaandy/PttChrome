@@ -7,10 +7,12 @@
 //     收起 → setCollapsed(true)，把手 → setCollapsed(false)；
 //  3. 縮圖候選依序試，全部失敗整格收掉；
 //  4. mousedown preventDefault（不搶 #t 焦點）、滑鼠事件不外洩到 window；
-//  5. #articleTools 被 App 的滑鼠入口認得（isArticleToolsTarget），滾輪才不會變成翻頁。
+//  5. #articleTools 被 App 的滑鼠入口認得（isArticleToolsTarget），滾輪才不會變成翻頁；
+//  6. 電腦版工具列併成最上面一排：側欄展開才有、照 groups 分組、按下走同一個 run；分享原地換成三種。
 import { render, fireEvent, act } from "@testing-library/react";
 import { ArticleTools } from "../../src/components/ArticleTools";
 import { isArticleToolsTarget, ARTICLE_TOOLS_ID } from "../../src/js/article_tools";
+import { desktopToolbarGroups } from "../../src/components/DesktopToolbar/toolbar_items";
 import { setupI18n, i18n } from "../../src/js/i18n";
 
 beforeAll(() => {
@@ -184,4 +186,80 @@ test("isArticleToolsTarget：側欄裡的節點才算", () => {
   expect(isArticleToolsTarget(q('[data-tools-user="bob"]'))).toBe(true);
   expect(isArticleToolsTarget(document.body)).toBe(false);
   expect(isArticleToolsTarget(null)).toBe(false);
+});
+
+describe("電腦版工具列併在最上面", () => {
+  const GROUPS = desktopToolbarGroups({
+    readLater: { current: true },
+    share: { chips: true },
+    longPush: true,
+    commandPalette: true,
+  });
+  function fakeToolbar(state) {
+    const fns = new Set();
+    const bar = {
+      state: { mode: "off", sidePanel: true, groups: GROUPS, ...state },
+      onChange: (fn) => (fns.add(fn), fn(bar.state), () => fns.delete(fn)),
+      push(patch) {
+        bar.state = { ...bar.state, ...patch };
+        fns.forEach((fn) => fn(bar.state));
+      },
+      run: vi.fn(),
+    };
+    return bar;
+  }
+  const mount = (state) => {
+    const desktopToolbar = fakeToolbar(state);
+    render(<ArticleTools pttchrome={{ articleTools: fakeTools(), desktopToolbar }} />);
+    return desktopToolbar;
+  };
+  const cells = () =>
+    [...document.querySelectorAll(".toolsToolbarItem")].map(
+      (n) => n.getAttribute("data-toolbar-item") || n.getAttribute("data-toolbar-chip"),
+    );
+
+  test("在標題列與內容之間，照 groups 分組；按下走 run；工具列關掉就沒有這一排", () => {
+    const bar = mount();
+    expect(q(".toolsToolbar").previousElementSibling.className).toBe("toolsHeader");
+    expect(q(".toolsToolbar").nextElementSibling.className).toBe("toolsBody");
+    expect(document.querySelectorAll(".toolsToolbarGroup").length).toBe(2);
+    expect(cells()).toEqual(["readLater", "share", "longPush", "commandPalette", "settings"]);
+    expect(fireEvent.mouseDown(q('[data-toolbar-item="readLater"]'))).toBe(false);
+    fireEvent.click(q('[data-toolbar-item="readLater"]'));
+    expect(bar.run.mock.calls).toEqual([["readLater"]]);
+    act(() => bar.push({ sidePanel: false, groups: [] }));
+    expect(q(".toolsToolbar")).toBeNull();
+  });
+
+  test("分享原地換成三種格式；選完留著，滑鼠離開、點外面、Esc 才收，Esc 不送進 PTT", () => {
+    const bar = mount();
+    const open = () => fireEvent.click(q('[data-toolbar-item="share"]'));
+    open();
+    expect(bar.run).not.toHaveBeenCalled();
+    expect(cells()).toEqual([
+      "readLater",
+      "copyArticlePttUrl",
+      "copyArticleCode",
+      "copyArticleLink",
+      "longPush",
+      "commandPalette",
+      "settings",
+    ]);
+    fireEvent.click(q('[data-toolbar-chip="copyArticleCode"]'));
+    expect(bar.run.mock.calls).toEqual([["share", "copyArticleCode"]]);
+    expect(q("[data-toolbar-chip]")).not.toBeNull();
+    fireEvent.mouseLeave(q(".toolsToolbar"));
+    expect(q("[data-toolbar-chip]")).toBeNull();
+    open();
+    fireEvent.mouseDown(document.body);
+    expect(q("[data-toolbar-chip]")).toBeNull();
+    open();
+    const leaked = vi.fn();
+    document.body.addEventListener("keydown", leaked);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(q("[data-toolbar-chip]")).toBeNull();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    document.body.removeEventListener("keydown", leaked);
+    expect(leaked).toHaveBeenCalledTimes(1);
+  });
 });

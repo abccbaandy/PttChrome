@@ -66,6 +66,48 @@
   color: #fff;
 }
 
+/* 電腦版工具列併進來的那一排：3 欄格狀，不跟著側欄內容捲。 */
+.toolsToolbar {
+  flex: none;
+  padding: 4px 2px;
+  border-bottom: 1px solid #2a2a32;
+}
+
+.toolsToolbarGroup {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.toolsToolbarGroup + .toolsToolbarGroup {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #2a2a32;
+}
+
+.toolsToolbarItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 46px;
+  padding: 4px 0;
+  border-color: transparent;
+  background: transparent;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+/* 「分享」換成的三種格式：藍框標出這幾格是一組。 */
+.toolsToolbarItem[data-toolbar-chip] {
+  border-color: #35597f;
+}
+
+.toolsToolbarItem:hover {
+  background: #2a2a32;
+  color: #fff;
+}
+
 /* 捲到頭不連帶捲頁面（只鎖縱軸，橫軸留給瀏覽器的返回手勢）。 */
 .toolsBody {
   flex: 1 1 auto;

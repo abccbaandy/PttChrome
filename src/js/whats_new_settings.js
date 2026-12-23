@@ -84,6 +84,7 @@ export const FEATURE_SETTING = {
   水球收件匣: "enableMessageInbox",
   快速搜尋: "section:options_quickSearchCustom",
   // ⌨️ 操作
+  電腦版工具列: "enableDesktopToolbar",
   指令面板: "enableCommandPalette",
   滑鼠操作重新設計: "useMouseBrowsing",
   邊緣點擊翻頁: "mouseEdgePaging",

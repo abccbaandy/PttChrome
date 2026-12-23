@@ -1,0 +1,127 @@
+/* 電腦版工具列的右側直欄（DesktopToolbar/index.jsx）。只放在終端機右邊的空白裡（位置與寬度由
+   js/desktop_toolbar.js 算），不推動終端機（docs/terminal-size.md LOCKED）。
+   z-index：比首頁儀表板、文章工具側欄（140）高一階（儀表板蓋滿視窗，工具列在主功能表也要看得到），
+   低於更新小卡（145）、「⋯」（148）與 Mantine overlay（200）。 */
+.desktopToolbar {
+  position: fixed;
+  z-index: 141;
+  /* 「⋯」浮動工具預設位置（離底 64＋圓鈕 36＋間距 8）：出現時直欄的下緣停在它上方。 */
+  --toolbar-dot: 0px;
+  box-sizing: border-box;
+  color: #ddd;
+  font:
+    12px/1.3 system-ui,
+    sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body:has(> .floatTools) .desktopToolbar {
+  --toolbar-dot: 108px;
+}
+
+.desktopToolbarList {
+  box-sizing: border-box;
+  max-height: calc(
+    100vh - var(--toolbar-top, 0px) - max(8px, var(--toolbar-dot))
+  );
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  border: 1px solid #2a2a32;
+  border-radius: 8px;
+  background: #15151a;
+  padding: 4px;
+}
+
+.desktopToolbar[data-mode="narrow"] .desktopToolbarList {
+  padding: 2px 1px;
+}
+
+.desktopToolbarGroup + .desktopToolbarGroup {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid #2a2a32;
+}
+
+.desktopToolbarItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 50px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #ddd;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.desktopToolbar[data-mode="narrow"] .desktopToolbarItem {
+  min-height: 30px;
+}
+
+.desktopToolbarItem:hover,
+.desktopToolbarItem[aria-expanded="true"] {
+  background: #2a2a32;
+  color: #fff;
+}
+
+.desktopToolbarShort {
+  white-space: nowrap;
+}
+
+/* 提示框與「分享」的小選單：往左開，暫時蓋在終端機上，滑鼠移開／選完就收。 */
+.desktopToolbarTip,
+.desktopToolbarMenu {
+  position: absolute;
+  right: calc(100% + 6px);
+  width: max-content;
+  border: 1px solid #3a3a44;
+  border-radius: 6px;
+  background: #1c1c22;
+  color: #eee;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.desktopToolbarTip {
+  max-width: 320px;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.desktopToolbarMenu {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+.desktopToolbarMenuItem {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.desktopToolbarMenuItem:hover {
+  background: #2f2f39;
+  color: #fff;
+}
+
+.desktopToolbarShortcut {
+  color: #999;
+}

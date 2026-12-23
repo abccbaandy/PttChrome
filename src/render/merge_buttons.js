@@ -39,7 +39,9 @@ function floatingButton(id, onToggle) {
 //
 // data-own-control：App 的滑鼠入口（pttchrome.jsx#isOwnControlTarget）看它把整塊
 // （含面板的間隙）當成我們自己的控制項，不落到邊緣翻頁。
-export function createFloatingTools(storage) {
+//
+// onHidden：面板收起來了（電腦版工具列把「分享」展開的三顆收回去，render/toolbar_tools.js）。
+export function createFloatingTools(storage, { onHidden } = {}) {
   const panel = el("div", { class: "floatTools__panel" });
   const fab = el(
     "button",
@@ -91,10 +93,24 @@ export function createFloatingTools(storage) {
       "data-vdir",
       shownBottom() + h / 2 < vh / 2 ? "up" : "down",
     );
+    // 電腦版工具列收進來時項目多，圓鈕被拖到中間就會超出視窗 ⇒ 面板最高只到視窗邊，自己捲。
+    if (root.hasAttribute("data-toolbar")) {
+      const room =
+        shownBottom() + h / 2 < vh / 2 ? vh - shownBottom() - h : shownBottom();
+      root.style.setProperty("--float-room", Math.max(0, room - 8) + "px");
+    }
     root.setAttribute(
       "data-hdir",
       pos.right + w / 2 < vw / 2 ? "right" : "left",
     );
+  };
+  const notifyHidden = () => {
+    if (
+      onHidden &&
+      root.isConnected &&
+      getComputedStyle(panel).display === "none"
+    )
+      onHidden();
   };
   const setOpen = (open) => {
     if (open) {
@@ -107,6 +123,7 @@ export function createFloatingTools(storage) {
       root.removeAttribute("data-open");
     }
     fab.setAttribute("aria-expanded", open ? "true" : "false");
+    if (!open) notifyHidden();
   };
   const refocusTerminal = () => {
     const input = document.getElementById("t");
@@ -176,7 +193,16 @@ export function createFloatingTools(storage) {
   panel.addEventListener("pointerdown", () => {
     panel.style.minWidth = panel.offsetWidth + "px";
   });
-  root.addEventListener("pointerleave", releaseWidth);
+  root.addEventListener("pointerleave", (e) => {
+    releaseWidth();
+    // 滑鼠離開就收，點圓鈕釘開的也收（觸控每點一下都會 leave，不算）。
+    if (e.pointerType === "mouse" && !drag) {
+      setOpen(false);
+      if (onHidden) onHidden();
+    }
+  });
+  // 焦點留在 #t（按鈕是原生 <button>，不擋的話 mousedown 就把焦點拿走）。
+  panel.addEventListener("mousedown", (e) => e.preventDefault());
   // 點了面板裡的工具 ⇒ 收合（觸控的「選完自動收合」；桌機 hover 展開不受影響）。
   // 工具自己的 listener 在 target 階段先跑完，這裡是冒泡上來之後。
   panel.addEventListener("click", (e) => {
@@ -197,6 +223,12 @@ export function createFloatingTools(storage) {
       tools = buttons.slice();
       panel.replaceChildren(...tools);
     },
+    // 面板裡有沒有電腦版工具列的項目（決定面板限高、滾輪歸面板）。
+    setHasToolbar(has) {
+      if (has === root.hasAttribute("data-toolbar")) return;
+      root.toggleAttribute("data-toolbar", has);
+      if (!drag) place();
+    },
     // 任一工具作用中（圖文並排／燈／AI）⇒ 收合時圓鈕也看得出來。
     setActive(active) {
       if (active) root.setAttribute("data-active", "");
@@ -211,7 +243,7 @@ export function createFloatingTools(storage) {
   };
 }
 
-function restyle(button, background, border) {
+export function restyle(button, background, border) {
   button.removeAttribute("style");
   applyStyle(button, {
     cursor: "pointer",

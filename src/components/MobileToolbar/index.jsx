@@ -21,7 +21,6 @@ import {
   IconCircleDot,
   IconStar,
   IconHelp,
-  IconShare,
   IconChevronLeft,
   IconDeviceFloppy,
   IconChevronRight,
@@ -1004,7 +1003,7 @@ export const MobileToolbar = ({
     // 關著 ⇒ 直接叫系統分享（子頁只剩一項就沒必要多點一下）。
     __share: context.share && {
       label: i18n("mobileToolbar_share"),
-      Icon: IconShare,
+      Icon: ACTION_ICONS.share,
       onClick: copyLinkRow ? () => setPanel("share") : onShare,
     },
     // 本篇的稍後閱讀（P34）：已收過 ⇒ 「移出稍後」（同一格、同一個 key）。

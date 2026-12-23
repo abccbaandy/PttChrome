@@ -29,12 +29,14 @@ import {
   IconCommand,
   IconSettings,
   IconSearch,
+  IconShare,
 } from "@tabler/icons-react";
 
 // 動作 → 圖示，桌機右鍵選單（ContextMenu/DropdownMenu.jsx）、手機「更多」（MobileToolbar）與
 // 長按推文的圖示鈕（ContextMenu/ContextSheet.jsx）共用，同一個動作在哪裡都是同一個圖示。
 // key＝context_menu_entries.js 的 entry.key；「更多」的 data-key 是同名加 `__`。
-// 只有手機「更多」才有的動作（分享、找字…）圖示留在 MobileToolbar。
+// share 是電腦版工具列（DesktopToolbar）與「更多」共用的。
+// 只有手機「更多」才有的動作（找字…）圖示留在 MobileToolbar。
 // context_menu_entries.js 的每個 key 都要列；沒有合適的圖示就寫 null（右鍵選單留同寬空位）。
 // 守護 tests/unit/action_icons.test.jsx。
 export const ACTION_ICONS = {
@@ -67,6 +69,7 @@ export const ACTION_ICONS = {
   selectAll: IconSelectAll,
   copyArticleLinkRow: IconLink,
   copyArticleLink: IconLink,
+  share: IconShare,
   longPush: IconMessages,
   inputHelper: IconForms,
   liveArticleHelper: IconBroadcast,

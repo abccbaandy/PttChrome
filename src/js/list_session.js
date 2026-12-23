@@ -2829,6 +2829,13 @@ ListSession.prototype = {
     return this.markReadTargetAtRow(renderRow);
   },
 
+  // 選取（游標）那一列的渲染列號，餵給上面這類 *AtRow 查詢；沒接手畫列表 ⇒ null。
+  cursorRenderRow: function() {
+    if (this.state !== 'active' || this._renderMode !== 'buffer') return null;
+    const view = this.getListView();
+    return view ? this.headerRows() + view.cursorPos : null;
+  },
+
   // 兩步：真游標移到那一列 → `Q`（bbs.c#view_postinfo 資訊框）→ 空白關框。回 true ＝接手。
   // 在列表裡 Q 的 FULLUPDATE 只是重畫列表、游標不動（read.c 的 i_read_key），所以關框
   // 落地那一幀就是原本的列表，凍結交易直接 rebuild 回好讀。

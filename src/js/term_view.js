@@ -462,6 +462,8 @@ export function TermView() {
   // onDebugSave 由 App 在啟動時指派一次。
   this.debugSaveButton = false;
   this.onDebugSave = null;
+  // 電腦版工具列的控制器（js/desktop_toolbar.js），由 App 建好之後指派一次。
+  this.desktopToolbar = null;
   // 手動錄製中與否交給 render 端**現問**（不是每幀的布林快照）：screen.js 有不換 props
   // 的重畫（游標底色慢路徑），快照會在那裡把錄製中蓋回去。引用穩定。背景錄製不算。
   this.isDebugRecording = () =>
@@ -552,6 +554,7 @@ export function TermView() {
     setSelectedPusher() {},
     notifyLayoutChanged() {},
     syncRowIndex() {},
+    syncToolbarTools() {},
   };
 
   this.selection = null;
@@ -1581,6 +1584,8 @@ TermView.prototype = {
           onDebugRecord: this.onDebugRecord,
           debugSaveButton: this.debugSaveButton,
           onDebugSave: this.onDebugSave,
+          // 電腦版工具列：右邊放不下時項目收進「⋯」。同上不進 annotationsKey。
+          desktopToolbar: this.desktopToolbar,
           highlightAuthor: this.highlightAuthorComments,
           articleAuthor: this._articleAuthor,
           selfId: this.highlightSelfComments ? this._selfId : null,
