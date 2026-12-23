@@ -129,5 +129,8 @@ describe("aboveStackCss／stackClearOf", () => {
     const upload = read("src/components/ImageUpload.css");
     expect(upload.split("bottom: " + aboveStackCss(16) + ";").length - 1).toBe(2);
     expect(upload).not.toMatch(/bottom: calc\(var\(--term-bottom-inset/);
+    // prettier 會把長的 max() 折成多行 ⇒ 括號內側的空白不算差異。
+    const undo = read("src/components/BlacklistUndo/BlacklistUndo.css").replace(/\( /g, "(").replace(/ \)/g, ")");
+    expect(undo).toContain("bottom: " + aboveStackCss(16) + ";");
   });
 });

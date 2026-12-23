@@ -1,0 +1,146 @@
+// @unit-env browser
+// 加入黑名單後的「復原」小卡（js/blacklist_undo.js、components/BlacklistUndo）。
+//
+// 鎖的症狀：
+//   1. 點錯加入黑名單，那個人的東西無聲消失、不知道藏了誰 ⇒ 要跳卡寫出名字，按「復原」拿掉那一筆。
+//   2. 復原只刪那一筆，不可以把這段時間內別處（設定頁、雲端同步）的改動蓋回去。
+//   3. 加關注不會讓東西不見 ⇒ 不跳卡。
+//   4. 卡片不是 modal：不搶焦點、滑鼠事件不進終端機、不靠捲動或按鍵收掉。
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { BlacklistUndoCard } from "../../src/components/BlacklistUndo";
+import { quickAddBlacklist } from "../../src/components/ContextMenu";
+import {
+  BlacklistUndo,
+  UNDO_MS,
+  isBlacklistUndoTarget,
+} from "../../src/js/blacklist_undo";
+import {
+  readValuesWithDefault,
+  writeValues,
+} from "../../src/js/pref_storage";
+import { i18n, setupI18n } from "../../src/js/i18n";
+
+beforeAll(() => setupI18n());
+
+let app;
+let applied;
+const prefs = () => readValuesWithDefault();
+const setPrefs = (patch) => writeValues({ ...prefs(), ...patch });
+const mount = () => render(<BlacklistUndoCard pttchrome={app} />).container;
+const card = () => document.getElementById("blacklistUndo");
+const undoButton = () => card().querySelector(".blacklistUndoButton");
+const add = (key, entry) => act(() => quickAddBlacklist(app, key, entry));
+
+beforeEach(() => {
+  localStorage.clear();
+  vi.useFakeTimers();
+  applied = [];
+  app = { onValuesPrefChange: (v) => applied.push(v) };
+  app.blacklistUndo = new BlacklistUndo(app);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  localStorage.clear();
+});
+
+test("加作者 ⇒ 跳卡寫出帳號；復原只拿掉這一筆，並走同一條存檔管線", () => {
+  setPrefs({ blacklist: "oldguy" });
+  mount();
+  expect(card()).toBeNull();
+  add("blacklist", "fish770130");
+  expect(card().textContent).toContain("fish770130");
+  expect(card().textContent).toContain(i18n("blacklistUndo_hint"));
+  expect(prefs().blacklist).toBe("oldguy\nfish770130");
+
+  fireEvent.click(undoButton());
+  expect(card()).toBeNull();
+  expect(prefs().blacklist).toBe("oldguy");
+  expect(applied.map((v) => v.blacklist)).toEqual([
+    "oldguy\nfish770130",
+    "oldguy",
+  ]);
+});
+
+test("復原從目前的名單刪：卡片還在時別處加的人、改的設定都留著", () => {
+  mount();
+  add("blacklist", "wrongguy");
+  setPrefs({ blacklist: "wrongguy\nfromcloud", followList: "friend" });
+  fireEvent.click(undoButton());
+  expect(prefs().blacklist).toBe("fromcloud");
+  expect(prefs().followList).toBe("friend");
+});
+
+test("這段時間內已經在別處刪掉 ⇒ 復原只收卡，不再存一次", () => {
+  mount();
+  add("blacklist", "wrongguy");
+  setPrefs({ blacklist: "" });
+  fireEvent.click(undoButton());
+  expect(card()).toBeNull();
+  expect(applied.length).toBe(1);
+});
+
+test("標題關鍵字也有卡片，復原只動標題名單", () => {
+  setPrefs({ blacklist: "someone", titleBlacklist: "公告" });
+  mount();
+  add("titleBlacklist", "[閒聊] $& 標題 ");
+  expect(card().textContent).toContain("「[閒聊] $& 標題」");
+  fireEvent.click(undoButton());
+  expect(prefs().titleBlacklist).toBe("公告");
+  expect(prefs().blacklist).toBe("someone");
+});
+
+test("加關注、或本來就在名單裡 ⇒ 不跳卡", () => {
+  setPrefs({ blacklist: "already" });
+  mount();
+  add("followList", "friend");
+  expect(card()).toBeNull();
+  add("blacklist", "Already");
+  expect(card()).toBeNull();
+});
+
+test("10 秒後自己收；連續加 ⇒ 換成最新那筆並重新計時", () => {
+  mount();
+  add("blacklist", "first");
+  act(() => vi.advanceTimersByTime(UNDO_MS - 1000));
+  expect(card()).not.toBeNull();
+  add("blacklist", "second");
+  act(() => vi.advanceTimersByTime(UNDO_MS - 1000));
+  expect(card().textContent).toContain("second");
+  expect(card().textContent).not.toContain("first");
+  act(() => vi.advanceTimersByTime(1000));
+  expect(card()).toBeNull();
+  expect(prefs().blacklist).toBe("first\nsecond");
+});
+
+test("✕ 收卡、名單不變；按鍵與捲動不會提早收", () => {
+  mount();
+  add("blacklist", "someone");
+  // real-input: tests/e2e/offline/blacklist_quick_add.offline.spec.js
+  fireEvent.keyDown(window, { key: "ArrowDown" });
+  fireEvent.wheel(window, { deltaY: 100 });
+  expect(card()).not.toBeNull();
+  fireEvent.click(card().querySelector(".blacklistUndoClose"));
+  expect(card()).toBeNull();
+  expect(prefs().blacklist).toBe("someone");
+});
+
+test("不搶焦點、滑鼠事件不冒泡到 window（終端機不會跟著動）", () => {
+  mount();
+  add("blacklist", "someone");
+  const seen = [];
+  const spy = (e) => seen.push(e.type);
+  window.addEventListener("mousedown", spy);
+  window.addEventListener("click", spy);
+  try {
+    // fireEvent 回 false＝有 preventDefault（焦點留在 #t）。
+    expect(fireEvent.mouseDown(undoButton())).toBe(false);
+    fireEvent.click(card().querySelector(".blacklistUndoText"));
+  } finally {
+    window.removeEventListener("mousedown", spy);
+    window.removeEventListener("click", spy);
+  }
+  expect(seen).toEqual([]);
+  expect(isBlacklistUndoTarget(undoButton())).toBe(true);
+  expect(isBlacklistUndoTarget(document.body)).toBe(false);
+});

@@ -131,4 +131,22 @@ test.describe('底部提示不疊在推文列上', () => {
       });
     await expect.poll(gap).toBeGreaterThanOrEqual(0);
   });
+
+  // 加入黑名單後的「復原」卡（docs/list-row-filter.md）：按鈕要按得到。
+  test('手機：黑名單「復原」卡在推文列上方', async ({ page }) => {
+    await bootOffline(page, ptt, { commentBar: true });
+    await ptt.applyPrefs(page, { enableEasyReadingList: false });
+    await openArticle(page, { full: false });
+    await expect(page.locator('#commentBar')).toBeVisible();
+    await page.evaluate(() => window.__app.blacklistUndo.show('blacklist', 'fish770130'));
+    const card = page.locator('#blacklistUndo');
+    await expect(card).toBeVisible();
+    const box = await card.boundingBox();
+    const bar = await page.locator('#commentBar').boundingBox();
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width);
+    await card.locator('.blacklistUndoButton').tap();
+    await expect(card).toHaveCount(0);
+  });
 });

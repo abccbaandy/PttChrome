@@ -24,6 +24,13 @@
 | 跳到第一篇未讀 | 當作中性（不算未讀，也不算進「連續已讀」的篇數），所以不會跳到看不到的那篇 |
 | agent `ptt_list_articles` | 不回傳；置底文的 `index` 與 `nextBefore` 照畫面算（`ptt_read_article` 照畫面位置找文章） |
 
+## 加入黑名單後的「復原」
+
+右鍵／長按加入作者或標題黑名單（`ContextMenu#quickAddBlacklist`）之後跳一張小卡（`js/blacklist_undo.js`、`components/BlacklistUndo`），10 秒內可以復原。
+
+- 復原從**目前**的名單刪那一行（`comment_parse#removeBlacklistEntry`）再走同一條存檔管線，不寫回加入前的舊名單：這 10 秒內設定頁、別的分頁、雲端同步的改動要留著。
+- 連續加好幾筆時卡片換成最新那筆；加關注不跳卡。只改本機顯示，不送鍵。
+
 ## 關注名單（反向黑名單）
 
 pref `followList`（作者 id，一行一個）／`followTitleList`（標題關鍵字）／`enableFollowList`（總開關，預設開，名單預設空）。判準是 `followHit`，跟 `blacklistHit` 同一套。**只改顯示，不送任何鍵、不影響任何挑文章的功能**。

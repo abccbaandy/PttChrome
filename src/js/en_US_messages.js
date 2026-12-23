@@ -197,6 +197,21 @@ export const en_US = {
   "titleBlacklistModal_label": {
     "message": "Title keyword (editable, substring match)"
   },
+  "undo": {
+    "message": "Undo"
+  },
+  "blacklistUndo_author": {
+    "message": "{name} added to blacklist"
+  },
+  "blacklistUndo_hint": {
+    "message": "This user's posts and comments are hidden"
+  },
+  "blacklistUndo_title": {
+    "message": "Hiding posts with \"{name}\" in the title"
+  },
+  "blacklistUndo_close": {
+    "message": "Close"
+  },
   "titleBlacklistModal_confirm": {
     "message": "Add"
   },

@@ -197,6 +197,21 @@
   "titleBlacklistModal_label": {
     "message": "標題關鍵字（可編輯，比對方式為「包含」）"
   },
+  "undo": {
+    "message": "復原"
+  },
+  "blacklistUndo_author": {
+    "message": "已把 {name} 加入黑名單"
+  },
+  "blacklistUndo_hint": {
+    "message": "這個人的文章和推文會隱藏"
+  },
+  "blacklistUndo_title": {
+    "message": "已隱藏標題含「{name}」的文章"
+  },
+  "blacklistUndo_close": {
+    "message": "關閉"
+  },
   "titleBlacklistModal_confirm": {
     "message": "加入"
   },

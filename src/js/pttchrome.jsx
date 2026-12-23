@@ -76,6 +76,7 @@ import { isPreviewTarget } from './preview_targets';
 import { ImageUploadController, isUploadLayerTarget } from './image_upload_controller';
 import { isHomeDashboardTarget } from './home_dashboard';
 import { isWhatsNewTarget } from './whats_new';
+import { BlacklistUndo, isBlacklistUndoTarget } from './blacklist_undo';
 import { isRecentResumeTarget } from './recent_articles';
 import { isCommentFilterBarTarget } from './comment_filter';
 import { isMessageInboxTarget } from './message_inbox';
@@ -290,6 +291,8 @@ export const App = function() {
   // 圖片上傳（urusai）：拖放／貼上截圖／右鍵選單 → 上傳 → 網址送進推文列或編輯器。
   // 自己綁 window 的 drag* 事件；右鍵選單透過 this.imageUpload 呼叫它。
   this.imageUpload = new ImageUploadController(this);
+  // 加入黑名單後的「復原」小卡（右鍵選單加完就叫它 show）。
+  this.blacklistUndo = new BlacklistUndo(this);
   // Debug 錄製器（src/js/debug_recorder.js）：由 debug_record_control.js 掛上/卸下，
   // 純 runtime、不落地。關鍵路徑用 this.debugRecorder?.log(tag, info) 留痕。
   this.debugRecorder = null;
@@ -2694,7 +2697,7 @@ App.prototype._onUploadLayer = function(e) {
     isCommentBarTarget(t) || isMessageInboxTarget(t) || isNextArticleTarget(t) || isResumeToastTarget(t) || isRecentResumeTarget(t) ||
     isSearchStatusTarget(t) || isArticleNavTarget(t) || isBoardTabsTarget(t) || isWhatsNewTarget(t) ||
     isCommentFilterBarTarget(t) || isFollowOnlyTarget(t) || isListFastScrollTarget(t) ||
-    isEditorInputTarget(t)
+    isEditorInputTarget(t) || isBlacklistUndoTarget(t)
   );
 };
 
