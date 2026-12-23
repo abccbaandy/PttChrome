@@ -14,9 +14,9 @@
   "dependencies": {
     "@mantine/core": "^9",
     "@mantine/hooks": "^9",
-    "@tabler/icons-react": "^3.55.0",
+    "@tabler/icons-react": "^3.58.0",
     "classnames": "^2.5.1",
-    "firebase": "^13.4.0",
+    "firebase": "^13.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -30,15 +30,15 @@
     "@vitest/coverage-v8": "^5.1.2",
     "husky": "^9.0.0",
     "lint-staged": "^17.7.0",
-    "oxlint": "1.97.0",
+    "oxlint": "1.98.0",
     "playwright": "^1.66.0",
-    "postcss": "^8.5.34",
+    "postcss": "^8.5.35",
     "postcss-preset-mantine": "^1.18.0",
     "postcss-simple-vars": "^7.0.1",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "ssh2": "^1.17.0",
     "typescript": "7.0.2",
-    "vite": "^8.4.1",
+    "vite": "^8.4.3",
     "vitest": "^5.1.2"
   },
   "lint-staged": {
@@ -68,9 +68,5 @@
     "record:cassette": "yarn kill:dev && RECORD_CASSETTE=1 playwright test --project=record tools/record-cassette",
     "record:scenarios": "yarn kill:dev && RECORD_SCENARIOS=1 playwright test --project=record tools/record-scenarios",
     "triage:recordings": "yarn kill:dev && playwright test --project=offline-triage"
-  },
-  "resolutions": {
-    "@grpc/grpc-js": "^1.13.6",
-    "tar": "^8.0.2"
   }
 }

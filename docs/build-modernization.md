@@ -29,7 +29,7 @@
 | webpack 全家、`@babel/*`、jest、cross-env、rimraf | 已移除，**勿加回** | 由 vite／vitest／Vite 內建機制（postcss 自動讀 `postcss.config.cjs`、`emptyOutDir`、mode 判定）取代 |
 | base58 | 已內聯成 `image_url_detect.js#flickrBase58Decode` | 2014 年後無維護。**不可換 bs58**：Bitcoin 字母表順序不同會解錯（回歸 test 鎖字母表） |
 | `resolutions`／`overrides` | **只准為安全性 pin 而加**，每條都要在 `tests/unit/dependency_security_pins.test.js` 記上游範圍快照 | 舊的 `resolutions` 整塊是舊鏈 transitive dep 殘渣（`yarn why` 零 consumer）而刪；安全性 pin 用守護擋同樣的下場：上游一改範圍就紅，涵蓋修補版就拆 |
-| `@grpc/grpc-js`（firestore transitive，`~1.9.0`） | root `resolutions` pin `^1.13.6` | firestore 最新版仍宣告 `~1.9.0`，修補版只有 ≥1.13.6（1.9 線無 backport）；Dependabot alert 掛著不關，dismiss 又要人手去點。只影響 firestore 的 Node entry（`index.node.mjs`，integration 當 client 用）；瀏覽器 entry `index.esm.js` 不含 grpc。firebase 放寬範圍就拆 |
+| `@grpc/grpc-js`（經 firestore）、`tar`（經 node-gyp） | 不 pin，**勿加回** `resolutions` | firestore ≥4.21 宣告 `~1.14.7`、node-gyp ≥13.2 宣告 `^8.0.2`，都已涵蓋修補版（1.13.6、8.0.2）。`yarn.lock` 實裝版本由 `dependency_security_pins.test.js` 守下限 |
 | `undici`（proxy/*-worker 經 wrangler→miniflare） | 不 pin，**勿加回** `overrides` | wrangler ≥4.176.0 帶的 miniflare 精確 pin undici 8.13.1（≥ 修補版 7.30.1），兩個 worker 的 wrangler 下限都在這之上。舊的 `^7.30.1` pin 會把 miniflare 的 undici 壓回 7.x。root 的 undici（node-gyp 的 `^6.25.0`）在範圍內，`yarn up -R undici` 就修得掉 |
 | classnames | 保留 | 仍維護、React 生態常青；clsx 更小但收益微小，不值得動 |
 | firebase／`@mantine/*`／react／react-dom | 保留 | 皆現行主流大版本 |
