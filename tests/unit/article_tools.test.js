@@ -87,9 +87,9 @@ describe("analyzeArticle", () => {
     expect(a.author).toBe("alice");
     expect(a.stats).toEqual({ push: 3, boo: 1, arrow: 1, modern: 0 });
     expect(a.users).toEqual([
-      { user: "bob", count: 3, op: false },
-      { user: "carol", count: 1, op: false },
-      { user: "alice", count: 1, op: true },
+      { user: "bob", name: "bob", count: 3, op: false },
+      { user: "carol", name: "carol", count: 1, op: false },
+      { user: "alice", name: "Alice", count: 1, op: true },
     ]);
     expect(a.comments.filter((c) => c.user === "bob").map((c) => c.content)).toEqual([
       "第一",
@@ -98,6 +98,23 @@ describe("analyzeArticle", () => {
     ]);
     // row 是累積頁的索引（跳列用）。
     expect(a.comments[0].row).toBe(ARTICLE.indexOf(push("推", "bob", "第一")));
+  });
+  test("帳號：顯示保留推文上的大小寫，比對（同一人、原 PO）不分大小寫", () => {
+    const lines = [
+      HEADER[0].replace("alice", "Alice"),
+      ...HEADER.slice(1),
+      push("推", "BobTheCat", "x"),
+      push("→", "BobTheCat", "y"),
+      push("→", "Alice", "z"),
+      "[4] NewUser                                1.2.3.4 09/01/2025 12:00",
+    ];
+    const a = analyzeArticle(lines, {});
+    expect(a.users).toEqual([
+      { user: "bobthecat", name: "BobTheCat", count: 2, op: false },
+      { user: "alice", name: "Alice", count: 1, op: true },
+      { user: "newuser", name: "NewUser", count: 1, op: false },
+    ]);
+    expect(a.comments[0]).toMatchObject({ user: "bobthecat", name: "BobTheCat" });
   });
   test("圖片：同網址只收一次，影片／相簿／svg／文章網址不收，推文裡的圖也收", () => {
     const a = analyzeArticle(ARTICLE, {});
@@ -178,14 +195,14 @@ describe("analyzeArticle", () => {
     const a = analyzeArticle(lines, {});
     expect(a.stats).toEqual({ push: 0, boo: 0, arrow: 0, modern: 1 });
     expect(a.comments.map((c) => [c.user, c.content])).toEqual([["alice", "原PO回覆"]]);
-    expect(a.users).toEqual([{ user: "alice", count: 1, op: true }]);
+    expect(a.users).toEqual([{ user: "alice", name: "alice", count: 1, op: true }]);
     // 沒有檔頭（不知道原PO 是誰）⇒ 不認
     expect(analyzeArticle(["內文", opBare("原PO回覆", "09/01 12:00", 1)], {}).stats.modern).toBe(0);
   });
   test("沒有檔頭 ⇒ 作者 null、沒人被標原PO", () => {
     const a = analyzeArticle(["內文", push("推", "bob", "x")], {});
     expect(a.author).toBe(null);
-    expect(a.users).toEqual([{ user: "bob", count: 1, op: false }]);
+    expect(a.users).toEqual([{ user: "bob", name: "bob", count: 1, op: false }]);
   });
   test(`圖片最多 ${IMAGE_LIMIT} 張`, () => {
     const lines = Array.from({ length: IMAGE_LIMIT + 10 }, (_, i) => "https://example.com/" + i + ".jpg");
@@ -328,7 +345,7 @@ describe("ArticleTools：何時出現", () => {
       author: "alice",
       stats: { push: 3, boo: 1, arrow: 1, modern: 0 },
     });
-    expect(tools.state.users[0]).toEqual({ user: "bob", count: 3, op: false });
+    expect(tools.state.users[0]).toEqual({ user: "bob", name: "bob", count: 3, op: false });
     expect(tools.state.images).toHaveLength(4);
   });
   test.each([
@@ -404,7 +421,7 @@ describe("ArticleTools：累積頁長大／換文章", () => {
     t.setLines(["作者  dave (D)                                       看板  Test", "標題  另一篇", push("推", "erin", "嗨")]);
     t.settle();
     expect(t.tools.state).toMatchObject({ author: "dave", selectedUser: null, selectedComments: [] });
-    expect(t.tools.state.users).toEqual([{ user: "erin", count: 1, op: false }]);
+    expect(t.tools.state.users).toEqual([{ user: "erin", name: "erin", count: 1, op: false }]);
   });
   test("同一頁再 settle（沒長）⇒ 不重算、不通知", () => {
     const t = makeCore();

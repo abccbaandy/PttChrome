@@ -6,7 +6,12 @@
 // ⏎ 開成別篇。這裡用假的 PTT 狀態機＋真的 CommandQueue／AidNavigation 走完整條序列。
 import { CommandQueue } from "../../src/js/command_queue";
 import { AidNavigation } from "../../src/js/aid_navigation";
-import { DeepLinkController, POST_LINK_FLAG, POST_LINK_HINT } from "../../src/js/deep_link_controller";
+import {
+  DeepLinkController,
+  NOT_RETURNED_HINT,
+  POST_LINK_FLAG,
+  POST_LINK_HINT,
+} from "../../src/js/deep_link_controller";
 import { DesktopToolbar } from "../../src/js/desktop_toolbar";
 import { SEARCH_INFLIGHT_MAX_MS } from "../../src/js/article_search";
 import { serializedOpHint } from "../../src/js/serialized_op_gate";
@@ -209,6 +214,41 @@ describe("佔線與放掉", () => {
     expect(h.core[POST_LINK_FLAG]).toBe(true);
     vi.advanceTimersByTime(1);
     expect(h.held()).toBe(false);
+  });
+});
+
+// 複製成功、但沒能重開原文：人停在資訊框或文章列表，只看到「已複製」會不知道發生什麼事。
+describe("沒能回到原文 ⇒ 要說明", () => {
+  // 1＝關框的空白沒有回應（停在資訊框）、2＝⏎ 沒有回應（停在列表）。
+  test.each([
+    [1, "逾時", () => vi.advanceTimersByTime(5000)],
+    [2, "逾時", () => vi.advanceTimersByTime(5000)],
+    [1, "被別人清掉佇列", (h) => h.queue.flush()],
+    [2, "被別人清掉佇列", (h) => h.queue.flush()],
+  ])("第 %i 步%s", async (steps, _why, fail) => {
+    const h = setup();
+    h.ctl.copyCurrentPostLink("aid");
+    for (let i = 0; i < steps; ++i) h.roundTrip();
+    await Promise.resolve();
+    expect(h.copied).toHaveLength(1);
+    expect(h.hints).not.toContain(NOT_RETURNED_HINT);
+    fail(h);
+    expect(h.hints.at(-1)).toBe(NOT_RETURNED_HINT);
+  });
+
+  test("順利回到原文、或途中斷線 ⇒ 不說", () => {
+    const done = setup();
+    done.ctl.copyCurrentPostLink("aid");
+    done.drain();
+    expect(done.hints).not.toContain(NOT_RETURNED_HINT);
+    vi.useRealTimers();
+
+    const cut = setup();
+    cut.ctl.copyCurrentPostLink("aid");
+    cut.roundTrip();
+    cut.core.connectState = 2;
+    cut.queue.flush();
+    expect(cut.hints).not.toContain(NOT_RETURNED_HINT);
   });
 });
 

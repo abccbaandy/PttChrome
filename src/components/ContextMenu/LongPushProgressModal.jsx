@@ -36,7 +36,11 @@ export const LongPushProgressModal = ({ progress, onCancel }) => {
     <Modal
       opened={!!progress}
       onClose={() => {}}
-      title={i18n("longPushProgress_title")}
+      title={i18n(
+        preflight
+          ? "longPushProgress_preflightTitle"
+          : "longPushProgress_title",
+      )}
       centered
       size="md"
       withCloseButton={false}

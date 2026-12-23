@@ -160,6 +160,27 @@ describe("view 狀態", () => {
     expect(v.activeCommentFilter()).toMatchObject({ key: "friend", userid: "friend", type: null });
   });
 
+  test("帳號：比對用小寫，顯示用的 name 照畫面上的大小寫（選單給的是小寫）", () => {
+    const v = makeView();
+    const lines = ["", ts("推 BobTheCat: 哈囉"), ts("[3] NewUser")];
+    v.buf = { pageState: 3, cols: 80, pageLines: lines, getRowText: (r, _a, _b, from) => from[r] };
+    const nameOf = (id, op, row) => {
+      v.setCommentFilter(id, op, row);
+      const f = v.activeCommentFilter();
+      expect([f.key, f.userid]).toEqual([id.toLowerCase(), id.toLowerCase()]);
+      return f.name;
+    };
+    expect(nameOf("bobthecat", false, 1)).toBe("BobTheCat");
+    expect(nameOf("newuser", false, 2)).toBe("NewUser");
+    // 沒帶列（文章資訊）⇒ 照呼叫端給的；那一列上找不到 ⇒ 也是。
+    v._topRowNode = () => null;
+    expect(nameOf("BobTheCat", false)).toBe("BobTheCat");
+    expect(nameOf("someone", false, 1)).toBe("someone");
+    // 原 PO：檔頭上的寫法（推文列可能沒有 id）。
+    v._articleByline = { author: "OpUser", time: null };
+    expect(nameOf("opuser", true)).toBe("OpUser");
+  });
+
   test("不在好讀文章 ⇒ 不設", () => {
     const v = makeView();
     v.buf.pageState = 2;
@@ -263,6 +284,9 @@ describe("橫幅", () => {
     expect(pressed()).toEqual(["user"]);
     chip("user").click();
     expect(view.setCommentFilter).not.toHaveBeenCalled();
+    act(() => view.emit({ type: null, userid: "friend", name: "FrienD", op: false }));
+    expect(chip("user").textContent).toBe("FrienD");
+    expect(bar().getAttribute("aria-label")).toBe(i18n("commentFilter_banner").replace("{id}", "FrienD"));
     act(() => view.emit({ type: null, userid: "author1", op: false }));
     expect(chip("user")).toBeNull();
     expect(pressed()).toEqual(["op"]);

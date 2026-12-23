@@ -14,7 +14,7 @@ import { trailingPx } from './reading_record';
 import { i18n } from './i18n';
 import { setTimer, TRACE } from './util';
 import { textCellWidth, parseStatusRow, statusSignature, normalizePasteText, parseStatusUserid } from './string_util';
-import { rowToText, articleContextFromScreen, articleBylineFromScreen, findPageOverlap, resolvePageOverlap, decideAccumulateBranch, classifyPageTransition, isShortPageGrowth, decideReverseBranch, resolveJoinOverlap, locateScreenInPage, pageArticleNums, isPinnedListRow, parseListArticleNumLoose, hasServerCursorMark, COMMENT_TYPE_FILTER_PREFIX, FilterChipCounter } from './comment_parse';
+import { rowToText, articleContextFromScreen, articleBylineFromScreen, findPageOverlap, resolvePageOverlap, decideAccumulateBranch, classifyPageTransition, isShortPageGrowth, decideReverseBranch, resolveJoinOverlap, locateScreenInPage, pageArticleNums, isPinnedListRow, parseListArticleNumLoose, hasServerCursorMark, COMMENT_TYPE_FILTER_PREFIX, FilterChipCounter, userIdAsWritten } from './comment_parse';
 import { mergeListPage, flattenListBuffer, evictListBuffer, listGrowthDir, listNumRange, isHiddenListRow, pinnedRowKey, MAX_LIST_ROWS, MAX_LIST_TOTAL_ROWS, isLastReadStyledListRow, normalizeLastReadListRow, paintLastReadListRow, subjectOfListRow } from './list_session';
 import { labelListCursor, pruneListToSegment, LIST_HEADER_ROWS } from './list_window';
 import { BRD_HEADER_ROWS, boardListRowNums, classifyBoardListScreen } from './board_list_parse';
@@ -1306,7 +1306,18 @@ TermView.prototype = {
   setCommentFilter: function(userid, op, anchorRow) {
     if (!userid) return false;
     var id = String(userid).toLowerCase();
-    return this._applyCommentFilter({ key: id, userid: id, op: !!op, type: null }, anchorRow);
+    return this._applyCommentFilter(
+      { key: id, userid: id, name: this._filterUserName(userid, id, anchorRow), op: !!op, type: null }, anchorRow);
+  },
+
+  // 橫幅上顯示的帳號（保留大小寫；比對一律用小寫的 userid）。選單給的是小寫 ⇒ 從檔頭（原 PO）
+  // 或點的那一列讀回來。
+  _filterUserName: function(given, id, row) {
+    var author = this._articleByline && this._articleByline.author;
+    if (author && author.toLowerCase() === id) return author;
+    var lines = this.buf.pageLines;
+    var text = row != null && lines && lines[row] ? this.buf.getRowText(row, 0, this.buf.cols, lines) : '';
+    return userIdAsWritten(text, id) || String(given);
   },
 
   // 只看推文／只看噓文（P39）：type＝'推'｜'噓'（→ 兩種都收）。其餘同 setCommentFilter。

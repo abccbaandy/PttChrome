@@ -73,12 +73,16 @@ export const CommentFilterBar = ({ pttchrome }) => {
       : null;
   const label = String(i18n(bannerKey(filter)) || "").replace(
     "{id}",
-    filter.userid || "",
+    filter.name || filter.userid || "",
   );
 
   const chips = [];
   if (active === "user")
-    chips.push({ key: "user", text: filter.userid, run: null });
+    chips.push({
+      key: "user",
+      text: filter.name || filter.userid,
+      run: null,
+    });
   chips.push({
     key: "all",
     text: i18n("commentFilter_chipAll"),

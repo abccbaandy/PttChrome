@@ -13,7 +13,8 @@ import {
   KEY_CONFIRM,
   MAX_ESCAPE_STEPS,
 } from "../../src/js/logout_session";
-import { serializedOpHint } from "../../src/js/serialized_op_gate";
+import { serializedOpHint, PROMPT_PENDING_HINT } from "../../src/js/serialized_op_gate";
+import { TermBuf } from "../../src/js/term_buf";
 
 const ROWS = 24;
 const blank = () => Array.from({ length: ROWS }, () => "");
@@ -54,13 +55,31 @@ const REPLY_PROMPT = screen({
   input: true,
 });
 
+// vtuikit.c#vtextarea（留言、檢舉理由…）：提示列在上、游標在下面的文字區，底列是空的。
+const TEXT_AREA = {
+  ...screen({ row0: ARTICLE.rows[0] }),
+  curY: 18,
+};
+TEXT_AREA.rows[17] = "請輸入留言 (Enter換行, ^Y刪行, ^X送出, ^C取消)";
+// 文字區按 ^C 後的 getdata；空答案（^C）＝N ⇒ 回到文字區。
+const GIVE_UP = { ...TEXT_AREA, input: true, rows: TEXT_AREA.rows.slice() };
+GIVE_UP.rows[ROWS - 1] = "確定要放棄嗎？[y/N]: ";
+
 function makeHarness(initial) {
   const buf = {
     rows: ROWS,
     cols: 80,
+    get cur_y() {
+      return this.cur.curY || 0;
+    },
+    isChatWindowNow: () => false,
+    promptKind: TermBuf.prototype.promptKind,
+    _isTextArea: TermBuf.prototype._isTextArea,
     cur: initial,
-    getRowText(r) {
-      return this.cur.rows[r] || "";
+    getRowText(r, _start, end) {
+      // 只問列首兩格（一個全形字）時別給整列（term_buf#_isTextArea 先看列首）。
+      const row = this.cur.rows[r] || "";
+      return end === 2 ? row.slice(0, 1) : row;
     },
     isCursorOnInputField() {
       return !!this.cur.input;
@@ -233,6 +252,25 @@ describe("停手條件（不盲送）", () => {
     const h = makeHarness(ARTICLE);
     h.session.start({ quitApp: true });
     expect(h.session.onConnectionClosed()).toEqual({ loggedOut: false, quitApp: false });
+  });
+
+  test("停在多行文字區（草稿還沒送）⇒ 一個鍵都不送、什麼都不動，請使用者先完成或取消", () => {
+    const h = makeHarness(TEXT_AREA);
+    expect(h.session.start()).toBe(false);
+    expect(h.sent).toEqual([]);
+    expect(h.session.active).toBe(false);
+    expect(h.core.easyReading._enterFunctionMode).not.toHaveBeenCalled();
+    expect(h.core.autoLogin.stop).not.toHaveBeenCalled();
+    expect(h.hints).toEqual([PROMPT_PENDING_HINT]);
+  });
+
+  test("「確定要放棄嗎？[y/N]」⇒ ^C 回到草稿就停手，不在草稿裡移游標", () => {
+    const h = makeHarness(GIVE_UP);
+    h.session.start();
+    h.respond(TEXT_AREA);
+    expect(h.sent).toEqual(["\x03"]);
+    expect(h.session.active).toBe(false);
+    expect(h.hints.pop()).toContain(PROMPT_PENDING_HINT);
   });
 
   test("G⏎ 之後沒出現確認列 ⇒ 不送 y", () => {

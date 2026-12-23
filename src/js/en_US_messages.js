@@ -291,6 +291,9 @@ export const en_US = {
   "longPushProgress_note": {
     "message": "Cancelling only stops what has not been sent; comments already sent cannot be taken back."
   },
+  "longPushProgress_preflightTitle": {
+    "message": "Long comment: checking whether you can comment"
+  },
   "longPushProgress_preflight": {
     "message": "Checking with PTT whether you can comment..."
   },

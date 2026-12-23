@@ -191,6 +191,7 @@ describe("imgur 相簿：展開的每張圖也走 webp 優先", () => {
       "fetch",
       vi.fn(() =>
         Promise.resolve({
+          ok: true,
           json: () =>
             Promise.resolve({ data: { images: links.map((l) => ({ link: l })) } }),
         }),
@@ -212,8 +213,12 @@ describe("imgur 相簿：展開的每張圖也走 webp 優先", () => {
     ]);
   });
 
-  test("API 失敗 → 空相簿，不炸", async () => {
+  // 抓失敗要 reject，不能說成「0 張」：那樣會被當成確定的答案快取整頁
+  //（重抓的節流見 preview_transient_failure.test.js）。
+  test("API 失敗 → reject，不是空相簿；API 說沒有圖 → 空相簿", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("boom"))));
+    await expect(resolve("https://imgur.com/gallery/hash12")).rejects.toThrow();
+    stubAlbum([]);
     expect(await resolve("https://imgur.com/gallery/hash12")).toEqual({
       type: "album",
       images: [],
@@ -293,6 +298,7 @@ describe("imgur 快取代理：代理優先、原址墊底", () => {
       "fetch",
       vi.fn(() =>
         Promise.resolve({
+          ok: true,
           json: () =>
             Promise.resolve({
               data: {

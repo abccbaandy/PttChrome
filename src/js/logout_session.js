@@ -20,7 +20,8 @@
 // 逃回主選單的做法照 aid_navigation._enqueueEscape：一次一個鍵、每步以畫面內容確認
 // （fullRepaint ⇒ 判斷的一定是整幀），畫面沒變＝這一鍵沒作用 ⇒ 失敗停手（例：編輯器裡
 // ← 只移游標）。每一步先問 screen_dismiss.resolveDismiss：輸入欄送 ^C、按任意鍵送空白，
-// 其餘才送 ←。
+// 其餘才送 ←。多行文字區（留言、檢舉理由…，term_buf.promptKind 'textArea'）一個鍵都不送：
+// ← 只移游標，^C 會問要不要放棄草稿——那是使用者的字，請他自己先送出或取消。
 //
 // 守護 tests/unit/logout_session.test.js。流程說明見 docs/mobile.md「一鍵登出」。
 
@@ -29,6 +30,7 @@ import { resolveDismiss, DISMISS_ANY_KEY, KEY_DISMISS } from './screen_dismiss';
 import { isMailboxOverLimitNotice, MAILBOX_OVER_LIMIT_HINT } from './mail_list';
 import { HINT_ERROR } from './status_hint';
 import { holdWireWhile } from './wire_lease';
+import { PROMPT_PENDING_HINT } from './serialized_op_gate';
 
 const KEY_LEFT = '\x1b[D';
 export const KEY_GOODBYE = 'G\r';
@@ -131,6 +133,11 @@ LogoutSession.prototype = {
     return !!(buf.isCursorOnInputField && buf.isCursorOnInputField());
   },
 
+  _inTextArea: function() {
+    const buf = this._termBuf;
+    return !!(buf.promptKind && buf.promptKind() === 'textArea');
+  },
+
   _fail: function(msg) {
     // 斷線後佇列被清（onFlushed）也會走到這裡；那時 onConnectionClosed 已經收過攤。
     if (!this.active) return;
@@ -154,6 +161,10 @@ LogoutSession.prototype = {
     if (this.active) return false;
     const core = this._core;
     if (!core || (core.isConnected && !core.isConnected())) return false;
+    if (this._inTextArea()) {
+      this._hint(PROMPT_PENDING_HINT, 4000, HINT_ERROR);
+      return false;
+    }
     this.active = true;
     this.awaitingClose = false;
     this.quitApp = !!(opts && opts.quitApp);
@@ -174,6 +185,11 @@ LogoutSession.prototype = {
 
   _escapeStep: function(step) {
     const self = this;
+    // 途中才露出來的（例：停在「確定要放棄嗎？[y/N]」時 ^C ＝不放棄 ⇒ 回到草稿）。
+    if (this._inTextArea()) {
+      this._fail(PROMPT_PENDING_HINT);
+      return;
+    }
     const k = logoutEscapeKey(this._screen());
     if (k.menu) {
       this._enqueueGoodbye();

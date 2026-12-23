@@ -28,6 +28,7 @@ export const POST_LINK_FLAG = 'postLinkInFlight';
 export const POST_LINK_HINT = '讀取本篇連結中，請稍候…';
 
 // 複製成功的提示：三種格式各說各的，使用者才知道剪貼簿裡是哪一種。
+export const NOT_RETURNED_HINT = '沒能回到原文，請從列表重新打開這篇';
 const COPIED_HINT = {
   deep: '已複製本篇連結',
   ptt: '已複製 PTT 網址',
@@ -212,7 +213,11 @@ DeepLinkController.prototype = {
       },
       onDone: function(info) {
         // 回原處永遠要做，就算沒問到 AID —— 不然使用者被丟在列表上。
-        nav.reopenAfterPostInfo(lineIndex, { onDone: release, onFail: release, onFlushed: release });
+        const notReturned = function() {
+          release();
+          self._hintNotReturned();
+        };
+        nav.reopenAfterPostInfo(lineIndex, { onDone: release, onFail: notReturned, onFlushed: notReturned });
         self._deliverLink(info, deliverOpts);
       },
       onFail: function() {
@@ -221,6 +226,15 @@ DeepLinkController.prototype = {
       }
     });
     return true;
+  },
+
+  // 重開原文沒走完：人停在資訊框或文章列表，而畫面上只有「已複製」。斷線有自己的畫面；
+  // 其實已經在文章裡（回應晚到）也不說。
+  _hintNotReturned: function() {
+    const buf = this._termBuf;
+    if (this._core.connectState !== 1) return;
+    if (parseStatusRow(buf.getRowText(buf.rows - 1, 0, buf.cols))) return;
+    this._hint(NOT_RETURNED_HINT, 5000, HINT_ERROR);
   },
 
   // 書籤量不到文章時（unit 的假畫面）的退路：行索引不是像素（文章會被重新讀一次）。

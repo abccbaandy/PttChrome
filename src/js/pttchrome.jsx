@@ -551,7 +551,13 @@ export const App = function() {
 // opts.quitApp（「登出並關閉 App」）：登出完由 onClose 關 APK；本來就沒連線＝沒東西要登出，直接關。
 App.prototype.startLogout = function(opts) {
   if (opts && opts.quitApp && !this.isConnected()) return quitAndroidApp();
-  if (!this.isConnected() || serializedOpHint(this)) return false;
+  if (!this.isConnected()) return false;
+  // 確認畫面已經收掉了：不說一聲的話，看起來像按了沒反應。
+  const busy = serializedOpHint(this);
+  if (busy) {
+    this.view.flashListHint(busy, 3000);
+    return false;
+  }
   return this.logout.start(opts);
 };
 

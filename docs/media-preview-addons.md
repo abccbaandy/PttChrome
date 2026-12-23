@@ -202,6 +202,9 @@ Worker **只回位址不代理影片位元組**（Cloudflare ToS 排除影片檔
   `meta name="referrer" content="no-referrer"`：會波及 reCAPTCHA Enterprise／Firebase 的
   網域驗證（見 `docs/pref-sync-firestore.md`），風險大於收益。
 - imgur 相簿 API 用多 client_id 隨機 + `fetch(mode:cors)` 規避單一 client_id 配額。
+- 解析網址的 API（imgur 相簿、flickr、tenor、預覽卡）**暫時性失敗不可快取成「沒有」**：斷網、逾時、404／410 以外的
+  錯誤碼 ⇒ 過 `PREVIEW_RETRY_AFTER_MS` 再有人要（捲回來、重開文章）就重抓；這段時間內照給上次的失敗，重畫不會重打。
+  「確定沒有」（404、回應裡沒有圖）照舊整頁快取。
 - 純 in-page JS **無法 100% 自解** term 場景的 referer 問題（連線重用）；真要保險只有擴充的網路層攔截。
 
 ## pointer

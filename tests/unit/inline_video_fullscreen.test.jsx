@@ -7,7 +7,7 @@
 // 修法（見 ImagePreviewer.jsx 的 InlineVideo）：退出全螢幕後把該影片捲回視窗中央。
 // 退出當下已拿不到「進場前的相對位置」，故不沿用 computeAnchoredScrollTop。
 
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import ImagePreviewer from "../../src/components/ImagePreviewer";
 
 const setFullscreenElement = (el) => {
@@ -49,6 +49,8 @@ const setup = () => {
   );
 
   const video = container.querySelector("video");
+  // 全螢幕鈕要影片載好才按得到；也免得這個不存在的網址載入失敗，影片中途被換成失敗提示。
+  fireEvent.loadedData(video);
   video.style.cssText += "; display: block; height: 400px";
   return { scroller, video };
 };

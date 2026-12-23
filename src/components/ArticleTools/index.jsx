@@ -251,7 +251,7 @@ export const ArticleTools = ({ pttchrome }) => {
                     data-tools-mention={c.row}
                     onClick={() => jump(c.row)}
                   >
-                    <span className="toolsMentionUser">{c.user}</span>{" "}
+                    <span className="toolsMentionUser">{c.name || c.user}</span>{" "}
                     {c.content || "…"}
                   </Button>
                 </li>
@@ -273,7 +273,7 @@ export const ArticleTools = ({ pttchrome }) => {
                   onClick={() => tools.selectUser(u.user)}
                 >
                   <span className="toolsUserName">
-                    {u.user}
+                    {u.name || u.user}
                     {u.op && (
                       <span className="toolsOp">{i18n("tools_op")}</span>
                     )}
