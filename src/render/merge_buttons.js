@@ -131,6 +131,9 @@ export function createFloatingTools(storage, { onHidden } = {}) {
     if (!drag) place();
   });
   fab.addEventListener("pointerdown", (e) => {
+    // 只有主鍵（觸控的 button 也是 0）算抓住：右鍵／中鍵放開不會有 click。
+    if (e.button !== 0) return;
+    suppressClick = false;
     drag = {
       id: e.pointerId,
       x: e.clientX,
@@ -149,6 +152,8 @@ export function createFloatingTools(storage, { onHidden } = {}) {
   });
   fab.addEventListener("pointermove", (e) => {
     if (!drag || drag.id !== e.pointerId) return;
+    // 沒按著卻還在拖＝放開的事件沒送到（拖到一半「⋯」被拿掉，例如離開文章）。
+    if (e.buttons === 0) return endDrag(e);
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) < KEYPAD_DRAG_THRESHOLD_PX) return;
@@ -165,7 +170,8 @@ export function createFloatingTools(storage, { onHidden } = {}) {
     const moved = drag.moved;
     drag = null;
     if (!moved) return;
-    suppressClick = true;
+    // 只有正常放開才接著來一個 click；取消的沒有，留著會吞掉下一次真的點擊。
+    suppressClick = e.type === "pointerup";
     saveFloatPos(pos, storage);
   };
   fab.addEventListener("pointerup", endDrag);

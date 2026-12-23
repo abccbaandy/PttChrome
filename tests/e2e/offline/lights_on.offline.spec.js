@@ -18,6 +18,7 @@ const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline, feedRaw } = require('../helpers/replay');
 const { hoverFloatTools } = require('../helpers/real_input');
+const { waitRectStable } = require('../helpers/layout');
 
 const ESC = '\x1b';
 // 中文測試（Big5：a4a4 a4e5 b4fa b8d5）—— DBCS 例外，真實 PTT 也會原樣送出（軌 A）。
@@ -102,6 +103,24 @@ async function boot(page, prefs) {
 }
 
 test.describe('開燈（離線）', () => {
+  // 分支在 tests/unit/float_tools.test.js；這裡守真滑鼠右鍵的事件順序（放開沒有 click）。
+  test('右鍵按著「⋯」移動 ⇒ 拖不走，下一次左鍵照樣展開', async ({ page }) => {
+    await boot(page);
+    const FAB = '#floatTools .floatTools__fab';
+    const before = await waitRectStable(page, FAB);
+    const x = before.left + before.width / 2;
+    const y = before.top + before.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.move(x - 80, y - 80, { steps: 4 });
+    await page.mouse.up({ button: 'right' });
+    const after = await waitRectStable(page, FAB);
+    expect(after.left).toBe(before.left);
+    expect(after.top).toBe(before.top);
+    await page.locator(FAB).click();
+    await expect(page.locator('#floatTools')).toHaveAttribute('data-open', '');
+  });
+
   test('按鈕收在「⋯」：預設收合看不到，滑鼠移上去才展開', async ({ page }) => {
     await bootOffline(page, ptt);
     await ptt.applyPrefs(page, { enableEasyReading: false });

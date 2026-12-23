@@ -154,8 +154,16 @@ test("預設位置＝FLOAT_TOOLS_DEFAULT_POS；存過的位置會被讀回來", 
   expect(getComputedStyle(t2.el).bottom).toBe("200px");
 });
 
-const pointer = (type, x, y) =>
-  new PointerEvent(type, { pointerId: 7, clientX: x, clientY: y, bubbles: true });
+const pointer = (type, x, y, init) =>
+  new PointerEvent(type, {
+    pointerId: 7,
+    clientX: x,
+    clientY: y,
+    bubbles: true,
+    // 真的事件：按著移動時 buttons 不是 0。
+    buttons: type === "pointermove" ? 1 : 0,
+    ...init,
+  });
 
 test("拖曳超過門檻 ⇒ 移動並存位置，放開後那一下不算點擊", () => {
   const { t, storage } = mountTools();
@@ -172,6 +180,59 @@ test("拖曳超過門檻 ⇒ 移動並存位置，放開後那一下不算點擊
   // 下一次點擊恢復正常
   t.fab.click();
   expect(t.el.hasAttribute("data-open")).toBe(true);
+});
+
+// 症狀：右鍵按著「⋯」稍微移動也把它拖走，而且下一次左鍵點它沒反應（右鍵放開不會有 click，
+// 「拖完那一下不算點擊」的旗標留到下一次真的點擊）。被系統取消的拖曳同理。
+describe("沒有 click 收尾的拖曳", () => {
+  const leftClick = (t) => {
+    t.fab.dispatchEvent(pointer("pointerdown", 470, 400));
+    t.fab.dispatchEvent(pointer("pointerup", 470, 400));
+    t.fab.click();
+  };
+
+  test.each([1, 2])("按鍵 %i 拖不動它，下一次左鍵照樣展開", (button) => {
+    const { t, storage } = mountTools();
+    t.fab.dispatchEvent(pointer("pointerdown", 500, 500, { button }));
+    t.fab.dispatchEvent(pointer("pointermove", 470, 400, { buttons: 2 }));
+    t.fab.dispatchEvent(pointer("pointerup", 470, 400, { button }));
+    expect(t.el.style.right).toBe(FLOAT_TOOLS_DEFAULT_POS.right + "px");
+    expect(storage.mem.has(FLOAT_TOOLS_POS_STORAGE_KEY)).toBe(false);
+    leftClick(t);
+    expect(t.el.hasAttribute("data-open")).toBe(true);
+  });
+
+  test("pointercancel ⇒ 停在拖到的位置，下一次點擊照樣展開（鍵盤／輔助工具的 click 也算）", () => {
+    const { t, storage } = mountTools();
+    t.fab.dispatchEvent(pointer("pointerdown", 500, 500));
+    t.fab.dispatchEvent(pointer("pointermove", 470, 400));
+    t.fab.dispatchEvent(pointer("pointercancel", 470, 400));
+    expect(JSON.parse(storage.mem.get(FLOAT_TOOLS_POS_STORAGE_KEY)).right).toBe(
+      FLOAT_TOOLS_DEFAULT_POS.right + 30,
+    );
+    t.fab.click();
+    expect(t.el.hasAttribute("data-open")).toBe(true);
+  });
+
+  test("放開之後沒有 click（在別處放開）⇒ 下一次按下重新算", () => {
+    const { t } = mountTools();
+    t.fab.dispatchEvent(pointer("pointerdown", 500, 500));
+    t.fab.dispatchEvent(pointer("pointermove", 470, 400));
+    t.fab.dispatchEvent(pointer("pointerup", 470, 400));
+    leftClick(t);
+    expect(t.el.hasAttribute("data-open")).toBe(true);
+  });
+
+  test("放開的事件沒收到（拖到一半「⋯」被拿掉）⇒ 之後滑過不會帶著走", () => {
+    const { t } = mountTools();
+    t.fab.dispatchEvent(pointer("pointerdown", 500, 500));
+    t.fab.dispatchEvent(pointer("pointermove", 470, 400));
+    const right = t.el.style.right;
+    t.fab.dispatchEvent(pointer("pointermove", 300, 200, { buttons: 0 }));
+    expect(t.el.style.right).toBe(right);
+    t.fab.dispatchEvent(pointer("pointermove", 250, 200));
+    expect(t.el.style.right).toBe(right);
+  });
 });
 
 // 被推文列往上推的時候，畫面上的位置比存的高：從看到的位置起算，手指一動就跟著動。
