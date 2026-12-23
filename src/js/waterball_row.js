@@ -41,7 +41,8 @@ export function isFooterWaterball(buf) {
   return !!buf && isWaterballRow(buf, buf.rows - 1);
 }
 
-// 多鍵序列要不要先墊一個 KEY_ABSORB。只給查證過 F12 沒有作用的畫面（列表、選單）用。
+// 多鍵序列要不要先墊一個 KEY_ABSORB。只給查證過 F12 沒有作用的畫面（列表、選單），
+// 或反正要離開的第一個 ← 前面用（docs/pttbbs-screen-protocol.md §9）。
 export function waterballGuardKey(buf) {
   return isFooterWaterball(buf) ? KEY_ABSORB : '';
 }

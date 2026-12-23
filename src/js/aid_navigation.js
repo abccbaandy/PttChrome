@@ -1524,7 +1524,8 @@ AidNavigation.prototype = {
   _enqueueEscape: function(run, step, prevSig) {
     const self = this;
     this._queue.enqueue({
-      keys: KEY_LEFT,
+      // 出發時底列是水球：第一個鍵會被它吃掉、畫面沒變就停手 ⇒ 先墊一個（docs/mouse.md「底列是水球時」）。
+      keys: (step === 0 ? waterballGuardKey(this._termBuf) : '') + KEY_LEFT,
       kind: 'aid-escape',
       fullRepaint: true,
       // Same reason as the other steps: flush() is silent by contract, and a
@@ -1874,8 +1875,9 @@ AidNavigation.prototype = {
     const boardLower = run.boardLower;
     this._queue.enqueue({
       // 主功能表的底列是水球 ⇒ PTT 可能還在等一個鍵：s 被吃掉的話，板名會逐字變成選單快捷鍵、
-      // ⏎ 執行最後落到的那一項。其他出發點都先認過底列，不會是水球。
-      keys: (dismissFirst ? KEY_DISMISS : '') + (viaMenu ? waterballGuardKey(this._termBuf) : '') + 's' + board + '\r',
+      // ⏎ 執行最後落到的那一項。墊兩個：第二個關掉可能被水球蓋住的「快速切換」（s 沒綁 ⇒ 一樣被它吃掉）。
+      // 其他出發點都先認過底列，不會是水球。
+      keys: (dismissFirst ? KEY_DISMISS : '') + (viaMenu ? waterballGuardKey(this._termBuf).repeat(2) : '') + 's' + board + '\r',
       kind: 'aid-board-jump',
       fullRepaint: true,
       // The queue is SHARED with list_session, whose cleanup / native-mirror

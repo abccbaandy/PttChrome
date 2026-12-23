@@ -32,6 +32,7 @@ import { isMailboxOverLimitNotice, MAILBOX_OVER_LIMIT_HINT } from './mail_list';
 import { HINT_ERROR } from './status_hint';
 import { holdWireWhile } from './wire_lease';
 import { PROMPT_PENDING_HINT } from './serialized_op_gate';
+import { waterballGuardKey } from './waterball_row';
 
 const KEY_LEFT = '\x1b[D';
 export const KEY_GOODBYE = 'G\r';
@@ -204,7 +205,8 @@ LogoutSession.prototype = {
     }
     const prevSig = this._signature();
     this._queue.enqueue({
-      keys: k.bytes,
+      // 出發時底列是水球：第一個 ← 會被它吃掉（同 aid_navigation._enqueueEscape）。
+      keys: (step === 0 && k.bytes === KEY_LEFT ? waterballGuardKey(this._termBuf) : '') + k.bytes,
       kind: 'logout-escape',
       fullRepaint: true,
       onFlushed: function() { self._fail('畫面已變更'); },
@@ -234,7 +236,8 @@ LogoutSession.prototype = {
   _enqueueGoodbye: function() {
     const self = this;
     this._queue.enqueue({
-      keys: KEY_GOODBYE,
+      // 主功能表的底列是水球：G 被它吃掉的話，⏎ 會打開當下選到的那一項（墊兩個同 aid_navigation._enqueueBoardJump）。
+      keys: waterballGuardKey(this._termBuf).repeat(2) + KEY_GOODBYE,
       kind: 'logout-goodbye',
       fullRepaint: true,
       onFlushed: function() { self._fail('畫面已變更'); },

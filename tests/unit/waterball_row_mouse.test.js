@@ -278,7 +278,7 @@ describe("水球列的認法：要素缺一就不認", () => {
 
 // 主功能表上從儀表板／分享連結跳看板送 `s<板名>⏎`：s 被水球吃掉 ⇒ 板名逐字變成選單快捷鍵、⏎ 執行某一項。
 test.each([
-  ["有水球", true, KEY_ABSORB + "sGossiping\r"],
+  ["有水球", true, KEY_ABSORB + KEY_ABSORB + "sGossiping\r"],
   ["沒有水球", false, "sGossiping\r"],
 ])("主功能表跳看板，%s", (_n, covered, expected) => {
   const buf = bufAt(classListFx, classListFx.frames[0].name, covered ? alertBytes(classListFx.rows) : "");

@@ -595,7 +595,8 @@ client 端自動收掉見 `docs/board-note-skip.md`。
   - 關掉之後底列不重畫 ⇒ ★ 還留著，**看畫面分不出還在不在等**。`outmsg` 把游標留在底列，要等列表處理完下一個鍵才放回項目上（`psb.c#psb_main` 迴圈開頭）⇒ 這段期間終端機游標不是列表的游標，要看列首的 `>`／`●`。
 - **`F12`（`ESC[24~`）是「在等就被吃掉、沒在等就沒作用」的鍵**（同一版逐條讀碼）：`vtkbd.c#vtkbd_process` 解成單一的 `KEY_F12`；vkey 的三個 hook（`system_key_hook` 認 ^L／^Q／滑鼠、`chat_global_key_hook` 認 ^R、`talk_key_hook` 認 ^U）原樣放行；
   文章／信件列表（read.c）、看板列表、精華區（gem.c）、選單（menu.c）都走 `psb_main` → `cmd_dispatch_layers`，指令表沒有綁它 ⇒ 不響鈴、不重畫、不離開。`menu_on_key` 會把鍵截成 8 bit 再比快捷鍵，F12 截完是 0x0C，沒有選單項用它（別顆功能鍵要另外查）。
-  **不是到處都沒作用**：說明選單（`psb.c#cmd_show_help_layers_inner`）任何沒綁的鍵都離開、輸入欄會響鈴；編輯器與 pmore 沒有查過 ⇒ 只在列表與選單用。改用 psb 之前的舊版伺服器沒有對照過。
+  輸入欄（`vtuikit.c#vgetstring_sz`）只響鈴、把游標放回欄位；pmore（`_pmore2` 的指令表）與編輯器（`edit_cmds`）沒有綁它。
+  **不是到處都沒作用**：說明選單（`psb.c#cmd_show_help_layers_inner`）任何沒綁的鍵都離開、推文型別選單當成「推」前進到內容列、底列指令列（`cmd_footer_select`）會被取消 ⇒ 只在列表、選單與「反正要離開」的第一個 ← 前面用。改用 psb 之前的舊版伺服器沒有對照過。
 
 ## 10. last-read 高亮（readdoent title-match，CONFIRMED）
 
