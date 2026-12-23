@@ -32,6 +32,10 @@
 //    發信，`[Y/n]` 是 Y、暫存檔的 `(0-9)[0]` 是讀進 0 號。所以只有提示看得出空答案＝不做
 //    才送 ^C（emptyAnswerCommits），其餘不關（認不出 ⇒ 原生，使用者自己按鍵）。
 //
+// D. 底列指令列（psb.c#cmd_footer_select，screen_captions.footerSelectCaption）：Ctrl-Z「快速切換」、新留言
+//    系統的 Q「文章資訊」。vkey() 一次，沒綁的鍵＝取消並丟掉。兩邊都沒綁空白 ⇒ 一樣送空白關掉。
+//    **不可以送 q**：「文章資訊」不分大小寫比對，q＝Q＝切換成價格列表。
+//
 // ---- 為什麼不可以「點空白就送一個安全鍵」----
 // **沒有安全鍵**。`Ctrl-C` 在文章列表是 ClearTagList()（mbbsd/read.c#read_cmds → read_cmd_clear_tag，
 // 清掉標記清單）；空白鍵在文章裡是翻頁。所以一定要先確定框存在，
@@ -46,6 +50,7 @@
 // （只換指標）。unit 守護 tests/unit/screen_dismiss.test.js。
 
 import { parseVmsgText } from './push_screen';
+import { footerSelectCaption } from './screen_captions';
 
 // vgetstring 的 Ctrl-C：清空 buf 並 abort（vtuikit.c#vgetstring_sz）⇒ getdata 回 0
 // ⇒ 呼叫端當取消，不寫入任何東西。
@@ -56,6 +61,7 @@ export const KEY_DISMISS = ' ';
 
 export const DISMISS_ANY_KEY = 'anyKey';
 export const DISMISS_INPUT = 'inputField';
+export const DISMISS_FOOTER_SELECT = 'footerSelect';
 
 // include/vtuikit.h#VMSG_PAUSE。padding 是 VMSG_PAUSE_PAD("▄")，這裡只比對
 // 訊息本體（用 indexOf，不管左右填了幾格、也不管 `▄` 在 b2u 之後長什麼樣）。
@@ -108,6 +114,28 @@ export function emptyAnswerCommits(promptText) {
   return !/^[NnQq]$/.test(def);
 }
 
+// 「任何鍵都等於同意」的提問：畫面印著 (Y/N)，實際只 vkey() 一次、不是輸入欄，N 以外的鍵（含 ←、空白）
+// 一律照做。逐一查過全部的 vkey()／vmsg()（清單見 docs/pttbbs-screen-protocol.md「任何鍵＝同意」），
+// 現行 pttbbs 會做出收不回來的事的只有一處：
+//   mail.c#mail_ui_send_internet（站外信寫完）：clear() 後
+//     prints("信件即將寄給 %s\n標題為：%s\n確定要寄出嗎? (Y/N) [Y]") → vkey()，N／n 以外都寄出。
+// 認三個要素：第 0 列開頭、提問獨佔一列而且後面還沒有答案（回答後會補印「Y」）、它下面直到底列都是空的。
+// 不看游標：水球蓋住底列時游標會停在那裡，PTT 等的仍是這一題。底列是狀態列／編輯器 ⇒ 那是內文，不算。
+//   getRowText(y)、rows；footerFree＝底列是空的或水球（呼叫端給）。
+const MAIL_OUT_HEAD_RE = /^信件即將寄給 \S/;
+const MAIL_OUT_ASK_RE = /^確定要寄出嗎\? \(Y\/N\) \[Y\]\s*$/;
+export function isAnyKeyAgreesScreen(getRowText, rows, footerFree) {
+  if (!MAIL_OUT_HEAD_RE.test(getRowText(0)) || !footerFree) return false;
+  let ask = -1;
+  for (let y = 1; y < rows - 1; ++y) {
+    const t = getRowText(y);
+    if (ask < 0) {
+      if (MAIL_OUT_ASK_RE.test(t)) ask = y;
+    } else if (t.trim()) return false;
+  }
+  return ask > 0;
+}
+
 // 這一幀「有沒有一個滑鼠關得掉的框」。
 //   lastRowText         buf.getRowText(rows - 1, 0, cols)
 //   cursorOnInputField  buf.isCursorOnInputField()
@@ -126,6 +154,8 @@ export function resolveDismiss(input) {
     return { kind: DISMISS_ANY_KEY, bytes: KEY_DISMISS };
   if (parseVmsgText(last) !== null)
     return { kind: DISMISS_ANY_KEY, bytes: KEY_DISMISS };
+  if (footerSelectCaption(last))
+    return { kind: DISMISS_FOOTER_SELECT, bytes: KEY_DISMISS };
   return null;
 }
 

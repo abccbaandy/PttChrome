@@ -273,7 +273,7 @@ function listEdgeRegion(row, col, rows, cols, bodyTop, bodyBottom) {
 //   menuScreen     這一幀是不是選單（主功能表或子選單，menu_items.isMenuScreen）。只有 pageState 1 看。
 //   menuItemRow    選單的這一列是不是選單項（menu_items.parseMenuItemRow）。
 //                  menuScreen 時不是選單項的列（ANSI 圖區）一律 NONE。
-//   nonItemRow     精華區列表／分類看板根目錄上不是項目的列（空列、說明列、ANSI 圖，
+//   nonItemRow     不是項目的列（空列、說明列、欄位標題列、ANSI 圖，
 //                  term_buf._isNonItemRow）。只有 pageState 1 看：左側退出帶照舊，其餘 NONE。
 //   emptyRowExit   空列的左 7 欄也是退出帶（term_buf.isEmptyRowExitScreen：這一幀確定是文章
 //                  列表、看板列表或信件列表）。只有 lineEmpty 的列會看它；不傳＝空列一律 NONE。
@@ -430,8 +430,8 @@ export function resolveMouseRegion(input) {
         const edge = listEdgeRegion(row, col, rows, cols, 0, rows - 1);
         if (edge) return edge;
       }
-      // 精華區／分類看板根目錄的游標會繞回頭（psb.c#psb_cmd_down／psb_cmd_up 的 wrap）⇒ 點不是
-      // 項目的列，↑↓＋⏎ 會開到不相干的項目。
+      // 游標會繞回頭或夾在頭尾（psb.c#psb_cmd_down／psb_cmd_up）⇒ 點不是項目的列，↑↓＋⏎ 會開到
+      // 不相干的項目（在偏好設定就是改掉設定）。
       if (o.nonItemRow) return NONE;
       const clickable = col >= colStart;
       return {

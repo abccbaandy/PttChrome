@@ -1323,8 +1323,9 @@ describe.each([
 });
 
 // 精華區／分類看板根目錄不是項目的列不可點（term_buf._isNonItemRow）。這是「少送鍵」的規則：畫面或列的
-// 形狀認不出 ⇒ 回到原生（整列可點），不可以把真的項目變成點不到。
-describe("精華區／分類看板根目錄的滑鼠：認不出 ⇒ 照原生可點", () => {
+// 形狀認不出 ⇒ 有字的列照原生可點，不可以把真的項目變成點不到。空列不看指紋、一律不可點：PTT 的清單沒有
+// 空白的項目，點下去只會開到（在偏好設定是改到）不相干的那一項，見 psb_non_item_row_mouse.test.js。
+describe("精華區／分類看板根目錄的滑鼠：認不出 ⇒ 項目照原生可點", () => {
   const bufOf = (fx, name) => {
     loadBig5Tables();
     const buf = new TermBuf(fx.cols, fx.rows);
@@ -1356,13 +1357,14 @@ describe("精華區／分類看板根目錄的滑鼠：認不出 ⇒ 照原生�
     expect(action(buf, itemRow)).toBe("enter");
   });
 
-  const cases = SCREENS.flatMap(([n, fx, name, , more]) =>
-    [["標題列", 0, "【 投票中心 】"], ["底列 caption", -1, " 請選擇: "], ...more].map(([m, row, text]) => [n, m, fx, name, row, text]),
+  const cases = SCREENS.flatMap(([n, fx, name, itemRow, more]) =>
+    [["標題列", 0, "【 投票中心 】"], ["底列 caption", -1, " 請選擇: "], ...more].map(([m, row, text]) => [n, m, fx, name, itemRow, row, text]),
   );
-  test.each(cases)("%s：%s換掉 → 照原生", (_n, _m, fx, name, row, text) => {
+  test.each(cases)("%s：%s換掉 → 項目照原生可點，空列照舊不可點", (_n, _m, fx, name, itemRow, row, text) => {
     const buf = bufOf(fx, name);
     setRow(buf, row, text);
-    expect(action(buf, BLANK_ROW)).toBe("enter");
+    expect(action(buf, itemRow)).toBe("enter");
+    expect(action(buf, BLANK_ROW)).toBe("none");
   });
 
   test.each([

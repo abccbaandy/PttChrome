@@ -48,10 +48,11 @@ export function hintPlacement(promptPending, underDialog) {
 // 繼續」或 vmsg 橫幅（screen_dismiss.resolveDismiss 的 DISMISS_ANY_KEY）—— 那一列也在最底下，
 // 手機上還會浮出「繼續」面板（文章資訊 Q 是「複製網址／複製 AID／分享／繼續」四顆），
 // 提示貼底就整條躲在面板後面、只露出半行。判準跟面板與點空白處關框同一套，不另寫字串。
-// 舊版一對一水球名單（promptKind 'ofoReply'）的提問在畫面**最上面** ⇒ 照舊貼底。
+// 舊版一對一水球名單（promptKind 'ofoReply'）、站外信的確認（'anyKeyAgrees'）提問在畫面**最上面** ⇒ 照舊貼底。
 export function bottomPromptShown(buf) {
   if (!buf) return false;
-  if (typeof buf.promptKind === 'function' && buf.promptKind() === 'ofoReply') return false;
+  const kind = typeof buf.promptKind === 'function' ? buf.promptKind() : null;
+  if (kind === 'ofoReply' || kind === 'anyKeyAgrees') return false;
   if (typeof buf.isPromptPending === 'function' && buf.isPromptPending()) return true;
   if (typeof buf.getRowText !== 'function') return false;
   const d = resolveDismiss({

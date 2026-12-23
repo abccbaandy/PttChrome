@@ -68,7 +68,7 @@ import {
 import { isPinnedListRow } from './comment_parse';
 import { parseListEntry } from './agent_parse';
 import { MAIN_MENU, boardNameFromKey, parseBoardKey, rowHasTitle } from './screen_titles';
-import { isSubListFooter } from './screen_captions';
+import { isPostInfoFooter, isSubListFooter } from './screen_captions';
 import { HINT_ERROR } from './status_hint';
 import { openPromptText, openPromptHint } from './open_prompt';
 import { recordFor } from './reading_record';
@@ -111,7 +111,7 @@ const KEY_LEFT = '\x1b[D';
 // screen_titles.js 的檔頭。**不要**在這裡另外宣告一份 `'【主功能表】'` 字面值，
 // 那正是這次要收掉的東西。
 // Q 文章資訊框（bbs.c#view_postinfo）的答案：{ info: { aid, board } } ／ { info: null }
-// （框開著但這篇沒有 AID：只畫一條框線、底列是 pressanykey）／ false（框還沒出現）。
+// （框開著但這篇沒有 AID：只畫一條框線、底列是 pressanykey 或「文章資訊」指令列）／ false（框還沒出現）。
 // aid_navigation.queryPostAid 與列表的「稍後再讀」（list_session.readLaterAt）共用。
 export function postInfoAnswer(rowTexts, rows) {
   let info = null;
@@ -128,7 +128,7 @@ export function postInfoAnswer(rowTexts, rows) {
   // Box is up but this post has no AID (bbs.c#view_postinfo prints a bare frame
   // line). A real answer — stop waiting and move on without an upgrade.
   const lastRow = rowTexts[(rows || rowTexts.length) - 1] || '';
-  return PRESS_ANY_KEY_RE.test(lastRow) ? { info: null } : false;
+  return PRESS_ANY_KEY_RE.test(lastRow) || isPostInfoFooter(lastRow) ? { info: null } : false;
 }
 
 export function isMainMenuRow(rowText) {
@@ -1524,7 +1524,8 @@ AidNavigation.prototype = {
   _enqueueEscape: function(run, step, prevSig) {
     const self = this;
     this._queue.enqueue({
-      keys: KEY_LEFT,
+      // 出發時底列是水球：第一個鍵會被它吃掉、畫面沒變就停手 ⇒ 先墊一個（docs/mouse.md「底列是水球時」）。
+      keys: (step === 0 ? waterballGuardKey(this._termBuf) : '') + KEY_LEFT,
       kind: 'aid-escape',
       fullRepaint: true,
       // Same reason as the other steps: flush() is silent by contract, and a
@@ -1874,8 +1875,9 @@ AidNavigation.prototype = {
     const boardLower = run.boardLower;
     this._queue.enqueue({
       // 主功能表的底列是水球 ⇒ PTT 可能還在等一個鍵：s 被吃掉的話，板名會逐字變成選單快捷鍵、
-      // ⏎ 執行最後落到的那一項。其他出發點都先認過底列，不會是水球。
-      keys: (dismissFirst ? KEY_DISMISS : '') + (viaMenu ? waterballGuardKey(this._termBuf) : '') + 's' + board + '\r',
+      // ⏎ 執行最後落到的那一項。墊兩個：第二個關掉可能被水球蓋住的「快速切換」（s 沒綁 ⇒ 一樣被它吃掉）。
+      // 其他出發點都先認過底列，不會是水球。
+      keys: (dismissFirst ? KEY_DISMISS : '') + (viaMenu ? waterballGuardKey(this._termBuf).repeat(2) : '') + 's' + board + '\r',
       kind: 'aid-board-jump',
       fullRepaint: true,
       // The queue is SHARED with list_session, whose cleanup / native-mirror

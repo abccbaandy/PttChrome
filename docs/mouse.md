@@ -103,7 +103,9 @@ PTT server 時整張表都不作數，一律回 `NONE`。一條早退同時關�
 `bbs.c#vote_post_prompt`，⏎／空白＝推，方向鍵只收掉選單 ⇒ 點列送的 ↑×N＋⏎ 第一個 ↑ 被吃掉，剩下的從列表
 真正的游標走、開錯文章），或 chat.c 的聊天畫面（`isChatWindowNow()`，下一段），或舊版一對一水球名單
 （`waterball_reply.isOfoReplyScreen`，row 0「丟<id>:」＋row 1「↑反擊對象↓」；`wmsg.c#ofo_my_write` 的 `vkey`：
-↑↓ 換人、← 離開，其他鍵一律開始寫訊息給目前那位）。
+↑↓ 換人、← 離開，其他鍵一律開始寫訊息給目前那位），或底列指令列 `footerSelect`（`screen_captions.footerSelectCaption`：Ctrl-Z
+「快速切換」、新留言系統的 Q「文章資訊」；`psb.c#cmd_footer_select` 只等一個鍵，沒綁的鍵＝取消並丟掉），或站外信的「確定要寄出嗎? (Y/N) [Y]」
+`anyKeyAgrees`（`screen_dismiss.isAnyKeyAgreesScreen`；N 以外任何鍵都寄出，見 `docs/pttbbs-screen-protocol.md`「任何鍵＝同意」）。
 **`isChatWindowNow()`**（`waterball_reply.isChatWindowScreen`）：水球訊息視窗（^R、「和對方聊天」）與聊天室的輸入欄是
 `VGET_TRANSPARENT`，沒有反白 ⇒ 下面那條顏色判準認不出來，`pageState` 又從前一個畫面黏著。點列送的 ↑ 是叫回輸入歷史
 （一對一選人時是換人）、⏎ 是送出 ⇒ 會把以前打過的字送給對方。認 row 0 標題＋row 1（分頁列／分隔線）＋輸入列上方的
@@ -258,7 +260,13 @@ term.ptt.cc 原版把畫面切成六個區域；本 client 除了中間的 `ente
    header_lines 是 12 或 13），`term_buf._resolveMouseRegionAt` 傳 `menuScreen`／`menuItemRow`。
    精華區列表與分類看板根目錄（`gem.c`／`board.c` 都是 psb `wrap`）：不是項目的列中段不可點，左側退出帶照舊。
    精華區有標記項目時底列 caption 換成「標記項目」（舊版「【已標記(複製) N 項】」），滑鼠用較寬的 `isEssenceMouseFooter`；手機卡片仍用 `isEssenceListFooter`（標記中刻意照舊格線）。
-   判定 `term_buf._isNonItemRow`：畫面指紋認不出、或列的形狀認不出 ⇒ 照原生可點。守護 `tests/unit/non_item_row_mouse.test.js`、`essence_marked_items_mouse.test.js`。
+   其餘 `pageState` 黏在 1 的 psb 畫面（從選單或信件列表進去、`setPageState` 認不出）不逐一認，用 psb 共通的兩件事擋：
+   **空列不是項目**；**游標以上、第 0 欄有字或有底色的列不是項目**（每項的第 0 欄都留給游標記號，`_isRowAboveItems`）。
+   現行 pttbbs 會落在這裡的（讀碼 @ 0c331dc）：偏好設定（`user.c#Customize`，⏎ 直接切換設定）、信箱資源回收筒
+   （`psb.c#psb_mail_trash`），以及站務用的系統檔案（`psb_admin_edit`）、站規檢舉（`psb_site_reports`）、搜尋驗證資料庫（`verify.c`）。
+   從文章列表／看板列表開的（看板設定、編輯歷史、資源回收筒、評分明細、留言管理、檢舉、文章類別範本）黏在 2，
+   那一格本來就擋掉空列與第 1～2 列；網友名單走 `vs_header`，判成 2。
+   判定 `term_buf._isNonItemRow`：有字的列形狀認不出 ⇒ 照原生可點。守護 `tests/unit/psb_non_item_row_mouse.test.js`、 `tests/unit/non_item_row_mouse.test.js`、`essence_marked_items_mouse.test.js`。
 
 3. **左側退出帶優先於底列 End**（與改版前的 row 23 特例相反，刻意的）：
    `#exitHintBand` 是整片高度的一條帶子，讓 End 吃掉它最底下那一格的話，帶子會在
@@ -267,17 +275,26 @@ term.ptt.cc 原版把畫面切成六個區域；本 client 除了中間的 `ente
 ### 底列是水球時（`waterball_row.js`）
 
 PTT 秀出水球後會等一個鍵並丟掉，關掉後 ★ 還留在底列、游標也還停在那裡，看畫面分不出還在不在等
-（依據見 `docs/pttbbs-screen-protocol.md` §9）。點列送的是一串 ↑↓＋⏎，少一個就開到別篇 ⇒
+（依據見 `docs/pttbbs-screen-protocol.md` §9）。更糟的是底下可能正開著輸入提示（`/` 搜尋標題、`s` 選看板）：列表與 `>` 都還在畫面上，
+提示卻被蓋掉或游標被帶走，看起來就是一般列表。點列送的是一串 ↑↓＋⏎：少一個就開到別篇，打進輸入欄就是送出 ⇒
 
-- **先墊一個 F12**：還在等就被吃掉，沒在等就沒有作用，兩種情況後面的鍵都落在對的地方。只有底列認得出是水球
-  （★＋寄件人＋兩段底色，`isWaterballRow`）才墊；`_sendRowEnter` 與主功能表的 `s<板名>⏎`（`aid_navigation._enqueueBoardJump`）用它。
-- **游標從列首的 `>`／`●` 讀**（`nativeCursorRow`）：`cur_y` 停在底列時不能拿來算 ↑↓ 次數（系統廣播也是）。找不到或不只一個 ⇒ 不送。
+- **游標還停在底列（系統廣播也是）就先把它叫回來**（`needsCursorSync` → `row_enter_sync.js`）：只送兩個 F12，等畫面靜下來，看到游標真的停在
+  列首的 `>`／`●` 上（`cursorOnMark`）才送 ↑↓⏎。看到輸入提示、那一列的字變了、或 1.5 秒內游標沒回來 ⇒ 停手、提示，不送。
+  要兩個：還在等水球時第一個被吃掉，外層沒收到鍵、游標不動，第二個才會讓列表（或輸入欄）把游標放回自己的位置。
+  記號找不到或不只一個 ⇒ 連 F12 都不送。
+- **★ 還留著、但游標已經在項目上**：照平常送，前面墊一個 F12（還在等就被吃掉，沒在等就沒有作用）。只有底列認得出是水球
+  （★＋寄件人＋兩段底色，`isWaterballRow`）才墊。
+- **主功能表的 `s<板名>⏎`**（`aid_navigation._enqueueBoardJump`）與登出的 `G⏎` 前面墊兩個 F12，第二個關掉可能被蓋住的「快速切換」（不關的話 s 被它吃掉、
+  板名逐字變成選單快捷鍵）。不必等游標：第 0 列還是【主功能表】時底下可能開著的輸入提示只有離站確認（`xyz.c#Goodbye`，
+  只收一個字、要 y 才離開），`s…⏎` 會被當成不離開；`s` 選看板會改寫第 0 列，不會走到這裡。
+- **退回主功能表的第一個 `←`**（跳看板、點 AID、一鍵登出）前面墊一個 F12，否則那個 ← 只關掉水球、畫面沒變就報「退不回主功能表」。
+  底下若是輸入欄，← 只移動游標，不會送出。
 - **說明選單例外**：沒綁的鍵在那裡是「離開」⇒ 只送 Home（關掉水球或把游標放回第一項），再點一次才執行。
 - **區域判定放行底列**（`term_buf._footerOk`）：精華區、分類根、信件列表改靠標題列、欄位標題列與項目形狀認；子選單改認【標題】＋選單項（`isMenuUnderWaterball`）。
   只給滑鼠區域用，手機卡片與 `pageState` 照舊要看得到底列。
 - 單一個鍵的動作（左側退出帶、邊緣翻頁、功能鍵按鈕）不墊：被吃掉只是這一下用來關水球，不會送錯。
 
-守護 `tests/unit/waterball_row_mouse.test.js`，突變在 `parse_failure_degrade.test.js`。
+守護 `tests/unit/waterball_row_mouse.test.js`、`waterball_escape.test.js`，突變在 `parse_failure_degrade.test.js`。
 
 ### PgUp／PgDn 不畫提示帶
 
@@ -972,7 +989,7 @@ API**，唯一入口就是原生選單 ⇒ 依 CLAUDE.md「系統／瀏覽器的
 殘影，點了送出的鍵一律被當成「推」、前進到內容列。選單自己那一列的 `[1]` 是真的選項 ⇒ 留著。評分選單（`vote_post_prompt`）同樣處理。
 
 ⇒ `functionKeyRows` 吃 `buf.promptKind()`（`isPromptPending()` 的細分，各種 prompt 的條件只列在那裡）：
-`typeMenu`／`ratingMenu` 只掃最後一列，`input`／`chat`／`ofoReply`／`textArea`（多行文字區：留言、修改留言、檢舉理由、投票意見）一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
+`typeMenu`／`ratingMenu`／`footerSelect` 只掃最後一列（那一列是真的選項），`input`／`chat`／`ofoReply`／`textArea`（多行文字區：留言、修改留言、檢舉理由、投票意見）／`anyKeyAgrees` 一列都不掃；`_mirrorStatusRowToFooter` 看 `isPromptPending()`
 （底列是狀態列時不可能是這兩種選單）。**呼叫端不要自己列舉有哪幾種 prompt**。這與 `resolveMouseRegion` 的
 `inputPrompt` 早退、`cursor_highlight` 的 `inputPrompt`、`nav_key_gate` 的同一條判斷
 **是同一個事實**，四處一致才守得住。守護：`tests/unit/fnkeys_input_field_gate.test.js`
@@ -991,6 +1008,7 @@ pageState 5 走 `default`、對 `inputPrompt` 更是整幀早退，使用者只�
 |---|---|---|---|
 | pressanykey | 含 `請按任意鍵繼續`（`VMSG_PAUSE`，左右是 `▄` padding） | **空白鍵** | `proto.h:657` `pressanykey()=vmsg(NULL)` → `vtuikit.c:328` |
 | vmsg 橫幅 | ` ◆ <訊息>` ＋右靠 ` [按任意鍵繼續]`（`push_screen.parseVmsgText`） | **空白鍵** | `vtuikit.c:439-455`、`vtuikit.h:41-42` |
+| 底列指令列 | 行首「快速切換」或「文章資訊」＋右端「(←)離開」（舊版「★快速切換: (b)文章列表」），`screen_captions.footerSelectCaption` | **空白鍵**（兩邊都沒綁；**不可以送 q**，「文章資訊」的 q＝Q＝切成價格列表） | `psb.c#cmd_footer_select` |
 | vgetstring 輸入欄 | `buf.isCursorOnInputField()`（游標格白底黑字、該列非整列反白） | **`Ctrl-C`**（`\x03`），但**空答案會做事的不關**（`emptyAnswerCommits`） | `vtuikit.c:1346` `case Ctrl('C')` ⇒ abort ⇒ `getdata` 回 0、答案是空字串 |
 
 判斷順序**輸入欄優先**：`vans`／`getdata` 的提示與訊息列長得像，但游標在不在反白欄

@@ -445,6 +445,22 @@ row0 是各自的標題（`【工具程式】`、`(U)ser 個人設定區`…）�
   ⇒ ` 確定[y/N]:`、`要使用小天使匿名推文嗎？ [Y/n]:` 這類提示**游標都在反白欄裡**，
   適用第三列。它們是「整行輸入」（要 Enter 才送出），單送一個 `Y` 只會進欄位。
 
+### 任何鍵＝同意的提問（CONFIRMED 讀碼 @ 0c331dc）
+
+程式替使用者送的 `←`／空白在這些畫面上＝答應。全部的 `vkey()`／`vmsg()`／`vans()`／`getdata()` 逐一查過：
+
+| 提問 | 出處 | 哪些鍵算不要 | client |
+|---|---|---|---|
+| 站外信 `確定要寄出嗎? (Y/N) [Y]` | `mail.c#mail_ui_send_internet`（`prints`＋`vkey`，不是輸入欄） | 只有 N／n | `promptKind` `anyKeyAgrees`：所有自動序列都不出發、返回手勢不送、不給點空白關 |
+| 推文型別選單 `您覺得這篇文章 …[1]?` | `bbs.c#recommend` | 舊版沒有；`CONFIG_RATING` 是 Ctrl-C／ESC | `typeMenu`（同樣擋；只前進到內容列，還沒送出） |
+| `★ 這份文件是可播放的文字動畫，要開始播放嗎？ [Y/n]` | `pmore.c` | n／q／↑／← | 不擋：逃生的 ← 就是不要，播放也沒有副作用 |
+| `按 q 放棄，或是任意鍵繼續:`（板主刪除文字） | `bbs.c` 的 `vmsg` | q | 照 vmsg 處理：後面還有「確定要刪除這些內容嗎? [y/N]」 |
+| `密碼錯誤，請重試或按 n 取消交易。` | `cal.c` 的 `vmsg` | n | 照 vmsg 處理：只是再問一次密碼 |
+
+`是否核准此申請單(Y/N/Q/Del/Skip)？[S]`（`register.c`，站務）的其他鍵是跳過，不算。
+`[Y/n]`、`(Y/n)`、`(Y/N)？[Y]` 的 `vans`／`getdata` 都是輸入欄（`input`）：要 Enter 才算回答，← 只移動游標；
+空答案會照做的那幾種由 `screen_dismiss.emptyAnswerCommits` 擋住 ^C。
+
 ### `Ctrl-C` 不是「安全鍵」——逐條查證
 
 | 畫面 | 送 `Ctrl-C` 的結果 | 出處 |
@@ -452,7 +468,7 @@ row0 是各自的標題（`【工具程式】`、`(U)ser 個人設定區`…）�
 | `vgetstring` 輸入欄 | 清空 ＋ abort ＝ 取消（**要的行為**） | `vtuikit.c:1346` |
 | `pressanykey` / `vmsg` | 當成一個按鍵收掉（可以，但慣例用空白鍵） | `vtuikit.c:445` |
 | `b_config` 的「若要進行修改請按 Ctrl-P，其它鍵直接離開。」 | `!= Ctrl('P')` ⇒ `return FULLUPDATE`＝離開 | `board.c:603-605` |
-| `menu.c:232` 的 `★快速切換:` footer | `k < ' '` ⇒ `return 0`＝取消 | `menu.c:234-236` |
+| 底列指令列（`psb.c#cmd_footer_select`：Ctrl-Z「快速切換」、新留言系統的 Q「文章資訊」；舊版是 `★快速切換:` footer） | 沒綁的鍵＝取消並丟掉；空白也是 | `menu.c#ZA_Select`、`bbs.c#view_postinfo` |
 | 推文型別選單 `您覺得這篇文章 …[1]?` | `type=vkey()`，非數字 ⇒ `RECTYPE_DEFAULT`，**不是取消，會前進到內容輸入欄** | `bbs.c:3000-3004` |
 | **文章列表（無 prompt）** | `read.c:950` `case Ctrl('C'):` **清空標記清單** `ClearTagList()` ⇒ **有副作用** | `mbbsd/read.c:950-955` |
 
@@ -555,6 +571,7 @@ client 端自動收掉見 `docs/board-note-skip.md`。
   - **信箱轉錄不擋**（`mail.c:2067`：`※ [本文轉錄自 <id> 信箱]` ＋ `b_suckinfile` 整封信 ＋ `addforwardsignature`）：原文可以來自同一個看板，轉錄文本身沒有網址列 ⇒ 看板守門失效，要靠列首的「※ [本文轉錄自」標頭判（`aid_parse.isCrossPostHeaderLine`）。三種標頭寫法：`bbs.c:2212`（看板 ＋ `#aid`）、`bbs.c:2195`（某隱形看板）、`mail.c:2067`（信箱）。
 - **MODE_SELECT 下數值仍正確**：`view_postinfo` 讀的是 `fhdr->filename`（篩選清單的 record 帶的是真實檔名），不碰 `bbs.c:3732` 註記會亂掉的 `multi`。
 - **收尾 `pressanykey()`（`bbs.c:3773`）＝ `vmsg(NULL)`（`proto.h:636`／`vtuikit.c:439-455`）吃掉正好一個鍵**，然後 `FULLUPDATE`。
+  - **新留言系統（`CONFIG_RATING`）的收尾不是 pressanykey**，是底列指令列（`cmd_footer_select_cmd("文章資訊", …)`）：Q 價格列表、C 留言數列表、V 推噓明細、X 轉錄記錄、h 說明、← 離開，**不分大小寫**；其餘任何鍵取消、那個鍵丟掉 ⇒ 一樣用空白關（`screen_captions.isPostInfoFooter`）。
   - **框畫在「剛離開的文章畫面」上**（`view_postinfo` 用 `grayout()` 壓灰背景），要等 `pressanykey` 收掉後才由 `read_post` 的 `return FULLUPDATE` 重繪**列表** ⇒ 框在時 client 看到的底色仍是文章。
   - client 三條硬規則：
     ① 這個交易**不可帶 `fullRepaint`**：判定一律靠內容，多送一個 `\f` 只會讓 settle 幀的意義變模糊。
@@ -578,7 +595,8 @@ client 端自動收掉見 `docs/board-note-skip.md`。
   - 關掉之後底列不重畫 ⇒ ★ 還留著，**看畫面分不出還在不在等**。`outmsg` 把游標留在底列，要等列表處理完下一個鍵才放回項目上（`psb.c#psb_main` 迴圈開頭）⇒ 這段期間終端機游標不是列表的游標，要看列首的 `>`／`●`。
 - **`F12`（`ESC[24~`）是「在等就被吃掉、沒在等就沒作用」的鍵**（同一版逐條讀碼）：`vtkbd.c#vtkbd_process` 解成單一的 `KEY_F12`；vkey 的三個 hook（`system_key_hook` 認 ^L／^Q／滑鼠、`chat_global_key_hook` 認 ^R、`talk_key_hook` 認 ^U）原樣放行；
   文章／信件列表（read.c）、看板列表、精華區（gem.c）、選單（menu.c）都走 `psb_main` → `cmd_dispatch_layers`，指令表沒有綁它 ⇒ 不響鈴、不重畫、不離開。`menu_on_key` 會把鍵截成 8 bit 再比快捷鍵，F12 截完是 0x0C，沒有選單項用它（別顆功能鍵要另外查）。
-  **不是到處都沒作用**：說明選單（`psb.c#cmd_show_help_layers_inner`）任何沒綁的鍵都離開、輸入欄會響鈴；編輯器與 pmore 沒有查過 ⇒ 只在列表與選單用。改用 psb 之前的舊版伺服器沒有對照過。
+  輸入欄（`vtuikit.c#vgetstring_sz`）只響鈴、把游標放回欄位；pmore（`_pmore2` 的指令表）與編輯器（`edit_cmds`）沒有綁它。
+  **不是到處都沒作用**：說明選單（`psb.c#cmd_show_help_layers_inner`）任何沒綁的鍵都離開、推文型別選單當成「推」前進到內容列、底列指令列（`cmd_footer_select`）會被取消 ⇒ 只在列表、選單與「反正要離開」的第一個 ← 前面用。改用 psb 之前的舊版伺服器沒有對照過。
 
 ## 10. last-read 高亮（readdoent title-match，CONFIRMED）
 

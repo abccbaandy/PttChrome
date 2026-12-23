@@ -20,8 +20,9 @@
 // 逃回主選單的做法照 aid_navigation._enqueueEscape：一次一個鍵、每步以畫面內容確認
 // （fullRepaint ⇒ 判斷的一定是整幀），畫面沒變＝這一鍵沒作用 ⇒ 失敗停手（例：編輯器裡
 // ← 只移游標）。每一步先問 screen_dismiss.resolveDismiss：輸入欄送 ^C、按任意鍵送空白，
-// 其餘才送 ←。多行文字區（留言、檢舉理由…，term_buf.promptKind 'textArea'）一個鍵都不送：
-// ← 只移游標，^C 會問要不要放棄草稿——那是使用者的字，請他自己先送出或取消。
+// 其餘才送 ←。兩種提問一個鍵都不送，請使用者自己先回答（term_buf.promptKind）：
+//   'textArea'（留言、檢舉理由…的多行文字區）：← 只移游標，^C 會問要不要放棄草稿——那是使用者的字。
+//   'anyKeyAgrees'（站外信「確定要寄出嗎? (Y/N) [Y]」）：N 以外任何鍵都會把信寄出去。
 //
 // 守護 tests/unit/logout_session.test.js。流程說明見 docs/mobile.md「一鍵登出」。
 
@@ -31,6 +32,7 @@ import { isMailboxOverLimitNotice, MAILBOX_OVER_LIMIT_HINT } from './mail_list';
 import { HINT_ERROR } from './status_hint';
 import { holdWireWhile } from './wire_lease';
 import { PROMPT_PENDING_HINT } from './serialized_op_gate';
+import { waterballGuardKey } from './waterball_row';
 
 const KEY_LEFT = '\x1b[D';
 export const KEY_GOODBYE = 'G\r';
@@ -133,9 +135,11 @@ LogoutSession.prototype = {
     return !!(buf.isCursorOnInputField && buf.isCursorOnInputField());
   },
 
-  _inTextArea: function() {
+  // 只有使用者自己能回答的提問（檔頭）。
+  _needsUser: function() {
     const buf = this._termBuf;
-    return !!(buf.promptKind && buf.promptKind() === 'textArea');
+    const kind = buf.promptKind ? buf.promptKind() : null;
+    return kind === 'textArea' || kind === 'anyKeyAgrees';
   },
 
   _fail: function(msg) {
@@ -161,7 +165,7 @@ LogoutSession.prototype = {
     if (this.active) return false;
     const core = this._core;
     if (!core || (core.isConnected && !core.isConnected())) return false;
-    if (this._inTextArea()) {
+    if (this._needsUser()) {
       this._hint(PROMPT_PENDING_HINT, 4000, HINT_ERROR);
       return false;
     }
@@ -186,7 +190,7 @@ LogoutSession.prototype = {
   _escapeStep: function(step) {
     const self = this;
     // 途中才露出來的（例：停在「確定要放棄嗎？[y/N]」時 ^C ＝不放棄 ⇒ 回到草稿）。
-    if (this._inTextArea()) {
+    if (this._needsUser()) {
       this._fail(PROMPT_PENDING_HINT);
       return;
     }
@@ -201,7 +205,8 @@ LogoutSession.prototype = {
     }
     const prevSig = this._signature();
     this._queue.enqueue({
-      keys: k.bytes,
+      // 出發時底列是水球：第一個 ← 會被它吃掉（同 aid_navigation._enqueueEscape）。
+      keys: (step === 0 && k.bytes === KEY_LEFT ? waterballGuardKey(this._termBuf) : '') + k.bytes,
       kind: 'logout-escape',
       fullRepaint: true,
       onFlushed: function() { self._fail('畫面已變更'); },
@@ -231,7 +236,8 @@ LogoutSession.prototype = {
   _enqueueGoodbye: function() {
     const self = this;
     this._queue.enqueue({
-      keys: KEY_GOODBYE,
+      // 主功能表的底列是水球：G 被它吃掉的話，⏎ 會打開當下選到的那一項（墊兩個同 aid_navigation._enqueueBoardJump）。
+      keys: waterballGuardKey(this._termBuf).repeat(2) + KEY_GOODBYE,
       kind: 'logout-goodbye',
       fullRepaint: true,
       onFlushed: function() { self._fail('畫面已變更'); },
