@@ -418,7 +418,15 @@ class MainActivity : ComponentActivity() {
                         if (handled || url == null || url.scheme == "about") return
                         handled = true
                         openInExternalBrowser(url)
-                        popup.post { popup.destroy() }
+                        discard()
+                    }
+                    // 不能用 popup.post：它沒掛到畫面上，View.post 會一直排著、永遠不跑 ⇒ 每開一個連結就漏一個 WebView。
+                    private fun discard() = root.post { popup.destroy() }
+                    // 跟主 WebView 共用同一個 renderer：被回收時只要有一個 WebView 沒接，系統就結束整個 App。
+                    override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                        handled = true
+                        discard()
+                        return true
                     }
                     override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                         forward(request.url)
