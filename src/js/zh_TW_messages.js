@@ -1582,6 +1582,9 @@
   "recent_recent": {
     "message": "最近讀過"
   },
+  "removedRow": {
+    "message": "已移除「{title}」"
+  },
   "recent_remove": {
     "message": "移除"
   },
@@ -2876,6 +2879,9 @@
   },
   "imageUpload_removeEntry": {
     "message": "移除本筆"
+  },
+  "imageUpload_cleared": {
+    "message": "已清除 {n} 筆"
   },
   "imageUpload_clearAll": {
     "message": "清除全部"

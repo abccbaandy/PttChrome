@@ -1583,6 +1583,9 @@ export const en_US = {
   "recent_recent": {
     "message": "Recently read"
   },
+  "removedRow": {
+    "message": "Removed “{title}”"
+  },
   "recent_remove": {
     "message": "Remove"
   },
@@ -2877,6 +2880,9 @@ export const en_US = {
   },
   "imageUpload_removeEntry": {
     "message": "Remove"
+  },
+  "imageUpload_cleared": {
+    "message": "{n} cleared"
   },
   "imageUpload_clearAll": {
     "message": "Clear all"

@@ -219,6 +219,24 @@ describe("稍後閱讀同步", () => {
   let t = 1000;
   const clock = () => ++t;
 
+  test("首頁刪了又復原 ⇒ 別台也恢復，加入時間照舊；之後的同步不會再被墓碑蓋掉", () => {
+    const cloud = fakeCloud();
+    const a = new RecentArticles(fakeCore(), memStorage(), cloud.device(), clock);
+    const b = new RecentArticles(fakeCore(), memStorage(), cloud.device(), clock);
+    cloud.push();
+    const k = recentKey(A1.board, A1.aid);
+    a.toggleLater(A1);
+    a.toggleLater(A2);
+    const before = b.state.later.find((e) => e.aid === A1.aid);
+    a.removeLater(k);
+    expect(b.isLater(k)).toBe(false);
+    expect(a.restoreLater(before)).toBe(true);
+    expect(b.state.later.map((e) => e.aid)).toEqual([A2.aid, A1.aid]);
+    expect(b.state.later[1].at).toBe(before.at);
+    cloud.push();
+    expect(a.isLater(k) && b.isLater(k)).toBe(true);
+  });
+
   test("A 加 ⇒ B 看得到；B 刪 ⇒ A 也消失，A 之後的同步不會把它加回來", () => {
     const cloud = fakeCloud();
     const a = new RecentArticles(fakeCore(), memStorage(), cloud.device(), clock);
@@ -657,7 +675,9 @@ describe("儀表板", () => {
     act(() => {
       fireEvent.click(document.querySelector("[data-home-article-remove]"));
     });
-    expect(document.querySelector('[data-home-articles="later"]')).toBeNull();
+    // 清單馬上少一篇，那一列換成「復原」（home_remove_undo.test.jsx）。
+    expect(ra.state.later).toEqual([]);
+    expect(rows("later")).toEqual([]);
     expect(ra.state.recent.length).toBe(2);
     unmount();
 

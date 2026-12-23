@@ -267,7 +267,8 @@ describe("本機收藏（P64）", () => {
         return list;
       }),
       open: vi.fn(),
-      remove: vi.fn(),
+      load: vi.fn(async () => null),
+      remove: vi.fn(async () => ({ ok: true })),
     };
     return saved;
   }
@@ -287,7 +288,7 @@ describe("本機收藏（P64）", () => {
     fireEvent.click(rows[0]);
     expect(saved.open).toHaveBeenCalledWith("stock/1g8znzQ3");
     fireEvent.click(q('[data-home-saved-remove="test/1aaaaaaa"]'));
-    expect(saved.remove).toHaveBeenCalledWith("test/1aaaaaaa");
+    await vi.waitFor(() => expect(saved.remove).toHaveBeenCalledWith("test/1aaaaaaa"));
   });
 
   test("沒有存檔、或 pref 關 ⇒ 不出現（關掉時也不去讀 IndexedDB）", async () => {

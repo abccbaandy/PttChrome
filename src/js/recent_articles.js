@@ -622,6 +622,26 @@ RecentArticles.prototype = {
     return this._dropLater(key);
   },
 
+  // 首頁剛按 ✕ 的「復原」。entry＝移除前清單上那一筆：加入時間照舊（回到原來的位置），mt 要比墓碑新，
+  // 別台才會一起恢復。這段時間內又被加回來 ⇒ 不動。
+  restoreLater: function(entry) {
+    const k = entry && readLaterKey(entry.board, entry.aid);
+    if (!k) return false;
+    const map = this._laterMap();
+    const old = map[k];
+    if (old && !old.del) return true;
+    const next = Object.assign({}, map);
+    next[k] = {
+      board: entry.board,
+      aid: entry.aid,
+      title: entry.title || '',
+      at: entry.at,
+      mt: Math.max(this._now(), old ? old.mt + 1 : 0)
+    };
+    this._writeLater(next);
+    return true;
+  },
+
   // 開回那一篇：跟指令面板貼文章網址同一條（deep link）。開不了（忙、沒連線）⇒ false。
   // 上次讀到一半（最近讀過那一筆有 line）且已經開跳 ⇒ 落地後接著讀（_advanceResume）。
   // 收著等登入（'pending'）不接：登入前開不了清單，這條只會是別的入口。

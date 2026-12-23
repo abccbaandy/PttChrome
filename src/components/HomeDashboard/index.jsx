@@ -1,7 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { i18n } from "../../js/i18n";
 import { HOME_DASHBOARD_ID } from "../../js/home_dashboard";
 import { recentKey } from "../../js/recent_articles";
+import { RemovedRows, mergeRemovedRows } from "../../js/removed_rows";
 import { WHATS_NEW_PREVIEW } from "../../js/whats_new";
 import { settingKeyFor } from "../../js/whats_new_settings";
 import "./HomeDashboard.css";
@@ -53,83 +60,172 @@ function Button({ className, onClick, children, ...rest }) {
 // 儀表板上「稍後再讀」「最近讀過」各列幾篇（完整清單在指令面板 F4 打字找）。
 export const HOME_ARTICLE_LIMIT = 8;
 
+// 剛按 ✕ 的那幾筆（js/removed_rows.js）：每一區一份，儀表板卸載就放掉。
+function useRemovedRows() {
+  const [, bump] = useReducer((n) => n + 1, 0);
+  const [rows] = useState(() => new RemovedRows());
+  useEffect(() => {
+    rows.onChange = bump;
+    return () => {
+      rows.onChange = () => {};
+      rows.clear();
+    };
+  }, [rows]);
+  return rows;
+}
+
+// 移除後原地換成這一列（跟文章列同高，下面的列不往上跳）。
+function RemovedRow({ id, title, onUndo }) {
+  return (
+    <div className="homeArticleRow">
+      <div className="homeArticleRemoved" data-home-removed={id}>
+        <span className="homeArticleRemovedText">
+          {fmt("removedRow", { title })}
+        </span>
+        <Button className="homeArticleUndo" onClick={onUndo}>
+          {i18n("undo")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+const titleOf = (e) => e.title || "#" + e.aid;
+const NO_ROWS = [];
+
 // 最近讀過／稍後再讀（P34，js/recent_articles.js）的一區。點一列 ＝ deep link 開回那篇；
 // 稍後再讀的每一列多一顆 ✕（只移出清單，不送鍵）。
-function ArticleSection({ titleKey, list, source, recent, onFail }) {
-  if (!list.length) return null;
+function ArticleSection({ titleKey, list, source, recent, onFail, removed }) {
+  const keyOf = (e) => recentKey(e.board, e.aid);
+  const rows = mergeRemovedRows(
+    list,
+    removed ? removed.list : NO_ROWS,
+    keyOf,
+    (e) => e.at,
+  );
+  if (!rows.length) return null;
+  const undo = (key) => {
+    const row = removed.pick(key);
+    if (!row) return;
+    recent.restoreLater(row.item);
+    removed.drop(key);
+  };
   return (
     <section className="homeSection">
       <div className="homeSectionHead">
         <h3>{i18n(titleKey)}</h3>
       </div>
       <div className="homeArticles" data-home-articles={source}>
-        {list.slice(0, HOME_ARTICLE_LIMIT).map((e) => {
-          const key = recentKey(e.board, e.aid);
-          return (
-            <div key={key} className="homeArticleRow">
-              <Button
-                className="homeArticle"
-                data-home-article={key}
-                title={e.title || "#" + e.aid}
-                onClick={() => {
-                  if (!recent.open(e)) onFail();
-                }}
-              >
-                <span className="homeArticleTitle">
-                  {e.title || "#" + e.aid}
-                </span>
-                <span className="homeArticleBoard">{e.board}</span>
-              </Button>
-              {source === "later" && (
+        {rows
+          .slice(0, HOME_ARTICLE_LIMIT)
+          .map(({ key, item: e, removed: gone }) => {
+            if (gone)
+              return (
+                <RemovedRow
+                  key={key}
+                  id={key}
+                  title={titleOf(e)}
+                  onUndo={() => undo(key)}
+                />
+              );
+            return (
+              <div key={key} className="homeArticleRow">
                 <Button
-                  className="homeArticleRemove"
-                  data-home-article-remove={key}
-                  aria-label={i18n("recent_remove")}
-                  title={i18n("recent_remove")}
-                  onClick={() => recent.removeLater(key)}
+                  className="homeArticle"
+                  data-home-article={key}
+                  title={titleOf(e)}
+                  onClick={() => {
+                    if (!recent.open(e)) onFail();
+                  }}
                 >
-                  ✕
+                  <span className="homeArticleTitle">{titleOf(e)}</span>
+                  <span className="homeArticleBoard">{e.board}</span>
                 </Button>
-              )}
-            </div>
-          );
-        })}
+                {source === "later" && (
+                  <Button
+                    className="homeArticleRemove"
+                    data-home-article-remove={key}
+                    aria-label={i18n("recent_remove")}
+                    title={i18n("recent_remove")}
+                    onClick={() => {
+                      removed.add(key, e);
+                      recent.removeLater(key);
+                    }}
+                  >
+                    ✕
+                  </Button>
+                )}
+              </div>
+            );
+          })}
       </div>
     </section>
   );
 }
 
 // 離線文章（P64，js/saved_articles.js）的一區。點一列＝在這一頁疊唯讀頁（不連線）；✕＝刪掉這台的存檔。
-function SavedSection({ list, saved }) {
-  if (!list || !list.length) return null;
+function SavedSection({ list, saved, removed }) {
+  const rows = mergeRemovedRows(
+    list || NO_ROWS,
+    removed.list,
+    (e) => e.key,
+    (e) => e.savedAt,
+  );
+  if (!rows.length) return null;
+  // 整篇先讀出來留著，復原才寫得回去。讀不出來（壞掉）的存檔照刪，沒有復原。
+  const remove = async (e) => {
+    const rec = await saved.load(e.key);
+    if (rec) removed.add(e.key, e, rec);
+    const res = await saved.remove(e.key);
+    if (!res.ok) removed.drop(e.key);
+  };
+  const undo = async (key) => {
+    const row = removed.pick(key);
+    if (!row) return;
+    const res = await saved.restore(row.data);
+    // 寫不回去（空間不夠…）：留著那一列、重新計時，讓使用者再試一次。
+    if (res.ok) removed.drop(key);
+    else removed.add(key, row.item, row.data);
+  };
   return (
     <section className="homeSection">
       <div className="homeSectionHead">
         <h3>{i18n("saved_section")}</h3>
       </div>
       <div className="homeArticles" data-home-articles="saved">
-        {list.slice(0, HOME_ARTICLE_LIMIT).map((e) => (
-          <div key={e.key} className="homeArticleRow">
-            <Button
-              className="homeArticle"
-              data-home-saved={e.key}
-              title={e.title || "#" + e.aid}
-              onClick={() => saved.open(e.key)}
-            >
-              <span className="homeArticleTitle">{e.title || "#" + e.aid}</span>
-              <span className="homeArticleBoard">{e.board}</span>
-            </Button>
-            <Button
-              className="homeArticleRemove"
-              data-home-saved-remove={e.key}
-              aria-label={i18n("saved_remove")}
-              title={i18n("saved_remove")}
-              onClick={() => saved.remove(e.key)}
-            >
-              ✕
-            </Button>
-          </div>
-        ))}
+        {rows
+          .slice(0, HOME_ARTICLE_LIMIT)
+          .map(({ key, item: e, removed: gone }) =>
+            gone ? (
+              <RemovedRow
+                key={key}
+                id={key}
+                title={titleOf(e)}
+                onUndo={() => undo(key)}
+              />
+            ) : (
+              <div key={e.key} className="homeArticleRow">
+                <Button
+                  className="homeArticle"
+                  data-home-saved={e.key}
+                  title={titleOf(e)}
+                  onClick={() => saved.open(e.key)}
+                >
+                  <span className="homeArticleTitle">{titleOf(e)}</span>
+                  <span className="homeArticleBoard">{e.board}</span>
+                </Button>
+                <Button
+                  className="homeArticleRemove"
+                  data-home-saved-remove={e.key}
+                  aria-label={i18n("saved_remove")}
+                  title={i18n("saved_remove")}
+                  onClick={() => remove(e)}
+                >
+                  ✕
+                </Button>
+              </div>
+            ),
+          )}
       </div>
     </section>
   );
@@ -210,6 +306,8 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
     saved ? saved.state : null,
   );
   const rootRef = useRef(null);
+  const laterRemoved = useRemovedRows();
+  const savedRemoved = useRemovedRows();
 
   useEffect(() => {
     if (!home || typeof home.onChange !== "function") return undefined;
@@ -371,10 +469,11 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
             source="later"
             recent={recent}
             onFail={onArticleFail}
+            removed={laterRemoved}
           />
         )}
         {saved && saved.enabled() && (
-          <SavedSection list={savedList} saved={saved} />
+          <SavedSection list={savedList} saved={saved} removed={savedRemoved} />
         )}
         {showArticles && (
           <ArticleSection
