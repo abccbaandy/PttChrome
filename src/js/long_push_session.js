@@ -157,6 +157,9 @@ export function LongPushSession(core, view, termBuf, queue) {
   // 輸入框開著（armed）時斷過線：重連後按送出不可以送鍵（start()）。
   this._armedLost = false;
   this._lineLost = false; // onDisconnect 收攤的那一刻（_onFlushed 選訊息用）
+  // 新留言系統：最近一次按 X 有沒有出現傳統推文模式的選單（使用者設定開著、而且這個板開放評分）。文章底列
+  // 看不出來 ⇒ 推文列靠它決定給不給推／噓（comment_bar.refresh）。跟著最近一次的結果走，_reset 不清它。
+  this.legacyTypeMenu = false;
   // 進度回呼（ContextMenu 掛上來畫遮罩）。null = 沒人看。
   this.onChange = null;
   // 探路結果 → ContextMenu 決定開輸入框還是錯誤框。
@@ -1006,10 +1009,12 @@ LongPushSession.prototype = {
     } else if (c.kind === 'typeMenu') {
       screen.booAllowed = !!c.booAllowed;
       // 新留言系統的傳統推文模式（第 3 項「只留言」）：1／2 是留言之後另外評分。
-      if (c.commentOnly) this._modern = screen.modern = screen.commentOnly = true;
+      if (c.commentOnly) this._modern = this.legacyTypeMenu = screen.modern = screen.commentOnly = true;
     } else if (c.kind === 'inputPrompt' && c.modern) {
       // 新留言系統：沒有型別選單是常態，不是被降級成 →（留言本來就不帶推噓）。
       this._modern = screen.modern = true;
+      if (c.alreadyRated) screen.alreadyRated = true;
+      else this.legacyTypeMenu = false;
       if (c.userId) screen.userId = c.userId;
     } else {
       // inputPrompt / angel：型別選單被跳過 ⇒ 這次一定是 →（bbs.c#comment 作者本人／時間太近分支）。
@@ -1123,7 +1128,7 @@ LongPushSession.prototype = {
     }
     if (c.kind === 'cooldown') return this._enqueueDismissAndWait(c);
     if (c.kind === 'typeMenu') {
-      if (c.commentOnly) this._modern = true;
+      if (c.commentOnly) this._modern = this.legacyTypeMenu = true;
       // 選了噓、選單沒有 2.（探路遇到冷卻時讀不到禁噓）：照送 2 會被記成 → 甚至推，也不替使用者
       // 改型別 ⇒ 收掉選單停手。
       if (this._typeKey === PUSH_TYPE_KEY.boo && !c.booAllowed) {

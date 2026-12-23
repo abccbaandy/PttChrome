@@ -18,6 +18,7 @@ import {
   commentBarText,
   COMMENT_BAR_HEIGHT,
   quickPushPlan,
+  modernArticleFooter,
   listPushPlan,
   QUICK_PUSH_MAX_SEGMENTS,
 } from "../../src/js/comment_bar";
@@ -117,8 +118,32 @@ describe("新留言系統（modern）的則數與剩餘字數", () => {
   test("探路回報 modern ⇒ quickPushPlan 照多行分則算（不會因為舊算法超過 20 則被退回）", () => {
     const text = "中".repeat(700); // 舊算法 ≥ 24 則，多行 2 則
     expect(quickPushPlan({ maxBytes: 60 }, { text, type: "push" }, 60)).toMatchObject({ direct: false, reason: "tooMany" });
-    expect(quickPushPlan({ maxBytes: 60, modern: true }, { text, type: "push" }, 60)).toMatchObject({ direct: true });
+    expect(quickPushPlan({ maxBytes: 60, modern: true }, { text, type: "arrow" }, 60)).toMatchObject({ direct: true });
     expect(listPushPlan({ text }, 60, true)).toMatchObject({ ok: true });
+  });
+  // 留言不帶推噓：選了噓照送會變成一則公開的一般留言，使用者以為噓了。
+  test("PTT 沒有型別選單、選了推或噓 ⇒ 不直接送；→ 照送", () => {
+    const r = { maxBytes: 60, modern: true };
+    expect(quickPushPlan(r, { text: "x", type: "boo" }, 60)).toMatchObject({ direct: false, reason: "noRating" });
+    expect(quickPushPlan(r, { text: "x", type: "push" }, 60)).toMatchObject({ direct: false, reason: "noRating" });
+    expect(quickPushPlan(r, { text: "x", type: "arrow", arrowOnly: true }, 60).direct).toBe(true);
+  });
+  test("傳統推文模式（選單有「3.只留言」）⇒ 推噓是真的，直接送；列上只給 → 時先讓使用者選", () => {
+    const r = { maxBytes: 60, modern: true, commentOnly: true, booAllowed: true };
+    for (const type of ["push", "boo", "arrow"]) expect(quickPushPlan(r, { text: "x", type }, 60).direct).toBe(true);
+    expect(quickPushPlan(r, { text: "x", type: "arrow", arrowOnly: true }, 60)).toMatchObject({ direct: false, reason: "chooseType" });
+  });
+  test("評過分的文章：選推照送（PTT 自己改成留言），選噓不送", () => {
+    const r = { maxBytes: 60, modern: true, alreadyRated: true };
+    expect(quickPushPlan(r, { text: "x", type: "push" }, 60).direct).toBe(true);
+    expect(quickPushPlan(r, { text: "x", type: "boo" }, 60).direct).toBe(false);
+  });
+  test("文章底列：(X)留言＝新系統、(X)推文／(X%)推文＝舊系統、看不出來＝null", () => {
+    expect(modernArticleFooter("  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~14 行 (y)回應(X)留言(%)評分  (←)離開(h)說明  ")).toBe(true);
+    expect(modernArticleFooter("  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~14 行 (y)回應(X)推文  (←)離開(h)說明  ")).toBe(false);
+    expect(modernArticleFooter("  瀏覽 第 1/2 頁 ( 45%)  目前顯示: 第 1~23 行  (y)回應(X%)推文(h)說明(←)離開 ")).toBe(false);
+    expect(modernArticleFooter("  瀏覽 第 1000/1000 頁 (100%)  目前顯示: 第 10001~10024 行")).toBeNull();
+    expect(modernArticleFooter("")).toBeNull();
   });
 });
 
@@ -271,6 +296,37 @@ describe("CommentBar：何時出現、畫在哪", () => {
     settle();
     expect(bar.state.visible).toBe(false);
     expect(vars["--bottom-stack-clear"]).toBe("0px");
+  });
+  describe("新留言系統的文章（底列寫「(X)留言」）", () => {
+    const status = (x) => "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~14 行 (y)回應(X)" + x + "  (←)離開(h)說明  ";
+    const withFooter = (first) => {
+      const t = makeCore({ selfId: "testuser" });
+      const rowText = t.core.buf.getRowText;
+      let last = first;
+      t.core.buf.rows = 24;
+      t.core.buf.getRowText = (r, s, e, acc) => (acc ? rowText(r, s, e, acc) : r === 23 ? last : "");
+      t.core.longPush = { busy: false, legacyTypeMenu: false };
+      return { ...t, footer: (v) => (last = v) };
+    };
+    test("只給 →，則數照一則多行算；底列暫時看不出來 ⇒ 沿用", () => {
+      const { bar, settle, footer } = withFooter(status("留言"));
+      settle();
+      expect(bar.state).toMatchObject({ visible: true, mode: "article", arrowOnly: true, modern: true });
+      expect(bar.maxBytes()).toBe(60);
+      footer("  瀏覽 第 1000/1000 頁 (100%)  目前顯示: 第 10001~10024 行");
+      settle();
+      expect(bar.state).toMatchObject({ arrowOnly: true, modern: true });
+      footer(status("推文"));
+      settle();
+      expect(bar.state).toMatchObject({ arrowOnly: false, modern: false });
+      expect(bar.maxBytes()).not.toBe(60);
+    });
+    test("傳統推文模式的人（最近一次按 X 出現過推／噓／只留言）⇒ 照樣給三種", () => {
+      const { bar, core, settle } = withFooter(status("留言"));
+      core.longPush.legacyTypeMenu = true;
+      settle();
+      expect(bar.state).toMatchObject({ arrowOnly: false, modern: true });
+    });
   });
   test("手機收合關掉 ⇒ 手機也常駐（底部導覽上方）", () => {
     prefOverride.mobileCommentBarFold = false;

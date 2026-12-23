@@ -1168,13 +1168,13 @@ export const ContextMenu = ({ pttchrome }) => {
   // 同一條探路；探路回來由 onPreflight 依 quickPushPlan 決定直接送，或退回輸入框。
   // 內容先寫進草稿：退回輸入框時打開就是它，送到一半失敗也救得回來（整段送完才清）。
   const openQuickPush = useCallback(
-    ({ text, type } = {}) => {
+    ({ text, type, arrowOnly } = {}) => {
       const body = String(text || "");
       if (!body.trim()) return false;
       writeDraft(body);
       const session = pttchrome.longPush;
       if (session && session.startPreflight)
-        quickPushRef.current = { text: body, type: type || "push" };
+        quickPushRef.current = { text: body, type: type || "push", arrowOnly };
       if (!openLongPush()) {
         quickPushRef.current = null;
         flashLongPushBlocked(pttchrome);

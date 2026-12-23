@@ -130,7 +130,13 @@ upstream `bbs.c#comment` 的 CONFIG_NEST 分支與 `vtuikit.c#vtextarea`（畫�
   → vans 答 `y\r`（`_enqueueAreaConfirm`）。這一則走哪套由**這一幀**的輸入列決定（`_enqueueContent` 每次重設 `_modern`）。
 - 長推文輸入框：探路回報 `modern` 且不是傳統推文模式選單（`commentOnly`）⇒ 不畫型別選擇、送出記成 →，改顯示
   `longPushModal_modernNote`；則數、網址過長警告照一則多行算。推文列的「剩 N 字／會分成 N 則」、`quickPushPlan`、
-  `listPushPlan` 知道是新系統時（探路結果、列表的 `modern`）也照多行算。
+  `listPushPlan` 知道是新系統時（探路結果、列表的 `modern`、文章底列）也照多行算。
+- 文章底部的推文列：底列寫「(X)留言」（`modernArticleFooter`；看不出來就沿用上一次）⇒ `modern`＋`arrowOnly`，只給 →、
+  寫「留言不帶推噓」。**傳統推文模式（`UF_LEGACY_RECOMMEND`）的底列一樣是「(X)留言」**（`COMMENT_STR` 是編譯時決定的），
+  分不出來 ⇒ 看 `LongPushSession.legacyTypeMenu`（最近一次按 X 有沒有出現「3.只留言」選單）：有就照給推／噓／→；
+  還不知道時探路遇到那個選單，`quickPushPlan` 退回輸入框讓使用者選（`chooseType`）。
+  反過來選了推／噓、PTT 沒有型別選單 ⇒ 也退回（`noRating`），不會不聲不響變成一般留言；評過分的文章
+  （line prompt 上面「已評分過，使用留言方式」，`alreadyRated`）選推照樣直接送，同 `degraded`。
 - **評分不自動化**：開放評分的看板按 % 才是評分選單，其餘看板 % 等同留言（`bbs.c#vote_post`）⇒ 替使用者送 % 再答 1／2
   在沒開評分的板上會變成把「1」打進留言；推／噓請使用者自己在文章裡按 %（原生）。
 - 「以下是新推文」、列表「+N」在新系統的規則見 `docs/new-comments.md`；剛推的那幾則認新留言的標頭列時間（下面「剛推的那幾則」）。
@@ -601,7 +607,7 @@ offline e2e 各有數處）會一起靜默失效。輔助技術那份改由 `ari
 | 回覆這則（pref `commentReplyMenu`） | 長按／右鍵推文列（`data-pusher`，整列都算；小天使匿名不給）且推文列可用（`state.available`，收合中也算） ⇒ 選單「回覆 'id'」。按下 `commentBar.prefill({type:'arrow', text:'id '})`：列切成 →、填字、下一幀聚焦且游標在最後（選單關掉會把焦點還給 `#t`，要排在它後面） | 只預填、不送鍵 ⇒ 不在安全模式名單（安全模式下推文列不出現，這項跟著不出現）。請求帶遞增序號：同一個請求重畫不會把使用者改過的字蓋回去 |
 | 手機收合（pref `mobileCommentBarFold`，預設開） | 手機（`core.mobile`）上 state 分 `available`（出現條件成立）與 `visible`（真的畫）。收合時平常不畫，底部導覽的「推」呼叫 `commentBar.expand()`（不送 X）：列滑出、下一幀聚焦叫出鍵盤，並以 `App.registerSheetDismiss` 登記成 sheet。收回：送出（輸入框 blur）、離開輸入框（blur／Esc）、收鍵盤（看過 `--vv-kb-inset`>0 後歸零；Android 返回鍵先收鍵盤，不會 blur）、系統返回（`dismissTopSheet`，不送 ←）、離開文章。回覆這則的 `prefill` 會先展開。關掉＝手機也常駐、導覽的「推」照舊送 X | 手機畫面小，常駐列吃掉一列內容；像 App 的留言列，要推才出來。只決定列怎麼出現、不送鍵 ⇒ 不在安全模式名單 |
 | 打字計數（pref `commentBarCounter`，預設開） | 輸入框與送出鈕之間顯示「剩 N 字」（全形字，半形算半個）或「會分成 N 則」（`commentBarCounter`，分段與送出同一支 `splitPushSegments`）。上限 `commentBar.maxBytes()`＝帳號（`view._selfId`，退回 `autoLoginUser`）＋累積頁最後 200 列已完成推文認出的 IP 欄／對齊推文（`commentBarMaxBytes`），依累積頁長度快取 | 只算字、不送鍵 ⇒ 不在安全模式名單。不認 IP 欄的話非 IP 板少算 15 byte，一則會顯示成兩則；真正送出時仍由畫面欄寬校正，所以文案只是預估 |
-| 直接送 vs 退回輸入框 | `quickPushPlan`：禁噓板選噓、有 Big5 收不下的字、超過 20 則 ⇒ 退回長推文輸入框（內容就是草稿）；其餘直接 `session.start`，**PTT 會改成 →（`degraded`：作者本人／90 秒內連推）也直接送** | 退回的幾種都是「使用者該先看一眼」；改成 → 是 PTT 原生行為（原生按 X 也不多問），連推是推文列最常見的用法，退回等於第二則起都要多按一次送出。直接送時探路遮罩直接接到送出進度，`modalOpen` 不閃 false |
+| 直接送 vs 退回輸入框 | `quickPushPlan`：禁噓板選噓、新留言系統沒有型別選單卻選了推／噓（見「新留言系統」節）、有 Big5 收不下的字、超過 20 則 ⇒ 退回長推文輸入框（內容就是草稿）；其餘直接 `session.start`，**PTT 會改成 →（`degraded`：作者本人／90 秒內連推）也直接送** | 退回的幾種都是「使用者該先看一眼」；改成 → 是 PTT 原生行為（原生按 X 也不多問），連推是推文列最常見的用法，退回等於第二則起都要多按一次送出。直接送時探路遮罩直接接到送出進度，`modalOpen` 不閃 false |
 
 `session.start` 不在 `onPreflight` 裡同步呼叫（`setTimeout(0)`）：那一刻還在 session 的
 `_preflightDone` 裡，同步重入會讓狀態機在收尾一半時被改掉。

@@ -80,6 +80,16 @@ describe("CommentBar UI", () => {
     expect(counter().classList.contains("commentBarCounter--split")).toBe(true);
   });
 
+  test("新留言系統的文章（arrowOnly＋modern）⇒ 只有 →、寫明留言不帶推噓，送出記成 →", () => {
+    const { root, input, pttchrome } = setup({ mode: "article", arrowOnly: true, modern: true });
+    const types = Array.from(root().querySelectorAll("[data-comment-type]"), (b) => b.getAttribute("data-comment-type"));
+    expect(types).toEqual(["arrow"]);
+    expect(root().querySelector("[data-comment-notice]").textContent).toBe(i18n("commentBar_modernNotice"));
+    fireEvent.change(input(), { target: { value: "留言" } });
+    fireEvent.click(root().querySelector("[data-comment-send]"));
+    expect(pttchrome.openQuickPush).toHaveBeenCalledWith({ text: "留言", type: "arrow", arrowOnly: true });
+  });
+
   test("計數關掉（state.counter false）⇒ 不顯示", () => {
     const { root, input } = setup({ counter: false });
     fireEvent.change(input(), { target: { value: "推推" } });

@@ -28,6 +28,9 @@ import {
   MODERN_INPUT,
   LEGACY_RATING_MENU,
   modernInputRows,
+  MODERN_LINE_PROMPT,
+  MODERN_FIELD_WIDTH,
+  ROWS,
 } from "./helpers/long_push_harness";
 
 import { FORCE_COMMENT_MESSAGE } from "../../src/js/push_screen";
@@ -45,9 +48,9 @@ function pre(opts) {
 }
 
 // 送 X 之後 PTT 回了 lastRow 這一幀。
-const probe = (h, lastRow) => {
+const probe = (h, lastRow, opts) => {
   h.session.startPreflight({});
-  h.settle(lastRow);
+  h.settle(lastRow, opts);
 };
 
 // 退出推文流程之後落回文章列表（游標還在原篇），再按 ⏎ 回到文章。
@@ -519,6 +522,23 @@ describe("新留言系統的探路（issue 578）", () => {
     expect(h.sent).toEqual(["X", "\x03"]);
     leaveToArticle(h);
     expect(h.preflight[0]).toMatchObject({ blocked: false, modern: true, booAllowed: true });
+    expect(h.session.legacyTypeMenu).toBe(true); // 推文列靠它知道這個人開著傳統推文模式
+  });
+
+  test("評過分的文章不再問推噓 ⇒ 回報 alreadyRated，不算關掉傳統推文模式；一般的輸入列才算", () => {
+    const rated = { [ROWS - 3]: "已評分過，使用留言方式", [ROWS - 2]: MODERN_LINE_PROMPT };
+    const h = pre();
+    h.session.legacyTypeMenu = true;
+    probe(h, MODERN_INPUT, { rows: rated, fieldWidth: MODERN_FIELD_WIDTH });
+    leaveToArticle(h);
+    expect(h.preflight[0]).toMatchObject({ modern: true, alreadyRated: true });
+    expect(h.session.legacyTypeMenu).toBe(true);
+    const h2 = pre();
+    h2.session.legacyTypeMenu = true;
+    probe(h2, MODERN_INPUT, modernInputRows());
+    leaveToArticle(h2);
+    expect(h2.preflight[0].alreadyRated).toBeUndefined();
+    expect(h2.session.legacyTypeMenu).toBe(false);
   });
 
   test("按 X 落到評分選單 ⇒ 收掉、算不能推（不打開輸入框）", () => {

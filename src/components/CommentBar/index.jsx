@@ -66,7 +66,7 @@ export const CommentBar = ({ pttchrome }) => {
   const booAllowed = !state || state.booAllowed !== false;
   // P91：PTT 已經直接給 → 輸入列（作者本人／90 秒內連推）⇒ 類型只剩 →，提示照 PTT 原話。
   const arrowOnly = !!(state && state.arrowOnly);
-  // 新留言系統的直接輸入列（list_push.parseListPushModernInput）：PTT 沒有一行說明可以照抄，由這裡說。
+  // 新留言系統（列表的直接輸入列、文章底列寫「(X)留言」）：PTT 沒有一行說明可以照抄，由這裡說。
   const notice =
     (state && state.notice) ||
     (state && state.modern ? i18n("commentBar_modernNotice") : "");
@@ -263,12 +263,15 @@ export const CommentBar = ({ pttchrome }) => {
       return;
     }
     if (!pttchrome.openQuickPush) return;
-    if (pttchrome.openQuickPush({ text, type })) {
+    const quick = arrowOnly
+      ? { text, type: "arrow", arrowOnly: true }
+      : { text, type };
+    if (pttchrome.openQuickPush(quick)) {
       setText("");
       setType("push");
       if (inputRef.current) inputRef.current.blur();
     }
-  }, [pttchrome, bar, listMode, text, type]);
+  }, [pttchrome, bar, listMode, text, type, arrowOnly]);
 
   const cancelList = useCallback(() => {
     if (bar && typeof bar.cancelList === "function") bar.cancelList();
