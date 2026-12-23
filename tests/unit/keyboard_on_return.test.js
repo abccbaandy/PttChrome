@@ -10,6 +10,7 @@ import {
   RECHECK_MS,
   SETTLE_MS,
 } from "../../src/js/keyboard_on_return";
+import { App } from "../../src/js/pttchrome";
 
 // 假的視窗與頁面：「焦點在誰」「看不看得見」「視窗有沒有焦點」，加上一個 16ms 的畫面幀。
 // WebView 只在幀的結尾才把「現在有沒有輸入框」告訴系統 ⇒ 每一幀記一次（toSystem）。
@@ -79,7 +80,10 @@ const twoFrames = () => vi.advanceTimersByTime(FRAME * 2);
 const settle = () => vi.advanceTimersByTime(FRAME * 2 + PUT_BACK_MS);
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe("鍵盤沒開著時離開", () => {
   test("REGRESSION：視窗一失去焦點，輸入框就不再有焦點（系統回來時不會替它叫出鍵盤）", () => {
@@ -329,6 +333,141 @@ describe("鍵盤自己出現（沒有人要它）", () => {
     inset(280);
     vi.advanceTimersByTime(HARD_KEY_MS);
     expect(blur).not.toHaveBeenCalled();
+  });
+});
+
+// App 裡切出去：網頁收不到 blur、document.hasFocus() 一直是 true，只有 visibilitychange；
+// 放不放得回去由真的 App.setInputAreaFocus 決定。
+describe("App 切出去之後，背景裡發生的事", () => {
+  const appStage = () => {
+    const s = makeStage();
+    vi.stubGlobal("document", s.doc);
+    s.app.modalShown = false;
+    s.app.setInputAreaFocus = App.prototype.setInputAreaFocus;
+    // App.setModalOpen 關掉最後一個對話框之後的那一下。
+    s.closeModal = () => {
+      s.app.modalShown = false;
+      s.app.setInputAreaFocus();
+    };
+    // 回來：先讓 WebView 報出「沒有輸入框」，等完才放回 #t。
+    s.expectSettled = () => {
+      s.steps.show();
+      expect(s.doc.activeElement).toBe(s.body);
+      settle();
+      expect(s.toSystem[0]).toBe("none");
+      expect(s.doc.activeElement).toBe(s.input);
+      expect([s.app._focusParked, s.app._focusSettling]).toEqual([false, false]);
+    };
+    return s;
+  };
+
+  test("REGRESSION：重新連上 ⇒ 焦點不放回，回來才照步驟放回", () => {
+    const s = appStage();
+    s.steps.hide();
+    s.app.setInputAreaFocus();
+    expect(s.doc.activeElement).toBe(s.body);
+    s.expectSettled();
+  });
+
+  test("REGRESSION：離開時焦點在對話框的按鈕上，對話框在背景裡自己關掉", () => {
+    const s = appStage();
+    s.app.modalShown = true;
+    const button = s.makeInput("BUTTON", "submit");
+    button.focus();
+    s.steps.hide();
+    button.blur();
+    s.closeModal();
+    expect(s.doc.activeElement).toBe(s.body);
+    s.expectSettled();
+  });
+
+  test("對話框關掉時元件庫直接把焦點還給 #t（不經過 setInputAreaFocus）⇒ 回來那一刻先拿掉", () => {
+    const s = appStage();
+    s.app.modalShown = true;
+    s.makeInput("BUTTON", "submit").focus();
+    s.steps.hide();
+    s.closeModal();
+    s.input.focus();
+    s.expectSettled();
+  });
+
+  test("對話框一直開著 ⇒ 回來不搶它的焦點，關掉之後打字照樣有反應", () => {
+    const s = appStage();
+    s.app.modalShown = true;
+    s.makeInput("BUTTON", "submit").focus();
+    s.steps.hide();
+    s.steps.show();
+    settle();
+    expect(s.doc.activeElement).not.toBe(s.input);
+    s.closeModal();
+    expect(s.doc.activeElement).toBe(s.input);
+  });
+
+  test("對話框在剛回來、還在等的那一秒關掉 ⇒ 等完照樣放回", () => {
+    const s = appStage();
+    s.app.modalShown = true;
+    s.makeInput("BUTTON", "submit").focus();
+    s.steps.hide();
+    s.steps.show();
+    s.doc.activeElement = s.body;
+    s.closeModal();
+    expect(s.doc.activeElement).toBe(s.body);
+    settle();
+    expect(s.doc.activeElement).toBe(s.input);
+  });
+
+  test("推文列開著鍵盤離開，背景裡斷線、推文列收掉 ⇒ 回來焦點給 #t", () => {
+    const s = appStage();
+    const bar = s.makeInput("TEXTAREA");
+    bar.focus();
+    s.app._keyboardInset = 300;
+    s.steps.hide();
+    s.app._keyboardInset = 0;
+    bar.blur();
+    s.app.setInputAreaFocus();
+    expect(s.doc.activeElement).toBe(s.body);
+    s.expectSettled();
+    vi.advanceTimersByTime(SETTLE_MS);
+    expect(s.app._keyboardAway).toBe(false);
+  });
+
+  test("組字中離開 ⇒ 回來不動它；輸入框在背景裡不見了才放回 #t", () => {
+    const a = appStage();
+    a.app.view.isComposition = true;
+    a.steps.hide();
+    const blur = vi.spyOn(a.input, "blur");
+    a.steps.show();
+    settle();
+    expect(blur).not.toHaveBeenCalled();
+    expect(a.doc.activeElement).toBe(a.input);
+
+    const b = appStage();
+    b.app.view.isComposition = true;
+    const bar = b.makeInput("TEXTAREA");
+    bar.focus();
+    b.steps.hide();
+    bar.blur();
+    b.expectSettled();
+  });
+
+  test("還在背景就開好站（沒收過「離開」）⇒ 第一次看得見時放回", () => {
+    const s = appStage();
+    s.input.blur();
+    s.doc.hidden = true;
+    s.app.setInputAreaFocus();
+    expect(s.doc.activeElement).toBe(s.body);
+    s.expectSettled();
+  });
+
+  test("桌機不受影響：分頁在背景照樣放回", () => {
+    const s = appStage();
+    s.app.mobile = false;
+    s.input.blur();
+    s.steps.hide();
+    s.app.setInputAreaFocus();
+    expect(s.doc.activeElement).toBe(s.input);
+    s.steps.show();
+    expect(s.app._focusSettling).toBe(false);
   });
 });
 

@@ -951,7 +951,7 @@ App.prototype.setInputAreaFocus = function() {
   if (this.modalShown)
     return;
   // 手機切出去的期間不放回焦點，不然回來時系統會自己叫出鍵盤（keyboard_on_return.js）。
-  if (this._focusSettling || (this._focusParked && !document.hasFocus()))
+  if (this._focusSettling || (this.mobile && document.hidden) || (this._focusParked && !document.hasFocus()))
     return;
   //this.DocInputArea.disabled="";
   this.inputArea.focus({ preventScroll: true });

@@ -45,7 +45,9 @@
     **App 裡切出去網頁收不到 `blur`**（WebView 的 `ActivityWindowAndroid` 不聽 Activity 狀態，`AwContents.java` 的
     `listenToActivityState = false`，113 與 143 都是），只有 `visibilitychange`；瀏覽器版才有比較早的 `blur`。
   - 回來要等**頁面看得見而且 `document.hasFocus()`** 才放回 `#t`；期間 `setInputAreaFocus` 看 `_focusParked` 不動作
-    （斷線、重連都會呼叫它）。畫面上選著字就不搶焦點。別的輸入框（推文列、搜尋）只收不放：文字都留著，要再點一下。
+    （斷線、重連都會呼叫它）；頁面看不見時手機一律不放（App 裡切出去後 `hasFocus()` 仍是 true）。擋下的由回來那一刻補：
+    只要回來時焦點不是離開時留著的那個輸入框（鍵盤開著或組字中才會留），就先拿掉再走同一套放回。Mantine 對話框在背景裡
+    關掉會自己把焦點還給 `#t`（`useFocusReturn`，不經過 `setInputAreaFocus`），也靠這一步。畫面上選著字就不搶焦點。別的輸入框（推文列、搜尋）只收不放：文字都留著，要再點一下。
   - 光是離開時失焦不夠：看不見之後 WebView 不再出幀，而它在幀的結尾才回報輸入框狀態（`WidgetBase::DidBeginMainFrame`）
     ⇒ 系統記得的仍是「有輸入框」，回來照樣叫鍵盤。所以回來先過兩幀讓它報出「沒有輸入框」（收到時它也會主動收鍵盤，
     `ImeAdapterImpl.updateState` → `hideKeyboard`），再等 1 秒（`PUT_BACK_MS`）讓系統決定完才放回 `#t`；期間 `_focusSettling`
