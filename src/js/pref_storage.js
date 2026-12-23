@@ -552,7 +552,7 @@ export const DEFAULT_PREFS = {
   // 這裡只存「被停用的內建 id」而不是整份清單：陣列 pref 走 readValuesWithDefault
   // 的淺層合併＝整包覆蓋，一旦把內建塞進來就凍結在第一次寫入的狀態，日後新增內建
   // 項目時既有使用者永遠看不到。
-  // Object.freeze 是刻意的：readValuesWithDefault 與 PrefModal 的 onResetClick 都是
+  // Object.freeze 是刻意的：readValuesWithDefault 與 pref_reset.js#resetPrefs 都是
   // { ...DEFAULT_PREFS } 淺層複製、陣列共用同一個 reference，in-place push/splice
   // 會污染整個 session 的預設值 → 一律 [...arr] / filter / map。
   quickSearchDisabled: Object.freeze([]), // 內建 id，出現在裡面 = 停用

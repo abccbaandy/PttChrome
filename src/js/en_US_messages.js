@@ -2079,7 +2079,58 @@ export const en_US = {
     "message": "Wrap line for pasting text longer than"
   },
   "options_reset": {
+    "message": "Restore all defaults…"
+  },
+  "options_resetConfirm_title": {
+    "message": "Restore all settings to defaults?"
+  },
+  "options_resetConfirm_desc": {
+    "message": "Not just this page: #all# goes back to how it was when first installed. This can't be undone."
+  },
+  "options_resetConfirm_all": {
+    "message": "every category"
+  },
+  "options_resetConfirm_keep": {
+    "message": "Keep what I added myself"
+  },
+  "options_resetConfirm_sync": {
+    "message": "Cloud sync is on: your other devices will change too."
+  },
+  "options_resetConfirm_cancel": {
+    "message": "Cancel"
+  },
+  "options_resetConfirm_ok": {
     "message": "Restore defaults"
+  },
+  "options_resetDone": {
+    "message": "Defaults restored"
+  },
+  "options_resetKeep_separator": {
+    "message": ", "
+  },
+  "options_resetKeep_blacklist": {
+    "message": "Blacklisted users: {0}"
+  },
+  "options_resetKeep_titleBlacklist": {
+    "message": "blacklisted title keywords: {0}"
+  },
+  "options_resetKeep_followList": {
+    "message": "Followed users: {0}"
+  },
+  "options_resetKeep_followTitleList": {
+    "message": "followed title keywords: {0}"
+  },
+  "options_resetKeep_quickSearchCustom": {
+    "message": "Custom quick searches: {0}"
+  },
+  "options_resetKeep_autoLogin": {
+    "message": "Auto-login credentials"
+  },
+  "options_resetKeep_imageUploadToken": {
+    "message": "Image host token"
+  },
+  "options_resetKeep_relay": {
+    "message": "Custom connection address"
   },
   "options_appearance": {
     "message": "Appearance"

@@ -532,6 +532,12 @@ PTT 慣例把「雷」用低亮度黑字寫在黑底上（`ESC[30m`），讀者�
 pref keys（`DEFAULT_PREFS`，存 localStorage `pttchrome.pref.v1`）。套用見 `pttchrome.onPrefChange`
 （`showFloorNumbers`/`blacklist`→`view.*`+`redraw(true)`）。i18n 鍵在 zh_TW/en_US `options_*`。
 
+**「全部設回預設值…」**：先開確認視窗（`PrefResetConfirm.jsx`，疊在設定頁上），按紅色那顆才動設定。預設勾「保留我自己加的
+內容」＝`pref_reset.js#USER_CONTENT_PREFS`（名單、自訂快速搜尋、帳密憑證、自訂中繼站位址），其餘回預設；取消打勾＝全部清空。
+整份算好只寫一次、上傳一次（先清空再寫回，別台裝置會短暫收到空名單）。視窗只說帳密「有」，不印內容。
+**新增字串／陣列／物件型設定要歸類**（守護 `pref_reset.test.js`）。兩個 Mantine Modal 都在 window 聽 Esc ⇒ 只讓設定頁那個聽，
+開著確認視窗時它收的是確認視窗。守護 `pref_modal_reset.test.jsx`、`mobile_reset_confirm`／`pref_modal_layout` offline spec。
+
 **「增強功能」分頁**：`showFloorNumbers`(true)、`mergeSameAuthorComments`(true)、
 `commentBlockSpacing`(true)、`dimReadArticles`(true)、
 `highlightAuthorComments`(true)、`enableAutoFixUrl`(true)、`enableXMentionLink`(true)、

@@ -37,6 +37,8 @@ import {
   writeValues,
 } from "../../js/pref_storage";
 import { mergeEditedPrefs } from "../../js/pref_merge";
+import { resetPrefs, userContentLines } from "../../js/pref_reset";
+import PrefResetConfirm from "./PrefResetConfirm";
 import * as prefSync from "../../js/pref_sync";
 import {
   promptApiAvailability,
@@ -1019,6 +1021,7 @@ export const PrefModal = ({
   jumpTarget,
   registerBack,
   mobile,
+  pttchrome,
 }) => {
   const [navActiveKey, setNavActiveKey] = useState("general");
   const narrow = useNarrow();
@@ -1166,16 +1169,22 @@ export const PrefModal = ({
     [startAiDownload],
   );
 
+  // 現在關掉設定頁會存成什麼：只寫回在設定頁裡改過的格子（跟打開時的 storedSnapshot 比），
+  // 其餘以儲存裡現在的值（fresh）為準。開著的期間別的分頁、雲端同步、右鍵加黑名單寫進去的
+  // 改動不可以被打開那一刻的表單蓋掉（見 pref_merge.js）。
+  const mergeForm = useCallback(
+    (fresh) =>
+      mergeEditedPrefs(
+        fresh,
+        storedSnapshot,
+        pruneQuickSearchEntries(normalizeAutoLoginValues(values)),
+      ),
+    [values, storedSnapshot],
+  );
+
   const onCloseClick = useCallback(() => {
-    // 只寫回在設定頁裡改過的格子（跟打開時的 storedSnapshot 比），其餘以儲存裡現在的值為準：
-    // 開著的期間別的分頁、雲端同步、右鍵加黑名單寫進去的改動不可以被打開那一刻的表單蓋掉
-    // （見 pref_merge.js）。
     const fresh = readValuesWithDefault();
-    const next = mergeEditedPrefs(
-      fresh,
-      storedSnapshot,
-      pruneQuickSearchEntries(normalizeAutoLoginValues(values)),
-    );
+    const next = mergeForm(fresh);
     // Untouched form → nothing to persist or upload; uploading anyway
     // would bump updatedAt and ping every other device for nothing.
     if (!deepEqual(next, fresh)) {
@@ -1195,12 +1204,32 @@ export const PrefModal = ({
       next.deepLinkHandoffNotify || next.enableNotifications,
     );
     onSave(next);
-  }, [values, storedSnapshot, onSave]);
+  }, [mergeForm, onSave]);
 
+  // 「全部設回預設值…」：先開確認視窗，按了紅色那顆才動設定。resetLines 在打開當下算一次，
+  // 收起的動畫期間內容才不會跳掉。
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetLines, setResetLines] = useState([]);
   const onResetClick = useCallback(() => {
-    prefSync.savePrefs(DEFAULT_PREFS);
-    onReset(writeValues({ ...DEFAULT_PREFS }));
-  }, [onReset]);
+    setResetLines(userContentLines(mergeForm(readValuesWithDefault())));
+    setResetOpen(true);
+  }, [mergeForm]);
+  const onResetCancel = useCallback(() => setResetOpen(false), []);
+  const onResetConfirm = useCallback(
+    (keep) => {
+      const current = mergeForm(readValuesWithDefault());
+      const next = resetPrefs(current, keep);
+      // 保留的帳密跟關閉設定頁同一套：剛填的也要交給瀏覽器密碼管理員。
+      if (keep) storeCredential(current);
+      writeValues(next);
+      prefSync.savePrefs(next);
+      setResetOpen(false);
+      onReset(next, i18n("options_resetDone"));
+    },
+    [mergeForm, onReset],
+  );
+  // × ／點外面／Esc。確認視窗開著時 Esc 只收它（理由見 PrefResetConfirm.jsx 檔頭）。
+  const onModalClose = resetOpen ? onResetCancel : onCloseClick;
 
   const onCheckboxChange = useCallback(({ target: { name, checked } }) => {
     setValues((v) => changeNestedValue(v, name, !!checked));
@@ -1513,6 +1542,7 @@ export const PrefModal = ({
       setValues(stored);
       setStoredSnapshot(stored);
       setBackupResult(null);
+      setResetOpen(false);
     }
   }, [show]);
 
@@ -1561,12 +1591,12 @@ export const PrefModal = ({
     </button>
   );
 
-  return (
+  const settings = (
     <SafeModeModal
       safeMode={!!values.nativeSafeMode}
       mobileUi={mobileUi}
       opened={show}
-      onClose={onCloseClick}
+      onClose={onModalClose}
       // marker 放在 content（可見的對話框本體）而非 mantine-Modal-root（外層 0 尺寸
       // wrapper，Playwright 會判定 hidden）。
       classNames={{
@@ -2553,6 +2583,20 @@ export const PrefModal = ({
         </div>
       </Tabs>
     </SafeModeModal>
+  );
+
+  return (
+    <>
+      {settings}
+      <PrefResetConfirm
+        opened={!!show && resetOpen}
+        lines={resetLines}
+        synced={!!syncUser}
+        onConfirm={onResetConfirm}
+        onCancel={onResetCancel}
+        pttchrome={pttchrome}
+      />
+    </>
   );
 };
 
