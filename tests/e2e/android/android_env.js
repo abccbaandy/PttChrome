@@ -113,6 +113,22 @@ function parseResumedPackage(text) {
   return r ? r.pkg : null;
 }
 
+// `dumpsys notification --noredact` → 某套件現在掛著的通知內文（沒有 ⇒ []）。dump 後半還有歷史紀錄，
+// 那裡印的是 StatusBarNotification，只認 NotificationRecord。
+function activeNotificationTexts(text, pkg) {
+  return String(text || '')
+    .split(/^\s*NotificationRecord\(/m)
+    .slice(1)
+    .filter((r) => (/\bpkg=([\w.]+)/.exec(r.split('\n')[0]) || [])[1] === pkg)
+    .map((r) => (/android\.text=\w+ \((.*)\)/.exec(r) || [])[1] || '');
+}
+
+// `dumpsys input_method` 的 SoftInputShowHideHistory → 系統每一次「叫出鍵盤」（時間＋理由）。
+// 輸入法還沒畫出來就被收掉的那種，mInputShown 取樣拍不到，這裡有。
+function imeShowRequests(text) {
+  return [...String(text || '').matchAll(/time=([\d-]+ [\d:.]+)[^\n]*\n\s*reason=(SHOW_\w+)/g)].map((m) => `${m[1]} ${m[2]}`);
+}
+
 // debug APK（`android/` 的 assembleDebug）：applicationId 多 `.debug`，Activity 類別名不變。
 const APK_PKG = 'io.github.abccbaandy.pttchrome.debug';
 const APK_ACTIVITY = `${APK_PKG}/io.github.abccbaandy.pttchrome.MainActivity`;
@@ -160,6 +176,8 @@ function sdkTool(name, env = process.env, platform = process.platform) {
 }
 
 module.exports = {
+  activeNotificationTexts,
+  imeShowRequests,
   ENV_ERROR_TAG,
   AVD_NAME,
   AVD_DEVICE,

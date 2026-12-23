@@ -20,7 +20,7 @@ WebView  https://abccbaandy.github.io/PttChrome/
 | 檔案 | 職責 |
 |---|---|
 | `android/app/src/main/java/.../MainActivity.kt` | WebView 設定、注入、返回鍵、檔案選擇、renderer 被回收時重建 |
-| `.../ConnectionService.kt` | 前景服務＋通知（「中斷連線並關閉」；網頁「登出並關閉 App」共用 `quit()`） |
+| `.../ConnectionService.kt` | 前景服務＋通知（「中斷連線並關閉」；網頁「登出並關閉 App」共用 `quit()`）。收掉之後（`stopped`）不再更新通知：收尾斷線觸發的那一則會晚到，貼上去就沒人收 |
 | `.../LocalWebSocketProxy.kt` | loopback 中繼（session 生命週期） |
 | `.../WsProtocol.kt` | RFC 6455 握手／frame 純邏輯（JVM test 守護） |
 | `.../CredentialBridge.kt` | Credential Manager：get/create password、雲端同步 Google 登入（ID token）／登出 |
@@ -42,9 +42,9 @@ WebView  https://abccbaandy.github.io/PttChrome/
 5. **proxy 路徑帶每次啟動的隨機 token**：127.0.0.1 本機任何 App 都連得到，沒有 token 就能拿它當 Origin 改寫跳板。token 必須完整經過 `siteToWsUrl`（多段路徑）——守護在 `boot_site.test.js`。
 6. **不注入 telnet 指令保活**（demo 的 `IAC DO TIMING-MARK` 已拿掉：PTT 的回應會流進網頁 telnet parser）。保活靠 OkHttp ping。實機若驗出 NAT 逾時再議。
 7. **背景不暫停 WebView**：不呼叫 `onPause()`／`pauseTimers()`；`setRendererPriorityPolicy(IMPORTANT, false)`。
-8. **軟鍵盤不縮 WebView**：insets 只讓系統列／瀏海，IME 高度以 `pttandroid:ime` 事件交給網頁（`mobile_layout.keyboardInset` 的 `hostInset`）。縮 WebView＝layout resize ⇒ 改列數、重送 NAWS（`docs/mobile.md`）。
+8. **軟鍵盤不縮 WebView**：insets 只讓系統列／瀏海，IME 高度以 `pttandroid:ime` 事件交給網頁（`mobile_layout.keyboardInset` 的 `hostInset`）。縮 WebView＝layout resize ⇒ 改列數、重送 NAWS（`docs/mobile.md`）。切出去時的焦點由殼先收起來，見該檔「切出去再回來」。
    系統列由原生 padding 讓掉且 insets `CONSUMED` ⇒ WebView 裡 `env(safe-area-inset-*)` 為 0，網頁的 safe-area 讓位（`App._readSafeInsets`，`index.html` viewport-fit=cover）不會重複。`guess`：未在 APK 實測 env 值。
-9. **新視窗一律轉外部瀏覽器**：`setSupportMultipleWindows(true)`＋`onCreateWindow` 給不掛畫面的暫時 WebView，只取網址就丟。關掉多視窗時 `target=_blank` 會變本頁導航 ⇒ 網頁 `beforeunload` 先跳「離開這個網站？」。網頁端另在 APK 內停用 beforeunload 確認（`src/js/unload_guard.js`，守護 `tests/unit/unload_guard.test.js`）。
+9. **新視窗一律轉外部瀏覽器**：`setSupportMultipleWindows(true)`＋`onCreateWindow` 給不掛畫面的暫時 WebView，只取網址就丟（銷毀走 `root.post`：沒掛畫面的 View 自己的 `post` 不會跑；也要接 `onRenderProcessGone`，它跟主 WebView 共用 renderer，漏接整個 App 會被結束）。關掉多視窗時 `target=_blank` 會變本頁導航 ⇒ 網頁 `beforeunload` 先跳「離開這個網站？」。網頁端另在 APK 內停用 beforeunload 確認（`src/js/unload_guard.js`，守護 `tests/unit/unload_guard.test.js`）。
 10. FGS 型別 `specialUse`（`dataSync` 在 Android 15 起每 24h 限 6h）。不上 Play，無 specialUse 審核問題。
 
 ## APK 內刻意關掉的網頁功能

@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
             restoringRenderer = true
         }
         root = FrameLayout(this)
+        root.defaultFocusHighlightEnabled = false // 會暫時接手焦點（releaseWebViewFocus），不要畫焦點框
         setContentView(root)
         networkWatch.start()
         // 系統列、瀏海讓出來；**軟鍵盤刻意不讓**：鍵盤把 WebView 縮小＝layout resize ⇒ 網頁重算
@@ -207,6 +208,8 @@ class MainActivity : ComponentActivity() {
             //（上傳圖片走 onShowFileChooser，不受影響），關掉。CodeQL websettings-allow-content-access。
             allowContentAccess = false
             allowFileAccess = false
+            // 預設 true：接著實體鍵盤時，每次 requestFocus（restoreWebViewFocus）都會跳到網頁第一個可聚焦的元素。
+            setNeedInitialFocus(false)
             // 不在畫面上時也保留已畫好的 tiles：切背景再回來不必整頁重新 raster（回前景黑畫面）。
             offscreenPreRaster = true
             // 雙指縮放：WebView 預設 builtInZoomControls=false ⇒ 手勢被吞掉，viewport 沒鎖也放不大
@@ -415,7 +418,15 @@ class MainActivity : ComponentActivity() {
                         if (handled || url == null || url.scheme == "about") return
                         handled = true
                         openInExternalBrowser(url)
-                        popup.post { popup.destroy() }
+                        discard()
+                    }
+                    // 不能用 popup.post：它沒掛到畫面上，View.post 會一直排著、永遠不跑 ⇒ 每開一個連結就漏一個 WebView。
+                    private fun discard() = root.post { popup.destroy() }
+                    // 跟主 WebView 共用同一個 renderer：被回收時只要有一個 WebView 沒接，系統就結束整個 App。
+                    override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
+                        handled = true
+                        discard()
+                        return true
                     }
                     override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                         forward(request.url)
@@ -617,6 +628,45 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         captureSnapshot()
+        releaseWebViewFocus()
+    }
+
+    // ---- 切回 App 時鍵盤不可以自己跳出來（docs/mobile.md「切出去再回來」）----
+    // 視窗重新拿到焦點時，有焦點的 View 說自己是文字輸入，系統就自己叫出鍵盤。網頁離開時也會讓輸入框失焦，
+    // 但看不見之後 WebView 不出幀、不回報 ⇒ 說的仍是離開前那個答案。所以離開時先把焦點交給不能打字的 root，
+    // 系統決定完再還給 WebView。鍵盤開著（使用者打字到一半，含接實體鍵盤時的選字列）就不動，由系統還原。
+    private var focusReleased = false
+
+    private fun releaseWebViewFocus() {
+        val wv = webView ?: return
+        // 不是文字輸入就不會引出鍵盤；不去動它，頁面上選著的字才不會被清掉。
+        if (focusReleased || !wv.hasFocus() || !wv.onCheckIsTextEditor()) return
+        val imeOpen = ViewCompat.getRootWindowInsets(root)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        Log.i(TAG, "onPause: imeOpen=$imeOpen")
+        if (imeOpen) return
+        // 不用 clearFocus()：Android 8 與非觸控模式（接著實體鍵盤）下，系統會馬上把焦點再給回 WebView。
+        root.isFocusableInTouchMode = true
+        focusReleased = root.requestFocus()
+    }
+
+    /** 視窗焦點與 onResume 誰先誰後都可能，兩邊都叫它，齊了才還；已經又離開了就留給下一次。 */
+    private fun restoreWebViewFocus() {
+        if (!focusReleased || !hasWindowFocus() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        focusReleased = false
+        webView?.requestFocus()
+        root.isFocusable = false
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // ViewRootImpl 在這個回呼**之後**才把「有焦點的 View 是不是文字輸入」告訴系統 ⇒ 排到它後面再還。
+        if (hasFocus) root.post { restoreWebViewFocus() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // onPause 了但視窗焦點從沒離開（不會有上面那個回呼）。等一下再看：馬上切回來時，視窗焦點可能還沒來得及變。
+        if (focusReleased) root.postDelayed({ restoreWebViewFocus() }, RESTORE_FOCUS_FALLBACK_MS)
     }
 
     override fun onStop() {
@@ -741,6 +791,7 @@ class MainActivity : ComponentActivity() {
         const val TAG = "PttChromeApp"
         /** 快照最多蓋這麼久：出幀回呼沒來也要掀開，不能讓使用者對著舊畫面操作。 */
         const val SNAPSHOT_MAX_MS = 5000L
+        const val RESTORE_FOCUS_FALLBACK_MS = 500L
         /** 載入失敗頁上的原生動作連結（[handleAppLink]）。 */
         const val APP_LINK_SCHEME = "pttchrome-app"
         /** 網頁 history_back_guard.js 的原生返回入口；回傳值經 evaluateJavascript 序列化成字串 "true"／"false"。 */
