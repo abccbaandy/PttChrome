@@ -410,6 +410,7 @@ export function parseComment(text) {
 //   floorCounter:   FloorCounter   (mutated; caller owns its lifetime/reset)
 //   highlightAuthor: bool
 //   articleAuthor:  lower id | null   (原PO)
+//   articleAuthorName: id | null      (原PO，保留大小寫；只拿來顯示)
 //   selfId:         lower id | null   (登入者自己；null ＝不標示，開關由 term_view 決定)
 //   followAuthors:  Set<lower id> | undefined   (關注名單；黑名單優先：被藏的不標)
 //   commentFilter:  lower id | 'type:推' | 'type:噓' | null
@@ -537,7 +538,12 @@ function annotateModernComment(text, ctx) {
     thread.contPrefix = h.contPrefix || null;
   }
   const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid };
-  if (h.opBare) result.opBare = true;
+  if (h.opBare) {
+    result.opBare = true;
+    // 畫面上沒有 id，手機卡片要自己寫 ⇒ 用保留大小寫的那份（userid 是小寫，比對用）。
+    const name = ctx.articleAuthorName;
+    if (name && name.toLowerCase() === h.userid) result.opName = name;
+  }
   if (filtered) result.filtered = true;
   if (!hidden) {
     markAuthorId(result, h.userid, h.idCol, ctx);
