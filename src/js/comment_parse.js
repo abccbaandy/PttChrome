@@ -772,18 +772,39 @@ export function parseArticleTitle(text) {
 
 // term_view 的「目前這篇」事實（作者／看板／標題）每幀怎麼更新。status＝末列的
 // string_util.parseStatusRow 結果。回 {author, board, title} ⇒ 整組覆寫；null ⇒ 沿用。
-// 檔頭只在文章首頁 row 0（pmore 從第 1 行畫起）⇒ 首頁卻沒有檔頭＝沒有檔頭的特殊
-// 文章（進站系統公告、動畫…），必須清空，否則 App Bar 會顯示上一篇的標題。
+// row0／row1＝檔頭那兩列（articleHeaderRow 找的，平常就是第 0、1 列）。檔頭只在文章首頁
+// （pmore 從第 1 行畫起）⇒ 首頁卻沒有檔頭＝沒有檔頭的特殊文章（進站系統公告、動畫…），
+// 必須清空，否則 App Bar 會顯示上一篇的標題。
 const NO_ARTICLE_CONTEXT = Object.freeze({ author: null, board: null, title: null });
+
+// 這一幀是不是文章首頁（檔案的第 1 行在 row 0）。
+function isArticleTop(status) {
+  if (!status) return false;
+  return status.rowIndexStart != null ? status.rowIndexStart === 1 : status.pageIndex === 1;
+}
+
+// 檔頭在第幾列。平常恆為 0；作者用 E 編輯文章時在最前面多留了空行，檔案第一行就不是「作者:」⇒
+// pmore 不格式化檔頭（pmore.c#mf_parseHeaders 只認檔案開頭的 STR_AUTHOR1／2），原樣印在空行
+// 下面：
+//     （空行）
+//     作者: someuser (暱稱) 看板: Test
+//     標題: [閒聊] 標題
+// 只認「首頁、上面全是空行、作者列緊接標題列」；其他（檔頭整個刪掉、上面還有字）回 0，
+// 照沒有檔頭處理。textAt(r)＝第 r 列的文字，rows＝找幾列。
+export function articleHeaderRow(textAt, rows, status) {
+  if (!isArticleTop(status)) return 0;
+  let r = 0;
+  while (r < rows && !(textAt(r) || '').trim()) r++;
+  if (r === 0 || r + 1 >= rows) return 0;
+  return parseArticleHeader(textAt(r)) && parseArticleTitle(textAt(r + 1)) ? r : 0;
+}
 
 export function articleContextFromScreen(row0, row1, status) {
   const header = parseArticleHeader(row0);
   if (header) {
     return { author: header.author, board: header.board, title: parseArticleTitle(row1) };
   }
-  if (!status) return null;
-  const atTop = status.rowIndexStart != null ? status.rowIndexStart === 1 : status.pageIndex === 1;
-  return atTop ? { ...NO_ARTICLE_CONTEXT } : null;
+  return isArticleTop(status) ? { ...NO_ARTICLE_CONTEXT } : null;
 }
 
 // 手機 App Bar 捲過檔頭後的副標（P58）：作者 id（保留大小寫，_articleAuthor 是小寫比對用）

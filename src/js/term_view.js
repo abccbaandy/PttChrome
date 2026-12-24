@@ -14,7 +14,7 @@ import { trailingPx } from './reading_record';
 import { i18n } from './i18n';
 import { setTimer, TRACE } from './util';
 import { textCellWidth, parseStatusRow, statusSignature, normalizePasteText, parseStatusUserid } from './string_util';
-import { rowToText, articleContextFromScreen, articleBylineFromScreen, findPageOverlap, resolvePageOverlap, decideAccumulateBranch, classifyPageTransition, isShortPageGrowth, decideReverseBranch, resolveJoinOverlap, locateScreenInPage, pageArticleNums, isPinnedListRow, parseListArticleNumLoose, hasServerCursorMark, COMMENT_TYPE_FILTER_PREFIX, FilterChipCounter, userIdAsWritten } from './comment_parse';
+import { rowToText, articleHeaderRow, articleContextFromScreen, articleBylineFromScreen, findPageOverlap, resolvePageOverlap, decideAccumulateBranch, classifyPageTransition, isShortPageGrowth, decideReverseBranch, resolveJoinOverlap, locateScreenInPage, pageArticleNums, isPinnedListRow, parseListArticleNumLoose, hasServerCursorMark, COMMENT_TYPE_FILTER_PREFIX, FilterChipCounter, userIdAsWritten } from './comment_parse';
 import { mergeListPage, flattenListBuffer, evictListBuffer, listGrowthDir, listNumRange, isHiddenListRow, pinnedRowKey, MAX_LIST_ROWS, MAX_LIST_TOTAL_ROWS, isLastReadStyledListRow, normalizeLastReadListRow, paintLastReadListRow, subjectOfListRow } from './list_session';
 import { labelListCursor, pruneListToSegment, LIST_HEADER_ROWS } from './list_window';
 import { BRD_HEADER_ROWS, boardListRowNums, classifyBoardListScreen } from './board_list_parse';
@@ -894,15 +894,15 @@ TermView.prototype = {
       // header row (a later page) → keep both across page-downs.
       // 標題（第二列）是手機 App Bar 用的（mobile_app_bar.js）。沒有檔頭的文章首頁
       // （系統公告）⇒ 清空，見 comment_parse.articleContextFromScreen。
-      var ctx = articleContextFromScreen(
-        rowToText(lines[0]),
-        lines[1] ? rowToText(lines[1]) : '',
-        parseStatusRow(rowToText(lines[rows - 1])));
+      // 檔頭不一定在第 0 列：編輯過的文章前面可能多了空行（comment_parse.articleHeaderRow）。
+      var status = parseStatusRow(rowToText(lines[rows - 1]));
+      var textAt = (r) => (lines[r] ? rowToText(lines[r]) : '');
+      var head = articleHeaderRow(textAt, rows - 1, status);
+      var ctx = articleContextFromScreen(textAt(head), textAt(head + 1), status);
       if (ctx) {
         this._setArticleContext(ctx);
         // 檔頭列 ⇒ 作者＋時間；沒有檔頭的首頁（ctx 是清空）⇒ null。
-        this._articleByline = articleBylineFromScreen(
-          rowToText(lines[0]), lines[2] ? rowToText(lines[2]) : '');
+        this._articleByline = articleBylineFromScreen(textAt(head), textAt(head + 2));
       }
     } else {
       // Leaving the article clears any pusher highlight selection. 只設欄位就好：
