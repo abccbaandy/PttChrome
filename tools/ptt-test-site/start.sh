@@ -55,7 +55,8 @@ EOF
 } >"$P/pttbbs.conf"
 
 step "編譯（log：$LOG）"
-cp "$HERE/seed.c" "$P/util/ptt_test_seed.c"
+# upstream 的 .c 一律是 Big5（mk/clang_src.py 會擋 UTF-8）。
+iconv -f UTF-8 -t BIG5 "$HERE/seed.c" >"$P/util/ptt_test_seed.c"
 EXT_CFLAGS='-Wno-error -Wno-error=implicit-function-declaration'
 export EXT_CFLAGS
 # upstream 的平行相依偶有漏寫（同 tools/ptt-src-screens/generate.sh）⇒ 失敗就再跑一次。

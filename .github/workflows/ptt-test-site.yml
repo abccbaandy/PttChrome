@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ runner.temp }}/pttbbs/service/go.mod
-          cache: false
+          cache-dependency-path: ${{ runner.temp }}/pttbbs/service/go.sum
       # 測試帳號的密碼每次隨機產生，只活在這個 runner 上。
       - name: Start the test site
         run: |

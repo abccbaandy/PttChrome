@@ -2,7 +2,7 @@
 //
 // 為什麼要自己寫一支：upstream 的註冊流程要收信箱驗證碼，initbbs 也不建可以發文的一般看板。
 // 這裡走的是 upstream 自己的 API（bof_*），不直接寫 .PASSWDS／.BRD。
-// 中文一律由參數帶進來（Big5），本檔維持 ASCII ⇒ 不受 upstream 的 Big5 編譯設定影響。
+// 畫面上的中文一律由參數帶進來（Big5），字串常數維持 ASCII。start.sh 會把本檔轉成 Big5 再編。
 //
 //   ptt_test_seed user  <id> <password> <nickname>
 //   ptt_test_seed board <name> <class> <title> [score]
