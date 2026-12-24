@@ -284,6 +284,8 @@ function listEdgeRegion(row, col, rows, cols, bodyTop, bodyBottom) {
 //                  列表、看板列表或信件列表）。只有 lineEmpty 的列會看它；不傳＝空列一律 NONE。
 //   mailHeaderRow  信件列表（pageState 1，term_buf.mailListHeaderRow）的欄位標題列；不是
 //                  信件列表＝-1／不傳。只有它下面、狀態列上面的非空列（lineEmpty）是信件。
+//   touch          手機版面。左側退出帶不成立：手機沒有指標、也看不到提示帶，點列表的編號或文章的行首就離開
+//                  是意外；離開用按鍵列的「←」或系統返回。邊緣翻頁區照舊（設定裡寫明、可以關）。
 //   inputPrompt    PTT 開著 vgetstring 輸入框（buf.isCursorOnInputField()）
 //   dismiss        這一幀有沒有滑鼠關得掉的框（screen_dismiss.resolveDismiss 的
 //                  結果，null ＝沒有）。**優先於 inputPrompt**，見下方。
@@ -358,7 +360,8 @@ export function resolveMouseRegion(input) {
     !!o.edgePaging && (o.pageState !== PAGE_STATE.MENU || !!o.boardList);
 
   // 這一格是空列上的左側退出帶（emptyRowExit 說明見上）。
-  const blankExit = !!o.emptyRowExit && col >= 0 && col < EXIT_COL_END;
+  const onExitBand = !o.touch && col >= 0 && col < EXIT_COL_END;
+  const blankExit = !!o.emptyRowExit && onExitBand;
 
   switch (o.pageState) {
     // 2 = 文章列表（setPageState 產生）；4 = LIST 變體（setPageState 不產生，
@@ -379,7 +382,7 @@ export function resolveMouseRegion(input) {
       // 「哪一欄算內容」的問題，與文章一致。
       // 放在**列範圍檢查之後**是刻意的：header／footer 那幾列現在有
       // 功能鍵按鈕，不該同時是退出區，這樣「提示帶亮＝點得下去」的合約才成立。
-      if (col >= 0 && col < EXIT_COL_END) {
+      if (onExitBand) {
         return {
           action: ACT_EXIT,
           row: -1,
@@ -421,7 +424,7 @@ export function resolveMouseRegion(input) {
       // 空列的左側退出帶同 case 2/4（← 不看游標停在哪一封）。
       if (o.mailHeaderRow >= 0 && (row <= o.mailHeaderRow || (o.lineEmpty && !blankExit))) return NONE;
       // 同 case 2/4：左 7 欄恆為退出，不看點擊範圍設定。
-      if (col >= 0 && col < EXIT_COL_END) {
+      if (onExitBand) {
         return {
           action: ACT_EXIT,
           row: -1,
@@ -470,7 +473,7 @@ export function resolveMouseRegion(input) {
       // **左側退出帶優先於底列 End**（與改版前的 row 23 特例不同，刻意的）：
       // #exitHintBand 是整片高度的一條帶子，讓 End 吃掉它最底下那一格的話，帶子會
       // 在那裡亮著卻送出別的鍵 —— affordance 說謊正是當初這些區域被移除的原因。
-      if (col >= 0 && col < EXIT_COL_END) {
+      if (onExitBand) {
         return {
           action: ACT_EXIT_ARTICLE,
           row: -1,

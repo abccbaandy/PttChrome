@@ -3,11 +3,10 @@ import rules from "../e2e/helpers/walk_rules";
 const {
   judgeClick,
   defaultYes,
-  knownClick,
   waitsAnyKey,
   tapTarget,
   judgeTap,
-  knownTap,
+  edgePagingTap,
   judgeButtonLayout,
   stepBackKey,
   judgeKey,
@@ -97,15 +96,12 @@ describe("手機輕點", () => {
   });
 });
 
-test("已知的問題只放過空看板列表的說明列、原樣列表邊緣送的單一移動鍵", () => {
-  const empty = "          --- 空目錄，請按 a 新增或用 y 列出全部看板後按 z 增刪 ---";
-  expect(knownClick({ rowText: empty, sends: [] })).toBeTruthy();
-  expect(knownClick({ rowText: empty, sends: ["\r"] })).toBeNull();
-  expect(knownClick({ rowText: ">     1   Test         測試 ◎測試專用看板", sends: [] })).toBeNull();
-  const known = (o) => knownTap({ grid: true, question: null, sends: ["\x1b[D"], ...o });
-  expect(known({})).toBeTruthy();
-  expect(known({ sends: ["\x1b[4~"] })).toBeTruthy();
-  for (const o of [{ grid: false }, { question: "標題：" }, { sends: ["\r"] }, { sends: ["\x1b[D", "\r"] }]) expect(known(o)).toBeNull();
+test("手機原樣列表的邊緣只放過翻頁、跳頭尾；離開、開文章照樣是問題", () => {
+  const paging = (o) => edgePagingTap({ grid: true, question: null, sends: ["\x1b[4~"], ...o });
+  expect(paging({})).toBeTruthy();
+  expect(paging({ sends: ["\x1b[6~"] })).toBeTruthy();
+  for (const o of [{ grid: false }, { question: "標題：" }, { sends: ["\r"] }, { sends: ["\x1b[D"] }, { sends: ["\x1b[4~", "\r"] }])
+    expect(paging(o)).toBeNull();
 });
 
 test("按鈕版面：超出畫面、被蓋住、疊在一起各報一筆；貼邊不算", () => {

@@ -2655,7 +2655,8 @@ TermView.prototype = {
     var cards = !!this.listCards;
     var onBlankRow = hover < 0 && idx >= 0 &&
       screenRow >= ls.headerRows() && screenRow < this.buf.rows - 1;
-    var onExitBand = !cards && (hover >= 0 || onBlankRow) && col >= 0 && col < EXIT_COL_END;
+    // 手機的原樣列表同理沒有退出帶（mouse_regions 的 touch）。
+    var onExitBand = !cards && !(this.bbscore && this.bbscore.mobile) && (hover >= 0 || onBlankRow) && col >= 0 && col < EXIT_COL_END;
     // 邊緣翻頁區。**吃螢幕列號而不是序列列號**（見 listEdgeRegion 的說明）：
     // 列表好讀的視窗與原生 24 列同版面（header 3 列／body／footer），所以逐格套用
     // 原生列表那張表就對了，不必另寫一份判斷。

@@ -67,11 +67,6 @@ function judgeClick({ cursor, link, question, sends, reacted, atEdge }) {
   return null;
 }
 
-// 已知、還沒修的（電腦版）：空的看板列表那一列說明字（board.c：「--- 空目錄，請按 a 新增…」）指標是手指，
-// 點了什麼都不做。修好之後把這一條拿掉。回原因或 null。
-const knownClick = ({ rowText, sends }) =>
-  !sends.length && /^\s*--- 空目錄/.test(rowText) ? '空的看板列表：說明那一列指標是手指，點了什麼都不做' : null;
-
 // ---- 手機（沒有指標可看，「能不能點」從看得到的東西判斷）----
 
 // 80 欄原樣畫面上的一列是不是看起來能點的項目：編號（文章、看板、信件列表）或「(X)名稱」（選單）。
@@ -107,11 +102,11 @@ function judgeTap({ target, question, anyKey, sends, reacted }) {
   return `輕點空白處，卻送出 ${JSON.stringify(sent)}`;
 }
 
-// 已知、還沒修的：手機上沒有換成卡片的 80 欄原樣列表，沿用電腦版的左側離開帶與邊緣翻頁（mouse_regions.js），
-// 但手機沒有指標、也沒有提示帶，看不出點那裡會離開。修好之後把這一條拿掉。回原因或 null。
-const knownTap = ({ grid, question, sends }) =>
-  grid && question == null && sends.length === 1 && /^\x1b\[(D|1~|4~|5~|6~)$/.test(sends[0])
-    ? '原樣列表的邊緣：電腦版的離開帶、翻頁區在手機上照樣有作用'
+// 手機上沒有換成卡片的 80 欄原樣列表，點邊緣是翻頁、跳頭尾：設定「邊緣翻頁區」寫明的功能（可以關），不是偷送鍵。
+// 左邊離開（←）不算在內：手機沒有指標、沒有提示帶，看不出點那裡會離開。回原因或 null。
+const edgePagingTap = ({ grid, question, sends }) =>
+  grid && question == null && sends.length === 1 && /^\x1b\[(1~|4~|5~|6~)$/.test(sends[0])
+    ? '原樣列表的邊緣翻頁區'
     : null;
 
 /**
@@ -207,12 +202,11 @@ module.exports = {
   limitsOf,
   judgeClick,
   looksClickable,
-  knownClick,
   defaultYes,
   waitsAnyKey,
   tapTarget,
   judgeTap,
-  knownTap,
+  edgePagingTap,
   judgeButtonLayout,
   deadKeyReason,
   stepBackKey,

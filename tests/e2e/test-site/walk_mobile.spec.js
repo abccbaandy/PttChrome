@@ -4,7 +4,7 @@
 //   - 底部工具列與上方列的按鈕不互相蓋住、不超出畫面，按了有反應。會離站、發文、刪除的只走到詢問框，不按完。
 // 判準在 helpers/walk_rules.js；沒有滑鼠指標可看，「能不能點」從看得到的東西判斷。
 const { test, devices } = require('@playwright/test');
-const { tapTarget, judgeTap, knownTap, judgeButtonLayout, waitsAnyKey } = require('../helpers/walk_rules');
+const { tapTarget, judgeTap, edgePagingTap, judgeButtonLayout, waitsAnyKey } = require('../helpers/walk_rules');
 const { tapAt } = require('../helpers/real_input');
 const { bottomOverlayViolations } = require('../helpers/overlay_guard');
 const { createWalk, mainMenu, lastRow } = require('../helpers/walk_driver');
@@ -111,9 +111,8 @@ test(`${TITLE}：輕點空白不偷送鍵、按鈕點得到有反應、不替你
         const at = `輕點 ${Math.round(x)},${Math.round(y)}${target ? ` ${target}` : ''}`;
         const hit = await tapAndJudge(x, y, target);
         if (target || hit.sent.length) report.tapped.push(`${target || '空白'}→${JSON.stringify(hit.sent.join(''))}`);
-        const known = hit.problem && !target && knownTap({ grid: under.grid, question: now.question, sends: hit.sent });
-        if (known) console.log(`### 已知 ${path}（${at}）：${hit.problem}；${known}`);
-        else if (hit.problem) await retry(path, at, first, reopen, () => tapAndJudge(x, y, target), hit);
+        const paging = hit.problem && !target && edgePagingTap({ grid: under.grid, question: now.question, sends: hit.sent });
+        if (hit.problem && !paging) await retry(path, at, first, reopen, () => tapAndJudge(x, y, target), hit);
         if (hit.changed || hit.sent.length || hit.problem || target) {
           if (w.timeUp()) return;
           await reopen();
