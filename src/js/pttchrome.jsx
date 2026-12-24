@@ -13,7 +13,8 @@ import { AidNavigation } from './aid_navigation';
 import { needsAidBoardChoice } from './aid_board_choice';
 import { ScreenRefresh } from './screen_refresh';
 import { ReadingRecord } from './reading_record';
-import { ReconnectResume, isResumeToastTarget } from './reconnect_resume';
+import { ReconnectResume, isResumeToastTarget, kickedForSearchFlood } from './reconnect_resume';
+import { NetworkReconnect } from './network_reconnect';
 import { UnreadJump } from './unread_jump';
 import { MarkAllRead } from './mark_all_read';
 import { BoardMarkRead } from './board_mark_read';
@@ -50,7 +51,12 @@ import { functionKeyClickPlan, LEFT_ARROW } from './function_key_plan';
 import { serializedOpHint, disconnectedNow } from './serialized_op_gate';
 import { beginInFlight, endInFlight } from './article_search';
 import { HINT_ERROR } from './status_hint';
-import { decideKeepAlive, KEEP_ALIVE_TIMEOUT_MS } from './keep_alive';
+import {
+  decideKeepAlive,
+  KEEP_ALIVE_TIMEOUT_MS,
+  NETWORK_PROBE_TIMEOUT_MS,
+  NETWORK_RECHECK_MS,
+} from './keep_alive';
 import * as wire from './wire_send';
 import { WIRE_SOURCE } from './wire_send';
 import { isPushKey, pushGateFacts, shouldInterceptPushKey } from './long_push_gate';
@@ -108,7 +114,7 @@ import { setListenerErrorPolicy, runIsolated, reportIsolatedError } from './even
 import { installPageErrorLog } from './page_error_log';
 import { unescapeStr, b2u, parseWaterball, normalizeCopyText } from './string_util';
 import { defaultSite, proxySiteFromPrefs, setTimer } from './util';
-import { isAndroidApp, androidImeInset, onAndroidIme, quitAndroidApp, androidCanSetProtocol, androidSetProtocol, watchAndroidMeteredNetwork } from './android_bridge';
+import { isAndroidApp, androidImeInset, onAndroidIme, quitAndroidApp, androidCanSetProtocol, androidSetProtocol, watchAndroidMeteredNetwork, onAndroidNetworkChange } from './android_bridge';
 import { setNetworkMetered, setTapToLoadEnabled } from './image_load_gate';
 import { setVideoThumbFirst } from './video_facade';
 import { setLinkPreviewCard } from './link_card';
@@ -296,6 +302,8 @@ export const App = function() {
   // 斷線重連後回到原處（閱讀紀錄）。**要建在 deepLinkController 之後**：兩者都在
   // 登入後的主功能表 settle 出發，deep link 的監聽要先跑（使用者剛給的連結優先）。
   this.reconnectResume = new ReconnectResume(this, this.view, this.buf);
+  // 換網路造成的斷線自動重連（Android App）。
+  this.networkReconnect = new NetworkReconnect();
   this.autoLogin = new AutoLogin(this);
   // 圖片上傳（urusai）：拖放／貼上截圖／右鍵選單 → 上傳 → 網址送進推文列或編輯器。
   // 自己綁 window 的 drag* 事件；右鍵選單透過 this.imageUpload 呼叫它。
@@ -326,8 +334,8 @@ export const App = function() {
   //new pref - start
   // 單位是毫秒（pref 存秒，onValuesPrefChange 乘 1000）；對應 DEFAULT_PREFS.antiIdleTime。
   this.antiIdleTime = 180 * 1000;
-  // 送出 keep-alive probe 的時間；null＝沒有待回應的 probe（見 antiIdle）。
-  this._keepAliveProbeAt = null;
+  // 待回應的 probe（見 antiIdle）與換網路的重查。
+  resetLineCheck(this);
   //new pref - end
 
   // for picPreview
@@ -559,6 +567,9 @@ export const App = function() {
   if (isAndroidApp()) onAndroidIme(() => this._onVisualViewport());
   // Android APK：行動數據／計費網路 ⇒ 好讀改成點了才開圖（js/image_load_gate.js）。
   watchAndroidMeteredNetwork(setNetworkMetered);
+  // Android APK：換了網路 ⇒ 立刻檢查連線，斷了就自動重連（network_reconnect.js）。
+  onAndroidNetworkChange(() => this.onNetworkChange());
+  document.addEventListener('visibilitychange', () => this.networkReconnect.noteVisible());
   this._keyboardOnReturn = installKeyboardOnReturn(this);
   this.applyMobileLayout();
 };
@@ -606,6 +617,7 @@ App.prototype.connect = function(url) {
     // 載體回報的斷線原因（SSH 載體的 relay／tcp／hostkey…，或位址開不了的 address），onClose 填。
     closeReason: null
   };
+  this.networkReconnect?.noteConnect();
   this._attachConn(new TelnetConnection(transport));
 };
 
@@ -699,7 +711,7 @@ App.prototype.onConnect = function() {
   this.connectState = 1;
   if (this.connectedUrl) this.connectedUrl.opened = true;
   this.updateTabIcon('connect');
-  this._keepAliveProbeAt = null;
+  resetLineCheck(this);
   var self = this;
   this.timerEverySec = setTimer(true, function() {
     self.antiIdle();
@@ -748,8 +760,8 @@ App.prototype.onClose = function(e) {
   // 本頁的自動登入停手，斷線提示講清楚規則。要在下面的 reset 之前讀畫面。
   // 只認登入途中（這條連線還沒到過主功能表）：登入後畫面可能是引用那段字的文章。上一條連線
   // 留下的畫面也不算（loginBlockSeen）。
-  const loginBlocked =
-    !this.reconnectResume.loggedInThisConnection() && this.autoLogin.loginBlockSeen();
+  const loggedInBeforeClose = this.reconnectResume.loggedInThisConnection();
+  const loginBlocked = !loggedInBeforeClose && this.autoLogin.loginBlockSeen();
   if (loginBlocked) this.autoLogin.suspend();
   this.autoLogin?.noteClosed();
   if (this.timerEverySec) {
@@ -793,7 +805,7 @@ App.prototype.onClose = function(e) {
 
   iso('mbTimer', () => this.cancelMbTimer());
 
-  this._keepAliveProbeAt = null;
+  resetLineCheck(this);
 
   // 連線失敗診斷：直連從未 open ⇒ 經 proxy 探測，分辨「Origin 偽裝沒設好」與
   // 「PTT 連不上」；前者再問要不要一鍵改走 proxy。另外給「改用另一個協議」（docs/ssh.md）。
@@ -841,6 +853,19 @@ App.prototype.onClose = function(e) {
     this.updateTabIcon('disconnect');
     return;
   }
+  // 換網路造成的斷線：自動重連一次，不畫提示（network_reconnect.js）。現在不能連（還沒有新網路、
+  // App 在背景）就照樣畫提示，等時機到了收掉提示再連。
+  this.updateTabIcon('disconnect');
+  const reconnected = this.networkReconnect?.noteClose({
+    eligible: failed.opened && !loginBlocked && !notices.length &&
+      loggedInBeforeClose && !kickedForSearchFlood(this.buf),
+    reconnect: () => {
+      this.debugRecorder?.log('network.reconnect');
+      onDismiss();
+      this.view.flashListHint(i18n('networkReconnecting'), 5000);
+    }
+  });
+  if (reconnected) return;
   // Android APK 的連線永遠是原生本機 proxy：「Origin 沒設好 → 改走 proxy」這條
   // 診斷在那裡不成立（adviseConnectFailure 的 android 分支不探測），只剩「改用另一個協議」
   //（新版 APK 才有，androidCanSetProtocol）。被 PTT 封鎖時不診斷、不給任何建議。
@@ -848,7 +873,6 @@ App.prototype.onClose = function(e) {
     onDismiss={onDismiss} diagnose={loginBlocked ? undefined : diagnose}
     onEnableProxy={onEnableProxy} onSwitchProtocol={onSwitchProtocol}
     loginBlocked={loginBlocked} notices={notices} isModalOpen={isModalOpen} /></MantineRoot>);
-  this.updateTabIcon('disconnect');
 };
 
 // 連線失敗提示的「是，開啟 Proxy 並重連」：與設定頁同一條持久化管線
@@ -1763,6 +1787,14 @@ App.prototype.setTermSize = function(cols, rows) {
   }
 };
 
+// 檢查連線的狀態是 per-connection 的：連上、斷線都歸零。
+function resetLineCheck(app) {
+  app._keepAliveProbeAt = null;
+  app._keepAliveProbeTimeout = KEEP_ALIVE_TIMEOUT_MS;
+  app._keepAliveProbeTicks = 0;
+  app._lineRecheckAt = null;
+}
+
 // 防閒置／連線保持（每秒一次，onConnect 的 timerEverySec）。送的是 IAC DO
 // TIMING-MARK，在 server 的 telnet 層就被吃掉、不進 vkey ⇒ 插在 AID 跳文／長推文
 // 這類序列化操作中間也不會變成按鍵，不需要守門。決策與半開斷線判定見 keep_alive.js。
@@ -1772,21 +1804,41 @@ App.prototype.antiIdle = function() {
   var decision = decideKeepAlive({
     now: now,
     intervalMs: this.antiIdleTime,
-    timeoutMs: KEEP_ALIVE_TIMEOUT_MS,
     lastSendAt: this.conn.lastSendAt,
     lastRecvAt: this.conn.lastRecvAt,
+    unansweredSince: this.conn.unansweredSince,
+    recheckAt: this._lineRecheckAt,
+    timeoutMs: this._keepAliveProbeTimeout,
+    probeTicks: ++this._keepAliveProbeTicks,
     probeAt: this._keepAliveProbeAt
   });
   if (decision.action === 'probe') {
-    wire.sendKeepAliveProbe(this.conn);
-    this._keepAliveProbeAt = now;
-    this.debugRecorder?.log('keepAlive.probe');
+    if (decision.recheck) this._lineRecheckAt = null;
+    this._sendLineProbe(decision.recheck ? NETWORK_PROBE_TIMEOUT_MS : KEEP_ALIVE_TIMEOUT_MS);
   } else if (decision.action === 'dead') {
     console.info('pttchrome keep-alive: no response, closing');
     this.debugRecorder?.log('keepAlive.dead', { probeAt: this._keepAliveProbeAt });
     // abort 會同步 dispatch close → onClose（斷線提示、重連入口）。
     this.conn.abort();
   }
+};
+
+App.prototype._sendLineProbe = function(timeoutMs) {
+  wire.sendKeepAliveProbe(this.conn);
+  this._keepAliveProbeAt = Date.now();
+  this._keepAliveProbeTimeout = timeoutMs;
+  this._keepAliveProbeTicks = 0;
+  this.debugRecorder?.log('keepAlive.probe', { timeoutMs: timeoutMs });
+};
+
+// Android App 換了網路：連著就立刻 probe（只等幾秒），過一會再查一次；已經斷了就看要不要重連。
+App.prototype.onNetworkChange = function() {
+  this.debugRecorder?.log('network.change');
+  this.networkReconnect.noteNetworkChange();
+  // 防閒置設 0＝不准自己送檢查封包。
+  if (this.connectState != 1 || !this.conn || !(this.antiIdleTime > 0)) return;
+  this._sendLineProbe(NETWORK_PROBE_TIMEOUT_MS);
+  this._lineRecheckAt = Date.now() + NETWORK_RECHECK_MS;
 };
 
 App.prototype.updateTabIcon = function(aStatus) {

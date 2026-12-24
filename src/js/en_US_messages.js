@@ -3215,7 +3215,10 @@ export const en_US = {
 
   // tooltips
   "tooltip_antiIdleTime": {
-    "message": "When no key has been sent for this long, send a keep-alive packet that does not affect the screen, so routers / mobile networks do not drop the idle connection. No response within 30 seconds is treated as disconnected. Default: 180 seconds. Input 0 to disable."
+    "message": "When no key has been sent for this long, send a keep-alive packet that does not affect the screen, so routers / mobile networks do not drop the idle connection. No response within 30 seconds is treated as disconnected. One is also sent when a key gets no response for 30 seconds, or when the Android app switches networks. Default: 180 seconds. Input 0 to disable."
+  },
+  "networkReconnecting": {
+    "message": "Network changed and the connection dropped. Reconnecting…"
   },
   "tooltip_fontFace": {
     "message": "Separate each font with a comma, start with the desired font and end with a generic font."

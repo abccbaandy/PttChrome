@@ -13,9 +13,14 @@ import android.util.Log
  *（bridge 'networkState'＋事件 'pttandroid:network'，網頁端 src/js/image_load_gate.js）。
  *
  * 判準見 [isMeteredNetwork]。回呼在主執行緒（建構時給的 Handler），[onChange] 只在值真的變了才叫。
+ * [onSwitch]：預設網路換成另一個（[NetworkSwitch]），不管計不計費；網頁據此立刻檢查連線。
  * 生命週期跟 Activity：onCreate [start]、onDestroy [stop]。
  */
-class NetworkWatch(context: Context, private val onChange: (Boolean) -> Unit) {
+class NetworkWatch(
+    context: Context,
+    private val onSwitch: () -> Unit = {},
+    private val onChange: (Boolean) -> Unit,
+) {
     private val cm = context.getSystemService(ConnectivityManager::class.java)
 
     /** 目前的判定；還沒拿到任何回報時同步問一次系統。 */
@@ -24,8 +29,12 @@ class NetworkWatch(context: Context, private val onChange: (Boolean) -> Unit) {
         private set
 
     private var registered = false
+    private val switch = NetworkSwitch<Network>()
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            if (switch.available(network)) onSwitch()
+        }
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
             update(isMeteredNetwork(
                 cellular = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
@@ -73,6 +82,20 @@ class NetworkWatch(context: Context, private val onChange: (Boolean) -> Unit) {
 
     private companion object {
         const val TAG = "PttNetworkWatch"
+    }
+}
+
+/**
+ * 預設網路是不是換了。註冊當下系統會先報一次目前的網路：那次不算。斷網（onLost）不清記錄，
+ * 所以「斷網 → 又有網路」也算換（重新連上的是新的 Network 物件，舊連線已經死了）。
+ */
+class NetworkSwitch<T : Any> {
+    private var last: T? = null
+
+    fun available(network: T): Boolean {
+        val changed = last != null && last != network
+        last = network
+        return changed
     }
 }
 
