@@ -15,6 +15,7 @@ on:
       - ".github/workflows/ptt-test-site.yml"
       - "tools/ptt-test-site/**"
       - "tests/e2e/test-site/**"
+      - "tests/e2e/helpers/walk_*.js"
 
 permissions:
   contents: read
@@ -24,15 +25,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # 每一格各自架一站、平行跑（用的是同一個帳號，擠在一站會互相影響）。
   test-site:
+    name: test-site (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # 「走遍」那幾格的 grep 是測試標題，要跟 tests/e2e/helpers/walk_rules.js 的 LIMITS 一致
+        # （tests/unit/ptt_test_site.test.js 守）；其餘的 spec 都在「功能」。
+        include:
+          - { name: 功能, key: features, args: --grep-invert 走遍 }
+          - { name: 電腦-看板, key: board, args: --grep 走遍每個畫面（看板） }
+          - { name: 電腦-選單, key: menus, args: --grep 走遍每個畫面（選單） }
+          - { name: 手機, key: mobile, args: --grep 走遍手機畫面 }
+          - { name: 按鍵, key: keys, args: --grep 走遍常用按鍵 }
     # 直接跑在 runner 上（不進 Playwright image）：要 clang 與 Go 編 upstream，瀏覽器用 runner 內建的 Chrome。
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     env:
       PTT_TEST_SITE_PORT: "3000"
       PTT_TEST_CHANNEL: chrome
       PTT_TEST_HOME: /tmp/ptt-test-site
       PTT_USER: e2ealice
+      # PR 走短版，每天的排程與手動跑走完整版（時間上限與至少幾個畫面見 walk_rules.js 的 LIMITS）。
+      PTT_TEST_WALK: ${{ github.event_name == 'pull_request' && 'pr' || 'full' }}
+      CCACHE_DIR: /tmp/ccache
+      CCACHE_MAXSIZE: 200M
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -45,18 +63,29 @@ jobs:
           cache: yarn
       - run: yarn install --immutable
       # runner 沒有中文字型，截圖會整片方框。
-      - name: Install a CJK font
+      - name: Install a CJK font and ccache
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends fonts-wqy-microhei >/dev/null
+          sudo apt-get install -y -qq --no-install-recommends fonts-wqy-microhei ccache >/dev/null
       - name: Clone upstream pttbbs (main HEAD)
         run: |
           git clone --depth 1 https://github.com/ptt/pttbbs.git "$RUNNER_TEMP/pttbbs"
           git -C "$RUNNER_TEMP/pttbbs" log -1 --format='upstream: %h %cd %s' --date=iso
+          echo "UPSTREAM=$(git -C "$RUNNER_TEMP/pttbbs" rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ runner.temp }}/pttbbs/service/go.mod
-          cache-dependency-path: ${{ runner.temp }}/pttbbs/service/go.sum
+          cache: false # 它的 key 只看 go.sum，upstream 改了程式也不會重存；下一步自己存
+      # 編 upstream 佔每一格的大半（多半是 Go 的服務）。它的 makefile 看到 ccache 就會用；每個 upstream 版本
+      # 存一份，沒有就用最近的。
+      - uses: actions/cache@v6
+        with:
+          path: |
+            /tmp/ccache
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ptt-test-site-build-${{ env.UPSTREAM }}-${{ hashFiles('tools/ptt-test-site/**') }}
+          restore-keys: ptt-test-site-build-
       # 測試帳號的密碼每次隨機產生，只活在這個 runner 上。
       - name: Start the test site
         run: |
@@ -65,7 +94,7 @@ jobs:
           echo "PTT_PASS=$pass" >> "$GITHUB_ENV"
           PTT_TEST_PASS=$pass sh tools/ptt-test-site/start.sh "$RUNNER_TEMP/pttbbs" "$PTT_TEST_SITE_PORT"
       - name: Test-site E2E
-        run: node node_modules/@playwright/test/cli.js test --project=test-site
+        run: node node_modules/@playwright/test/cli.js test --project=test-site ${{ matrix.args }}
       # 雲端 session 下載不到 artifact，只讀得到 job log ⇒ 截圖也印成 base64。
       - name: Screenshots
         if: always()
@@ -83,11 +112,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: ptt-test-site
+          name: ptt-test-site-${{ matrix.key }}
           path: test-results/
           retention-days: 14
 
-  # 只有 dev 的 schedule 紅才寫 issue；PR 與手動跑的看 run 本身。
+  # 任何一格紅都算（needs 的 result 是整組 matrix 的），只開一張。只有 dev 的 schedule 紅才寫 issue；PR 與手動跑的看 run 本身。
   report:
     needs: test-site
     if: ${{ !cancelled() && needs.test-site.result == 'failure' && github.event_name == 'schedule' && github.ref == 'refs/heads/dev' }}
@@ -103,7 +132,7 @@ jobs:
         run: |
           title="PTT 測試站檢查失敗"
           body="每天用 upstream HEAD 架的測試站，這一輪沒過：$RUN_URL
-          先看紅在哪一步：「Start the test site」＝upstream 編不過或開不了站；「Test-site E2E」＝網頁連上去操作失敗（log 裡有每一步的畫面文字與截圖）。說明：docs/ptt-test-site.md"
+          先看紅的是哪一格（功能／電腦／手機／按鍵），再看紅在哪一步：「Start the test site」＝upstream 編不過或開不了站；「Test-site E2E」＝網頁連上去操作失敗（log 裡有每一步的畫面文字與截圖）。說明：docs/ptt-test-site.md"
           n=$(gh issue list --state open --label ptt-test-site --json number --jq '.[0].number // empty')
           if [ -n "$n" ]; then
             gh issue comment "$n" --body "$body"

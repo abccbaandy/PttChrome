@@ -1,6 +1,18 @@
 // 測試站「走遍每個畫面」的判準（tests/e2e/helpers/walk_rules.js）。
 import rules from "../e2e/helpers/walk_rules";
-const { judgeClick, defaultYes } = rules;
+const {
+  judgeClick,
+  defaultYes,
+  waitsAnyKey,
+  tapTarget,
+  judgeTap,
+  knownTap,
+  judgeButtonLayout,
+  stepBackKey,
+  judgeKey,
+  deadKeyReason,
+  recognizeScreen,
+} = rules;
 
 const click = ({ sent, ...o }) =>
   judgeClick({ cursor: "auto", link: null, question: null, sends: sent ? [sent] : [], reacted: false, ...o });
@@ -16,6 +28,11 @@ test("看起來能點的：送了鍵或畫面有變都算有反應，都沒有�
   expect(click({ cursor: 'url("x.png") 0 6, auto', reacted: true })).toBeNull();
   expect(click({ cursor: "pointer" })).toContain("沒反應");
   expect(click({ link: "(y)回應" })).toContain("(y)回應");
+  // 翻頁、頭尾的箭頭：已經在頭／尾就不會動，不算問題；反方向的還是要動。
+  const arrow = (name, atEdge) => click({ cursor: `url("http://localhost:8080/src/cursor/${name}.png") 0 6, auto`, atEdge });
+  expect([arrow("pageup", "top"), arrow("home", "both"), arrow("pagedown", "bottom"), arrow("end", "both")]).toEqual([null, null, null, null]);
+  expect(arrow("pagedown", "top")).toContain("沒反應");
+  expect(arrow("back", "both")).toContain("沒反應");
 });
 
 test("PTT 在問的時候：可以取消，不可以替使用者回答", () => {
@@ -35,4 +52,104 @@ test("PTT 在問的時候：可以取消，不可以替使用者回答", () => {
 
 test("預設答案：方括號、圓括號裡大寫的那個", () => {
   expect(["(y/N)?[N]", "[Y/n]: ", "(Y/n)", "[y/n]", "標題："].map(defaultYes)).toEqual([false, true, true, false, false]);
+});
+
+test("底列在等任意一個鍵：pressanykey、vmsg 橫幅、底列指令列", () => {
+  expect(waitsAnyKey("▄▄▄ 請按任意鍵繼續 ▄▄▄")).toBe(true);
+  expect(waitsAnyKey(" ◆ 沒有權限              [按任意鍵繼續]")).toBe(true);
+  expect(waitsAnyKey(" 快速切換  (b)文章列表 (m)信箱          (←)離開")).toBe(true);
+  expect(waitsAnyKey(" 文章選讀  (y)回應(X)推文(^X)轉錄 ")).toBe(false);
+});
+
+describe("手機輕點", () => {
+  const under = (o) => tapTarget({ control: null, card: null, blankCard: false, rowText: null, pager: false, question: null, ...o });
+  test("看起來能點的：按鈕、卡片、原樣畫面上有編號或「(X)」的列", () => {
+    expect(under({ control: "推文" })).toContain("推文");
+    expect(under({ card: "[閒聊] 標題" })).toContain("卡片");
+    expect(under({ rowText: "●    12 + 12/24 e2ebob  □ [測試]" })).toContain("這一列");
+    expect(under({ rowText: "     (U)ser        【 個人設定區 】" })).toContain("這一列");
+  });
+  test("空白處：補白的卡片、內文、說明列；PTT 在問的時候下面的列表是殘影", () => {
+    expect(under({ card: "沒有更多了", blankCard: true })).toBeNull();
+    expect(under({ rowText: "1. 內文裡的條列", pager: true })).toBeNull();
+    expect(under({ rowText: "[←]離開 [→]閱讀" })).toBeNull();
+    expect(under({ rowText: "     12 + 12/24 e2ebob", question: "標題：" })).toBeNull();
+    expect(under({ control: "取消", question: "標題：" })).toContain("取消");
+  });
+
+  const tap = ({ sent, ...o }) =>
+    judgeTap({ target: null, question: null, anyKey: false, sends: sent ? [].concat(sent) : [], reacted: false, ...o });
+  test("空白處不可以送鍵；能點的要有反應", () => {
+    expect(tap({})).toBeNull();
+    expect(tap({ reacted: true })).toBeNull(); // 底色移過去、推文者高亮
+    expect(tap({ sent: "\x1b[D" })).toContain("輕點空白處");
+    expect(tap({ target: "卡片「A」" })).toContain("沒反應");
+    expect(tap({ target: "卡片「A」", sent: "\r" })).toBeNull();
+    expect(tap({ target: "按鈕「更多」", reacted: true })).toBeNull();
+  });
+  test("在問的時候只可以取消；等任意鍵時只可以送空白", () => {
+    expect(tap({ question: "標題：", sent: "\x03" })).toBeNull();
+    expect(tap({ question: "標題：", sent: "\r" })).toContain("替你回答");
+    expect(tap({ question: "確定嗎(Y/n)", sent: "\x03" })).toContain("照預設做");
+    expect(tap({ anyKey: true, sent: [" ", "5\r\f"] })).toBeNull();
+    expect(tap({ anyKey: true, sent: "\x1b[D" })).toContain("等任意鍵");
+  });
+});
+
+test("已知的問題只放過原樣列表邊緣送的單一移動鍵", () => {
+  const known = (o) => knownTap({ grid: true, question: null, sends: ["\x1b[D"], ...o });
+  expect(known({})).toBeTruthy();
+  expect(known({ sends: ["\x1b[4~"] })).toBeTruthy();
+  for (const o of [{ grid: false }, { question: "標題：" }, { sends: ["\r"] }, { sends: ["\x1b[D", "\r"] }]) expect(known(o)).toBeNull();
+});
+
+test("按鈕版面：超出畫面、被蓋住、疊在一起各報一筆；貼邊不算", () => {
+  const view = { width: 412, height: 839 };
+  const b = (label, left, right, o) => ({ label, rect: { left, right, top: 791, bottom: 839 }, hit: true, ...o });
+  expect(judgeButtonLayout([b("推文", 0, 68.7), b("回文", 68.6, 137), b("更多", 343, 412.4)], view)).toEqual([]);
+  expect(judgeButtonLayout([b("更多", 380, 448)], view)[0]).toContain("超出畫面");
+  expect(judgeButtonLayout([b("更多", 343, 412, { hit: false })], view)[0]).toContain("蓋住");
+  expect(judgeButtonLayout([b("推文", 0, 100), b("回文", 60, 160)], view)).toEqual(["「推文」跟「回文」疊在一起 40×48"]);
+});
+
+describe("逐鍵", () => {
+  const press = ({ sent, ...o }) => judgeKey({ place: "list", question: null, sends: sent ? [sent] : [], reacted: false, ...o });
+  test("送了東西、有反應，或文件寫明不作用的鍵都行；其餘是問題", () => {
+    expect(press({ key: "ArrowDown", sent: "\x1b[B" })).toBeNull();
+    expect(press({ key: "ArrowDown", reacted: true })).toBeNull();
+    expect(press({ key: "ArrowDown" })).toContain("沒有反應");
+    expect(press({ key: "F6" })).toBeNull();
+    expect(press({ key: "F5" })).toContain("沒有反應"); // 列表上 F5 是重新整理
+    expect(press({ key: "F5", place: "menu" })).toBeNull();
+    expect(deadKeyReason("Tab", "article")).toContain("docs/easy-reading.md");
+    expect(deadKeyReason("Tab", "menu")).toBeNull();
+    // 停在頭尾：退一步再試。詢問框裡不按別的鍵。
+    expect(stepBackKey("n", "list")).toBe("ArrowUp");
+    expect(stepBackKey("F5", "list")).toBeNull();
+    expect(stepBackKey("End", "question")).toBeNull();
+  });
+  test("PTT 在問的時候：方向鍵、Esc 不可以替使用者回答；Enter、字母本來就是回答", () => {
+    const ask = (key, sent, question = "您確定要離開嗎(Y/N)？[N]") => press({ key, sent, question, place: "question" });
+    for (const [k, b] of [["ArrowLeft", "\x1b[D"], ["Escape", "\x1b"], ["ArrowLeft", "\x1b\x1b\x1b[D"], ["Home", "\x1b[1~"], ["Tab", "\t"]])
+      expect(ask(k, b)).toBeNull();
+    expect(ask("Escape", "\x03")).toBeNull();
+    expect(ask("Escape", "\x03", "收入看板文摘?(Y/n)")).toContain("照預設做");
+    expect(ask("ArrowRight", "\r")).toContain("替你回答");
+    expect(ask("End", "3\r")).toContain("替你回答");
+    expect(ask("Enter", "\r")).toBeNull();
+    expect(ask("q", "q")).toBeNull();
+  });
+});
+
+test("看得出在哪裡：標題列、狀態列、提問、按任意鍵、寫著怎麼離開；空白的看不出來", () => {
+  const at = (first, last, question = null) => recognizeScreen({ rows: [first, "", last], question });
+  expect(at("【主功能表】", "[12/24 星期四]")).toBe("選單或列表");
+  expect(at("【板主:e2ebob】 看板《Test》", " 文章選讀 ")).toBe("選單或列表");
+  expect(at("作者 e2ebob", "  瀏覽 第 1/4 頁 ( 25%)  目前顯示: 第 01~23 行")).toBe("文章");
+  expect(at("", "", "標題：")).toBe("提問");
+  expect(at("", " 請按任意鍵繼續 ")).toBe("按任意鍵");
+  expect(at("", " 編輯文章  (^Z/F1)說明")).toBe("編輯器");
+  expect(at(" 聊天室 [main]", " 聊天大廳  (Ctrl-C)離開聊天室")).toBe("寫著怎麼離開");
+  expect(at(" 偏好設定列表", " 偏好設定  (↑/↓)移動 (q/←)結束")).toBe("寫著怎麼離開");
+  expect(at("", "")).toBeNull();
 });

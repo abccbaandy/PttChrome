@@ -2,6 +2,7 @@
 // 整段往返由 test-site e2e 守（要先在 CI 上架站）；這裡只守設定，不開站。
 import fs from 'node:fs';
 import { testSitePort } from '../../tools/ptt-test-site/ws_bridge.mjs';
+import walkRules from '../e2e/helpers/walk_rules';
 
 const read = (f) => fs.readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 
@@ -17,6 +18,20 @@ describe('測試站', () => {
 
   test('橋的目的地寫死本機，不從請求拿位址', () => {
     expect(read('tools/ptt-test-site/ws_bridge.mjs')).toMatch(/connect: \(\) => net\.connect\(port, '127\.0\.0\.1'\)/);
+  });
+
+  // 新的一段「走遍」忘了排進 workflow，或改了標題，就永遠不會跑。
+  test('每一段「走遍」都有自己的一格，其餘的 spec 都在「功能」那格', () => {
+    const args = [...read('.github/workflows/ptt-test-site.yml').matchAll(/args: (.*?) \}/g)].map((m) => m[1]);
+    const titles = Object.keys(walkRules.LIMITS);
+    expect(args).toEqual(['--grep-invert 走遍', ...titles.map((t) => `--grep ${t}`)]);
+    const specs = fs.readdirSync(new URL('../e2e/test-site/', import.meta.url));
+    for (const f of specs.filter((n) => !n.startsWith('walk_'))) expect(read(`tests/e2e/test-site/${f}`)).not.toMatch(/走遍/);
+    for (const t of titles) {
+      const { pr, full } = walkRules.LIMITS[t];
+      expect(pr.minutes).toBeLessThan(full.minutes);
+      expect(pr.atLeast).toBeLessThan(full.atLeast);
+    }
   });
 
   test('站台資料夾沒有標記檔就不刪', () => {

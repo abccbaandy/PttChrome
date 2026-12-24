@@ -119,7 +119,10 @@ for i in 1 2 3; do
   title="[測試] 第 $i 篇文章"
   {
     printf '作者: e2ebob (鮑伯) 看板: Test\n標題: %s\n時間: %s\n\n' "$title" "$(LC_ALL=C date '+%a %b %e %T %Y')"
-    printf '這是第 %s 篇測試文章的內文。\n\n--\n' "$i"
+    printf '這是第 %s 篇測試文章的內文。\n' "$i"
+    # 第一篇長一點：捲得動、翻得了頁。
+    [ "$i" != 1 ] || seq -f '內文第 %g 行' 2 90
+    printf '\n--\n'
   } | iconv -f UTF-8 -t BIG5 >"post.$i"
   run bin/post Test "$title" e2ebob "post.$i"
 done

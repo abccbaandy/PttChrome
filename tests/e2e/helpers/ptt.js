@@ -327,6 +327,8 @@ async function installAutoLoginPrefs(page, extra) {
 // 失敗一律丟帶結論的錯誤；被 PTT 封鎖時**先立閂鎖**，後續 spec 連都不用連。
 async function autoLoginBoot(page, opts) {
   const o = opts || {};
+  // 手機版面把標題列收起來，innerText 讀不到「主功能表」⇒ 呼叫端可以換一個讀法。
+  const read = o.readScreen || readScreen;
   assertNotBotBlocked();
   assertCredentials();
   const user = process.env.PTT_USER;
@@ -344,7 +346,7 @@ async function autoLoginBoot(page, opts) {
   let phase = 'unknown';
 
   for (;;) {
-    screen = await readScreen(page);
+    screen = await read(page);
     phase = classifyLoginScreen(screen);
 
     if (phase === 'main-menu')
