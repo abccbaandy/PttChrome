@@ -56,7 +56,7 @@ export const of = (src) => Promise.resolve({ src });
 const TRANSIENT = "previewTransient";
 const transientError = (message) =>
   Object.assign(new Error(message), { [TRANSIENT]: true });
-const isTransientError = (e) => !!(e && e[TRANSIENT]);
+export const isTransientError = (e) => !!(e && e[TRANSIENT]);
 // 解析得出東西、但只是先頂著用的 descriptor（imgur 型別探測沒問到）：照畫，過一陣子重新解析。
 const provisionalMedia = new WeakSet();
 
@@ -115,6 +115,12 @@ export const requestPreview = (href) => {
     if (isPreviewableUrl(href)) previewRequestCache.set(href, p);
   }
   return p;
+};
+
+// 使用者點了「點擊重試」：忘掉這條連結上次的失敗，下一次 requestPreview 馬上重抓。
+export const forgetPreviewFailure = (href) => {
+  if (!previewRetryAt.delete(href)) return;
+  previewRequestCache.delete(href);
 };
 
 // resolveSrcToImageUrl turns a link into a *media descriptor*:
@@ -717,9 +723,15 @@ const renderMedia = (descriptor, key) => {
   }
 };
 
-ImagePreviewer.Inline = ({ value, error }) => {
+// onRetry 有給、而且是暫時抓不到（相簿、flickr、tenor 解析網址時斷網／逾時／對方忙線）⇒ 跟單張圖
+// 載不到同一款提示。確定沒有的（刪掉的、私人相簿）照舊什麼都不畫。
+ImagePreviewer.Inline = ({ value, error, onRetry }) => {
   if (error) {
-    return false;
+    return onRetry && isTransientError(error) ? (
+      <PreviewError label="圖片" onRetry={onRetry} />
+    ) : (
+      false
+    );
   } else if (value) {
     return value.type === "album"
       ? value.images.map(renderMedia)
