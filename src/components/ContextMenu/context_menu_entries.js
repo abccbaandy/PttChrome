@@ -77,7 +77,11 @@ export function buildContextMenuEntries(p) {
         (e) => p.onMenuSelect("removeTitleFollow", e),
       );
     else
-      item("addTitleFollow", i18n("cmenu_addTitleFollow"), p.onTitleFollowClick);
+      item(
+        "addTitleFollow",
+        i18n("cmenu_addTitleFollow"),
+        p.onTitleFollowClick,
+      );
   }
   // 「前已讀後未讀」：只在列表好讀模式、右鍵落在有序號的文章列時出現
   // （判定在 list_session.markReadTargetAtRow）。不加確認對話框 ——
@@ -290,6 +294,11 @@ export function buildContextMenuEntries(p) {
     // 只在文章畫面出現（要按得到 X），總開關 enableLongPush 預設開。
     if (p.longPushEnabled)
       item("longPush", i18n("cmenu_longPush"), p.onLongPushClick);
+    // 「寫文章」頁（js/compose_page.js）：跟畫面無關，到處都能開。
+    if (p.composeEnabled)
+      item("compose", i18n("compose_page"), (e) =>
+        p.onMenuSelect("compose", e),
+      );
     // 兩個小幫手是小眾功能，**預設不顯示**（enableInputHelper /
     // enableLiveArticleHelper，設定→一般→右鍵選單），手法同下面的圖片上傳。
     if (p.inputHelperEnabled)

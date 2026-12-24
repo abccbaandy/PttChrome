@@ -849,7 +849,7 @@ App.prototype.onClose = function(e) {
   if (loggedOut) {
     // 正常登出：不是連線失敗，不跑診斷，只給「已登出／重新連線」。
     renderInto(container, <MantineRoot><ConnectionAlert
-      onDismiss={onDismiss} loggedOut notices={notices} isModalOpen={isModalOpen} /></MantineRoot>);
+      onDismiss={onDismiss} loggedOut notices={notices} onCompose={composeOpener(this)} isModalOpen={isModalOpen} /></MantineRoot>);
     this.updateTabIcon('disconnect');
     return;
   }
@@ -872,8 +872,15 @@ App.prototype.onClose = function(e) {
   renderInto(container, <MantineRoot><ConnectionAlert
     onDismiss={onDismiss} diagnose={loginBlocked ? undefined : diagnose}
     onEnableProxy={onEnableProxy} onSwitchProtocol={onSwitchProtocol}
+    onCompose={composeOpener(this)}
     loginBlocked={loginBlocked} notices={notices} isModalOpen={isModalOpen} /></MantineRoot>);
 };
+
+// 斷線提示框的「先寫文章」（js/compose_page.js，沒連線也能寫）；功能關著就沒有這顆鈕。
+function composeOpener(app) {
+  const compose = app.composePage;
+  return compose?.available() ? () => compose.open() : undefined;
+}
 
 // 連線失敗提示的「是，開啟 Proxy 並重連」：與設定頁同一條持久化管線
 //（localStorage → 雲端同步 → onValuesPrefChange），然後直接連 proxy，不必重新整理。

@@ -436,6 +436,12 @@ export const PREF_SEARCH_ITEMS = [
       titleKey: "options_enableEditorInput",
       tooltipKey: "tooltip_enableEditorInput",
     },
+    {
+      key: "enableComposePage",
+      type: "check",
+      titleKey: "options_enableComposePage",
+      tooltipKey: "tooltip_enableComposePage",
+    },
     { key: "enableLongPush", type: "check", titleKey: "options_enableLongPush" },
     {
       key: "pushKeyOpensLongPush",

@@ -1,0 +1,192 @@
+// 「寫文章」頁的草稿與控制器（js/compose_drafts.js、js/compose_page.js、docs/compose-page.md）。
+//
+// 鎖的症狀：
+//   1. 寫到一半關掉／換一篇／分頁切走 ⇒ 字都還在。
+//   2. 存不進去或草稿滿了 ⇒ 不可以說「已存」，那一篇也不可以不見。
+//   3. 別的分頁同時在寫另一篇、或把這篇刪了 ⇒ 不互相蓋掉、不寫回來。
+import {
+  COMPOSE_DRAFTS_LIMIT,
+  bodyStats,
+  newDraft,
+  readDrafts,
+  removeDraft,
+  saveDraft,
+} from '../../src/js/compose_drafts';
+import { ComposePage, SAVE_DELAY_MS } from '../../src/js/compose_page';
+import { loadBig5Tables } from './helpers/load_big5_tables';
+
+const KEY = 'pttchrome.composeDrafts.v1';
+
+function memStorage() {
+  const m = new Map();
+  return {
+    blocked: false,
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem(k, v) {
+      if (this.blocked) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' });
+      m.set(k, String(v));
+    },
+    removeItem: (k) => m.delete(k),
+  };
+}
+
+let storage;
+let winHandlers;
+let docHandlers;
+let clock;
+
+beforeAll(() => loadBig5Tables());
+beforeEach(() => {
+  vi.useFakeTimers();
+  storage = memStorage();
+  winHandlers = {};
+  docHandlers = {};
+  clock = 1000;
+  vi.stubGlobal('window', {
+    ...globalThis.window,
+    localStorage: storage,
+    addEventListener: (type, fn) => (winHandlers[type] = fn),
+  });
+  vi.stubGlobal('document', {
+    visibilityState: 'visible',
+    addEventListener: (type, fn) => (docHandlers[type] = fn),
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const make = (row0 = '') =>
+  new ComposePage({ buf: { cols: 80, getRowText: () => row0 } }, { now: () => (clock += 1) });
+const seed = (n) => {
+  for (let i = 0; i < n; ++i) saveDraft({ ...newDraft(i + 1), title: 't' + i });
+};
+
+describe('compose_drafts', () => {
+  test('最近改的在前；同一篇覆寫；標題和內文都清空就拿掉', () => {
+    const a = { ...newDraft(1), title: 'A' };
+    const b = { ...newDraft(2), body: 'B' };
+    expect(saveDraft(a)).toBe('ok');
+    expect(saveDraft(b)).toBe('ok');
+    expect(readDrafts().map((d) => d.id)).toEqual([b.id, a.id]);
+    expect(saveDraft({ ...a, body: '改過', at: 3 })).toBe('ok');
+    expect(readDrafts()[0]).toMatchObject({ id: a.id, title: 'A', body: '改過' });
+    expect(saveDraft({ ...a, title: ' ', body: '\n', board: 'Test' })).toBe('removed');
+    expect(readDrafts().map((d) => d.id)).toEqual([b.id]);
+    removeDraft(b.id);
+    expect(storage.getItem(KEY)).toBe(null);
+  });
+
+  test('滿了不丟舊的：新的存不進去，舊的照樣能改', () => {
+    seed(COMPOSE_DRAFTS_LIMIT);
+    expect(saveDraft({ ...newDraft(999), title: '多的' })).toBe('full');
+    expect(readDrafts()).toHaveLength(COMPOSE_DRAFTS_LIMIT);
+    const old = readDrafts().at(-1);
+    expect(saveDraft({ ...old, body: '繼續寫' })).toBe('ok');
+  });
+
+  test('儲存裡是壞東西 ⇒ 當成沒有，不炸', () => {
+    storage.setItem(KEY, '{oops');
+    expect(readDrafts()).toEqual([]);
+    storage.setItem(KEY, JSON.stringify({ drafts: [null, { id: 5 }, { id: 'x', title: 7, body: 'ok' }] }));
+    expect(readDrafts()).toEqual([{ id: 'x', board: '', kind: '', title: '', body: 'ok', at: 0 }]);
+  });
+
+  test('bodyStats：78 欄放得下、79 欄會折行；結尾空行不算', () => {
+    expect(bodyStats('')).toEqual({ lines: 0, wide: [] });
+    expect(bodyStats('一'.repeat(39) + '\n\n' + '一'.repeat(39) + 'a\r\nb\n\n')).toEqual({ lines: 4, wide: [3] });
+  });
+});
+
+describe('ComposePage', () => {
+  test('沒有草稿 ⇒ 直接開新的一篇並帶入看板；有草稿 ⇒ 先列清單', () => {
+    const c = make('【板主:foo】  綜合閒聊  看板《Gossiping》');
+    expect(c.open()).toBe(true);
+    expect(c.state.draft).toMatchObject({ board: 'Gossiping', title: '', body: '' });
+    c.edit({ title: '標題' });
+    c.close();
+    expect(c.state.open).toBe(false);
+    c.open();
+    expect(c.state.draft).toBe(null);
+    expect(c.state.drafts).toHaveLength(1);
+    c.openDraft(c.state.drafts[0].id);
+    expect(c.state.draft).toMatchObject({ title: '標題', board: 'Gossiping' });
+  });
+
+  test('認不出看板 ⇒ 留白', () => {
+    const c = make('【主功能表】              批踢踢實業坊');
+    c.open();
+    expect(c.state.draft.board).toBe('');
+  });
+
+  test('停手才存；換一篇、關頁、分頁切走都當下存', () => {
+    const c = make();
+    c.open();
+    c.edit({ body: '一' });
+    c.edit({ body: '一二' });
+    expect(readDrafts()).toEqual([]);
+    vi.advanceTimersByTime(SAVE_DELAY_MS);
+    expect(readDrafts()[0].body).toBe('一二');
+    expect(c.state.save).toMatchObject({ result: 'ok' });
+
+    c.edit({ body: '一二三' });
+    document.visibilityState = 'hidden';
+    docHandlers.visibilitychange();
+    expect(readDrafts()[0].body).toBe('一二三');
+    c.edit({ body: '一二三四' });
+    winHandlers.pagehide();
+    expect(readDrafts()[0].body).toBe('一二三四');
+
+    c.edit({ body: '第一篇' });
+    c.startNew();
+    c.edit({ body: '第二篇' });
+    c.close();
+    expect(readDrafts().map((d) => d.body)).toEqual(['第二篇', '第一篇']);
+  });
+
+  test('別的分頁把這篇刪了、我沒再改 ⇒ 關頁不會寫回來', () => {
+    const c = make();
+    c.open();
+    c.edit({ body: '字' });
+    vi.advanceTimersByTime(SAVE_DELAY_MS);
+    removeDraft(readDrafts()[0].id);
+    c.close();
+    expect(readDrafts()).toEqual([]);
+  });
+
+  test('存不進去 ⇒ 不說已存；關掉再開那一篇還在，儲存恢復後存得回去', () => {
+    const c = make();
+    c.open();
+    storage.blocked = true;
+    c.edit({ body: '很長的文章' });
+    vi.advanceTimersByTime(SAVE_DELAY_MS);
+    expect(c.state.save.result).toBe('failed');
+    c.close();
+    c.open();
+    expect(c.state.drafts.map((d) => d.body)).toEqual(['很長的文章']);
+    storage.blocked = false;
+    c.openDraft(c.state.drafts[0].id);
+    expect(c.state).toMatchObject({ draft: { body: '很長的文章' }, save: { result: 'ok' } });
+    expect(readDrafts()[0].body).toBe('很長的文章');
+  });
+
+  test('草稿滿了 ⇒ 刪掉一篇就自動補存；刪除可以復原', () => {
+    seed(COMPOSE_DRAFTS_LIMIT);
+    const c = make();
+    c.open();
+    c.startNew();
+    c.edit({ title: '第 31 篇' });
+    c.showList();
+    expect(readDrafts()).toHaveLength(COMPOSE_DRAFTS_LIMIT);
+    expect(c.state.drafts[0].title).toBe('第 31 篇');
+    c.remove(c.state.drafts.at(-1).id);
+    expect(readDrafts().map((d) => d.title)).toContain('第 31 篇');
+
+    c.remove(c.state.drafts[0].id);
+    expect(readDrafts().map((d) => d.title)).not.toContain('第 31 篇');
+    c.undoRemove();
+    expect(readDrafts().map((d) => d.title)).toContain('第 31 篇');
+    expect(c.state.removed).toBe(null);
+  });
+});

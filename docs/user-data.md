@@ -38,6 +38,7 @@
 | `pttchrome.upload.v1` | `upload_history.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `MAX_HISTORY` 筆 |
 | `pttchrome.longPush.draft.v1` | `long_push_draft.js` | 草稿 | 否 | 否 | 一份 |
 | `pttchrome.editorInput.draft.v1` | `editor_input.js` | 草稿 | 否 | 否 | 一份 |
+| `pttchrome.composeDrafts.v1` | `compose_drafts.js` | 草稿 | 否 | 否 | `COMPOSE_DRAFTS_LIMIT` 篇（滿了不丟舊的，不能再開新的） |
 | `pttchrome.whatsNew.seen.v1` | `whats_new.js` | 介面 | 否 | 否 | 功能名稱清單 |
 | `pttchrome.rendererResume.v1` | `reconnect_resume.js` | 快取 | 否 | 否 | 一份，開機讀完就刪 |
 | `pttchrome.followOnly` | `follow_only.js` | 介面 | 否 | 否 | 一個旗標 |

@@ -20,6 +20,7 @@ export const MORE_GRID_KEYS = [
   "__selectAll",
   "__uploadImage",
   "__paste",
+  "__compose",
   "__commandPalette",
   "__help",
 ];
@@ -42,6 +43,7 @@ export const MORE_GRID_LABEL_KEYS = {
   __paste: "mobileMoreShort_paste",
   __commandPalette: "mobileMoreShort_commandPalette",
   __longPush: "mobileMoreShort_longPush",
+  __compose: "mobileMoreShort_compose",
   // 「稍後閱讀」已收過時換成 mobileMoreShort_removeReadLater（項目自帶 short，MobileToolbar）。
   __readLater: "mobileMoreShort_readLater",
   __help: "mobileMoreShort_help",
@@ -54,6 +56,7 @@ export const MORE_INPUT_TOOL_KEYS = [
   "__selectAll",
   "__uploadImage",
   "__paste",
+  "__compose",
   "__commandPalette",
 ];
 

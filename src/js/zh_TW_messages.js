@@ -1189,6 +1189,87 @@
   "editorInput_busy": {
     "message": "目前正在處理另一個操作，沒有送出（內容還留著），請稍候再按「插入」。"
   },
+  "options_enableComposePage": {
+    "message": "寫文章頁（在自己的頁面先寫好文章，草稿存在這台裝置）"
+  },
+  "tooltip_enableComposePage": {
+    "message": "右鍵選單、手機「更多」和指令面板多一個「寫文章」：看板、種類、標題、內文都先在這一頁寫好，邊寫邊存成草稿，關掉網頁或沒連線都還在。"
+  },
+  "compose_page": {
+    "message": "寫文章"
+  },
+  "mobileMoreShort_compose": {
+    "message": "寫文章"
+  },
+  "compose_close": {
+    "message": "關閉（草稿會留著）"
+  },
+  "compose_localOnly": {
+    "message": "草稿只存在這台裝置"
+  },
+  "compose_saved": {
+    "message": "草稿已存在這台裝置 #time#"
+  },
+  "compose_saveFull": {
+    "message": "草稿已經有 #limit# 篇，這一篇還沒存起來。到「草稿」刪掉不要的，就會自動存。"
+  },
+  "compose_saveFailed": {
+    "message": "這一篇存不進這台裝置（空間滿了，或瀏覽器不讓網站存資料）。關掉網頁前請先按「複製內文」。"
+  },
+  "compose_new": {
+    "message": "寫新的一篇"
+  },
+  "compose_noDrafts": {
+    "message": "目前沒有草稿。"
+  },
+  "compose_remove": {
+    "message": "刪除這份草稿"
+  },
+  "compose_removed": {
+    "message": "已刪除一份草稿。"
+  },
+  "compose_undo": {
+    "message": "復原"
+  },
+  "compose_board": {
+    "message": "看板"
+  },
+  "compose_kind": {
+    "message": "種類"
+  },
+  "compose_kindHint": {
+    "message": "可不填"
+  },
+  "compose_title": {
+    "message": "標題"
+  },
+  "compose_body": {
+    "message": "內文"
+  },
+  "compose_bodyHint": {
+    "message": "在這裡寫，會自動存成草稿。"
+  },
+  "compose_lines": {
+    "message": "#lines# 行，每行都沒有超過 PTT 的寬度"
+  },
+  "compose_linesWide": {
+    "message": "#lines# 行，其中 #count# 行比 PTT 的一行寬，會自動折行（第 #wide# 行）"
+  },
+  "compose_dropped": {
+    "message": "PTT 顯示不出來的字：#chars#"
+  },
+  "compose_drafts": {
+    "message": "草稿（#count#）"
+  },
+  "compose_copy": {
+    "message": "複製內文"
+  },
+  "compose_copied": {
+    "message": "已複製"
+  },
+  "alert_connectionCompose": {
+    "message": "先寫文章"
+  },
   "listFastScroll_label": {
     "message": "快速捲動：拖動選編號，放開跳過去"
   },
