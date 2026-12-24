@@ -28,6 +28,13 @@ async function writeAndPost(page, { kind, title, body, tag }) {
   await page.locator('input[name="compose_kind"]').fill(kind);
   await page.locator('input[name="compose_title"]').fill(title);
   await page.locator('textarea[name="compose_body"]').fill(body);
+  // 預覽跟真的送出去的是同一份字；切回來內文還在。
+  await page.locator('[data-key="__composePreviewToggle"]').click();
+  await expect(page.locator('.composePreviewTitle')).toContainText(`[${kind}] ${title}`);
+  await expect(page.locator('.composePreviewLine')).toHaveText(body.split('\n'));
+  await shot(page, `${tag}-preview`);
+  await page.locator('[data-key="__composePreviewToggle"]').click();
+  await expect(page.locator('textarea[name="compose_body"]')).toHaveValue(body);
   await page.locator('[data-key="__composePost"]').click();
   await shot(page, `${tag}-confirm`);
   await page.locator('[data-key="__composePostYes"]').click();

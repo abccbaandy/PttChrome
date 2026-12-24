@@ -1255,6 +1255,18 @@
   "compose_body": {
     "message": "內文"
   },
+  "compose_preview": {
+    "message": "預覽"
+  },
+  "compose_previewBack": {
+    "message": "繼續寫"
+  },
+  "compose_previewEmpty": {
+    "message": "還沒寫內文。"
+  },
+  "compose_image": {
+    "message": "插入圖片"
+  },
   "compose_bodyHint": {
     "message": "在這裡寫，會自動存成草稿。"
   },

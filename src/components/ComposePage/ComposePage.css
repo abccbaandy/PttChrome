@@ -150,13 +150,66 @@
   resize: none;
 }
 
+/* 預覽：黑底、PTT 的 80 格寬（一格＝半個全形字 ⇒ 80 格＝40em）；窄螢幕字縮到 14px 為止，再窄就折行。 */
+.composePreview {
+  flex: 1;
+  min-height: 80px;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid #495057;
+  border-radius: 6px;
+  background: #000;
+  color: #c0c0c0;
+}
+
+.composePreviewPage {
+  width: 100%;
+  max-width: max(40em, 80ch); /* 有些字型的英數字比半個全形字寬 ⇒ 取大的，80 個英數字才不會提早折行 */
+  margin-inline: auto;
+  font-family: MingLiu, monospace;
+  font-size: clamp(14px, calc((100vw - 64px) / 40), 20px);
+  line-height: 1.35;
+}
+
+.composePreviewTitle {
+  margin-bottom: 1em;
+  padding-bottom: 0.4em;
+  border-bottom: 1px solid #2c2e33;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.composePreviewLine {
+  min-height: 1.35em;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.composePreviewUrl {
+  color: #ff6;
+}
+
+.composePreviewMedia img,
+.composePreviewMedia video {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+}
+
 .composePageStats {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 16px;
   font-size: 13px;
   color: #909296;
   flex: none;
+}
+
+.composePageStats .composePageImage {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
 }
 
 .composePageWarn {

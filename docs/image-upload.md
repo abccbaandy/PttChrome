@@ -54,7 +54,7 @@ CORS **CONFIRMED**：preflight `OPTIONS` 回 `204` + `Access-Control-Allow-Origi
 ⇒ 網址首字被當型別鍵吞掉）、`confirm`（`確定[y/N]` 的 `ans` 只吃 1 字元 ⇒ 非 `y` ＝整則靜默取消）、
 `angel`／`cooldown`／`fatal` 橫幅。
 
-`target` 的唯一消費者是**長推文輸入框**（`components/ContextMenu/LongPushModal.jsx`）：
+`target` 的消費者是「寫文章」頁（下面「入口」表）和**長推文輸入框**（`components/ContextMenu/LongPushModal.jsx`）：
 它 `show` 時 `setInsertTarget({ insert })`、關閉／unmount 時 `clearInsertTarget(target)`
 （傳自己回去，避免「A 關閉時把後開的 B 清掉」）。目標形狀刻意做成**通用**的
 `{ insert(text) }` 而不是 longPush 專屬（`InputHelperModal` 之類將來同題），但現在只有
@@ -91,6 +91,7 @@ LongPushModal **不註冊**——註冊了會判成 `target` 卻沒東西可插�
 | 貼上截圖 | `App.onDOMPaste` 先問 `tryClipboardImage(e)`；無圖回 `false` → 文字貼上行為零改變。`clipboardData.files` 有時是空的，故 `files` 與 `items` 都看 |
 | 貼上快捷鍵 | **Ctrl+V／Shift+Insert 的 keydown 一律不可 `preventDefault`**：被 cancel 的 keydown 不會生 `paste` 事件 ⇒ `#t` 收不到 ⇒ `onDOMPaste` 不跑 ⇒ 文字與截圖兩條路一起死。`term_keyboard._onKeyDown` 的 ctrl 分支對 `v` 提早 `return false`（別改成 `doPaste()`：它只讀文字，會吞掉貼圖）。`^V` 讓位後改由 **Alt+V** 送（pttbbs `edit.c` 切 ANSI 彩色／`bbs.c` `do_post_vote`）。守護：`tests/unit/term_keyboard_paste.test.js`、`image_upload.offline.spec.js` |
 | 長推文輸入框 | modal 內的「插入圖片」鈕 → `openFilePicker()`；Textarea 的 `onPaste` → `tryClipboardImage(e)`（**不可**走 `App.onDOMPaste`：那條後半段會 `onPasteDone` 送進終端機）。拖放沿用 window 層那條，不必額外接線。modal 必須 `closeOnClickOutside={false}`——上傳浮層是另一個 React root（`#imageUploadReact`，portal 在 body 上），對 Mantine Modal 而言算「點外面」，點一下「開啟上傳紀錄」就整段稿子沒了 |
+| 「寫文章」頁 | 內文下面的「插入圖片」、內文欄的 `onPaste`、拖放。目標帶 `key`＝哪一篇草稿：上傳結束時不是同一個 key ⇒ 只複製（`insertUrls` 第二個參數） |
 | 右鍵選單 | `menuHandlerByEventKey.uploadImage / uploadHistory`（`components/ContextMenu/index.jsx`）；檔案對話框期間 `setModalOpen('imageUploadPicker', true)`，`change`／`cancel`／window `focus` 三路兜底關閉（漏關＝終端機永久收不到鍵盤） |
 
 ## 浮層與滑鼠（易踩）

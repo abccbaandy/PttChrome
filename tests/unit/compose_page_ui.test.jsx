@@ -5,7 +5,8 @@
 //  2. 只有真的存進去才寫「已存在這台裝置」；存不進去寫明原因。
 //  3. PTT 顯示不出來的字、會折行的行數有寫出來；複製的是內文。
 //  4. 清單：開草稿、刪除、復原。
-//  5. 發文要先確認一次，寫明哪個板、哪個標題；送出途中欄位鎖住；結果寫出來。
+//  5. 圖片插在內文游標處、一張一行；目標認得是哪一篇，換篇、關頁、送出途中就不是目標。
+//  6. 發文要先確認一次，寫明哪個板、哪個標題；送出途中欄位鎖住；結果寫出來。
 import { render, act, screen, fireEvent } from "@testing-library/react";
 import { ComposePage as ComposePageView } from "../../src/components/ComposePage";
 import { ComposePage } from "../../src/js/compose_page";
@@ -136,4 +137,77 @@ test("清單：開一份草稿、刪除、復原", () => {
   fireEvent.click(key("composeDrafts"));
   fireEvent.click(key("composeNew"));
   expect(field("title").value).toBe("");
+});
+
+function mountWithUpload() {
+  const app = mount();
+  const upload = {
+    target: null,
+    enabled: () => true,
+    openFilePicker: vi.fn(),
+    tryClipboardImage: vi.fn(() => true),
+    setInsertTarget: (t) => void (upload.target = t),
+    clearInsertTarget: (t) => {
+      if (upload.target === t) upload.target = null;
+    },
+  };
+  app.imageUpload = upload;
+  // 關掉重開，讓這一頁拿到上面的 imageUpload。
+  act(() => app.composePage.close());
+  act(() => void app.composePage.open());
+  return { app, upload };
+}
+
+test("圖片：沒點過內文接在最後，點過就插在游標處，都自成一行", () => {
+  const { upload } = mountWithUpload();
+  fireEvent.click(key("composeImage"));
+  expect(upload.openFilePicker).toHaveBeenCalledTimes(1);
+  type("body", "第一段");
+  act(() => upload.target.insert("https://a/1.png https://a/2.png"));
+  expect(field("body").value).toBe("第一段\nhttps://a/1.png\nhttps://a/2.png\n");
+
+  type("body", "前面\n後面");
+  field("body").focus();
+  field("body").setSelectionRange(3, 3);
+  act(() => upload.target.insert("https://a/3.png"));
+  expect(field("body").value).toBe("前面\nhttps://a/3.png\n後面");
+  expect(field("body").selectionStart).toBe("前面\nhttps://a/3.png\n".length);
+  fireEvent.paste(field("body"));
+  expect(upload.tryClipboardImage).toHaveBeenCalledTimes(1);
+});
+
+test("圖片：目標認得是哪一篇；回清單、關頁就不是目標", () => {
+  const { app, upload } = mountWithUpload();
+  type("title", "一");
+  const first = upload.target.key;
+  expect(first).toBe("compose:" + app.composePage.state.draft.id);
+  act(() => app.composePage.showList());
+  expect(upload.target).toBeNull();
+  act(() => void app.composePage.openDraft(app.composePage.state.drafts[0].id));
+  expect(upload.target.key).toBe(first);
+  act(() => app.composePage.close());
+  expect(upload.target).toBeNull();
+});
+
+test("預覽：畫的是真的會送出去的字，切回來內文與游標都在", () => {
+  mount();
+  type("kind", "[心得]");
+  type("title", "標題");
+  type("body", "第一行\n\n看 https://example.com/a 這裡\n尾😀");
+  field("body").focus();
+  field("body").setSelectionRange(2, 2);
+  fireEvent.click(key("composePreviewToggle"));
+  expect(document.querySelector(".composePreviewTitle").textContent).toContain("[心得] 標題");
+  expect([...document.querySelectorAll(".composePreviewLine")].map((n) => n.textContent)).toEqual([
+    "第一行",
+    "",
+    "看 https://example.com/a 這裡",
+    "尾",
+  ]);
+  expect(document.querySelector(".composePreviewUrl").textContent).toBe("https://example.com/a");
+  expect(field("body").offsetParent).toBeNull();
+
+  fireEvent.click(key("composePreviewToggle"));
+  expect(document.querySelector(".composePreview")).toBeNull();
+  expect(field("body").selectionStart).toBe(2);
 });
