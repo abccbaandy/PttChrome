@@ -4,7 +4,8 @@
 //  2. 按了才換草稿：錯誤框出現當下草稿還是整段原文（不自動改寫）。
 //  3. 按了 ⇒ 草稿＝剩餘內容、走同一條入口重開（探路），錯誤框收掉；探路回來開框，內容就是剩下的。
 //  4. 接不下來（線路上有別的序列化操作）⇒ 錯誤框留著、閃提示。
-//  5. 人在文章列表 ⇒ 草稿照樣換成剩下的，提示叫他先打開原來那篇（不是「正在忙」）。
+//  5. 人在文章列表 ⇒ 草稿照樣換成剩下的，由 session 開回原來那篇（resumeFromList）；它不接手就提示他先打開
+//     原來那篇（不是「正在忙」）。
 import { render, screen, act, fireEvent } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import ContextMenu from "../../src/components/ContextMenu";
@@ -162,7 +163,35 @@ describe("ContextMenu 接線", () => {
     expect(level).toBe(HINT_ERROR);
   });
 
-  test("人在文章列表 ⇒ 草稿換成剩下的、錯誤框留著，提示說要先打開原來那篇", async () => {
+  test("人在文章列表 ⇒ session 接手開回原來那篇：錯誤框收掉，探完一樣開框", async () => {
+    const pttchrome = makePttchrome();
+    pttchrome.longPush.startPreflight = vi.fn(() => false);
+    pttchrome.longPush.resumeFromList = vi.fn(() => true);
+    mount(pttchrome);
+    writeDraft(FULL);
+    fail(pttchrome);
+    fireEvent.click(await screen.findByTestId("longPushResumeRest"));
+    expect(readDraft()).toBe(REST);
+    expect(pttchrome.longPush.resumeFromList).toHaveBeenCalledWith({ maxBytes: MAX });
+    expect(resumeBtn()).toBeNull();
+    expect(pttchrome.view.flashListHint).not.toHaveBeenCalled();
+
+    act(() => pttchrome.longPush.onPreflight({ blocked: false, maxBytes: MAX, booAllowed: true }));
+    expect(await screen.findByText(i18n("longPushModal_title"))).toBeTruthy();
+    expect(document.querySelector('[name="longPushText"]').value).toBe(REST);
+  });
+
+  test("其他入口（推文列按 Enter）不會替人從列表開文章", () => {
+    const pttchrome = makePttchrome();
+    pttchrome.longPush.startPreflight = vi.fn(() => false);
+    pttchrome.longPush.resumeFromList = vi.fn(() => true);
+    mount(pttchrome);
+    expect(pttchrome.openQuickPush({ text: "推推", type: "push" })).toBe(false);
+    expect(pttchrome.openLongPushModal()).toBe(false);
+    expect(pttchrome.longPush.resumeFromList).not.toHaveBeenCalled();
+  });
+
+  test("人在文章列表、session 不接手 ⇒ 草稿換成剩下的、錯誤框留著，提示說要先打開原來那篇", async () => {
     const pttchrome = makePttchrome();
     pttchrome.longPush.startPreflight = vi.fn(() => false);
     pttchrome.longPush.preflightBlock = vi.fn(() => "notArticle");
