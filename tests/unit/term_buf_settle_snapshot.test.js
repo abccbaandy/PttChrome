@@ -89,4 +89,22 @@ describe("TermBuf settle snapshot", () => {
     expect(first.changedRows.size).toBe(firstSize);
     expect(first.changedRows.has(4)).toBe(true); // full paint included row 4 too
   });
+
+  // CommandQueue 判逾時前問的：server 的輸出寫進緩衝了、還沒 settle（command_queue.js 檔頭）。
+  test("hasUnsettledOutput：收到資料起為真、settle 之後為假；本地重繪不算", () => {
+    const buf = makeBuf();
+    expect(buf.hasUnsettledOutput()).toBe(false);
+    new AnsiParser(buf).feed(decodeRecv(cassette.steps[0].recv));
+    expect(buf.hasUnsettledOutput()).toBe(true); // 在等 notify
+    vi.advanceTimersByTime(40);
+    expect(buf.hasUnsettledOutput()).toBe(true); // 在等 settle
+    settle();
+    expect(buf.hasUnsettledOutput()).toBe(false);
+
+    buf.changed = true;
+    buf.queueUpdate();
+    expect(buf.hasUnsettledOutput()).toBe(false);
+    settle();
+    expect(buf.hasUnsettledOutput()).toBe(false);
+  });
 });

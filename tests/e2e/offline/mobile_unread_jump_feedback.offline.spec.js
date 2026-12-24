@@ -7,10 +7,10 @@ const { bootOffline } = require('../helpers/replay');
 const { installFakeBoard, jumpsAfterEnd, listCursorNum } = require('../helpers/fake_board');
 const { waitDialogSettled } = require('../helpers/layout');
 
-async function engage(page, delayMs) {
+async function engage(page, delayMs, stallMs = 0) {
   await bootOffline(page, ptt);
   await ptt.applyPrefs(page, { enableEasyReadingList: true, easyReadingListPrefetchCount: 0 });
-  await installFakeBoard(page, { total: 200, unreadFrom: 150, cursor: 100, delayMs });
+  await installFakeBoard(page, { total: 200, unreadFrom: 150, cursor: 100, delayMs, stallMs });
   await expect
     .poll(() =>
       page.evaluate(() => {
@@ -59,6 +59,25 @@ test.describe('手機：跳到第一篇未讀的過程回饋', () => {
     expect(geo.text).toContain('15011/14');
     expect(Math.abs(geo.lineTop - (geo.rowTop - 1))).toBeLessThanOrEqual(1);
     expect(Math.abs(geo.lineLeft - geo.rowLeft)).toBeLessThanOrEqual(1);
+  });
+
+  // 回應到了、逾時也到期了，兩個一起排在卡住之後：要判讀那個回應，不可以說失敗
+  //（command_queue.js 檔頭 hasUnsettledOutput）。
+  test('找到一半主執行緒卡住一秒多 ⇒ 照樣跳到第一篇未讀，不說失敗', async ({ page }) => {
+    await engage(page, 150, 1150);
+    await page.evaluate(() => {
+      window.__hints = [];
+      const view = window.__app.view;
+      const orig = view.flashListHint;
+      view.flashListHint = function (msg, ...rest) {
+        window.__hints.push(String(msg));
+        return orig.call(this, msg, ...rest);
+      };
+    });
+    await tapUnreadJump(page);
+    await expect(page.locator('.ListHint')).toContainText('已跳到第一篇未讀，以下未讀 51 篇');
+    expect(await listCursorNum(page)).toBe(150);
+    expect((await page.evaluate(() => window.__hints)).filter((h) => h.includes('失敗'))).toEqual([]);
   });
 
   test('點「取消」回到原本那篇，列表回好讀', async ({ page }) => {

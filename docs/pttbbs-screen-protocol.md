@@ -108,18 +108,19 @@ expect 餘掉）。本專案的實作見 `term_buf.js#beginSyncUpdate` 與 `docs
 
 | 事實 | 出處 |
 |---|---|
-| 只有 **logind 送**，而且只在連線當下送一次：`if (ctx.encoding == CONV_BIG5) _buff_write(conn, "\r\xc4\xa1\033[6n", 7);` | `daemon/logind/logind.c#login_ctx_activate`（commit `69f904fd`） |
+| **logind** 在連線當下送一次（編碼偵測）：`if (ctx.encoding == CONV_BIG5) _buff_write(conn, "\r\xc4\xa1\033[6n", 7);` | `daemon/logind/logind.c#login_ctx_activate`（commit `69f904fd`） |
 | `\xc4\xa1` 是刻意挑的探針，source 原註解：`is valid for both Big5&UTF8 (and not in UAO) so can be used for detection.` UTF-8 下＝一個半形字 U+0121（游標停在 **col 2**）、Big5 下＝一個雙位元組字（**col 3**） | 同上 |
 | 判定只看**第二個參數**：`if (raw_ch=='R' && csi_prefix==0 && csi_param_count==2) if (csi_params[1]==2) { ctx.encoding = CONV_UTF8; 重畫登入畫面 }` | `logind.c#login_conn_handle_terminal` |
 | 初值 `LOGIND_INITIAL_ENCODING (0)` ＝ `CONV_BIG5` ⇒ **不回應與回應 col≠2 的結果相同** | `logind.c:116-117, 273-274` |
 | 另一個切換入口：帳號結尾加 `,`＝UTF-8、`.`＝Big5（本專案未用） | `logind.c` 密碼提示前、`mbbsd/mbbsd.c` 的 uid 處理 |
-| 回應在 `vtkbd_process` 裡是 `KEY_UNKNOWN`（final `'R'` 沒有對應 case），登入後的 mbbsd 不消費它 | `common/sys/vtkbd.c` 的 CSI `default:` |
-| 登入後 **mbbsd 從不送 `ESC[6n`**（全 repo 只有 logind 那一處） | `grep -rn '6n' 3rd_script/pttbbs` |
+| 回應在 `vtkbd_process` 裡是 `KEY_UNKNOWN`（final `'R'` 沒有對應 case）；mbbsd 只在等 OSC 8 偵測的回報時吃掉它（下一列），其餘時候不消費 | `common/sys/vtkbd.c` 的 CSI `default:` |
+| **mbbsd** 登入後送一次（OSC 8 偵測，661b8651 起）：`ESC[H ESC]8;;ESC\ ESC[6n \r ESC[K`。回報**恰為 (1,1)** 才 `set_url_enabled(true)`；不回應＝整條連線不送 OSC 8 | `mbbsd/term.c#term_init`、`#term_handle_cpr`；回報在 `io.c#vkey_decode` 吃掉，不當按鍵 |
 
 **本 client 的決定：依 pref `connectionEncoding` 分流**（`ansi_parser.js` 的 `case 'n':` 只呼叫
-`onCursorPositionRequest`，由 `pttchrome.jsx#_attachConn` 決定掛不掛）：
-- `big5`（預設）：**不回應**。正確答案是「留在 Big5」，不回應零風險；回應時欄位算成 2 的代價是整站亂碼。
-  守護 `tests/unit/ansi_parser_cpr.test.js`（斷言**零回送**）。
+`onCursorPositionRequest`，回不回由 `wire_charset.js#answersCursorRequest` 決定）：
+- `big5`（預設）：**只回應游標在 (1,1) 的那一種**（mbbsd 的 OSC 8 探針）。logind 的探針落在 col 3、不回應：
+  正確答案是「留在 Big5」，回報 col 2 的代價是整站亂碼，而 (1,1) 不可能被當成 col 2。
+  守護 `tests/unit/wire_charset.test.js`「OSC 8 偵測」、`tests/e2e/offline/utf8_wire.offline.spec.js`。
 - `utf8`：回報真實游標。`src/js/wire_charset.js` 在 telnet 層把 UTF-8 轉成內部格子編碼，
   探針 U+0121 不在 UAO ⇒ 一格半形 Unicode 格 ⇒ col 2 ⇒ server 切 UTF-8。守護 `tests/unit/wire_charset.test.js`。
   **格子編碼**（`src/js/unicode_cells.js`，守護 `tests/unit/unicode_cells*.test.js`）：一格恆為一個
@@ -207,7 +208,7 @@ PttCurrent 公告上線：PTT2 09-29／09-30、PTT1 10-04（DECAWM、DECSTBM）�
 |---|---|---|---|
 | `ESC[?7l` / `ESC[?7h` | `mbbsd/term.c#term_init` 連線即送 `?7l`；`term_uninit` 送 `?7h`。pfterm 同步改 `FTCONF_AUTO_WRAP=0`（`out_ftchar` 不寫第 80 欄之後） | `TermBuf.autoWrap`，預設 true；OFF 時寫過行尾停在最後一格覆寫（xterm） | 預設 ON ＝原行為 |
 | `ESC[1;150r` / `ESC[r` | `term.c#term_set_size`：**只在 client 列數 > `MAX_TERM_ROWS`(150)** 時送，回到範圍內或登出送 `ESC[r`；兩者後面都緊接 CUP 復位 | `TermBuf.setScrollRegion`：bottom 夾到畫面列數、top>=bottom 忽略、游標歸位；`lineFeed` 在範圍下方不捲範圍；`deleteLine` 範圍外 no-op | 本專案列數上限 100 ⇒ 實務上收不到；夾限是防呆（舊碼收到會把游標推出 buffer 而炸） |
-| `ESC]8;;<url>ESC\` … `ESC]8;;ESC\` | `pfterm.c#fterm_rawurl`：params 恆空、終止子恆 7-bit ST；url 來源是 pmore 的 markdown `[文字](url)`（`common/sys/string.c#match_markdown_url` 只收 http/https、不含空白與 `(`，**不擋**非 ASCII）。pmore 正常模式**只顯示「文字」**，網址只在 OSC 裡 | parser 只累積 OSC payload（上限 `OSC_PAYLOAD_MAX`）；`TermBuf.hyperlink` 是游標狀態、寫入時蓋在每格 `TermChar.hyperlink`；`updateCharAttr` 把連續同 href 的格子當 URL 範圍，**優先於 uriRegEx**（重疊的 regex 命中丟棄） | 沒有 OSC ⇒ regex 自動連結照舊 |
+| `ESC]8;;<url>ESC\` … `ESC]8;;ESC\` | 661b8651 起要 client 先回應 OSC 8 偵測才送（§1.1 CPR）。`pfterm.c#fterm_rawurl`：params 恆空、終止子恆 7-bit ST；url 來源是 pmore 的 markdown `[文字](url)`（`common/sys/string.c#match_markdown_url` 只收 http/https、不含空白與 `(`，**不擋**非 ASCII）。pmore 正常模式**只顯示「文字」**，網址只在 OSC 裡 | parser 只累積 OSC payload（上限 `OSC_PAYLOAD_MAX`）；`TermBuf.hyperlink` 是游標狀態、寫入時蓋在每格 `TermChar.hyperlink`；`updateCharAttr` 把連續同 href 的格子當 URL 範圍，**優先於 uriRegEx**（重疊的 regex 命中丟棄） | 沒有 OSC ⇒ regex 自動連結照舊 |
 
 OSC 8 的四條不變量（`src/js/osc_hyperlink.js` 檔頭）：
 - **狀態跟游標走**，換列／CUP 不會自動關；只有 `8;;` 空 URI、擦除（`copyFromNewChar`）、斷線重設會清。

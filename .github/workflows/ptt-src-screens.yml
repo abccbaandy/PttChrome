@@ -92,6 +92,9 @@ jobs:
           changed=$(git diff --name-only -- "$d" | xargs -r -n1 basename | sed 's/\.json$//' | tr '\n' ' ')
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
           echo "hash=$(cat "$d"/*.json | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          # 整份 diff 也印進 log（gzip＋base64）：雲端 session 編不了 gem.svc、也下載不到 artifact，
+          # 只讀得到 job log。取回的指令見 docs/ptt-src-screens.md「查 bug 的做法」。
+          git diff --binary -- "$d" | gzip -9n | base64 -w 200 | sed 's/^/FIXTURE-DIFF /'
           # 降級清單（generate.sh 一行一項）併成一行；空＝沒有降級。
           f="$RUNNER_TEMP/ptt-src-degraded.txt"
           echo "degraded=$( [ -f "$f" ] && sed 's/[[:cntrl:]]//g' "$f" | paste -sd '|' - )" >> "$GITHUB_OUTPUT"

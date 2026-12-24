@@ -55,7 +55,7 @@ import * as wire from './wire_send';
 import { WIRE_SOURCE } from './wire_send';
 import { isPushKey, pushGateFacts, shouldInterceptPushKey } from './long_push_gate';
 import { effectivePrefs, readEffectivePrefs, readValuesWithDefault, writeValues } from './pref_storage';
-import { WIRE_UTF8, cursorPositionReport } from './wire_charset';
+import { answersCursorRequest, cursorPositionReport } from './wire_charset';
 import * as prefSync from './pref_sync';
 import {
   stopDebugRecording,
@@ -221,6 +221,8 @@ export const App = function() {
     // 判逾時降級原生（見 command_queue 檔頭 stallCapMs）。收包由 onData 的
     // commandQueue.noteRecv() 回報。
     stallCapMs: LINK_STALL_CAP_MS,
+    // 回應已寫進畫面、settle 還沒跑（主執行緒卡過一陣）⇒ 不判逾時（見 command_queue 檔頭）。
+    hasUnsettledOutput: () => this.buf.hasUnsettledOutput(),
     // 線路空了就叫醒好讀：它的自動翻頁被 easy_reading._send 的閘門擋住時，是
     // **延後**不是丟棄，而文章落地那一幀好讀必定比 queue 早跑（見上面的 ORDER
     // MATTERS）⇒ 第一個 PageDown 一定被擋。少了這條線就只剩好讀自己的 620ms
@@ -638,14 +640,12 @@ App.prototype._attachConn = function(conn) {
   // 錄製中（含背景錄製）重連：送出改掛到新的連線物件上。
   if (this.debugRecorder) this.debugRecorder.attachConn(conn);
   // 線路編碼：連線前讀一次（server 只在登入時決定編碼，中途改 pref 要重連才生效）。
-  // UTF-8 時回應 logind 的 CPR 編碼偵測，server 才會切過去；Big5 維持不回應。
   conn.setWireCharset(readValuesWithDefault().connectionEncoding);
-  this.parser.onCursorPositionRequest =
-    conn.wireCharset === WIRE_UTF8
-      ? function(row, col) {
-          if (self.conn === conn) wire.sendBytes(WIRE_SOURCE.CPR, conn, cursorPositionReport(row, col));
-        }
-      : null;
+  // server 問游標位置（編碼偵測、OSC 8 偵測）：回不回由 answersCursorRequest 依線路編碼決定。
+  this.parser.onCursorPositionRequest = function(row, col) {
+    if (self.conn === conn && answersCursorRequest(conn.wireCharset, row, col))
+      wire.sendBytes(WIRE_SOURCE.CPR, conn, cursorPositionReport(row, col));
+  };
   conn.onDataSent = function(bytes) {
     self.boardNoteSkip.noteSent(bytes);
     // 手機等待進度條：只有「我們的 UI 剛被按」之後的送出才算（mobile_busy.js）。

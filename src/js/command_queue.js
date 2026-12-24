@@ -55,6 +55,12 @@
 //     探針已經送過，超過就照舊 onFail('timeout')。收到任何 byte（noteRecv）即失去
 //     寬限；被 expedite 催過的背景命令不享有（前景交易在等它讓線）。0／未設＝關。
 //     凍結畫面的看門狗用 stallWaitMs() 讓路，否則 2.5s 後盾會先降級。
+//   - opts.hasUnsettledOutput()（回應已到、還沒判讀）：資料寫進畫面緩衝之後，要再過
+//     30ms（notify）＋50ms（settle）才輪到 onSettle；逾時計時器卻是送出時就排好的。
+//     主執行緒卡過一陣（手機切回 App、機器忙）時逾時會先跑，把手上的回應說成
+//     timeout。所以要判失敗的當下還有沒判讀的輸出，就再等 SETTLE_GRACE_MS，最多
+//     MAX_SETTLE_GRACES 次（一直有輸出也不會無限等）。只延後判定、不改判準；沒有
+//     未判讀的輸出時，逾時時間一毫秒都不變。預設 () => false。
 //
 // Zero dependencies: send and the timer functions are injected so unit tests
 // drive it with vitest fake timers and the app binds it to conn.send.
@@ -63,6 +69,10 @@
 // unsatisfying settle is taken as the verdict regardless (see _concludes).
 // 1 = worst case two probe windows on top of the soft window.
 const MAX_PROBE_EXTENSIONS = 1;
+
+// 見檔頭 opts.hasUnsettledOutput：notify 30ms ＋ settle 50ms，留一倍餘裕。
+const SETTLE_GRACE_MS = 150;
+const MAX_SETTLE_GRACES = 3;
 
 // dropForNewConnection 最多清幾輪（失敗回呼可能再排下一步；一失敗就重排自己的也要停得下來）。
 const MAX_DROP_ROUNDS = 20;
@@ -110,6 +120,12 @@ export function CommandQueue(opts) {
   // See the header: 0 = off (the pre-stall behaviour, kept for embedders/tests
   // that drive timeouts without a wire).
   this._stallCapMs = opts.stallCapMs || 0;
+  // See the header: bytes already in the screen buffer that no settle has judged.
+  this._hasUnsettledOutput =
+    opts.hasUnsettledOutput ||
+    function() {
+      return false;
+    };
   this._inFlight = null;
   this._pending = [];
   this._dropping = false; // dropForNewConnection 進行中：回呼裡排的命令不送
@@ -366,6 +382,7 @@ CommandQueue.prototype = {
     cmd._heard = false;
     cmd._expedited = false;
     cmd._stalling = false;
+    cmd._settleGraces = 0;
     cmd._sentAt = Date.now();
     this._armBoth(cmd);
     this._emit('send', cmd);
@@ -404,6 +421,14 @@ CommandQueue.prototype = {
       this._armSoft(cmd, cmd.probeTimeoutMs || 2000);
       this._emit('probe', cmd);
       this._send('\f');
+      return;
+    }
+    // 回應已經在畫面緩衝裡、只差 settle 還沒輪到跑 ⇒ 等它判讀（見檔頭 hasUnsettledOutput）。
+    // hard 走到這裡也一樣；之後由 soft 的短窗收尾。
+    if (cmd._settleGraces < MAX_SETTLE_GRACES && this._hasUnsettledOutput()) {
+      cmd._settleGraces++;
+      this._emit('settle-grace', cmd);
+      this._armSoft(cmd, SETTLE_GRACE_MS);
       return;
     }
     // 線路從送出到現在一個 byte 都沒回：降級原生也看不到任何新東西，只會丟掉

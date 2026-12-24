@@ -25,7 +25,7 @@
 | `APP_TEXT` | `App.sendData` | `connectState == 1` |
 | `BBS_CMD` | `App.setBBSCmd`（滑鼠、滾輪、手勢） | 上游 `_mouseSendBlocked`、prompt 判斷 |
 | `INPUT_HELPER` | 輸入小幫手的色碼／文字（`ContextMenu/index.jsx`） | `inputHelperBlocked` |
-| `CPR` | UTF-8 線路偵測的游標位置回應 | 只回應目前這條連線 |
+| `CPR` | 游標位置回應（UTF-8 線路偵測、OSC 8 偵測） | 只回應目前這條連線；Big5 線路只回 (1,1) |
 
 不帶身分的：`sendUserKey`／`sendUserText`（真鍵盤）、`sendWindowSize`（NAWS）、`sendKeepAliveProbe`
 （TIMING-MARK，在 server 的 telnet 層就被吃掉、不是按鍵）。
