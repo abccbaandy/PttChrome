@@ -2,6 +2,8 @@
 // 給「需要很多個長頁分塊（render/screen_chunk.js）」的 spec 用：選取跨塊、每頁成本曲線。
 // 第 n 行的文字：n < FIRST_COMMENT 是 `article line n`，之後是推文 `comment n`
 // （同作者連三則、每 40 則一張圖片連結）。
+// modern：推文改成新留言系統的列（單純易讀主題，樓號 #1 起，comments.c#comment_render_modern_header），
+// modern.bodies 指定某幾樓的內容（{ 31: '>>12 謝謝' }）。
 const fs = require('fs');
 const path = require('path');
 const { bootOffline } = require('./replay');
@@ -9,9 +11,9 @@ const { bootOffline } = require('./replay');
 const SIM_SRC = fs.readFileSync(path.join(__dirname, 'pmore_sim.js'), 'utf8');
 const FIRST_COMMENT = 60;
 
-async function installLongArticleSim(page, { total, latencyMs = 5 }) {
+async function installLongArticleSim(page, { total, latencyMs = 5, modern = null }) {
   await page.evaluate(
-    ({ src, total, firstComment, latencyMs }) => {
+    ({ src, total, firstComment, latencyMs, modern }) => {
       const module = { exports: {} };
       new Function('module', 'exports', src)(module, module.exports);
       const { createPmoreSim } = module.exports;
@@ -19,6 +21,13 @@ async function installLongArticleSim(page, { total, latencyMs = 5 }) {
       const lineText = (n) => {
         if (n < firstComment) return `article line ${n}`;
         const who = authors[Math.floor(n / 3) % authors.length];
+        if (modern) {
+          const floor = n - firstComment + 1;
+          const left = `${who}: ${modern.bodies[floor] || `comment ${n}`}`;
+          const right = `12/23 10:00 #${floor}`;
+          const cells = Array.from(left).reduce((w, c) => w + (c.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+          return left + ' '.repeat(80 - cells - right.length) + right;
+        }
         const body = n % 40 === 0 ? `https://i.imgur.com/long${n}.png` : `comment ${n}`;
         return `${n % 3 === 0 ? '推' : '→'} ${who}: ${body}`.padEnd(66) + '09/25 10:00';
       };
@@ -50,17 +59,17 @@ async function installLongArticleSim(page, { total, latencyMs = 5 }) {
       };
       window.__app.onData(encode(sim.screen()));
     },
-    { src: SIM_SRC, total, firstComment: FIRST_COMMENT, latencyMs }
+    { src: SIM_SRC, total, firstComment: FIRST_COMMENT, latencyMs, modern }
   );
 }
 
 // 開機 → 套 prefs → 進好讀 → 讀完整篇。read：'end'＝按 End（反向讀取，最快把整篇
 // 累積進來）；'forward'＝一路捲到底讓預讀往後接（量前向累積用）。onReady 在進好讀
 // 之後、開始累積之前呼叫（插量測用）。
-async function openLongArticle(page, ptt, { total, prefs, read = 'end', onReady } = {}) {
+async function openLongArticle(page, ptt, { total, prefs, read = 'end', onReady, modern } = {}) {
   await bootOffline(page, ptt);
   await ptt.applyPrefs(page, Object.assign({ enableEasyReadingList: false }, prefs));
-  await installLongArticleSim(page, { total });
+  await installLongArticleSim(page, { total, modern });
   await page.waitForFunction(() => window.__app.buf.pageState === 3);
   await page.evaluate(() => window.__app.easyReading.enterEasyReading());
   await page.waitForFunction(() => window.__app.view.useEasyReadingMode && window.__app.buf.pageLines.length > 0);

@@ -506,6 +506,9 @@ export function TermView() {
   // 同一個檔頭事件的作者 id（原大小寫）＋發文時間，手機 App Bar 捲過檔頭後的副標（P58）。
   this._articleByline = null;
   this.onAidClick = null;
+  // 點留言裡的 >>12（js/floor_jump.js）：App 啟動時指派；開關關著 ⇒ 傳 null，照舊是普通文字。
+  this.onFloorJump = null;
+  this.enableFloorJump = true;
   // 「開燈」需要切 pmore 色彩顯示模式時的入口（App 指派，見 pttchrome.jsx）。
   this.onLightsRawMode = null;
   // Pusher highlight: lower-cased id of the pusher whose comments are currently
@@ -1623,6 +1626,7 @@ TermView.prototype = {
           // AID auto-link click → in-app navigation (aid_navigation.js); the App
           // assigns this.onAidClick at startup (view-optional callback pattern).
           onAidClick: this.onAidClick,
+          onFloorJump: this.enableFloorJump ? this.onFloorJump : null,
           dropHidden: dropHidden,
           inListContext: this._inBoardListContext,
           // Stable per-article id; Screen resets the enlarge-images toggle when it

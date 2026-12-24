@@ -1007,6 +1007,7 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_listNewPushCount",
     },
     { key: "enableAutoFixUrl", type: "check", titleKey: "options_enableAutoFixUrl" },
+    { key: "enableFloorJump", type: "check", titleKey: "options_enableFloorJump", tooltipKey: "tooltip_enableFloorJump" },
     { key: "enableXMentionLink", type: "check", titleKey: "options_enableXMentionLink" },
     { key: "enableBareDomainLink", type: "check", titleKey: "options_enableBareDomainLink" },
     { key: "enableImageUpload", type: "check", titleKey: "options_enableImageUpload" },

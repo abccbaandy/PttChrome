@@ -27,6 +27,8 @@ import { detectFixableUrls } from "./url_fix";
 import { detectWrappedUrls } from "./url_wrap";
 import {
   detectBodyWrappedUrls,
+  detectCommentWrappedUrls,
+  commentWrapFrontier,
   detectOscWrappedLinks,
   applyWrapUrlRange,
   bodyWrapFrontier,
@@ -230,6 +232,7 @@ export function detectRowExtras(chars, text, ann, opts) {
     enableXMention,
     easyReading,
     onAidClick,
+    onFloorJump,
     hasSteamgifts,
     bareDomainLink,
   } = opts;
@@ -286,6 +289,16 @@ export function detectRowExtras(chars, text, ann, opts) {
       });
     }
   }
+  // 留言開頭的 >>12（js/floor_jump.js）：借 aids 的管線（同樣是「點了在 App 裡處理」的連結），floor 標明是它。
+  if (easyReading && onFloorJump && ann && ann.floorRefs) {
+    for (const f of ann.floorRefs)
+      (aids || (aids = [])).push({
+        startCol: f.startCol,
+        endCol: f.endCol,
+        floor: f.from,
+        onClick: (link) => onFloorJump(f.from, f.to, link),
+      });
+  }
   // Steamgifts giveaway 代碼連結：文章層 gate（hasSteamgifts）通過後逐列抓
   // 「獨立成列的 5 碼英數」。
   let giveaways;
@@ -313,6 +326,12 @@ export function detectRowExtras(chars, text, ann, opts) {
   return { fixedUrls, mentions, aids, giveaways, bareDomains };
 }
 
+// 新留言系統的一列留言 → 內容欄（body_wrap.detectCommentWrappedUrls）；不是、或被藏起來 ⇒ null。
+const commentColsOf = (a) =>
+  a && !a.hidden && a.contentCol != null && (a.modern || a.modernBody)
+    ? { start: a.contentCol, end: a.contentEnd, cont: !!a.modernBody }
+    : null;
+
 // 好讀累積長頁的「前沿」：之後只往後接新列時，最早可能改變最終標註的那一列
 // （computeAnnotations 的 fastFrom 用它跳過前綴）。**在 computeAnnotations 新增任何
 // 跨列邏輯時必須同步這裡**（同 annotationsAreRowIndependent 的規則），否則快路徑會
@@ -320,7 +339,7 @@ export function detectRowExtras(chars, text, ann, opts) {
 //   runs  ：同作者推文合併——結尾那一串同作者推文（黑名單列透明）可能再接一則
 //           ⇒ 那一串的第一列（groupSameAuthorRuns 的規則）。
 //   wrap  ：內文跨行網址鏈——最後一列寫滿 maxcol（猜測接合，wrapGuess）或以 OSC 8 連結
-//           收尾時鏈還開著（body_wrap.bodyWrapFrontier）。
+//           收尾時鏈還開著（body_wrap.bodyWrapFrontier）；新留言的內容寫滿一列時同理（commentWrapFrontier）。
 //   blank ：手機文末補白——最後一個非空白列之後。
 //   pending：最後一列是留言裡還分不出是不是續行的空行（ModernCommentThread.blankPending）⇒ 那一列。
 //   quote ：長引言收起（P106）——結尾那一段連續引言下一頁可能再變長（收起幾行、要不要收都會變）
@@ -352,6 +371,7 @@ function annotationFrontier(lines, texts, result, opts) {
       return !!(a && (a.userid !== undefined || a.hidden));
     };
     f = Math.min(f, bodyWrapFrontier(lines, skip, { guess: opts.wrapGuess }));
+    if (opts.wrapGuess) f = Math.min(f, commentWrapFrontier(lines, (row) => commentColsOf(result[row])));
   }
   if (opts.filter) {
     // 推文篩選的「略過 N 則」標在一串被藏列的第一列、數的是整串 ⇒ 尾端那串下一頁
@@ -420,6 +440,7 @@ export function computeAnnotations(
     inListContext,
     listEasyReading,
     onAidClick,
+    onFloorJump,
     followAuthors,
     followTitleKeywords,
     commentFilter,
@@ -593,6 +614,7 @@ export function computeAnnotations(
       enableXMention,
       easyReading,
       onAidClick,
+      onFloorJump,
       hasSteamgifts,
     };
     // 裸網域 AI 複核：全頁的灰色候選收成一份清單（含推文合併塊重跑出來的），
@@ -720,23 +742,31 @@ export function computeAnnotations(
         const a = base[row];
         return !!(a && (a.userid !== undefined || a.hidden));
       };
-      const detectWrapped = (ls, skip) =>
-        (autoFixUrl ? detectBodyWrappedUrls(ls, skip) : []).concat(
-          detectOscWrappedLinks(ls, skip),
-        );
+      // off：ls 的第 0 列是整頁的第幾列（留言的欄位從標註讀）。
+      const detectWrapped = (ls, skip, off = 0) =>
+        (autoFixUrl
+          ? detectBodyWrappedUrls(ls, skip).concat(
+              detectCommentWrappedUrls(ls, (row) => commentColsOf(base[row + off])),
+            )
+          : []
+        ).concat(detectOscWrappedLinks(ls, skip));
       // 反向期間 head 與 tail 分開掃：J-1 與 J 在文章裡不相鄰，不可接成一條網址。
       // 前沿快路徑：只從 fastFrom 起掃（前沿保證沒有鏈跨過它，見 body_wrap.bodyWrapFrontier）。
       const wrapped = fastFrom
-        ? detectWrapped(lines.slice(fastFrom), (row) =>
-            isSkipRow(row + fastFrom),
+        ? detectWrapped(
+            lines.slice(fastFrom),
+            (row) => isSkipRow(row + fastFrom),
+            fastFrom,
           ).map((w) => ({
             ...w,
             parts: w.parts.map((pt) => ({ ...pt, row: pt.row + fastFrom })),
           }))
         : J != null
           ? detectWrapped(lines.slice(0, J), isSkipRow).concat(
-              detectWrapped(lines.slice(J), (row) =>
-                isSkipRow(row + J),
+              detectWrapped(
+                lines.slice(J),
+                (row) => isSkipRow(row + J),
+                J,
               ).map((w) => ({
                 ...w,
                 parts: w.parts.map((pt) => ({ ...pt, row: pt.row + J })),
