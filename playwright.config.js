@@ -214,7 +214,8 @@ module.exports = defineConfig({
       // channel：CI 的 runner 直接用內建的 Chrome（這個 job 要編 upstream，不能跑在 Playwright image 裡）。
       name: 'test-site',
       timeout: 120000,
-      use: { ...devices['Desktop Chrome'], channel: process.env.PTT_TEST_CHANNEL || undefined },
+      // video 關：錄影要 Playwright 自己的 ffmpeg，這個 job 不裝瀏覽器；spec 自己每一步截圖。
+      use: { ...devices['Desktop Chrome'], channel: process.env.PTT_TEST_CHANNEL || undefined, video: 'off' },
       testMatch: 'test-site/**/*.spec.js',
     },
     {
