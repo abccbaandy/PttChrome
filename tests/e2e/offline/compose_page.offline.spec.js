@@ -75,6 +75,8 @@ test.describe('寫文章頁（離線）', () => {
     test.setTimeout(60000);
     let release;
     const held = new Promise((r) => (release = r));
+    await bootOffline(page, ptt);
+    // 攔截要在開站之後掛：開站自己會擋所有對外連線，後掛的才先問到。
     await page.route('**api-v1-t2-upload.urusai.cc**', async (route) => {
       const headers = {
         'access-control-allow-origin': '*',
@@ -98,7 +100,6 @@ test.describe('寫文章頁（離線）', () => {
         })
       });
     });
-    await bootOffline(page, ptt);
     await startCapture(page);
     await openFromPalette(page);
     const body = page.locator('textarea[name="compose_body"]');
