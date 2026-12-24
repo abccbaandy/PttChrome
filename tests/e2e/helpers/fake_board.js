@@ -16,9 +16,12 @@
 
 // delayMs：每個回應晚多久到（模擬 PTT 的往返；讓「找的過程」長到看得見）。要小於列表
 // 凍結交易的探針門檻（list_session CMD_PROBE_AFTER_MS 250ms），否則每一步都會先被補 \f 探。
-async function installFakeBoard(page, { total, unreadFrom, cursor, delayMs = 0 }) {
+// stallMs：第一次收到 PgUp 之後把主執行緒卡住這麼久（手機切回 App、機器忙）。回應與逾時計時器
+// 都在卡住期間到期，卡完才一起排隊跑。
+async function installFakeBoard(page, { total, unreadFrom, cursor, delayMs = 0, stallMs = 0 }) {
   await page.evaluate(
-    ({ total, unreadFrom, cursor, delayMs }) => {
+    ({ total, unreadFrom, cursor, delayMs, stallMs }) => {
+      let stallLeft = stallMs;
       const P = 20; // 條目區 rows 4..23（24 列畫面）
       const TITLES = ['[問卦] 有沒有今天好冷的八卦', '[新聞] 颱風動態更新', 'Re: [問卦] 晚餐吃什麼', '[爆卦] 某某事件懶人包', '[閒聊] 週末去哪玩', '[問卦] 為什麼貓咪這麼可愛'];
       const markOf = (n) => (n >= unreadFrom ? '+' : ' ');
@@ -108,10 +111,15 @@ async function installFakeBoard(page, { total, unreadFrom, cursor, delayMs = 0 }
           } else if (ch === '\f') redraw = true;
         }
         if (redraw) setTimeout(draw, delayMs);
+        if (stallLeft && window.__fakeBoardKeys.includes('\x1b[5~')) {
+          const until = performance.now() + stallLeft;
+          stallLeft = 0;
+          while (performance.now() < until);
+        }
       };
       draw();
     },
-    { total, unreadFrom, cursor, delayMs }
+    { total, unreadFrom, cursor, delayMs, stallMs }
   );
 }
 

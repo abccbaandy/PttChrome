@@ -1225,6 +1225,12 @@ TermBuf.prototype = {
     this._serverActivity = true;
   },
 
+  // server 的輸出已經寫進緩衝、但還沒 settle（在等 notify、等 settle，或 BSU 還沒收尾）。
+  // 本地重繪不算（同上，不設 _serverActivity）。給 CommandQueue 判逾時前看的。
+  hasUnsettledOutput: function() {
+    return !!(this._settleTimer || this._serverActivity || this.posChanged || this.inSyncUpdate);
+  },
+
   // Re-arm the quiet-period timer. Called on every changed OR cursor-only redraw
   // window: while data/cursor keep arriving (~30ms apart) it keeps resetting and
   // never fires; SETTLE_MS after the LAST window — i.e. once the screen is truly

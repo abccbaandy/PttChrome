@@ -737,3 +737,106 @@ describe("CommandQueue bail（畫面確定不會變成回應 ⇒ 不等逾時）
     expect(bail).not.toHaveBeenCalled();
   });
 });
+
+// 主執行緒卡住（手機切回 App、機器忙）時，回應的資料、畫面更新（30ms）、settle（50ms）一個接一個才排得上；
+// 逾時計時器卻是送出時就排好的 ⇒ 卡完之後逾時先跑，把已經收到、還沒判讀的回應說成失敗。
+// 用虛擬事件迴圈跑：計時器照到期順序，一次一個，每個 callback 可以佔掉一段時間。
+describe("CommandQueue：回應已收到但還沒 settle 時不判逾時", () => {
+  function makeLoop() {
+    let now = 0;
+    let seq = 0;
+    let timers = [];
+    const setTimer = (fn, ms) => {
+      timers.push({ id: ++seq, at: now + ms, fn });
+      return seq;
+    };
+    return {
+      setTimer,
+      clearTimer: (id) => {
+        timers = timers.filter((t) => t.id !== id);
+      },
+      block: (ms) => {
+        now += ms;
+      },
+      run: (until) => {
+        for (;;) {
+          const next = timers.sort((a, b) => a.at - b.at || a.id - b.id)[0];
+          if (!next || next.at > until) return;
+          timers = timers.slice(1);
+          now = Math.max(now, next.at);
+          next.fn();
+        }
+      },
+      now: () => now,
+    };
+  }
+
+  // 列表凍結交易的預算（list_session CMD_*）；server 每收到一次送出，200ms 後回一幀。
+  // unsettled＝term_buf.hasUnsettledOutput 的同義詞：收到之後、settle 之前。
+  function run({ stallAfterSend = 0, renderMs = 0, settles = true, answers = true }) {
+    let unsettled = false;
+    const loop = makeLoop();
+    const out = [];
+    let settleTimer = null;
+    const recv = () => {
+      q.noteRecv();
+      unsettled = true;
+      loop.setTimer(() => {
+        loop.block(renderMs);
+        if (!settles) return;
+        loop.clearTimer(settleTimer);
+        settleTimer = loop.setTimer(() => {
+          unsettled = false;
+          q.onSettle({}, { landed: true });
+        }, 50);
+      }, 30);
+    };
+    let first = true;
+    const q = new CommandQueue({
+      send: () => {
+        if (answers) loop.setTimer(recv, 200);
+        if (first) loop.block(stallAfterSend);
+        first = false;
+      },
+      setTimeout: loop.setTimer,
+      clearTimeout: loop.clearTimer,
+      hasUnsettledOutput: () => unsettled,
+    });
+    q.enqueue({
+      keys: "K",
+      kind: "step",
+      timeoutMs: 250,
+      probeTimeoutMs: 600,
+      hardTimeoutMs: 1200,
+      expect: (snap, facts) => facts.landed,
+      onDone: () => out.push(["done", loop.now()]),
+      onFail: (reason) => out.push([reason, loop.now()]),
+    });
+    loop.run(20000);
+    return out;
+  }
+
+  test("沒卡住：照常完成", () => {
+    expect(run({})).toEqual([["done", 280]]);
+  });
+
+  test.each([
+    ["送出後卡 1150ms（資料到了、絕對上限緊接著到期）", { stallAfterSend: 1150 }],
+    ["送出後卡 5 秒", { stallAfterSend: 5000 }],
+    ["畫面更新本身就花 1.3 秒", { renderMs: 1300 }],
+  ])("%s ⇒ 判讀那一幀、完成，不說失敗", (_, opts) => {
+    const out = run(opts);
+    expect(out.map((o) => o[0])).toEqual(["done"]);
+  });
+
+  test("有界：收到東西卻一直沒有 settle ⇒ 照樣判 timeout，最多晚 450ms", () => {
+    const [[reason, at]] = run({ settles: false });
+    expect(reason).toBe("timeout");
+    expect(at).toBeGreaterThan(850);
+    expect(at).toBeLessThanOrEqual(850 + 450);
+  });
+
+  test("什麼都沒收到 ⇒ 逾時時間不變", () => {
+    expect(run({ answers: false })).toEqual([["timeout", 850]]);
+  });
+});
