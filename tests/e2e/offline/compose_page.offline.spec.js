@@ -3,10 +3,12 @@
 //   - 指令面板開頁 ⇒ 焦點留在這一頁（面板關閉不可以把焦點搶回終端機），打的字不漏給 PTT
 //   - 重新整理網頁 ⇒ 草稿還在
 //   - 斷線提示框上也開得了，打得了字
+//   - 把圖拖進來 ⇒ 進度卡看得到（不被這一頁蓋住）、網址進內文，一個 byte 都不送
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline, waitConnected } = require('../helpers/replay');
 const { startCapture, peekCapture } = require('../helpers/capture');
+const { dropFiles } = require('../helpers/real_input');
 
 const PAGE = '.composePage';
 
@@ -67,5 +69,48 @@ test.describe('寫文章頁（離線）', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator(PAGE)).toHaveCount(0);
     await expect(page.getByRole('button', { name: label })).toBeVisible();
+  });
+
+  test('把圖拖進來 ⇒ 進度卡在這一頁上面、網址進內文、不送給 PTT', async ({ page }) => {
+    test.setTimeout(60000);
+    let release;
+    const held = new Promise((r) => (release = r));
+    await page.route('**api-v1-t2-upload.urusai.cc**', async (route) => {
+      const headers = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': '*',
+        'access-control-allow-methods': 'POST, OPTIONS'
+      };
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers, body: '' });
+        return;
+      }
+      await held;
+      await route.fulfill({
+        status: 200,
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          status: 'success',
+          message: 'uploaded',
+          data: { id: 'img1', r18: '0', filename: 'img1.png', mime: 'image/png',
+            url_preview: 'https://i.urusai.cc/img1', url_direct: 'https://i.urusai.cc/img1.png',
+            url_delete: 'https://urusai.cc/del/img1' }
+        })
+      });
+    });
+    await bootOffline(page, ptt);
+    await startCapture(page);
+    await openFromPalette(page);
+    const body = page.locator('textarea[name="compose_body"]');
+    await body.click();
+    await page.keyboard.type('hello');
+    await dropFiles(page, ['a.png']);
+    const card = page.locator('.ImageUploadStack .ImageUploadCard').first();
+    await expect(card).toBeVisible();
+    // 真的看得到、點得到，不是被這一頁蓋住（trial ＝ 只做命中檢查，不按下去）。
+    await card.click({ trial: true });
+    release();
+    await expect(body).toHaveValue('hello\nhttps://i.urusai.cc/img1.png\n');
+    expect(await peekCapture(page)).toBe('');
   });
 });

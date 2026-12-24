@@ -1246,6 +1246,9 @@
   "compose_body": {
     "message": "內文"
   },
+  "compose_image": {
+    "message": "插入圖片"
+  },
   "compose_bodyHint": {
     "message": "在這裡寫，會自動存成草稿。"
   },
