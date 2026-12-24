@@ -5,6 +5,7 @@ const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayCassette } = require('../helpers/replay');
 const { startCapture, peekCapture } = require('../helpers/capture');
 const { waitPreviewsSettled } = require('../helpers/layout');
+const { drawMainMenu } = require('../helpers/main_menu');
 
 const article = loadCassette('stock-huang');
 
@@ -28,6 +29,8 @@ test('讀過的文章記下全文；指令面板用推文裡的字找得到，�
   });
   expect(word).toBeTruthy();
 
+  // 已經離開那篇：在主功能表找。
+  await drawMainMenu(page);
   await page.evaluate(() => window.__app.setInputAreaFocus());
   await page.keyboard.press('F4');
   const input = page.locator('input[name="commandPaletteQuery"]');
