@@ -1169,7 +1169,10 @@
     "message": "打一段字，按「插入」送進編輯器游標處"
   },
   "editorInput_hint": {
-    "message": "換行會照樣送出。顏色請用原生 Ctrl+C；存檔、離開用 Ctrl+X。"
+    "message": "換行會照樣送出。顏色請用原生 Ctrl+C；存檔、離開用 Ctrl+X。還沒插入的字會留在這台裝置，關掉再打開還在。"
+  },
+  "editorInput_draftNote": {
+    "message": "已帶回上次沒插入的內容。"
   },
   "editorInput_insert": {
     "message": "插入"

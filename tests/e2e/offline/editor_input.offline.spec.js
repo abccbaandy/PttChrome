@@ -7,7 +7,7 @@
 //   - 框開著時斷線再按「插入」⇒ 框與字都留著，寫明連線已中斷
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
-const { bootOffline, feedScreensUntil, LIST_TAKEOVER_OFF } = require('../helpers/replay');
+const { bootOffline, feedScreensUntil, waitConnected, LIST_TAKEOVER_OFF } = require('../helpers/replay');
 const { waitRectStable } = require('../helpers/layout');
 const { startCapture, peekCapture, takeCapture } = require('../helpers/capture');
 const screens = require('../../unit/fixtures/ptt_src_screens/editor.json');
@@ -72,6 +72,39 @@ test.describe('編輯器輸入框（離線）', () => {
       page.getByText(await page.evaluate(() => window.__i18n('editorInput_disconnected')))
     ).toBeVisible();
     await expect(box).toHaveValue('hello');
+  });
+
+  test('打到一半重新整理網頁 ⇒ 再打開框，字還在；插入之後就不再帶回', async ({ page }) => {
+    test.setTimeout(60000);
+    const openBox = async () => {
+      const r = await waitRectStable(page, CHIP);
+      await page.mouse.click(r.left + r.width / 2, r.top + r.height / 2);
+      const box = page.locator('textarea[name="editorInputText"]');
+      await expect(box).toBeFocused();
+      return box;
+    };
+    const note = page.getByTestId('editorInputDraftNote');
+    await bootOffline(page, ptt);
+    await enterEditor(page);
+    await openBox();
+    await expect(note).toHaveCount(0);
+    await page.keyboard.type('half');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('done');
+
+    await page.reload();
+    await waitConnected(page);
+    await enterEditor(page);
+    const box = await openBox();
+    await expect(box).toHaveValue('half\ndone');
+    await expect(note).toBeVisible();
+    await startCapture(page);
+    await page.keyboard.press('Control+Enter');
+    await expect.poll(() => peekCapture(page)).toBe('half\rdone');
+
+    await expect(box).toHaveCount(0);
+    await expect(await openBox()).toHaveValue('');
+    await expect(note).toHaveCount(0);
   });
 
   test('功能開關關掉 ⇒ 編輯器畫面也沒有鈕', async ({ page }) => {

@@ -11,10 +11,15 @@
 //   2. **只在編輯器**：pageState 6 是 term_buf.setPageState 的編輯器判準（footer caption＋狀態框兩個
 //      要素都要對上）；認不出 ⇒ 入口不出現、插入不送（已開著的框按插入時再判一次）。
 //   3. 開關 pref enableEditorInput（預設開）；會替使用者送字 ⇒ 在安全模式名單內。
+//   4. **沒插入的字會留著**：每打一個字就存草稿（editorInputDraft），關掉框、關掉網頁、斷線都還在；
+//      真的插入了才清。單一份、不綁文章 ⇒ 開框帶回來時要講一聲並給清除鍵（同長推文）。
 import { readEffectivePrefs } from './pref_storage';
 import { screenOf } from './screen_model';
 import { stripNonBig5 } from './long_push';
 import { disconnectedNow } from './serialized_op_gate';
+import { createTextDraft } from './text_draft';
+
+export const editorInputDraft = createTextDraft('editorInputDraft');
 
 export const EDITOR_INPUT_ID = 'editorInputChip';
 export const EDITOR_PAGE_STATE = 6;

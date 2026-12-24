@@ -10,7 +10,11 @@ import {
 } from "@mantine/core";
 import { IconKeyboard } from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
-import { EDITOR_INPUT_ID, prepareEditorInsert } from "../../js/editor_input";
+import {
+  EDITOR_INPUT_ID,
+  editorInputDraft,
+  prepareEditorInsert,
+} from "../../js/editor_input";
 import MobileSheet from "../MobileSheet";
 import "./EditorInput.css";
 
@@ -48,6 +52,8 @@ export const EditorInput = ({ pttchrome }) => {
   const [state, setState] = useState(() => (ctl ? ctl.state : null));
   const [value, setValue] = useState("");
   const [refused, setRefused] = useState(null);
+  // 框裡的字是上次留下來的（不是現在打的）⇒ 講一聲並給清除鍵。
+  const [restored, setRestored] = useState(false);
   const formId = "editorInputForm" + useId().replace(/:/g, "");
 
   useEffect(() => {
@@ -64,8 +70,19 @@ export const EditorInput = ({ pttchrome }) => {
     return () => pttchrome.setModalOpen("editorInput", false);
   }, [pttchrome, open, mobile]);
   useEffect(() => {
-    if (open) setRefused(null);
+    if (!open) return;
+    setRefused(null);
+    // 讀不到草稿（隱私模式）時不可以拿空字串蓋掉框裡還留著的字。
+    const draft = editorInputDraft.read();
+    if (draft) setValue(draft);
+    setRestored(!!draft);
   }, [open]);
+  // 草稿只在真正的變更點寫，不用 effect（理由同 LongPushModal：開框那次 commit 的 value 還是舊值）。
+  const changeValue = useCallback((next) => {
+    setValue(next);
+    setRestored(false);
+    editorInputDraft.write(next);
+  }, []);
 
   const parsed = useMemo(() => prepareEditorInsert(value), [value]);
   const onHide = useCallback(() => ctl && ctl.close(), [ctl]);
@@ -74,10 +91,10 @@ export const EditorInput = ({ pttchrome }) => {
       if (e) e.preventDefault();
       if (!ctl) return;
       const r = ctl.insert(value);
-      if (r.ok) setValue("");
+      if (r.ok) changeValue("");
       else setRefused(REFUSED_TEXT[r.reason] || null);
     },
-    [ctl, value],
+    [ctl, value, changeValue],
   );
   // Ctrl+Enter（⌘+Enter）＝插入；一般 Enter 是換行（多段文字）。組字中的 Enter 屬於 IME。
   const onKeyDown = useCallback(
@@ -124,8 +141,22 @@ export const EditorInput = ({ pttchrome }) => {
         minRows={mobile ? 4 : 8}
         maxRows={mobile ? 10 : 18}
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => changeValue(e.target.value)}
       />
+      {restored && (
+        <Group gap="xs" align="center" data-testid="editorInputDraftNote">
+          <Text size="xs" c="dimmed">
+            {i18n("editorInput_draftNote")}
+          </Text>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            onClick={() => changeValue("")}
+          >
+            {i18n("longPushModal_draftClear")}
+          </Button>
+        </Group>
+      )}
       <Text size="xs" c="dimmed">
         {i18n("editorInput_hint")}
       </Text>
