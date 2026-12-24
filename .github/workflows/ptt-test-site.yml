@@ -1,0 +1,113 @@
+name: PTT Test Site
+
+# 用 upstream pttbbs（ptt/pttbbs main HEAD）的原始碼在 runner 上架一整站，開著新留言系統，
+# 再用本專案的網頁實際連線、登入、操作（tests/e2e/test-site/）。說明：docs/ptt-test-site.md。
+# 跟 ptt-src-screens 的分工：那邊逐個畫面函式吐位元組、只驗解析；這邊驗整段往返。
+# 有 paths 過濾 ⇒ 不可加進 dev 的 required checks（沒動這些檔的 PR 永遠不會跑，會卡 pending）。
+# 每天一次的那輪紅了就開（或在開著的上面留言）issue「PTT 測試站檢查失敗」。
+on:
+  schedule:
+    - cron: "13 23 * * *" # 台灣時間 07:13（非整點：整點是 GitHub schedule 尖峰）
+  workflow_dispatch:
+  pull_request:
+    branches: [dev]
+    paths:
+      - ".github/workflows/ptt-test-site.yml"
+      - "tools/ptt-test-site/**"
+      - "tests/e2e/test-site/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ptt-test-site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-site:
+    # 直接跑在 runner 上（不進 Playwright image）：要 clang 與 Go 編 upstream，瀏覽器用 runner 內建的 Chrome。
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PTT_TEST_SITE_PORT: "3000"
+      PTT_TEST_CHANNEL: chrome
+      PTT_TEST_HOME: /tmp/ptt-test-site
+      PTT_USER: e2ealice
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --immutable
+      # runner 沒有中文字型，截圖會整片方框。
+      - name: Install a CJK font
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-wqy-microhei >/dev/null
+      - name: Clone upstream pttbbs (main HEAD)
+        run: |
+          git clone --depth 1 https://github.com/ptt/pttbbs.git "$RUNNER_TEMP/pttbbs"
+          git -C "$RUNNER_TEMP/pttbbs" log -1 --format='upstream: %h %cd %s' --date=iso
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ runner.temp }}/pttbbs/service/go.mod
+          cache-dependency-path: ${{ runner.temp }}/pttbbs/service/go.sum
+      # 測試帳號的密碼每次隨機產生，只活在這個 runner 上。
+      - name: Start the test site
+        run: |
+          pass=$(openssl rand -hex 6)
+          echo "::add-mask::$pass"
+          echo "PTT_PASS=$pass" >> "$GITHUB_ENV"
+          PTT_TEST_PASS=$pass sh tools/ptt-test-site/start.sh "$RUNNER_TEMP/pttbbs" "$PTT_TEST_SITE_PORT"
+      - name: Test-site E2E
+        run: node node_modules/@playwright/test/cli.js test --project=test-site
+      # 雲端 session 下載不到 artifact，只讀得到 job log ⇒ 截圖也印成 base64。
+      - name: Screenshots
+        if: always()
+        run: |
+          for f in test-results/test-site-shots/*.jpg; do
+            [ -f "$f" ] || continue
+            base64 -w 0 "$f" | sed "s|^|SHOT $(basename "$f") |"
+            echo
+          done
+      - name: Site logs
+        if: failure()
+        run: |
+          ls -la "$PTT_TEST_HOME" "$PTT_TEST_HOME/run" "$PTT_TEST_HOME/log" || true
+          tail -n 40 "$PTT_TEST_HOME"/log/*.log || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ptt-test-site
+          path: test-results/
+          retention-days: 14
+
+  # 只有 dev 的 schedule 紅才寫 issue；PR 與手動跑的看 run 本身。
+  report:
+    needs: test-site
+    if: ${{ !cancelled() && needs.test-site.result == 'failure' && github.event_name == 'schedule' && github.ref == 'refs/heads/dev' }}
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="PTT 測試站檢查失敗"
+          body="每天用 upstream HEAD 架的測試站，這一輪沒過：$RUN_URL
+          先看紅在哪一步：「Start the test site」＝upstream 編不過或開不了站；「Test-site E2E」＝網頁連上去操作失敗（log 裡有每一步的畫面文字與截圖）。說明：docs/ptt-test-site.md"
+          n=$(gh issue list --state open --label ptt-test-site --json number --jq '.[0].number // empty')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "$body"
+          else
+            gh label create ptt-test-site --force --color 5319e7 --description "PTT Test Site 自動開的 issue"
+            gh issue create --title "$title" --label ptt-test-site --body "$body"
+          fi

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DEV_SERVER_PIDFILE } from './scripts/kill-dev-server.js';
 import { attachDevSshRelay } from './tools/ssh-relay/ptt-ssh-relay.mjs';
+import { attachTestSite, testSitePort } from './tools/ptt-test-site/ws_bridge.mjs';
 import { cspMetaPlugin } from './scripts/csp.mjs';
 
 // Build identity, surfaced in the About tab and the startup console line so a
@@ -61,6 +62,16 @@ const devSshRelay = () => ({
   },
 });
 
+// 測試站（docs/ptt-test-site.md）：env PTT_TEST_SITE_PORT 有設時，/bbs 不連真 PTT，改接本機架的那一站。
+const TEST_SITE_PORT = testSitePort();
+const testSiteBridge = () => ({
+  name: 'pttchrome:test-site-bridge',
+  apply: 'serve',
+  configureServer(server) {
+    if (TEST_SITE_PORT && server.httpServer) attachTestSite(server.httpServer, TEST_SITE_PORT);
+  },
+});
+
 export default defineConfig(({ command }) => {
   // dev server（vite serve）＝ developer mode；vite build ＝ production。
   // 例外 PTTCHROME_E2E_BUNDLE=1：打包版但保留 developer mode（e2e 探針 window.__app 等），輸出到
@@ -72,7 +83,7 @@ export default defineConfig(({ command }) => {
     // 部署在 GitHub Pages 子路徑，所有資源引用走相對路徑。
     base: './',
     // cspMetaPlugin 只在 build 注入 <meta> CSP（scripts/csp.mjs、docs/csp-hardening.md）。
-    plugins: [react(), htmlVars(), devServerPidfile(), devSshRelay(), cspMetaPlugin()],
+    plugins: [react(), htmlVars(), devServerPidfile(), devSshRelay(), testSiteBridge(), cspMetaPlugin()],
     // .bin（Big5 轉碼表）與 .bmp 不在 Vite 內建 asset 清單，明確納入。
     assetsInclude: ['**/*.bin', '**/*.bmp'],
     define: {
@@ -152,7 +163,7 @@ export default defineConfig(({ command }) => {
         // 或 Playwright 寫報告會觸發 dev server 廣播 full reload，炸掉被測頁面。
         ignored: ['**/dist/**', '**/playwright-report/**', '**/test-results/**', '**/3rd_script/**', '**/.claude/worktrees/**'],
       },
-      proxy: {
+      proxy: TEST_SITE_PORT ? {} : {
         // dev 內建 /bbs WebSocket proxy：改寫 Origin→term.ptt.cc 直連真 PTT
         //（ws.ptt.cc 的白名單不收 ws.ptt.cc 自己）。
         '/bbs': {

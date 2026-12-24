@@ -51,6 +51,7 @@
 - [`android-e2e.md`](android-e2e.md)：真 Android Chrome 模擬器 e2e：`yarn test:e2e:android`／exit 0/1/2／本機 WHPX＋SDK 設定／模擬器踩坑表；寫 android spec 或動 tests/e2e/android 前先讀
 - [`ci-troubleshooting.md`](ci-troubleshooting.md)：CI 紅了但與被測 code 無關、unit coverage（CI Summary／artifact）、新增 CI job 的步驟順序與 required checks
 - [`ptt-src-screens.md`](ptt-src-screens.md)：upstream pttbbs 原始碼直接產畫面餵解析器：driver 入口／場景表／build 踩坑／nightly issue 與 routine；動 tools/ptt-src-screens 或加畫面場景前先讀
+- [`ptt-test-site.md`](ptt-test-site.md)：測試用的 PTT 站：upstream 原始碼在 CI 上架一整站、網頁實際登入送留言；動 tools/ptt-test-site、tests/e2e/test-site 或加整站往返的情境前先讀
 - [`recent-articles.md`](recent-articles.md)：最近讀過＋稍後閱讀：只讀文末網址列記、開回去走 deep link、儀表板／指令面板／右鍵三個入口、稍後閱讀跨裝置同步；動 recent_articles.js、read_later_sync.js 前先讀
 - [`comment-filter.md`](comment-filter.md)：推文篩選：只看這個人／只看原 PO、「略過 N 則」的跨列標註與前沿；動 comment_filter.js 或篩選相關標註前先讀
 - [`feature-isolation.md`](feature-isolation.md)：功能故障隔離：TermBuf settle 監聽者各自 try/catch、正式版停用登記過的功能／dev 與測試照樣丟出；動 event.js 或在 TermBuf 掛新的監聽者前先讀
