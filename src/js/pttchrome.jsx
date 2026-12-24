@@ -221,6 +221,8 @@ export const App = function() {
     // 判逾時降級原生（見 command_queue 檔頭 stallCapMs）。收包由 onData 的
     // commandQueue.noteRecv() 回報。
     stallCapMs: LINK_STALL_CAP_MS,
+    // 回應已寫進畫面、settle 還沒跑（主執行緒卡過一陣）⇒ 不判逾時（見 command_queue 檔頭）。
+    hasUnsettledOutput: () => this.buf.hasUnsettledOutput(),
     // 線路空了就叫醒好讀：它的自動翻頁被 easy_reading._send 的閘門擋住時，是
     // **延後**不是丟棄，而文章落地那一幀好讀必定比 queue 早跑（見上面的 ORDER
     // MATTERS）⇒ 第一個 PageDown 一定被擋。少了這條線就只剩好讀自己的 620ms
