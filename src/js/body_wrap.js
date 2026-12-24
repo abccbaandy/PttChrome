@@ -102,33 +102,78 @@ export function detectBodyWrappedUrls(lines, isSkipRow) {
       }
       break;
     }
-    if (parts.length < 2) {
-      ++row;
-      continue;
-    }
-    const v = validateJoined(joined);
-    if (!v) {
-      ++row;
-      continue;
-    }
-    // validateJoined 可能把尾端的句尾標點／不成對括號當成句子砍掉
-    //（src/js/url_trim.js）。parts 是我們自己數格子數出来的 ⇒ 必須跟着縮，
-    // 否則底線（和點擊區）會比 href 長出那幾格。砍到最後一段整段消失時
-    // 就不再是「跟行接合」（只剩一段），整條候選棄掉。
-    if (v.trimmed) {
-      const last = parts[parts.length - 1];
-      last.endCol -= v.trimmed;
-      if (last.endCol <= last.startCol) parts.pop();
-      if (parts.length < 2) {
-        ++row;
-        continue;
-      }
-    }
-    parts[parts.length - 1].preview = true;
-    out.push({ href: v.fixed, host: v.host, parts });
-    row = parts[parts.length - 1].row + 1;
+    const last = finishParts(joined, parts, out);
+    row = last == null ? row + 1 : last + 1;
   }
   return out;
+}
+
+// ---- 新留言系統的留言（一則多行）----
+// 一列內容最多 60 欄（nest 的 commenttext.go#WrapComment，逐字元硬折、不去空白），較長的網址從第 61 格切到
+// 下一列的內容欄。三個訊號比照內文：左列的內容寫滿、下一列是同一則的續行而且內容欄就是 URL 字元、
+// 併起來是合法網址。欄位由標註層給（comment_parse 的 contentCol／contentEnd）。
+//   colsAt(row) => { start, end, cont } | null   這一列的留言內容 [start, end)；cont ＝第二行以後
+const COMMENT_LINE_LEN = 60;
+export function detectCommentWrappedUrls(lines, colsAt) {
+  const out = [];
+  let row = 0;
+  while (row < lines.length - 1) {
+    const c = colsAt(row);
+    const full = (x) => !!x && x.end - x.start === COMMENT_LINE_LEN;
+    if (!full(c) || !isUrlCell(lines[row], c.end - 1)) {
+      ++row;
+      continue;
+    }
+    let l = c.end - 1;
+    while (l > c.start && isUrlCell(lines[row], l - 1)) --l;
+    const parts = [{ row, startCol: l, endCol: c.end, preview: false }];
+    let joined = textOf(lines[row], l, c.end);
+    // 剛好寫滿的完整圖片網址：不接（同內文的反向守門）。
+    if (endsWithMediaExt(joined)) {
+      ++row;
+      continue;
+    }
+    for (let r = row + 1; r < lines.length; ++r) {
+      const n = colsAt(r);
+      if (!n || !n.cont || !isUrlCell(lines[r], n.start)) break;
+      let e = n.start + 1;
+      while (e < n.end && isUrlCell(lines[r], e)) ++e;
+      joined += textOf(lines[r], n.start, e);
+      parts.push({ row: r, startCol: n.start, endCol: e, preview: false });
+      if (!(full(n) && e === n.end)) break;
+    }
+    const last = finishParts(joined, parts, out);
+    row = last == null ? row + 1 : last + 1;
+  }
+  return out;
+}
+
+// 接好的字串＋各段 → 合法就收進 out、回最後一段的列號；不合法回 null。
+function finishParts(joined, parts, out) {
+  if (parts.length < 2) return null;
+  const v = validateJoined(joined);
+  if (!v) return null;
+  // validateJoined 砍掉的句尾標點／括號：各段是自己數格子數出來的 ⇒ 跟著縮，底線才不會比 href 長。
+  if (v.trimmed) {
+    const last = parts[parts.length - 1];
+    last.endCol -= v.trimmed;
+    if (last.endCol <= last.startCol) parts.pop();
+    if (parts.length < 2) return null;
+  }
+  parts[parts.length - 1].preview = true;
+  out.push({ href: v.fixed, host: v.host, parts });
+  return parts[parts.length - 1].row;
+}
+
+// 增量前沿：最後一列是寫滿、以 URL 字元收尾的留言內容 ⇒ 鏈還開著，從連續寫滿的第一列起重算。
+export function commentWrapFrontier(lines, colsAt) {
+  let k = lines.length;
+  while (k > 0) {
+    const c = colsAt(k - 1);
+    if (!c || c.end - c.start !== COMMENT_LINE_LEN || !isUrlCell(lines[k - 1], c.end - 1)) break;
+    --k;
+  }
+  return k;
 }
 
 // ---- OSC 8 跨列連結（server 指定）----
