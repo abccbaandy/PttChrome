@@ -4,6 +4,8 @@
 # 需要 clang、make、go、iconv（ubuntu-latest 內建）。站台資料在 PTT_TEST_HOME（每次重建）。
 # 步驟照 upstream docs/INSTALL.md；說明見 docs/ptt-test-site.md。
 set -eu
+# 站台的時間跟真 PTT 一樣是台灣時間。
+export TZ=Asia/Taipei
 HERE=$(cd "$(dirname "$0")" && pwd)
 P=$(cd "$1" && pwd)
 PORT=${2:-3000}
@@ -106,7 +108,6 @@ step "種子資料"
 run bin/ptt_test_seed user e2ealice "$PTT_TEST_PASS" "愛麗絲"
 run bin/ptt_test_seed user e2ebob "$PTT_TEST_PASS" "鮑伯"
 run bin/ptt_test_seed board Test "測試" "測試專用看板"
-run bin/ptt_test_seed board Score "測試" "開放評分的看板" score
 for i in 1 2 3; do
   title="[測試] 第 $i 篇文章"
   {

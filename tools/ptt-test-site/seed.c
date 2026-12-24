@@ -5,7 +5,7 @@
 // 畫面上的中文一律由參數帶進來（Big5），字串常數維持 ASCII。start.sh 會把本檔轉成 Big5 再編。
 //
 //   ptt_test_seed user  <id> <password> <nickname>
-//   ptt_test_seed board <name> <class> <title> [score]
+//   ptt_test_seed board <name> <class> <title>
 #include "bbs.h"
 
 static int seed_user(const char *id, const char *pass, const char *nick)
@@ -43,7 +43,7 @@ static int seed_user(const char *id, const char *pass, const char *nick)
     return 0;
 }
 
-static int seed_board(const char *name, const char *cls, const char *title, int score)
+static int seed_board(const char *name, const char *cls, const char *title)
 {
     boardheader_t b;
     bof_create_community_response_t out = { 0 };
@@ -53,8 +53,6 @@ static int seed_board(const char *name, const char *cls, const char *title, int 
     strlcpy(b.bclass, cls, sizeof(b.bclass));
     strlcpy(b.desc, title, sizeof(b.desc));
     b.gid = 5; // initbbs 的「2...........」（市民廣場）
-    if (score)
-        b.brdattr |= BRD_SCORE;
 
     bof_create_community_t req = { .bbs_board_id = 0, .bbs_header = &b };
     bof_error_t err = bof_create_community(NULL, &req, &out);
@@ -76,8 +74,8 @@ int main(int argc, char **argv)
     require_person_svc();
     if (argc == 5 && strcmp(argv[1], "user") == 0)
         return seed_user(argv[2], argv[3], argv[4]);
-    if ((argc == 5 || argc == 6) && strcmp(argv[1], "board") == 0)
-        return seed_board(argv[2], argv[3], argv[4], argc == 6);
+    if (argc == 5 && strcmp(argv[1], "board") == 0)
+        return seed_board(argv[2], argv[3], argv[4]);
     fprintf(stderr, "usage: %s user|board ...\n", argv[0]);
     return 2;
 }

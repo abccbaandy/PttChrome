@@ -44,6 +44,11 @@ jobs:
           node-version: 24
           cache: yarn
       - run: yarn install --immutable
+      # runner 沒有中文字型，截圖會整片方框。
+      - name: Install a CJK font
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends fonts-wqy-microhei >/dev/null
       - name: Clone upstream pttbbs (main HEAD)
         run: |
           git clone --depth 1 https://github.com/ptt/pttbbs.git "$RUNNER_TEMP/pttbbs"
