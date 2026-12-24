@@ -1256,6 +1256,15 @@ export const en_US = {
   "compose_body": {
     "message": "Text"
   },
+  "compose_preview": {
+    "message": "Preview"
+  },
+  "compose_previewBack": {
+    "message": "Keep writing"
+  },
+  "compose_previewEmpty": {
+    "message": "Nothing written yet."
+  },
   "compose_image": {
     "message": "Insert image"
   },

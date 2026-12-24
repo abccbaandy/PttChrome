@@ -188,3 +188,26 @@ test("圖片：目標認得是哪一篇；回清單、關頁就不是目標", ()
   act(() => app.composePage.close());
   expect(upload.target).toBeNull();
 });
+
+test("預覽：畫的是真的會送出去的字，切回來內文與游標都在", () => {
+  mount();
+  type("kind", "[心得]");
+  type("title", "標題");
+  type("body", "第一行\n\n看 https://example.com/a 這裡\n尾😀");
+  field("body").focus();
+  field("body").setSelectionRange(2, 2);
+  fireEvent.click(key("composePreviewToggle"));
+  expect(document.querySelector(".composePreviewTitle").textContent).toContain("[心得] 標題");
+  expect([...document.querySelectorAll(".composePreviewLine")].map((n) => n.textContent)).toEqual([
+    "第一行",
+    "",
+    "看 https://example.com/a 這裡",
+    "尾",
+  ]);
+  expect(document.querySelector(".composePreviewUrl").textContent).toBe("https://example.com/a");
+  expect(field("body").offsetParent).toBeNull();
+
+  fireEvent.click(key("composePreviewToggle"));
+  expect(document.querySelector(".composePreview")).toBeNull();
+  expect(field("body").selectionStart).toBe(2);
+});

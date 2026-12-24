@@ -8,6 +8,7 @@ import {
   COMPOSE_DRAFTS_LIMIT,
 } from "../../js/compose_drafts";
 import { stripNonBig5 } from "../../js/long_push";
+import { ComposePreview } from "./ComposePreview";
 import "./ComposePage.css";
 
 // 「寫文章」頁（js/compose_page.js、docs/compose-page.md）：全螢幕、恆為暗色，狀態只從
@@ -156,11 +157,13 @@ const Editor = ({ pttchrome, ctl, state }) => {
   const caretPlacedRef = useRef(false);
   const caretRef = useRef(null);
   const [copied, setCopied] = useState(false);
+  const [preview, setPreview] = useState(false);
   const mobile = !!pttchrome.mobile;
 
   // 剛開這一篇：電腦直接游標就位（看板還沒填就停在看板，否則標題）。手機不搶，鍵盤會蓋掉半頁。
   useEffect(() => {
     caretPlacedRef.current = false;
+    setPreview(false);
     if (!mobile && firstRef.current) firstRef.current.focus();
   }, [draft.id, mobile]);
 
@@ -257,8 +260,11 @@ const Editor = ({ pttchrome, ctl, state }) => {
             />
           </label>
         </div>
+        {preview && <ComposePreview draft={draft} />}
+        {/* 預覽時只藏起來：游標位置與復原紀錄都在這個節點上。 */}
         <textarea
           ref={bodyRef}
+          hidden={preview}
           onFocus={() => {
             caretPlacedRef.current = true;
           }}
@@ -280,6 +286,15 @@ const Editor = ({ pttchrome, ctl, state }) => {
               {i18n("compose_image")}
             </button>
           )}
+          <button
+            type="button"
+            className="composePageBtn composePageImage pttRipple"
+            data-key="__composePreviewToggle"
+            aria-pressed={preview}
+            onClick={() => setPreview((v) => !v)}
+          >
+            {i18n(preview ? "compose_previewBack" : "compose_preview")}
+          </button>
           <span>
             {fill(stats.wide.length ? "compose_linesWide" : "compose_lines", {
               lines: stats.lines,
