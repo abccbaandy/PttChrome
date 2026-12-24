@@ -1,0 +1,349 @@
+// 把「寫文章」頁寫好的一篇發到指定的看板（設計與畫面決策表見 docs/compose-page.md「發到看板」）。
+//
+// 替使用者走一次 PTT 自己的發文流程，每一步都等畫面真的變成下一張才送下一個鍵：
+//   aid_navigation.startBoard（到看板） → ^P → 種類 → 標題 → 編輯器貼內文 → ^X → s → 簽名檔 → 「順利貼出佈告」
+// 畫面與字樣都出自 upstream mbbsd/bbs.c#do_post_article、edit.c#write_file／addsignature。
+//
+// 四條規則：
+//   1. **認不出就停，不猜**：每一步只認自己那幾張畫面，其他的（匿名板問 ID、連署板…）停在 PTT 給的畫面、
+//      說明停在哪，讓使用者自己接手。逾時不盲送 \f 探路（同長推文）：發文途中的畫面多半是一鍵就生效的提問。
+//   2. **成功只認 PTT 自己說的「順利貼出佈告」**：bbs.c 只有真的寫進看板之後才印這句。
+//   3. 存檔的 s 送出之後沒等到結果（斷線、逾時）⇒ 不知道有沒有發出去，照實說，不可以說「沒發出」讓使用者重發。
+//   4. 標題先看輸入欄裡真的是完整的標題才按 Enter（PTT 會默默截掉放不下的）；內文送完先看編輯器的行號對得上才存檔。
+
+import { u2b, textCellWidth } from './string_util';
+import { stripNonBig5 } from './long_push';
+import { parsePostTypes } from './prompt_choices';
+import { parseContentDenied, parseVmsgText } from './push_screen';
+import { parseActivityAlert, activityAlertHint } from './activity_alert';
+import { recordFor } from './reading_record';
+import { holdWireWhile, wireLeaseHint } from './wire_lease';
+import { disconnectedNow, promptPendingNow, PROMPT_PENDING_HINT } from './serialized_op_gate';
+import { BOARD_RE } from './aid_codec';
+import { i18n } from './i18n';
+
+const KEY_CTRL_P = '\x10';
+const KEY_CTRL_X = '\x18';
+const KEY_ANY = ' ';
+
+const STEP_TIMEOUT_MS = 6000;
+const STEP_HARD_MS = 15000;
+// 存檔：CONFIG_SAVE_WAIT 先睡一秒，站方的內容檢查「May take a while」（contentcheck.c）。
+const SAVE_TIMEOUT_MS = 45000;
+
+// 標題欄放得下幾格：getdata_buf(…, DISP_TTLEN＝46) ⇒ 含「[種類] 」共 45 格。
+export const POST_TITLE_COLS = 45;
+// 編輯器一行最多 WRAPMARGIN（511）個位元組，超過會被自動斷行（行數就對不上）。server 內部可能是
+// UTF-8（一個中文字 3 bytes）⇒ 用 UTF-8 長度算，留一點餘裕。
+export const EDITOR_LINE_BYTES = 480;
+
+const TAB_SPACES = '    ';
+const PAUSE_RE = /請按任意鍵繼續|請按 空白鍵 繼續|\[按任意鍵繼續\]/;
+const EDITOR_POS_RE = /(\d+):\s*(\d+)\s*$/;
+
+/** @param {string} line */
+function splitLongLine(line) {
+  const enc = new TextEncoder();
+  if (enc.encode(line).length <= EDITOR_LINE_BYTES) return [line];
+  const out = [];
+  let cur = '';
+  let bytes = 0;
+  for (const ch of line) {
+    const n = enc.encode(ch).length;
+    if (bytes + n > EDITOR_LINE_BYTES) {
+      out.push(cur);
+      cur = '';
+      bytes = 0;
+    }
+    cur += ch;
+    bytes += n;
+  }
+  out.push(cur);
+  return out;
+}
+
+// 草稿 → 真的要送的字（純函式）。PTT 畫不出來的字先濾掉（畫面上已經列給使用者看）。
+export function preparePost(draft) {
+  const one = (s) => stripNonBig5(String(s || '').replace(/\s+/g, ' ')).text.trim();
+  const body = stripNonBig5(String(draft.body || '').replace(/\r\n/g, '\n').replace(/\t/g, TAB_SPACES)).text.replace(/\s+$/, '');
+  return {
+    board: String(draft.board || '').trim(),
+    kind: one(draft.kind).replace(/^\[|\]$/g, ''),
+    title: one(draft.title),
+    lines: body ? body.split('\n').flatMap(splitLongLine) : []
+  };
+}
+
+// 還不能發的原因（i18n key）；可以發回 null。
+export function postProblem(p) {
+  if (!BOARD_RE.test(p.board)) return 'compose_needBoard';
+  if (!p.title) return 'compose_needTitle';
+  if (!p.lines.length) return 'compose_needBody';
+  if (textCellWidth((p.kind ? '[' + p.kind + '] ' : '') + p.title) > POST_TITLE_COLS) return 'compose_titleTooLong';
+  return null;
+}
+
+// 種類清單裡是哪一個（畫面上的名稱截到 4 格，bbs.c 的 %4.4s）；沒有回 null。
+export function matchPostType(types, kind) {
+  const want = kind.toLowerCase();
+  if (!want) return null;
+  return (
+    types.find((t) => t.label.toLowerCase() === want) ||
+    types.find((t) => textCellWidth(t.label) === 4 && want.indexOf(t.label.toLowerCase()) === 0) ||
+    null
+  );
+}
+
+// 發文途中的畫面分類（純函式）。f：{ rowTexts, rows, prompt, field, typing }，
+// prompt／field ＝游標所在輸入欄前面的字／欄裡的字（不在輸入欄 ⇒ '' / null），typing ＝打字會進編輯器內文。
+export function classifyPostScreen(f) {
+  const rows = f.rowTexts;
+  const last = rows[f.rows - 1] || '';
+  if (f.field === null) {
+    if (f.typing) {
+      const m = EDITOR_POS_RE.exec(last);
+      return {
+        kind: 'editor',
+        line: m ? Number(m[1]) : 0,
+        // 空白的編輯器：第一列是空的游標行，其餘每列畫一個「~」（edit.c#display_textline_internal）。
+        blank: rows.slice(0, f.rows - 1).every((t) => /^\s*~?\s*$/.test(t))
+      };
+    }
+    const denied = parseContentDenied(rows, f.rows);
+    if (denied) return { kind: 'denied', message: denied };
+    const limited = parseActivityAlert(rows, f.rows);
+    // 站方要使用者本人看到的通知 ⇒ 不替他按掉（activity_alert.js 檔頭）。
+    if (limited) return { kind: 'denied', message: activityAlertHint(limited), keep: true };
+    if (!PAUSE_RE.test(last)) return { kind: 'other' };
+    if (rows.some((t) => t.indexOf('順利貼出佈告') >= 0)) return { kind: 'posted' };
+    const msg = parseVmsgText(last);
+    return msg ? { kind: 'denied', message: msg } : { kind: 'other' };
+  }
+  const prompt = f.prompt.trim();
+  const types = parsePostTypes(f.prompt);
+  if (types) {
+    const note = rows.find((t) => t.indexOf('保留給板主使用') >= 0);
+    return { kind: 'types', types: types, note: note ? note.trim() : '' };
+  }
+  if (prompt === '標題：') return { kind: 'title', field: f.field };
+  if (prompt === '確定要儲存檔案嗎？' && rows[0].indexOf('檔案處理') >= 0 && /^\s*[[(]S(?:\/V)?[\])]發文/.test(rows[1]))
+    return { kind: 'save' };
+  if (prompt.indexOf('請選擇簽名檔') === 0) return { kind: 'signature' };
+  return { kind: 'ask', prompt: prompt };
+}
+
+export function composePostWireHint(s) {
+  return s && s.active ? i18n('compose_postBusy') : null;
+}
+
+// onProgress(i18nKey)：走到哪一步。
+export function ComposePost(core) {
+  this._core = core;
+  this.active = false;
+  this._run = null;
+  holdWireWhile(core, 'composePost', () => composePostWireHint(this));
+}
+
+ComposePost.prototype = {
+  // onEnd({ ok } | { ok: false, message, unsure?, takeover? })：
+  //   unsure ＝存檔的鍵送出去了、沒等到結果；takeover ＝停在 PTT 發文途中的畫面，要使用者自己接手。
+  start: function(draft, onProgress, onEnd) {
+    const p = preparePost(draft);
+    const refused = this._refuse(p);
+    if (refused) {
+      onEnd({ ok: false, message: refused });
+      return;
+    }
+    const run = { post: p, onProgress: onProgress, onEnd: onEnd, sent: false, bm: null };
+    this._run = run;
+    onProgress('compose_stepBoard');
+    const started = this._core.aidNavigation.startBoard(p.board, null, (r) => {
+      if (this._run !== run) return;
+      if (!r.ok) return this._fail(r.error || i18n('compose_failBoard'));
+      this._drive();
+    });
+    if (!started) this._fail(i18n('compose_failBusy'));
+  },
+
+  _refuse: function(p) {
+    const core = this._core;
+    if (this._run) return i18n('compose_postBusy');
+    const problem = postProblem(p);
+    if (problem) return i18n(problem);
+    if (disconnectedNow(core) || !core.reconnectResume?.loggedInThisConnection()) return i18n('compose_needLogin');
+    // 人在 PTT 的編輯器裡（自己正在寫）：替他按 ← 出不去，還會移動他的游標。
+    if (core.buf.isEditorScreenNow()) return i18n('compose_inEditor');
+    if (promptPendingNow(core)) return PROMPT_PENDING_HINT;
+    return wireLeaseHint(core);
+  },
+
+  // 已經在目標板的文章列表：接手線路，兩種列表好讀都停泊成原生鏡像（同 aid_navigation._begin）。
+  _drive: function() {
+    const core = this._core;
+    this._run.bm = recordFor(core).begin('compose-post');
+    this.active = true;
+    // fromIdle：從主功能表過來時列表好讀還沒接管，落地這一幀不停泊的話它會接著排自己的預讀，插進發文的鍵中間。
+    if (core.listSession) core.listSession.beginExternalNavigation({ fromIdle: true });
+    if (core.boardListSession) core.boardListSession.beginExternalNavigation();
+    this._run.onProgress('compose_stepForm');
+    this._step(KEY_CTRL_P, ['types'], (s) => this._pickType(s));
+  },
+
+  _facts: function(facts) {
+    const buf = this._core.buf;
+    return {
+      rowTexts: facts.rowTexts,
+      rows: facts.rows,
+      prompt: buf.inputPromptText(),
+      field: buf.inputFieldText(),
+      typing: buf.isEditorTypingNow()
+    };
+  },
+
+  // 送 keys，等到 kinds 其中一張（ok 另外把關內容）；被 PTT 擋下、問了別的問題 ⇒ 停手。
+  _step: function(keys, kinds, done, opts) {
+    const o = opts || {};
+    const run = this._run;
+    this._core.commandQueue.enqueue({
+      kind: 'compose-post',
+      keys: keys,
+      probe: false,
+      timeoutMs: o.timeoutMs || STEP_TIMEOUT_MS,
+      hardTimeoutMs: o.timeoutMs || STEP_HARD_MS,
+      expect: (snapshot, facts) => {
+        const s = classifyPostScreen(this._facts(facts));
+        if (kinds.indexOf(s.kind) >= 0) return !o.ok || o.ok(s) ? s : false;
+        return s.kind === 'denied' || s.kind === 'ask' ? s : false;
+      },
+      onDone: (s) => {
+        if (this._run !== run) return;
+        if (kinds.indexOf(s.kind) >= 0) done(s);
+        else if (s.kind === 'denied') this._denied(s);
+        else {
+          // PTT 還在等人回答 ⇒ 確定還沒寫進看板。
+          run.sent = false;
+          this._fail(i18n('compose_failAsk').replace('#prompt#', () => s.prompt), { takeover: true });
+        }
+      },
+      onFail: () => {
+        if (this._run === run) this._fail(i18n(o.failKey || 'compose_failStep'), { takeover: true });
+      },
+      onFlushed: () => {
+        if (this._run === run) this._fail(i18n('compose_failStep'), { takeover: true });
+      }
+    });
+  },
+
+  _pickType: function(s) {
+    const p = this._run.post;
+    const hit = matchPostType(s.types, p.kind);
+    // 不在清單裡的種類自己打在標題前面（PTT 也允許）。
+    const typed = (p.kind && !hit ? '[' + p.kind + '] ' : '') + p.title;
+    // 「公告」這種保留給板主的，PTT 會留在同一題並印一句說明。
+    this._step(
+      (hit ? hit.n : '') + '\r',
+      ['title', 'types'],
+      (next) => {
+        if (next.kind === 'types') return this._fail(next.note, { takeover: true });
+        this._typeTitle(typed, (next.field ? next.field.trim() + ' ' : '') + typed);
+      },
+      // 選了種類 ⇒ 標題欄會先帶「[心得] 」：等它畫出來，才知道完整的標題長什麼樣。
+      { ok: (next) => (next.kind === 'title' ? !hit || /^\[.+\]$/.test(next.field.trim()) : !!next.note) }
+    );
+  },
+
+  _typeTitle: function(typed, whole) {
+    const same = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+    this._step(u2b(typed), ['title'], () => this._openEditor(), {
+      ok: (s) => same(s.field, whole),
+      failKey: 'compose_failTitle'
+    });
+  },
+
+  _openEditor: function() {
+    this._step('\r', ['editor'], (s) => {
+      // 這個種類有範本（postsample）：不知道該填在哪裡，不猜。
+      if (!s.blank) return this._fail(i18n('compose_failTemplate'), { takeover: true });
+      this._typeBody();
+    });
+  },
+
+  _typeBody: function() {
+    const lines = this._run.post.lines;
+    this._run.onProgress('compose_stepBody');
+    this._step(lines.map((l) => u2b(l)).join('\r'), ['editor'], () => this._openSave(), {
+      ok: (s) => s.line === lines.length,
+      timeoutMs: STEP_HARD_MS,
+      failKey: 'compose_failBody'
+    });
+  },
+
+  _openSave: function() {
+    this._run.onProgress('compose_stepSave');
+    this._step(KEY_CTRL_X, ['save'], () => {
+      this._run.sent = true;
+      this._step('s\r', ['signature', 'posted'], (s) => this._afterSave(s), { timeoutMs: SAVE_TIMEOUT_MS });
+    });
+  },
+
+  _afterSave: function(s) {
+    if (s.kind === 'posted') return this._posted();
+    // 簽名檔照使用者自己在 PTT 的預設（方括號裡那個）。
+    this._step('\r', ['posted'], () => this._posted(), { timeoutMs: SAVE_TIMEOUT_MS });
+  },
+
+  // 已經發出去了：收掉「請按任意鍵繼續」回到列表。這一步失敗也不影響結果。
+  _posted: function() {
+    const run = this._run;
+    const end = () => this._run === run && this._end({ ok: true });
+    this._core.commandQueue.enqueue({
+      kind: 'compose-post',
+      keys: KEY_ANY,
+      probe: false,
+      timeoutMs: STEP_TIMEOUT_MS,
+      hardTimeoutMs: STEP_HARD_MS,
+      expect: (snapshot, facts) => facts.kind === 'clean-list',
+      onDone: end,
+      onFail: end,
+      onFlushed: end
+    });
+  },
+
+  // PTT 明講不行。存檔前擋下來的（沒有發文權限、未達發文限制…）按掉訊息就回到列表；
+  // 存檔後擋下來的（內容檢查）按掉會回到編輯器，內文還在 ⇒ 留給使用者。
+  _denied: function(s) {
+    const stay = this._run.sent || !!s.keep;
+    this._run.sent = false;
+    if (!stay) this._core.sendMachineBytes(KEY_ANY);
+    this._fail(s.message, { takeover: stay });
+  },
+
+  _fail: function(message, opts) {
+    const run = this._run;
+    if (disconnectedNow(this._core)) message = i18n('compose_failDisconnected');
+    this._end({
+      ok: false,
+      message: run.sent ? i18n('compose_unsure') : message,
+      unsure: run.sent,
+      takeover: !!(opts && opts.takeover) && !disconnectedNow(this._core)
+    });
+  },
+
+  _end: function(result) {
+    const run = this._run;
+    this._run = null;
+    this.active = false;
+    if (run.bm) {
+      recordFor(this._core).end(run.bm, result.ok ? 'done' : 'fail');
+      recordFor(this._core).releaseExternal();
+    }
+    run.onEnd(result);
+  },
+
+  // 斷線（features.js 的 onClose）：佇列會通知在飛的那一步，這裡只收沒有步驟在飛的情況。
+  onDisconnect: function() {
+    if (this._run) this._fail(i18n('compose_failDisconnected'));
+  }
+};
+
+export default ComposePost;

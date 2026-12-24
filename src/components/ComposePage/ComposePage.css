@@ -168,9 +168,47 @@
   font-size: 14px;
 }
 
+.composePagePost {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: calc(100% - 32px);
+  max-width: 968px;
+  margin-inline: auto;
+  padding: 12px 14px;
+  border: 1px solid #1971c2;
+  border-radius: 8px;
+  background: #1c2433;
+  overflow-wrap: anywhere;
+  flex: none;
+}
+
+.composePagePost[data-post-phase="failed"] {
+  border-color: #e8590c;
+  background: #2b211a;
+}
+
+.composePagePostActions {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.composePagePostNote {
+  display: block;
+  margin-top: 4px;
+  color: #909296;
+}
+
+.composePageSpace {
+  flex: 1;
+}
+
 .composePageFooter {
   display: flex;
-  justify-content: space-between;
   gap: 12px;
   padding: 12px 16px 16px;
   flex: none;
@@ -283,8 +321,16 @@
     flex-basis: 100%;
   }
 
+  .composePageSpace {
+    display: none;
+  }
+
+  .composePageFooter {
+    gap: 8px;
+  }
+
   .composePageFooter .composePageBtn {
-    flex: 1;
+    flex: 1 1 auto;
     padding: 0 8px;
   }
 }

@@ -87,6 +87,7 @@ export function releaseWire(core, owner) {
 export const SESSION_WIRE_RANK = Object.freeze({
   aidNavigation: 10,
   longPush: 20,
+  composePost: 25,
   logout: 30,
   boardNoteSkip: 40,
   listSession: 100,

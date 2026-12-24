@@ -5,6 +5,7 @@
 //  2. 只有真的存進去才寫「已存在這台裝置」；存不進去寫明原因。
 //  3. PTT 顯示不出來的字、會折行的行數有寫出來；複製的是內文。
 //  4. 清單：開草稿、刪除、復原。
+//  5. 發文要先確認一次，寫明哪個板、哪個標題；送出途中欄位鎖住；結果寫出來。
 import { render, act, screen, fireEvent } from "@testing-library/react";
 import { ComposePage as ComposePageView } from "../../src/components/ComposePage";
 import { ComposePage } from "../../src/js/compose_page";
@@ -85,6 +86,38 @@ test("行數、會折行的行、PTT 顯示不出來的字；複製的是內文�
   await act(async () => fireEvent.click(key("composeCopy")));
   expect(app.doCopy).toHaveBeenCalledWith(body);
   expect(key("composeCopy").textContent).toBe(i18n("compose_copied"));
+});
+
+test("發文：確認框寫明看板與標題；送出途中鎖住；失敗的原因寫出來", () => {
+  const app = mount();
+  const start = (app.composePage._poster.start = vi.fn());
+  type("board", "Test");
+  type("kind", "心得");
+  type("title", "洗冷氣");
+  type("body", "內文");
+  expect(key("composePost").textContent).toContain("Test");
+  fireEvent.click(key("composePost"));
+  const panel = () => document.querySelector("[data-post-phase]");
+  expect(panel().textContent).toContain("[心得] 洗冷氣");
+  expect(panel().textContent).toContain("Test");
+  fireEvent.click(key("composePostNo"));
+  expect(panel()).toBeNull();
+  expect(start).not.toHaveBeenCalled();
+
+  fireEvent.click(key("composePost"));
+  fireEvent.click(key("composePostYes"));
+  act(() => start.mock.calls[0][1]("compose_stepBody"));
+  expect(panel().textContent).toBe(i18n("compose_stepBody"));
+  expect(field("body").readOnly).toBe(true);
+  expect(key("composePost").disabled).toBe(true);
+  fireEvent.keyDown(field("body"), { key: "Escape" });
+  expect(page()).not.toBeNull();
+
+  act(() => start.mock.calls[0][2]({ ok: false, message: "未達看板發文限制" }));
+  expect(panel().getAttribute("role")).toBe("alert");
+  expect(panel().textContent).toContain("未達看板發文限制");
+  expect(panel().textContent).toContain(i18n("compose_failKept"));
+  expect(field("body").readOnly).toBe(false);
 });
 
 test("清單：開一份草稿、刪除、復原", () => {
