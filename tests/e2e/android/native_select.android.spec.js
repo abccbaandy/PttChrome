@@ -310,16 +310,16 @@ test.describe('Android App：長按文章的字直接選字（真觸控）', () 
     expect(await page.evaluate(() => window.__menuCopied)).toMatch(/^如果需求有到/);
     await expect(page.locator(CONTEXT_SHEET)).toHaveCount(0);
 
-    // 內文選到推文以外 ⇒ 沒有這一顆。
-    await longPress(apk, await charPoint(page, '輝達執行長'));
-    await itemAt(device, GOOGLE);
-    expect(await lastMenu(device)).not.toContain(COMMENT);
-
     // 帳號那一行。
     await longPress(apk, await charPoint(page, 'sunbox', { region: 'commentHead' }));
     await expect(sheetItem(page, 'addAuthorBlacklist')).toHaveAttribute('aria-label', /'sunbox'/);
     expect((await selection(page)).text).toBe('');
     await closeSheet(page);
+
+    // 選的是內文 ⇒ 沒有這一顆。
+    await longPress(apk, await charPoint(page, '輝達執行長'));
+    await itemAt(device, GOOGLE);
+    expect(await lastMenu(device)).not.toContain(COMMENT);
     await expectNothingElse(page);
   });
 
