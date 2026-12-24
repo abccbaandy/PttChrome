@@ -49,4 +49,5 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 
 在 `tests/e2e/test-site/` 加 spec，用 `helpers/ptt.js` 的 `autoLoginBoot`、`gotoBoard`。這裡不受「一輪只登入一次」
 的限制（那是真 PTT 的額度）。驗「有沒有送成功」要**退出去重開**再看，不能只看送出當下的畫面。
+會發文的 spec 檔名要排在 `comment_*` 後面（照檔名順序跑，那兩支開的是板上最後兩篇）。
 需要新的帳號、看板或文章時加在 `start.sh` 的「種子資料」。
