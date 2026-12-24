@@ -164,7 +164,7 @@
 
 .composePreviewPage {
   width: 100%;
-  max-width: 40em;
+  max-width: max(40em, 80ch); /* 有些字型的英數字比半個全形字寬 ⇒ 取大的，80 個英數字才不會提早折行 */
   margin-inline: auto;
   font-family: MingLiu, monospace;
   font-size: clamp(14px, calc((100vw - 64px) / 40), 20px);
