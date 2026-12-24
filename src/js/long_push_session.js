@@ -119,6 +119,9 @@ const MSG = {
   articleChanged: '畫面已經換成別篇文章',
   cursorUnreadable: '讀不出游標所在的文章',
   aidUnreadable: '讀不到文章代碼',
+  // 「改成只送剩下的」替使用者開原文時，游標已經不在原來那篇（resumeFromList）。
+  resumeMoved:
+    '列表的游標不確定還在原來那篇，沒有替你打開。剩下的內容已存成草稿：請關掉這個視窗，從列表打開原來那篇，再按長推文。',
   unknownScreen: '看不出現在的畫面',
   // 按 X 出現評分選單或多行文字區（新留言系統的畫面，但不是我們按 X 該到的那一格）。
   unexpectedScreen: '按 X 之後出現沒預期的畫面，已收掉；請在原生畫面按 X 自己留言',
@@ -156,6 +159,9 @@ export function LongPushSession(core, view, termBuf, queue) {
   this._armed = null;
   // 輸入框開著（armed）時斷過線：重連後按送出不可以送鍵（start()）。
   this._armedLost = false;
+  // 送了幾則才失敗／取消的那一篇（{ anchor, conn }），給「改成只送剩下的」從列表開回去（resumeFromList）。
+  // 跨越錯誤框開著那段時間 ⇒ _reset 不清它；下一次探路或送完就作廢。
+  this._resume = null;
   this._lineLost = false; // onDisconnect 收攤的那一刻（_onFlushed 選訊息用）
   // 新留言系統：最近一次按 X 有沒有出現傳統推文模式的選單（使用者設定開著、而且這個板開放評分）。文章底列
   // 看不出來 ⇒ 推文列靠它決定給不給推／噓（comment_bar.refresh）。跟著最近一次的結果走，_reset 不清它。
@@ -345,6 +351,10 @@ LongPushSession.prototype = {
     const sent = this._sent;
     const userId = this._userId;
     const fromList = this._fromList;
+    this._resume =
+      o.kind !== 'done' && !fromList && sent > 0 && rest && this._anchor
+        ? { anchor: Object.assign({}, this._anchor), conn: this._core.conn }
+        : null;
     // 沒走「回文章」那一步（_enqueueReopen）的，書籤在這裡交回。從文章發起的一律當 fail：
     // 沒有替使用者重開文章 ⇒ 沒有東西可以還原。
     if (this._bookmark)
@@ -473,6 +483,7 @@ LongPushSession.prototype = {
     if (this.preflightBlock()) return false;
     this._reset();
     this._armedLost = false;
+    this._resume = null;
     this._phase = 'preflight';
     this._maxBytes = o.maxBytes || pushMaxBytes({});
     this._startedInArticle = true;
@@ -480,6 +491,57 @@ LongPushSession.prototype = {
     this._prologue();
     this._emit({ phase: 'preflight' });
     this._enqueueResolveAid();
+    return true;
+  },
+
+  // 「改成只送剩下的」按下去時人在列表（推完一則 PTT 就退出文章）：替他回到原來那篇、開好輸入框。
+  //
+  // 就是探路的後半段：第 2 則起的 X 本來就在列表上按，探完再按 ⏎ 進文章（_preflightLeave）。多的只有
+  // 開頭——按掉還留在畫面上的擋人橫幅、送 \f 看清楚現在的列表（那時沒有 vkey 在等，同 _enqueueOrient），
+  // 游標列還是原來那篇、而且這一頁只有它對得上，才按 X。**刻意不重新定位**（不送 #AID／編號）：使用者
+  // 只同意替他開「游標停著的那一篇」，對不上就說明怎麼自己做（MSG.resumeMoved）。
+  //
+  // 回 true ＝ 接手了；false ＝ 沒送任何鍵（不在列表、換過連線、線路或輸入欄被佔著、沒有上一趟）。
+  resumeFromList: function(opts) {
+    const o = opts || {};
+    const buf = this._termBuf;
+    const from = this._resume;
+    if (!from || from.conn !== this._core.conn || this.busy || disconnectedNow(this._core)) return false;
+    if (!buf || (buf.pageState !== PAGE_STATE.LIST && buf.pageState !== PAGE_STATE.LEGACY_4)) return false;
+    if (isLiveScreen(buf) || serializedOpHint(this._core) || promptPendingNow({ buf: buf })) return false;
+    this._reset();
+    this._armedLost = false;
+    this._resume = null;
+    this._phase = 'preflight';
+    this._maxBytes = o.maxBytes || pushMaxBytes({});
+    this._startedInArticle = true; // 探完要按 ⏎ 進文章，送完也回文章
+    this._anchor = from.anchor;
+    this.active = true;
+    this._listPrologue();
+    this._emit({ phase: 'preflight' });
+    const self = this;
+    const lost = function(reason) {
+      self._preflightFail({ message: MSG.noResponse, reason: reason || null });
+    };
+    this._enqueueAbort(function() {
+      if (self._cancelling) return self._preflightFail({ message: MSG.cancelled });
+      self._step({
+        kind: 'longpush-resume-orient',
+        keys: '',
+        fullRepaint: true,
+        failMsg: MSG.unknownScreen,
+        accept: function(c, facts) {
+          return facts.kind === 'clean-list';
+        },
+        done: function(c, result) {
+          if (self._cancelling) return self._preflightFail({ message: MSG.cancelled });
+          const facts = result.facts;
+          if (checkCursorAnchor(facts, self._anchor) !== 'ok' || anchorMatchCount(facts, self._anchor) > 1)
+            return self._preflightFail({ message: MSG.resumeMoved });
+          self._enqueueProbeX();
+        }
+      });
+    }, lost);
     return true;
   },
 

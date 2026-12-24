@@ -1117,36 +1117,45 @@ export const ContextMenu = ({ pttchrome }) => {
   // maxBytes 在這一刻現算當**預估**：攔截那條沒有「開右鍵選單」那一刻，沿用開選單
   // 時算好的值會拿到 initialState 的保守預設，「會分成幾則」就明顯高估。探路回來時
   // 若讀到了自己的帳號／IP 欄，會再用準的值蓋過去。
-  const openLongPush = useCallback(() => {
-    const prefs = readValuesWithDefault();
-    const estimate = pushMaxBytes({ userId: prefs.autoLoginUser });
-    const session = pttchrome.longPush;
-    // 測試替身／還沒建好 session：退回探路上線前的行為，直接開輸入框。
-    if (!session || !session.startPreflight) {
+  // resume：「改成只送剩下的」。人在列表而且游標還在原來那篇 ⇒ 由 session 開回去再探路（resumeFromList）。
+  const openLongPush = useCallback(
+    (resume) => {
+      const prefs = readValuesWithDefault();
+      const estimate = pushMaxBytes({ userId: prefs.autoLoginUser });
+      const session = pttchrome.longPush;
+      // 測試替身／還沒建好 session：退回探路上線前的行為，直接開輸入框。
+      if (!session || !session.startPreflight) {
+        update({
+          ...initialState,
+          showsLongPush: true,
+          longPushMaxBytes: estimate,
+        });
+        return true;
+      }
+      // **順序不可換**：startPreflight 內部的 _emit 會先經 onChange 寫一次
+      // longPushProgress，接著的 update({...initialState}) 會把它蓋掉，所以那個
+      // 值要在這裡補回去。
+      const opts = { maxBytes: estimate };
+      if (
+        !session.startPreflight(opts) &&
+        !(resume === true && session.resumeFromList?.(opts))
+      )
+        return false;
       update({
         ...initialState,
-        showsLongPush: true,
         longPushMaxBytes: estimate,
+        longPushProgress: {
+          index: 0,
+          total: 0,
+          phase: "preflight",
+          waitSec: 0,
+          message: "",
+        },
       });
       return true;
-    }
-    // **順序不可換**：startPreflight 內部的 _emit 會先經 onChange 寫一次
-    // longPushProgress，接著的 update({...initialState}) 會把它蓋掉，所以那個
-    // 值要在這裡補回去。
-    if (!session.startPreflight({ maxBytes: estimate })) return false;
-    update({
-      ...initialState,
-      longPushMaxBytes: estimate,
-      longPushProgress: {
-        index: 0,
-        total: 0,
-        phase: "preflight",
-        waitSec: 0,
-        message: "",
-      },
-    });
-    return true;
-  }, [pttchrome, update]);
+    },
+    [pttchrome, update],
+  );
   const onLongPushClick = useCallback(
     (event) => {
       event.stopPropagation();
@@ -1208,11 +1217,12 @@ export const ContextMenu = ({ pttchrome }) => {
   );
   // 「改成只送剩下的」（P43）：使用者按了才把草稿換成剩餘內容（不變量 14 不自動改寫），
   // 再走同一條入口重開推文框（探路送 X；開框讀回草稿、型別照規矩回到推）。錯誤框由
-  // openLongPush 的 initialState 收掉；接不下來 ⇒ 錯誤框留著、閃提示（人在列表時說明要先打開原來那篇）。
+  // openLongPush 的 initialState 收掉；接不下來 ⇒ 錯誤框留著、閃提示。人在列表上時先試著替他開回原來
+  // 那篇（resumeFromList）；游標不在那篇了，session 會用錯誤框說明怎麼自己做。
   const onLongPushResumeRest = useCallback(
     (rest) => {
       writeDraft(rest);
-      if (!openLongPush()) flashLongPushBlocked(pttchrome, true);
+      if (!openLongPush(true)) flashLongPushBlocked(pttchrome, true);
     },
     [pttchrome, openLongPush],
   );
