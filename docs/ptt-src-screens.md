@@ -215,6 +215,9 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
 - **本機重產 fixture 不必等 nightly**：`generate.sh` 要 Linux 的 clang／make／python3／iconv／node（gem.svc 另要 Go；
   `-Wl,--wrap` 是 GNU ld 的旗標，macOS 的 ld 沒有）⇒ 開一個 ubuntu Docker 容器掛進 repo 跑它即可（nightly 也是直接跑在
   ubuntu runner 上）；arm64 容器也行。
+- **雲端 session 重產 fixture（編不了 gem.svc、下載不到 artifact 時）**：generate job 把 fixture 的 diff 印在 log
+  （`FIXTURE-DIFF ` 開頭，gzip＋base64）。取最近一次 nightly，或在工作分支 dispatch 一次的 generate job log，然後
+  `sed -n 's/^.*Z FIXTURE-DIFF //p' job.log | base64 -d | gunzip | git apply`。分支上的 fixture 要跟那個 run 的 commit 相同。
 - **看 fixture 的畫面最快**：臨時 browser test 用 `expect(rows).toBe('')` 讓逐幀畫面＋pageState 印在 diff 裡
   （browser mode 看不到 console.log）；或轉成假錄製檔丟 `yarn debug:screens`。
 - **種子**：`T` 列接在上一個 `A`（或 `L` 信件）的檔尾（「※ 」列、新格式推文）；`L` 信件有內文（`mail_read` 場景可讀信）；
