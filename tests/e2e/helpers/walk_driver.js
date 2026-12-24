@@ -64,8 +64,8 @@ function createWalk(page, title, { prefs } = {}) {
       };
       // 按鈕的點擊波紋（js/ripple.js）按什麼都會有，不算反應。
       const wave = (n) => n.nodeType === 1 && n.classList.contains('pttRippleWave');
-      // 寫回一樣的值、.main 的 class：文章導覽軸在好讀文章裡每一幀都寫一次（js/article_nav.js#_syncGutter），畫面沒有變。
-      const same = (m) => m.type === 'attributes' && (m.target.getAttribute(m.attributeName) === m.oldValue || (m.attributeName === 'class' && m.target.matches('.main')));
+      // 寫回一樣的值，畫面沒有變。
+      const same = (m) => m.type === 'attributes' && m.target.getAttribute(m.attributeName) === m.oldValue;
       const counts = (m) => !wave(m.target) && !same(m) && !(m.type === 'childList' && [...m.addedNodes, ...m.removedNodes].every(wave));
       new MutationObserver((l) => {
         const real = l.filter(counts);

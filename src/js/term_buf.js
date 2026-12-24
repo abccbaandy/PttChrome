@@ -1820,9 +1820,15 @@ TermBuf.prototype = {
   _isNonItemRow: function(row) {
     if (this.pageState !== PAGE_STATE.MENU || !(row > 0 && row < this.rows - 1)) return false;
     if (this.isLineEmpty(row)) return true;
+    if (this._isEmptyListNote(row)) return true;
     if (this.isEssenceListScreen(this._footerOk(isEssenceMouseFooter))) return !isEssenceItemRow(this.getRowText(row, 0, this.cols));
     if (this.isClassRootScreen(this._footerOk(isClassRootFooter))) return row < CLASS_ROOT_FIRST_ROW;
     return this._isRowAboveItems(row);
+  },
+
+  // 空的看板列表只有一行說明（board.c#brdlist_empty_renderer 的三種），不是看板：點它什麼都不會開。
+  _isEmptyListNote: function(row) {
+    return /^ {10}--- (空目錄|通過認證的使用者|本目錄目前尚無看板)/.test(this.getRowText(row, 0, this.cols));
   },
 
   // 第一項上面的說明列、欄位標題列（psb.c：header_lines 的內容）。游標記號一律畫在第 0 欄
@@ -1916,7 +1922,7 @@ TermBuf.prototype = {
     var lineEmpty =
       (this.pageState === PAGE_STATE.LIST || this.pageState === PAGE_STATE.LEGACY_4 || mailHeader >= 0) &&
       trow >= 0 && trow < this.rows ?
-        this.isLineEmpty(trow) : false;
+        this.isLineEmpty(trow) || this._isEmptyListNote(trow) : false;
     // 選單的 ANSI 圖區不可點（見 mouse_regions case 1），同樣只有 pageState 1 才掃。
     var menuScreen = this.isMenuScreen() || (isFooterWaterball(this) && isMenuUnderWaterball(this));
     var menuItemRow = menuScreen && trow >= 0 && trow < this.rows ?
@@ -1957,6 +1963,7 @@ TermBuf.prototype = {
         this.mouseReport.isActive() &&
         this.view && this.view.mouseServerReport
       ),
+      touch: !!(this.view && this.view.bbscore && this.view.bbscore.mobile),
       // 手機換行版面：好讀文章的格子座標不對應畫面（見 resolveMouseRegion）。
       reflow: !!(this.view && this.view.reflow),
       // 手機主功能表大按鈕：格子座標同樣對不上（見 resolveMouseRegion）。

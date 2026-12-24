@@ -3036,7 +3036,7 @@ App.prototype.mouse_click = function(e) {
           }
           else if (ledge)
             this.sendNavKeyAsUser(EDGE_NAV_KEY[ledge.action]);
-          else if (lpos.col >= 0 && lpos.col < EXIT_COL_END)
+          else if (!this.mobile && lpos.col >= 0 && lpos.col < EXIT_COL_END)
             clickOwner.onMouseExitClick();
           else {
             this._noteListOpenClick(clickOwner, e.target);
