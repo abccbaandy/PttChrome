@@ -60,6 +60,7 @@
 //     與圖文並排切換都會改寬度 ⇒ 由 invalidateInlinePreviewHeights() 清掉（見該函式）。
 import React from "react";
 import ImagePreviewer, {
+  forgetPreviewFailure,
   isLinkCardUrl,
   isPreviewableUrl,
   requestPreview,
@@ -588,6 +589,26 @@ export function createInlinePreviewSlot(href, sizeMode = "normal") {
     rememberSize(href, state.pinned, state.aspect);
   }
 
+  // 一般網頁的預覽卡抓不到時不給重試提示（滿篇都是失敗提示比沒有卡更吵）。
+  const retry = isLinkCardUrl(href)
+    ? undefined
+    : () => {
+        if (!state.mounted) return;
+        forgetPreviewFailure(href);
+        renderPreview();
+      };
+
+  function renderPreview() {
+    renderInto(
+      content,
+      React.createElement(ImagePreviewer, {
+        request: requestPreview(href),
+        component: ImagePreviewer.Inline,
+        onRetry: retry,
+      }),
+    );
+  }
+
   function mount() {
     if (state.mounted || state.destroyed) return;
     if (tapGated()) return; // 行動網路：等使用者點（syncTapGate 會再叫回來）
@@ -599,13 +620,7 @@ export function createInlinePreviewSlot(href, sizeMode = "normal") {
     rememberLoaded(href);
     removeTapButton();
     lastGated = false;
-    renderInto(
-      content,
-      React.createElement(ImagePreviewer, {
-        request: requestPreview(href),
-        component: ImagePreviewer.Inline,
-      }),
-    );
+    renderPreview();
     // 替身盒**不在這裡拿掉**：真圖佔到版面之前它還得繼續頂著（見 syncGhost）。
     syncGhost();
     applyFloorHeight();

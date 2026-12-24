@@ -1,6 +1,11 @@
 // 解析網址的 API（imgur 相簿、flickr、tenor、網頁預覽卡）抓的當下斷網一次，不能整頁都不再開圖；
 // 也不能反過來：每次重畫都重打 API。「確定沒有」（404、回應裡沒有圖）照舊只問一次。
-import { requestPreview, PREVIEW_RETRY_AFTER_MS } from "../../src/components/ImagePreviewer";
+import {
+  forgetPreviewFailure,
+  isTransientError,
+  requestPreview,
+  PREVIEW_RETRY_AFTER_MS,
+} from "../../src/components/ImagePreviewer";
 import { setImageProxyConfig, resetImageProxyConfig } from "../../src/js/image_proxy";
 import { markLinkCardWanted, setLinkPreviewCard } from "../../src/js/link_card";
 
@@ -81,6 +86,17 @@ describe.each(KINDS)("%s", (_name, freshUrl, json, want) => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  test("使用者點重試 ⇒ 馬上重抓；抓到之後再叫也不會丟掉結果", async () => {
+    const url = freshUrl();
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValue(ok(json));
+    await expect(request(url)).rejects.toSatisfy(isTransientError);
+    forgetPreviewFailure(url);
+    expect(await settle(request(url))).toMatchObject(want);
+    forgetPreviewFailure(url);
+    expect(await settle(request(url))).toMatchObject(want);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   test("一直失敗 ⇒ 每隔一段才試一次", async () => {
     const url = freshUrl();
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
@@ -98,7 +114,8 @@ describe.each(KINDS)("%s", (_name, freshUrl, json, want) => {
   ])("確定沒有（%s）⇒ 只問一次", async (_why, res) => {
     const url = freshUrl();
     fetchMock.mockResolvedValue(res);
-    await settle(request(url));
+    expect(isTransientError(await request(url).then(() => null, (e) => e))).toBe(false);
+    forgetPreviewFailure(url);
     vi.advanceTimersByTime(PREVIEW_RETRY_AFTER_MS * 10);
     await settle(request(url));
     expect(fetchMock).toHaveBeenCalledTimes(1);
