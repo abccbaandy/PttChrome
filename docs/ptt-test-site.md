@@ -45,6 +45,23 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 | `import-boards failed: connect to …/nest.svc.sock`（偶發） | `shmctl init` 返回時 nest.svc 還沒開好 socket ⇒ `start.sh` 先等到它在（最多 30 秒） |
 | `invalid UTF-8 was detected in one or more arguments` | runner 的 `timeout` 只收 UTF-8 參數，站台工具要 Big5 ⇒ `start.sh` 的 `run` 進到子行程才轉 |
 
+## 走遍每個畫面
+
+`tests/e2e/test-site/walk_screens.spec.js` 從主功能表開始，打開每個選單、文章列表、文章和按鍵叫出來的詢問框，在每個畫面的
+格點上移動滑鼠、點擊。判準在 `tests/e2e/helpers/walk_rules.js`，**只看使用者看得到的事，不問產品自己的判斷函式**：
+
+- 指標看起來不能點 ⇒ 點了不可以送鍵；看起來能點 ⇒ 點了要有反應。
+- PTT 在問問題 ⇒ 點空白只可以取消，不可以替使用者回答（預設是「是」的題目，連取消鍵都算回答）。
+
+分「看板」「選單」兩段，各登入一次。抓到的先重新走進來再試一次：什麼都不點時它自己不送、再點又一樣，才算問題
+（列表會在背景抓頁，剛好撞上的印成「沒有重現」）。
+
+log 裡 `SCREEN {…}` 是走過的畫面，`PROBLEM …` 是抓到的，附點之前、點之後的畫面。每一段有時間上限，時間到就停在下一個畫面之前。
+
+- 誤報 ⇒ 改判準，並在 `tests/unit/e2e_walk_rules.test.js` 加那一條；不要用畫面名稱跳過。
+- 要多走一個畫面 ⇒ 文章列表、文章的按鍵加進 `LIST_KEYS`／`ARTICLE_KEYS`；選單項目是從畫面讀的，不用加。
+- 編輯器要用 `^X` → `a` 放棄離開：直接斷線的話，下次登入會先問要不要救回那篇，自動登入走不過去。
+
 ## 加一個情境
 
 在 `tests/e2e/test-site/` 加 spec，用 `helpers/ptt.js` 的 `autoLoginBoot`、`gotoBoard`。這裡不受「一輪只登入一次」

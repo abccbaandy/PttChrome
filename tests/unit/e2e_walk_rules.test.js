@@ -2,7 +2,8 @@
 import rules from "../e2e/helpers/walk_rules";
 const { judgeClick, defaultYes } = rules;
 
-const click = (o) => judgeClick({ cursor: "auto", link: null, question: null, sent: "", reacted: false, ...o });
+const click = ({ sent, ...o }) =>
+  judgeClick({ cursor: "auto", link: null, question: null, sends: sent ? [sent] : [], reacted: false, ...o });
 
 test("看起來不能點的地方：不送鍵就沒事，送了就是問題", () => {
   expect(click({})).toBeNull();
@@ -24,6 +25,10 @@ test("PTT 在問的時候：可以取消，不可以替使用者回答", () => {
   expect(ask("確定刪除嗎(y/N)?[N]", "\r")).toContain("替你回答");
   expect(ask("確定刪除嗎(y/N)?[N]", "y")).toContain("替你回答");
   expect(ask("收入看板文摘?(Y/n)", "\x03")).toContain("照預設做");
+  // 取消之後列表自己接著對帳，不是在回答。
+  const then = (...sends) => click({ cursor: "pointer", question: "標題：", sends });
+  expect(then("\x03", "5\r\f")).toBeNull();
+  expect(then("5\r", "\x03")).toContain("替你回答");
   // 點功能鍵本來就是在回答。
   expect(click({ link: "(Y)", question: "確定嗎(y/N)?", sent: "y" })).toBeNull();
 });
