@@ -47,6 +47,19 @@
   white-space: nowrap;
 }
 
+/* 讀過的文章裡符合的那一行（js/read_articles.js）。 */
+.commandPaletteSnippet {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--mantine-font-size-sm);
+}
+
+.commandPaletteSnippet mark {
+  background: none;
+  color: light-dark(#b35c00, #ffd43b);
+}
+
 .commandPaletteSub {
   font-size: var(--mantine-font-size-xs);
   color: var(--mantine-color-dimmed);

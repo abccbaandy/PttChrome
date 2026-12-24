@@ -37,6 +37,7 @@ export const FEATURE_SETTING = {
   首頁儀表板: "enableHomeDashboard",
   離線文章: "enableSavedArticles",
   "最近讀過／稍後閱讀": "enableRecentArticles",
+  搜尋讀過的文章: "enableReadArticleSearch",
   看板分頁: "enableBoardTabs",
   寬螢幕雙欄閱讀: "enableSplitReading",
   "文章列表好讀模式（實驗性）": "enableEasyReadingList",

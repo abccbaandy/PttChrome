@@ -7,6 +7,7 @@ import {
 } from "react";
 import { i18n } from "../../js/i18n";
 import { HOME_DASHBOARD_ID } from "../../js/home_dashboard";
+import { readEffectivePrefs } from "../../js/pref_storage";
 import { recentKey } from "../../js/recent_articles";
 import { RemovedRows, mergeRemovedRows } from "../../js/removed_rows";
 import { WHATS_NEW_PREVIEW } from "../../js/whats_new";
@@ -103,6 +104,7 @@ function ArticleGroup({
   expanded,
   onToggle,
   renderRow,
+  headAction,
 }) {
   const headRef = useRef(null);
   const wasExpanded = useRef(expanded);
@@ -120,6 +122,7 @@ function ArticleGroup({
         <span className="homeArticleCount" data-home-article-count={source}>
           {fmt("home_articleCount", { n: total })}
         </span>
+        {headAction}
       </div>
       <div className="homeArticles" data-home-articles={source}>
         {(expanded ? rows : rows.slice(0, HOME_ARTICLE_LIMIT)).map(renderRow)}
@@ -151,6 +154,7 @@ function ArticleSection({
   removed,
   expanded,
   onToggle,
+  headAction,
 }) {
   const keyOf = (e) => recentKey(e.board, e.aid);
   const rows = mergeRemovedRows(
@@ -173,6 +177,7 @@ function ArticleSection({
       rows={rows}
       expanded={!!expanded[source]}
       onToggle={onToggle}
+      headAction={headAction}
       renderRow={({ key, item: e, removed: gone }) => {
         if (gone)
           return (
@@ -353,6 +358,7 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
   const [articles, setArticles] = useState(() =>
     recent ? recent.state : null,
   );
+  const readArticles = pttchrome && pttchrome.readArticles;
   const saved = pttchrome && pttchrome.savedArticles;
   const [savedList, setSavedList] = useState(() =>
     saved ? saved.state : null,
@@ -548,6 +554,19 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
             onFail={onArticleFail}
             expanded={expanded}
             onToggle={toggleExpanded}
+            headAction={
+              // 搜尋讀過的文章：開指令面板打字（同一個框、同一份結果）。
+              readArticles?.enabled() &&
+              readEffectivePrefs().enableCommandPalette ? (
+                <Button
+                  className="homeSearchRead"
+                  data-home-search-read
+                  onClick={() => pttchrome.openCommandPalette()}
+                >
+                  {i18n("readSearch_open")}
+                </Button>
+              ) : null
+            }
           />
         )}
         {!mobile && <p className="homeHint">{i18n("home_hint")}</p>}

@@ -62,4 +62,5 @@
 - [`board-tabs.md`](board-tabs.md)：看板分頁；動 board_tabs.js、components/BoardTabs 前先讀
 - [`local-env-troubleshooting.md`](local-env-troubleshooting.md)：本機 e2e 環境問題對照表（整批秒掛、零 AssertionError 時先查）
 - [`debugging-techniques.md`](debugging-techniques.md)：查 bug／重現偶發紅（整批紅單跑綠、CI 紅本機綠）／手機 tap 沒反應／量效能與 CI 時間的實證做法；找不到根因或要量測前先讀
+- [`read-article-search.md`](read-article-search.md)：搜尋讀過的文章：好讀看過的文字自動記在 IndexedDB、指令面板搜內文與推文；動 read_article*.js 前必讀。
 - [`saved-articles.md`](saved-articles.md)：離線文章（原「存到本機」，只存這台、頁內唯讀頁、前往線上版本）；動 saved_article*.js、saved_articles*.js、SavedReaderOverlay、term_view.showStaticArticle 前先讀

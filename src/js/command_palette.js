@@ -61,6 +61,25 @@ export function recentArticleItems(q, data, limit) {
   }));
 }
 
+// 讀過的文章全文搜尋的結果（read_articles.search，非同步）→ 「開啟文章」項目（source 'read'，執行跟最近讀過
+// 同一條）。上面已經列出來的那幾篇（標題就符合）不重複列。
+export function readArticleItems(hits, listed) {
+  const keyOf = (t) => (t.board + "/" + t.aid).toLowerCase();
+  const seen = new Set((listed || []).filter((it) => it.target).map((it) => keyOf(it.target)));
+  return (hits || [])
+    .filter((h) => !seen.has(keyOf(h)))
+    .map((h) => ({
+      id: "read:" + h.key,
+      kind: "article",
+      source: "read",
+      target: { board: h.board, aid: h.aid },
+      title: h.title,
+      at: h.at,
+      snippet: h.snippet,
+      ranges: h.ranges,
+    }));
+}
+
 // 最近去過的看板與我的最愛 → 「前往看板」項目（kind 'board'，執行跟打板名同一條路）。
 // 資料是首頁儀表板現成的（最近看板、我的最愛快取），面板一個 byte 都不多送。
 // 最近的在前、最愛在後，不分大小寫去重；q 非空 ⇒ 只留板名以 q 開頭的。
@@ -141,6 +160,7 @@ function actionMatch(action, q, title) {
  *   recentArticles: { recent, later }（recent_articles 的 state）| null（可省）
  *   savedArticles: savedArticles.state（本機收藏清單）| null（可省）
  *   saveArticle: boolean（savedArticles.canSave）
+ *   readHits: read_articles.search(query) 的結果（可省）
  *   mobile: boolean（手機版面：設定搜尋不列 desktopOnly 的格子，同設定頁搜尋框）
  * @returns {Array<{id, kind, ...}>} 依顯示順序。kind ∈ article｜board｜search｜action｜setting
  */
@@ -230,6 +250,8 @@ export function buildPaletteItems(query, ctx) {
         sectionLabel: h.sectionLabel,
       });
   }
+  // 全文搜尋晚一步才有結果 ⇒ 排在最後：補上來時不會把正要按的那一項往下推。
+  if (q && !target) out.push(...readArticleItems(c.readHits, out));
   return out;
 }
 

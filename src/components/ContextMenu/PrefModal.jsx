@@ -25,6 +25,7 @@ import {
   Text,
   Anchor,
   ActionIcon,
+  Group,
   useMantineColorScheme,
 } from "@mantine/core";
 import { i18n } from "../../js/i18n";
@@ -633,6 +634,47 @@ const PrefGroupHeading = ({ id }) => {
 // 由呼叫端放進 custom（key → 那一格的 JSX），位置仍照索引。索引有、這裡畫不出的直接炸：
 // 寫錯比靜默少一格好。
 // 守護：tests/unit/pref_groups.test.jsx「由索引畫出」（畫面順序＝索引順序）。
+
+// 「搜尋讀過的文章」下面的「已記 N 篇｜清空」。清空馬上生效（不等存檔）、救不回來 ⇒ 要按兩下。
+const ReadArticlesClear = ({ readArticles }) => {
+  const [count, setCount] = useState(0);
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!readArticles) return undefined;
+    let alive = true;
+    readArticles.count().then((n) => alive && setCount(n));
+    return () => {
+      alive = false;
+    };
+  }, [readArticles]);
+  if (!readArticles) return null;
+  const onClick = async () => {
+    if (!asking) {
+      setAsking(true);
+      return;
+    }
+    await readArticles.clear();
+    setAsking(false);
+    setCount(await readArticles.count());
+  };
+  return (
+    <Group gap="xs" mt={4} mb="xs">
+      <Text size="sm" c="dimmed" data-read-articles-count>
+        {String(i18n("readSearch_count")).replace("{0}", String(count))}
+      </Text>
+      <Button
+        size="compact-sm"
+        variant={asking ? "filled" : "default"}
+        color={asking ? "red" : undefined}
+        disabled={!count}
+        data-read-articles-clear
+        onClick={onClick}
+      >
+        {i18n(asking ? "readSearch_clearConfirm" : "readSearch_clear")}
+      </Button>
+    </Group>
+  );
+};
 
 const PrefIndexRows = ({
   sectionKey,
@@ -1694,6 +1736,18 @@ export const PrefModal = ({
                   onHotkeyCapture={onHotkeyCapture}
                   onNumberChange={onNumberChange}
                   custom={{
+                    enableReadArticleSearch: (
+                      <>
+                        <PrefCheckRow
+                          name="enableReadArticleSearch"
+                          values={values}
+                          onChange={onCheckboxChange}
+                        />
+                        <ReadArticlesClear
+                          readArticles={pttchrome && pttchrome.readArticles}
+                        />
+                      </>
+                    ),
                     deepLinkHandoffNotify: (
                       <>
                         <PrefCheckbox

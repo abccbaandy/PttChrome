@@ -80,6 +80,9 @@ export const DEFAULT_PREFS = {
   enableRecentArticles: true,
   // 離線文章（P64，saved_articles.js）：好讀文章存在這台裝置、不連線也能讀。不同步。
   enableSavedArticles: true,
+  // 搜尋讀過的文章（js/read_articles.js）：好讀看過的文章把文字記在這台裝置，指令面板打字找得到。
+  // 不送鍵、不同步、不進設定備份。
+  enableReadArticleSearch: true,
   // 稍後閱讀跨裝置同步（read_later_sync.js）：只在登入雲端同步時有作用，增刪都同步。
   syncReadLater: true,
   // 分享到 PttChrome（P69，deep_link.js）：別的 App 分享的文字裡有文章連結就開文。跳文本身就是

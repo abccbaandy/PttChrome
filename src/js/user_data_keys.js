@@ -35,6 +35,7 @@ export const STORAGE_KEYS = Object.freeze({
 /** IndexedDB 資料庫名（存到本機的整篇文章，容量比 localStorage 大）。 */
 export const INDEXED_DB_NAMES = Object.freeze({
   savedArticles: 'pttchrome-saved-articles',
+  readArticles: 'pttchrome-read-articles',
 });
 
 /**
@@ -79,4 +80,5 @@ export const USER_DATA = Object.freeze([
   { id: 'splitReaderCollapsed', store: 'localStorage', owner: 'src/js/split_reader.js', kind: 'ui', cloud: 'none', backup: false, limit: '一個旗標' },
   { id: 'floatToolsPos', store: 'localStorage', owner: 'src/js/mobile_layout.js', kind: 'ui', cloud: 'none', backup: false, limit: '一組座標' },
   { id: 'savedArticles', store: 'indexedDB', owner: 'src/js/saved_articles_store.js', kind: 'history', cloud: 'none', backup: true, limit: 'SAVED_ARTICLES_LIMIT 篇' },
+  { id: 'readArticles', store: 'indexedDB', owner: 'src/js/read_articles_store.js', kind: 'history', cloud: 'none', backup: false, limit: 'READ_ARTICLES_LIMIT 篇（滿了丟最舊的）' },
 ]);

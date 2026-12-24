@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Modal, TextInput, Text, UnstyledButton } from "@mantine/core";
 import MobileSheet from "../MobileSheet";
 import { i18n } from "../../js/i18n";
 import { buildPaletteItems, movePaletteIndex } from "../../js/command_palette";
+import { readWhen } from "../../js/read_article_match";
 import "./CommandPalette.css";
 
 // 指令面板的外殼（純邏輯在 js/command_palette.js，執行在 ./index.jsx#runPaletteItem）。
@@ -28,9 +29,36 @@ const SEARCH_TITLE_KEY = {
   push: "palette_searchPush",
 };
 
-export function paletteItemLabel(item) {
+// 停下來這麼久才搜讀過的文章（每打一個字就翻一次整份紀錄太浪費）。
+const READ_SEARCH_DELAY_MS = 200;
+
+// 符合的那一行，關鍵字標亮。內容是別人寫的字 ⇒ 只當文字放（React 文字節點）。
+const Snippet = ({ text, ranges }) => {
+  const parts = [];
+  let at = 0;
+  ranges.forEach(([from, to]) => {
+    parts.push(<Fragment key={at}>{text.slice(at, from)}</Fragment>);
+    parts.push(<mark key={"m" + from}>{text.slice(from, to)}</mark>);
+    at = to;
+  });
+  parts.push(<Fragment key="end">{text.slice(at)}</Fragment>);
+  return (
+    <span className="commandPaletteSnippet" data-palette-snippet>
+      {parts}
+    </span>
+  );
+};
+
+export function paletteItemLabel(item, now) {
   switch (item.kind) {
     case "article":
+      if (item.source === "read") {
+        const when = readWhen(item.at, now || Date.now());
+        return {
+          title: item.title || fmt("palette_openArticle", item.target),
+          subtitle: [item.target.board, fmt(when.key, when)].join(" · "),
+        };
+      }
       // 最近讀過／稍後再讀／本機收藏：標題＋「稍後再讀 · 看板」（沒有標題的退回 #AID 寫法）。
       if (item.source)
         return {
@@ -94,12 +122,33 @@ export const CommandPalette = ({
       setIndex(0);
     }
   }, [show]);
+  // 讀過的文章：打字停一下才搜（js/read_articles.js）。換了字就先收掉舊結果，不留著對不上的那幾篇。
+  const [readHits, setReadHits] = useState(null);
+  const readArticles = pttchrome && pttchrome.readArticles;
+  useEffect(() => {
+    setReadHits(null);
+    if (!show || !query.trim() || !readArticles) return undefined;
+    let alive = true;
+    const timer = setTimeout(() => {
+      readArticles.search(query).then((hits) => {
+        if (alive) setReadHits(hits);
+      });
+    }, READ_SEARCH_DELAY_MS);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [show, query, readArticles]);
   const items = useMemo(
     () =>
       show
-        ? buildPaletteItems(query, { ...(ctx || {}), title: (k) => i18n(k) })
+        ? buildPaletteItems(query, {
+            ...(ctx || {}),
+            readHits,
+            title: (k) => i18n(k),
+          })
         : [],
-    [show, query, ctx],
+    [show, query, ctx, readHits],
   );
   const active = items.length
     ? Math.min(Math.max(index, 0), items.length - 1)
@@ -186,6 +235,9 @@ export const CommandPalette = ({
                 <span className="commandPaletteTitle">{label.title}</span>
                 {label.subtitle && (
                   <span className="commandPaletteSub">{label.subtitle}</span>
+                )}
+                {item.snippet && (
+                  <Snippet text={item.snippet} ranges={item.ranges} />
                 )}
               </span>
             </UnstyledButton>
