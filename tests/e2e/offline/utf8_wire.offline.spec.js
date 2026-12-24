@@ -70,3 +70,17 @@ test.describe('UTF-8 線路（離線）', () => {
     expect(await sentText(page)).not.toContain('?');
   });
 });
+
+// 預設的 Big5 線路：跟上面同一條路（stub WebSocket 收包 → telnet → parser → 回送）。
+test('Big5 線路（離線）：編碼探針不回應，登入後的 OSC 8 偵測回報 (1,1)', async ({ page }) => {
+  await bootOffline(page, ptt);
+  await page.evaluate(() => {
+    window.__sent = [];
+    window.__stubWSSent = (s) => window.__sent.push(s);
+  });
+  // 逐位元組照抄 daemon/logind/logind.c#login_ctx_activate 與 mbbsd/term.c#PROBE_OSC8，依真實順序
+  await recvBytes(page, '\r\xc4\xa1\x1b[6n');
+  await recvBytes(page, '\x1b[H\x1b]8;;\x1b\\\x1b[6n\r\x1b[K');
+  await expect.poll(() => sentText(page)).toContain('\x1b[1;1R');
+  expect(await sentText(page)).not.toMatch(/\x1b\[\d+;[^1]\d*R/);
+});

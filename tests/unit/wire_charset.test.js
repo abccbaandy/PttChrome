@@ -7,8 +7,10 @@
 //   3. logind 的編碼偵測（daemon/logind/logind.c#login_ctx_activate 送
 //      `\r\xc4\xa1 ESC[6n`，login_conn_handle_terminal 只在回報欄 == 2 時切 UTF-8）：
 //      UTF-8 線路下回報 col 2；Big5 線路下維持不回應（ansi_parser_cpr.test.js）。
+//      mbbsd 的 OSC 8 偵測（term.c#PROBE_OSC8）：兩種線路都回報 (1,1)。
 //   4. 送出：app 產生的 Big5 位元組在線路上變成 UTF-8，且不含 0xFF（不需 IAC 加倍）。
 import {
+  answersCursorRequest,
   createUtf8Inbound,
   big5ToUtf8Wire,
   cursorPositionReport,
@@ -216,6 +218,29 @@ describe("CPR 編碼偵測（UTF-8 線路）", () => {
     const { parser, reports } = makeTerm();
     parser.feed(LOGIND_PROBE);
     expect(reports).toEqual([ESC + "[1;3R"]);
+  });
+
+  // 逐位元組照抄 mbbsd/term.c#PROBE_OSC8。空的 OSC 8 不得推進游標，回報才會是 (1,1)。
+  test("OSC 8 偵測：Big5 線路也回報 (1,1)；同一條線路上 logind 的編碼探針仍不回應", () => {
+    const { parser, reports } = makeTerm();
+    const asked = [];
+    parser.onCursorPositionRequest = (r, c) => {
+      asked.push([r, c]);
+      if (answersCursorRequest("big5", r, c)) reports.push(cursorPositionReport(r, c));
+    };
+    parser.feed(LOGIND_PROBE);
+    expect(asked).toEqual([[1, 3]]);
+    expect(reports).toEqual([]);
+    parser.feed(ESC + "[H" + ESC + "]8;;" + ESC + "\\" + ESC + "[6n\r" + ESC + "[K");
+    expect(reports).toEqual([ESC + "[1;1R"]);
+  });
+
+  test("Big5 線路絕不回報 col 2（server 會切成 UTF-8 ⇒ 整站亂碼）；UTF-8 線路一律據實回報", () => {
+    for (let row = 1; row <= 24; ++row) {
+      expect(answersCursorRequest("big5", row, 2)).toBe(false);
+      expect(answersCursorRequest("utf8", row, 2)).toBe(true);
+    }
+    expect(answersCursorRequest("big5", 2, 1)).toBe(false);
   });
 
   test.each([ESC + "[5n", ESC + "[?6n", ESC + "[n"])("%s 不回報", (seq) => {

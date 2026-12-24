@@ -1,7 +1,7 @@
 // @unit-env browser
-// Cursor Position Report（`ESC[6n`）—— **Big5 線路刻意不回應**，這支測試就是那個決定的閂鎖。
-// （UTF-8 線路的回應另由 tests/unit/wire_charset.test.js 守：那是 App 掛上
-//  `parser.onCursorPositionRequest` 才會發生，parser 預設不回。）
+// Cursor Position Report（`ESC[6n`）—— **Big5 線路對 logind 的編碼探針刻意不回應**，這支測試就是那個決定的閂鎖。
+// （哪些情況要回應由 tests/unit/wire_charset.test.js 守：那是 App 掛上
+//  `parser.onCursorPositionRequest` 才會發生，parser 自己不回。）
 //
 // PTT 2026-09-20 公告「新指令: Cursor Position Report」，PTT1 9/27、PTT2 9/20 上線：
 //   「預期行為: App/Client 用 *[r;cR 格式回應目前游標位置, 或是忽略此指令。

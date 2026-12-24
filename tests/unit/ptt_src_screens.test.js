@@ -10,6 +10,7 @@
 // 換成 upstream HEAD 產的。
 import { TermBuf } from "../../src/js/term_buf";
 import { AnsiParser } from "../../src/js/ansi_parser";
+import { answersCursorRequest } from "../../src/js/wire_charset";
 import { buildListCard, isTitleBoxMark } from "../../src/render/list_card";
 import { classifyListScreen } from "../../src/js/list_session";
 import { boardEntryArms, boardNoteDecision } from "../../src/js/board_note_skip";
@@ -221,6 +222,30 @@ function screenAt(fx, name, opts) {
     },
   };
 }
+
+// term.c#term_init 登入後先問游標位置（661b8651）：回報恰為 (1,1) 才送 OSC 8 連結，沒回應＝整條連線都沒有
+// ⇒ 被 PTT 折行的網址只剩我們自己猜著接。
+describe("upstream pttbbs 登入後的 OSC 8 偵測", () => {
+  test.each([
+    ["主功能表", mainMenuFx],
+    ["文章列表", articleListFx],
+    ["文摘", digestFx],
+    ["文摘 AID", digestAidFx],
+    ["精華區", essenceFx],
+  ])("%s：只問一次，游標在 (1,1)，兩種線路都回應", (_, fx) => {
+    const buf = new TermBuf(fx.cols, fx.rows);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    const parser = new AnsiParser(buf);
+    const asked = [];
+    parser.onCursorPositionRequest = (row, col) => asked.push([row, col]);
+    for (const f of fx.frames) parser.feed(f.bytes);
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    expect(asked).toEqual([[1, 1]]);
+    for (const charset of ["big5", "utf8"]) expect(answersCursorRequest(charset, ...asked[0])).toBe(true);
+  });
+});
 
 // tools/ptt-src-screens/seed.tsv 的 Test 板（依 .DIR 順序）。
 const LONG_TITLE =
