@@ -1148,6 +1148,14 @@ App.prototype.dropSoftKeyboard = function() {
   this._emitMobileState();
 };
 
+// 鍵盤開著但不是鍵盤鈕叫的，而且收不掉（keyboard_on_return.js）⇒ 狀態跟上畫面。
+App.prototype.adoptSoftKeyboard = function() {
+  this.softKeyboard = true;
+  this._applyInputMode();
+  this._emitMobileState();
+  this._onVisualViewport();
+};
+
 // 鍵盤開著時切出去、回來之後：照鍵盤現在在不在結算（keyboard_on_return.js）。
 App.prototype.settleKeyboard = function() {
   this._keyboardAway = false;
@@ -1172,7 +1180,6 @@ App.prototype._onVisualViewport = function() {
     vvScale: vv.scale,
     hostInset: androidImeInset()
   } : null;
-  var inset = vvFacts ? keyboardInset(vvFacts) : 0;
   // 手機 bottom sheet 的輸入框（搜尋）叫出的鍵盤：只讓浮層讓位（CSS 變數），
   // 終端機幾何不動。見 mobile_layout.overlayKeyboardInset。
   var anyInset = vvFacts ? overlayKeyboardInset(vvFacts) : 0;
@@ -1183,6 +1190,8 @@ App.prototype._onVisualViewport = function() {
     // 沒有人要的鍵盤自己出現 ⇒ 收掉（keyboard_on_return.js）。
     this._keyboardOnReturn?.onKeyboardInset();
   }
+  // 上面那一步可能改了 softKeyboard（adoptSoftKeyboard）⇒ 之後才算。
+  var inset = vvFacts ? keyboardInset({ ...vvFacts, softKeyboard: this.softKeyboard }) : 0;
   if (inset > 0) {
     this._keyboardSeen = true;
   } else if (this._keyboardSeen && this.softKeyboard && !this._keyboardAway) {

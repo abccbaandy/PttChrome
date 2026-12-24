@@ -53,7 +53,7 @@
     `ImeAdapterImpl.updateState` → `hideKeyboard`），再等 1 秒（`PUT_BACK_MS`）讓系統決定完才放回 `#t`；期間 `_focusSettling`
     為真、`setInputAreaFocus` 不動作，按實體鍵盤則立刻放回。立刻放回的話 WebView 看不出焦點離開過 ⇒ 鍵盤一直開著。
   - 最後一道（`onKeyboardInset`）：鍵盤高度從 0 變成有，而 `softKeyboard` 為假、焦點不在別的輸入框、沒在組字、實體鍵盤 2 秒內
-    沒按過鍵 ⇒ 失焦、兩幀、放回，讓 WebView 收掉；連續最多兩次，不會反覆開關。走到這一道時鍵盤會閃一下。
+    沒按過鍵 ⇒ 失焦、兩幀、放回，讓 WebView 收掉；連續最多兩次，不會反覆開關；兩次都收不掉就認了，`softKeyboard` 改成真（`adoptSoftKeyboard`），鍵盤鈕與讓位才跟畫面一致。走到這一道時鍵盤會閃一下。
   - 模擬器測試要分兩種（`apk.android.spec.js`）：Playwright 接著網頁時會開焦點模擬，瀏覽器那邊因此一直當它看得見，
     `visibilitychange` 不會發生；要驗離開／回來那段就得先斷開 Playwright，從系統與 logcat 看結果（判準：八次裡系統一次都沒叫鍵盤）。
   - 離開時鍵盤開著 ⇒ 不動，由系統還原；途中鍵盤消失不算使用者收的（`_keyboardAway`），回來 1 秒後照實際狀況結算。

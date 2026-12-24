@@ -59,6 +59,7 @@ function makeStage() {
       app._keyboardAway = false;
     }),
     settleKeyboard: vi.fn(() => (app._keyboardAway = false)),
+    adoptSoftKeyboard: vi.fn(() => (app.softKeyboard = true)),
   };
   input.focus();
   const { uninstall, onKeyboardInset } = installKeyboardOnReturn(app, win, doc);
@@ -279,6 +280,8 @@ describe("鍵盤自己出現（沒有人要它）", () => {
     }
     expect(a).toHaveBeenCalledTimes(MAX_CLOSES);
     expect(stuck.app._focusSettling).toBe(false);
+    // 鍵盤還在 ⇒ 認了：不然它蓋住工具列，鍵盤鈕也要按兩下。
+    expect(stuck.app.adoptSoftKeyboard).toHaveBeenCalledTimes(1);
 
     const again = makeStage();
     const b = vi.spyOn(again.input, "blur");
@@ -289,6 +292,51 @@ describe("鍵盤自己出現（沒有人要它）", () => {
       vi.advanceTimersByTime(300);
     }
     expect(b).toHaveBeenCalledTimes(MAX_CLOSES);
+  });
+
+  test("停手的時候焦點在別的輸入框 ⇒ 鍵盤是它的，不算鍵盤鈕開著", () => {
+    const { app, makeInput, inset } = makeStage();
+    inset(300);
+    vi.advanceTimersByTime(RECHECK_MS);
+    makeInput("TEXTAREA").focus();
+    vi.advanceTimersByTime(RECHECK_MS * 3);
+    expect(app.adoptSoftKeyboard).not.toHaveBeenCalled();
+  });
+
+  test("REGRESSION：在鍵盤高度變化的當下停手 ⇒ App 的狀態、讓位高度都算鍵盤開著", () => {
+    const style = {};
+    let ime = 0;
+    vi.stubGlobal("document", {
+      documentElement: { clientHeight: 800, style: { setProperty: (k, v) => (style[k] = v) } },
+      activeElement: null,
+      hasFocus: () => true,
+    });
+    vi.stubGlobal("window", {
+      get visualViewport() {
+        return { height: 800 - ime, offsetTop: 0, scale: 1 };
+      },
+    });
+    const app = Object.assign(Object.create(App.prototype), {
+      mobile: true,
+      softKeyboard: false,
+      _keyboardInset: 0,
+      _keyboardSeen: false,
+      _keyboardAway: false,
+      _applyInputMode: vi.fn(),
+      _emitMobileState: vi.fn(),
+      _readSafeInsets: () => ({ top: 0, bottom: 0 }),
+      view: {},
+    });
+    app._keyboardOnReturn = { onKeyboardInset: () => ime && app.adoptSoftKeyboard() };
+    ime = 300;
+    app._onVisualViewport();
+    expect(app.softKeyboard).toBe(true);
+    expect(style["--kb-inset"]).toBe("300px");
+    // 使用者用系統的方式收掉 ⇒ 照平常歸零。
+    ime = 0;
+    app._onVisualViewport();
+    expect(app.softKeyboard).toBe(false);
+    expect(style["--kb-inset"]).toBe("0px");
   });
 
   test("REGRESSION：每隔幾秒切出切回一次，第三次以後也照樣收", () => {

@@ -18,7 +18,8 @@
 //   等的時候按了實體鍵盤 ⇒ 立刻放回，那個字不會漏。
 // - **最後一道：鍵盤自己出現就收掉**。鍵盤高度從 0 變成有，而沒有人要它（softKeyboard 為假、焦點不在
 //   別的輸入框、不是實體鍵盤剛按過鍵）⇒ 失焦、過兩幀、再放回，讓 WebView 收掉。連續最多 MAX_CLOSES 次，
-//   不會反覆開關。
+//   不會反覆開關；次數用完鍵盤還在 ⇒ 認了，當成使用者叫的（App.adoptSoftKeyboard）。不認的話鍵盤會蓋住
+//   工具列，鍵盤鈕也要按兩下。
 // - 收起來之後、回來之前，背景裡的事（斷線、重連、提示關閉）不可以又把焦點放回去：
 //   App.setInputAreaFocus 看 App._focusParked；頁面看不見時手機一律不放（App 裡離開後
 //   document.hasFocus() 仍是 true，只看它擋不住）。擋下的那一次由「回來」補：回來時焦點不在離開時
@@ -102,7 +103,11 @@ export function installKeyboardOnReturn(app, win, doc) {
       if (wanted()) return clearSuspect();
       if (Date.now() - seenAt > QUIET_MS) closes = 0;
       seenAt = Date.now(); // 這次不收也要記：一直冒出來就一直不算安靜
-      if (closes >= MAX_CLOSES) return clearSuspect();
+      if (closes >= MAX_CLOSES) {
+        clearSuspect();
+        if (d.activeElement === app.inputArea) app.adoptSoftKeyboard();
+        return;
+      }
       closes++;
       app.debugRecorder?.log('keyboard', keyboardSample(app, 'close', d));
       if (d.activeElement === app.inputArea) app.inputArea.blur();
