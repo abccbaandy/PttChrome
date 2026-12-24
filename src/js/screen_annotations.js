@@ -668,6 +668,12 @@ export function computeAnnotations(
         const blank = { ...(base[row - 1] || {}), hidden: ann.hidden, modernBody: true };
         for (const k of ["filtered", "modernBodyCol", "pusher", "pusherCont", "seq", "idCol"])
           if (ann[k] !== undefined) blank[k] = ann[k];
+        // 滑鼠可點區：空行沒有內容 ⇒ 只留一格，其餘照樣退出／翻頁（comment_parse#annotateModernComment）。
+        if (ann.contentCol != null) {
+          blank.contentCol = ann.contentCol;
+          blank.contentEnd = ann.contentCol + 1;
+          if (ann.dateEnd !== undefined) blank.dateEnd = ann.dateEnd;
+        }
         base[row - 1] = blank;
       }
     }

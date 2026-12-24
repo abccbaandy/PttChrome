@@ -73,8 +73,20 @@ test('自己寫多行留言：點「送出」送得出去；第二行也算同�
     await expect(second).toHaveAttribute('data-pusher', 'e2ealice');
     await expect(second).toHaveAttribute('data-pusher-floor', '1');
 
-    // 點第二行 ⇒ 整則都亮。
-    await second.click();
+    // 第二行：內容左邊的帳號、右邊的空白都不是標人（指標不是手指），點內容 ⇒ 整則都亮。
+    const at = await second.evaluate((el) => {
+      const w = window.__app.view.chw;
+      return ['data-pusher-col', 'data-pusher-end'].map((k) => Number(el.getAttribute(k)) * w);
+    });
+    const y = (await second.boundingBox()).height / 2;
+    const clickable = async (x) => {
+      await second.hover({ position: { x, y } });
+      return page.evaluate(() => getComputedStyle(document.querySelector('#BBSWin')).cursor === 'pointer');
+    };
+    expect(await clickable(at[0] - 12)).toBe(false);
+    expect(await clickable(at[1] + 40)).toBe(false);
+    expect(await clickable(at[0] + 4)).toBe(true);
+    await second.click({ position: { x: at[0] + 4, y } });
     await expect(page.locator('#mainContainer .pusherHighlight')).toHaveCount(2);
     await shot(page, 'area-4-highlight');
 

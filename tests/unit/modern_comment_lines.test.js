@@ -2,6 +2,7 @@
 // 續行上多半沒有帳號 ⇒ 由標頭列帶過來；樓號一起帶，「回覆這則」填 >>樓號。
 import { annotateComment, isPusherHighlighted, ModernCommentThread } from "../../src/js/comment_parse";
 import { computeAnnotations } from "../../src/js/screen_annotations";
+import { EXIT_COL_END, pusherClickRange } from "../../src/js/mouse_regions";
 import { commentReplyPrefix } from "../../src/js/context_menu_items";
 import { row, seg } from "./helpers/screen_fixtures";
 import { headRow, moreRow, pad80, THEME_NAMES } from "./helpers/modern_comment_rows";
@@ -23,6 +24,40 @@ const enhance = (over) => ({
 });
 const compute = (texts, e, reuse) =>
   computeAnnotations(texts.map((t) => row(seg(t))), e, null, false, {}, {}, {}, reuse || null, null).annotations;
+
+// 滑鼠可點區：只有內容那一段是「標出同一人」，左右留給離開和翻頁（comment_parse.modernHeaderCols、docs/mouse.md）。
+// 斷言用畫面上的字：可點的那幾格 ＝ 內容本身。
+describe.each(THEME_NAMES)("可點區：主題 %s", (th) => {
+  const cells = (text) => [...text].flatMap((ch) => (ch.charCodeAt(0) > 0x7f ? [ch, ""] : [ch]));
+  const range = (ann, start = "content", end = "content") => pusherClickRange(ann, true, start, end);
+  const shown = (text, r) => cells(text).slice(r.start, r.end).join("");
+  const rows = [headRow(th, "GoodUser", "第一段 abc", T, 5), moreRow(th, "GoodUser", ""), moreRow(th, "GoodUser", "第二段比較長一點")];
+  const anns = compute(rows, enhance());
+
+  test("標頭列、第二行以後都剛好是內容", () => {
+    expect(shown(rows[0], range(anns[0]))).toBe("第一段 abc");
+    expect(shown(rows[2], range(anns[2]))).toBe("第二段比較長一點");
+    // 帳號、時間、樓號都在外面 ⇒ 左邊離開、右邊翻頁。
+    expect(range(anns[0]).start).toBeGreaterThanOrEqual(EXIT_COL_END);
+    expect(range(anns[2]).start).toBeGreaterThanOrEqual(EXIT_COL_END);
+  });
+  test("中間的空行只留一格", () => {
+    const r = range(anns[1]);
+    expect(r.end - r.start).toBe(1);
+  });
+  test("設定改成從帳號起、到日期止：標頭列與續行到同一欄", () => {
+    const head = range(anns[0], "author", "date");
+    expect(shown(rows[0], head)).toMatch(/^GoodUser.*12\/23$/);
+    expect(range(anns[2], "author", "date")).toEqual(head);
+  });
+});
+
+test("可點區：已刪除的整列；帳號很短的從退出帶右緣起；很短的內容不讓位", () => {
+  const of = (user, text) => annotate([headRow("simple", user, text, T, 1)])[0];
+  expect(pusherClickRange(of("amy", "留言已刪除"), true, "content", "content")).toEqual({ start: 0, end: Infinity });
+  expect(pusherClickRange(of("ab", "一段正常長度的留言"), true, "content", "content")).toEqual({ start: EXIT_COL_END, end: 4 + 18 });
+  expect(pusherClickRange(of("ab", "推"), true, "content", "content")).toEqual({ start: 4, end: 6 });
+});
 
 describe.each(THEME_NAMES)("主題 %s", (th) => {
   const h = (u, no = 5) => headRow(th, u, "第一段", T, no);
