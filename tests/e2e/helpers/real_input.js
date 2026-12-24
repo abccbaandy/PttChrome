@@ -257,6 +257,13 @@ async function hoverFloatTools(page) {
   await page.locator('#floatTools .floatTools__panel').waitFor({ state: 'visible' });
 }
 
+// 真的輕點一下（瀏覽器自己產生 touch／pointer 與相容滑鼠事件）。先等上一下的雙擊判定過去：
+// 350ms 內的第二下 app 當成雙擊、不送鍵，連著點就測不到東西。
+async function tapAt(page, x, y) {
+  await waitClickSettled(page);
+  await page.touchscreen.tap(x, y);
+}
+
 // 單指觸控拖曳（CDP Input.dispatchTouchEvent：瀏覽器自己產生 touchstart/move/end，
 // 含捲動與 overscroll 的原生處理）。steps 個 touchMove 等距走完 from → to。
 //
@@ -339,6 +346,7 @@ async function touchDrag(page, from, to, steps = 8, { settleTimeout = 8000 } = {
 }
 
 module.exports = {
+  tapAt,
   touchDrag,
   hoverFloatTools,
   cdp,
