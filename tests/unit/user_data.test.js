@@ -101,13 +101,18 @@ describe('user_data 旗標', () => {
     expect(code).not.toMatch(/\.(getItem|setItem|removeItem)\(/);
   });
 
-  test('長推文草稿存原文字串（舊資料不是 JSON）：走 readRaw／writeRaw／removeData，不再自己碰 localStorage', () => {
-    const e = USER_DATA.find((x) => x.id === 'longPushDraft');
-    const code = fs.readFileSync(path.join(process.cwd(), e.owner), 'utf8');
-    expect(code).toMatch(/readRaw\(\s*['"]longPushDraft['"]/);
-    expect(code).toMatch(/writeRaw\(\s*['"]longPushDraft['"]/);
-    expect(code).toMatch(/removeData\(\s*['"]longPushDraft['"]/);
-    expect(code).not.toMatch(/\.(getItem|setItem|removeItem)\(/);
+  test('純文字草稿（長推文、編輯器輸入框）存原文字串（舊資料不是 JSON）：走 text_draft 的 readRaw／writeRaw／removeData', () => {
+    for (const id of ['longPushDraft', 'editorInputDraft']) {
+      const e = USER_DATA.find((x) => x.id === id);
+      const code = fs.readFileSync(path.join(process.cwd(), e.owner), 'utf8');
+      expect(code).toMatch(new RegExp(`createTextDraft\\(['"]${id}['"]\\)`));
+      expect(code).not.toMatch(/\.(getItem|setItem|removeItem)\(/);
+    }
+    const shared = fs.readFileSync(path.join(process.cwd(), 'src/js/text_draft.js'), 'utf8');
+    expect(shared).toMatch(/readRaw\(id\)/);
+    expect(shared).toMatch(/writeRaw\(id, /);
+    expect(shared).toMatch(/removeData\(id\)/);
+    expect(shared).not.toMatch(/\.(getItem|setItem|removeItem)\(/);
   });
 
   test('最近讀過／稍後閱讀拿原文當快取鍵（別的分頁寫的也認得）：走 readRaw／writeRaw，不再自己碰 localStorage', () => {

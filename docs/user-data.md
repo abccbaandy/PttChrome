@@ -15,7 +15,7 @@
   旗標類用 `readFlag`／`writeFlag`（開＝`'1'`、關＝整個移除，跟舊資料同形狀）；JSON 類用
   `readJson`（沒有／壞掉／拿不到都回 null，**形狀檢查留給擁有者**）／`writeJson`（回傳有沒有寫進去）／`removeData`。
   要拿原文字串當快取鍵的（每一幀都問、原文沒變就沿用解析結果）用 `readRaw`：新推文標記的列表徽章、最近讀過／稍後閱讀（後者連寫入也用 `writeRaw`，寫的就是當快取鍵的那份原文）。
-  本來就存純文字（舊資料不是 JSON）的用 `readRaw`／`writeRaw`，目前只有長推文草稿。
+  本來就存純文字（舊資料不是 JSON）的用 `readRaw`／`writeRaw`；單一份純文字草稿（長推文、編輯器輸入框）共用 `text_draft.js#createTextDraft(id)`。
   已搬：全部旗標、上傳紀錄、搜尋紀錄、新功能看過清單、看板分頁、首頁兩份（我的最愛快取、最近去過的板）、斷線回原處快照、新推文標記、浮動鈕位置、長推文草稿、最近讀過／稍後閱讀、設定本身（`pref_storage.js`，形狀 `{ values }` 不變）。至此總表的 localStorage 鍵都走共用讀寫。守護 `tests/unit/user_data.test.js`
   （含「已搬的擁有者不再自己 getItem／setItem」）。
 - 要不要上雲、要不要進設定備份，**每一種都另外提案**（Firestore 額度與隱私），不跟著重構順手打開。
@@ -37,6 +37,7 @@
 | `pttchrome.searchHistory.v1` | `search_history.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | 每種 `MAX_SEARCH_HISTORY` 筆 |
 | `pttchrome.upload.v1` | `upload_history.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `MAX_HISTORY` 筆 |
 | `pttchrome.longPush.draft.v1` | `long_push_draft.js` | 草稿 | 否 | 否 | 一份 |
+| `pttchrome.editorInput.draft.v1` | `editor_input.js` | 草稿 | 否 | 否 | 一份 |
 | `pttchrome.whatsNew.seen.v1` | `whats_new.js` | 介面 | 否 | 否 | 功能名稱清單 |
 | `pttchrome.rendererResume.v1` | `reconnect_resume.js` | 快取 | 否 | 否 | 一份，開機讀完就刪 |
 | `pttchrome.followOnly` | `follow_only.js` | 介面 | 否 | 否 | 一個旗標 |
@@ -63,7 +64,7 @@ Mantine 自己的色彩模式鍵、Firebase SDK 自己的登入狀態（IndexedD
    別的分頁剛寫的，看擁有者是「寫之前從 storage 重讀」還是「拿開機時讀進記憶體的那份寫回」：
    - 寫前重讀（兩個分頁交錯操作也不會掉資料）：最近讀過、稍後閱讀（`recent_articles.js` 每次比對原文）、
      新推文標記（`new_comments.saveSeen`）、搜尋紀錄、上傳紀錄、首頁「最近看板」（`home_dashboard._noteRecent`）、
-     長推文草稿（別的分頁清掉時不寫回）、設定（見下）、看板分頁（L 11/17 決定同一台的視窗共用一組，
+     長推文與編輯器輸入框草稿（別的分頁清掉時不寫回）、設定（見下）、看板分頁（L 11/17 決定同一台的視窗共用一組，
      `board_tabs.js#_reload`，見 `docs/board-tabs.md`「多個視窗」）。
    - 拿記憶體那份寫回：沒有了。我的最愛快取改個別板的未讀時是整份寫回，但先比時間：storage 裡那份
      比手上的新（別的分頁剛整份抓過）就只改畫面不寫（`home_dashboard._setBoards`）。

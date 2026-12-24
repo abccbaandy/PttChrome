@@ -1170,7 +1170,10 @@ export const en_US = {
     "message": "Type something, then press Insert to send it at the editor cursor"
   },
   "editorInput_hint": {
-    "message": "Line breaks are sent as typed. Use native Ctrl+C for colors; Ctrl+X to save or exit."
+    "message": "Line breaks are sent as typed. Use native Ctrl+C for colors; Ctrl+X to save or exit. Text you haven't inserted stays on this device."
+  },
+  "editorInput_draftNote": {
+    "message": "Restored the text you didn't insert last time."
   },
   "editorInput_insert": {
     "message": "Insert"

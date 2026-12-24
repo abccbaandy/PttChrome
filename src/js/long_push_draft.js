@@ -18,36 +18,14 @@
 //
 // 守護 tests/unit/long_push_draft.test.js。
 
-import { readRaw, writeRaw, removeData } from './user_data';
+import { createTextDraft } from './text_draft';
 
-// 上一次真的寫進去的值。每打一個字就 setItem 一次是可接受的（同步、幾百 bytes），
-// 但完全相同的值重複寫沒有意義 ⇒ 擋掉。
-// 刻意**不用 debounce**：那會生出「關分頁那一刻還有一筆沒 flush」的新 race，
-// 而這個功能存在的理由正是「關掉也不能丟」。
-// 這顆快取只屬於本分頁，localStorage 卻是同源分頁共用：別的分頁整段送完會把草稿清掉
-// ⇒ 略過之前還要確認儲存裡真的還是這個值（getItem 跟 setItem 一樣便宜）。
-let lastWritten = null;
+// 讀寫（寫不進去不炸、不用 debounce、別的分頁清掉時不寫回）在 text_draft.js。
+const draft = createTextDraft('longPushDraft');
 
-// 讀不到／被關掉／存到壞東西一律回空字串：這是附屬功能，絕不可以炸掉輸入框。
-// （隱私視窗、封鎖 site data、iframe 的 SecurityError 都會讓存取 throw。）
-// 存的是原文字串（不是 JSON，舊資料就是這個形狀）⇒ 走 readRaw／writeRaw。
-export function readDraft() {
-  const raw = readRaw('longPushDraft');
-  return typeof raw === 'string' ? raw : '';
-}
-
-export function writeDraft(text) {
-  const next = typeof text === 'string' ? text : '';
-  if (next === lastWritten && readDraft() === next) return;
-  lastWritten = next;
-  // 寫不進去就算了，輸入框照樣能用（user_data 的契約）。
-  if (next) writeRaw('longPushDraft', next);
-  else removeData('longPushDraft');
-}
-
-export function clearDraft() {
-  writeDraft('');
-}
+export const readDraft = draft.read;
+export const writeDraft = draft.write;
+export const clearDraft = draft.clear;
 
 /**
  * 把 text 存進草稿、不蓋掉草稿裡別的內容（有的話接在後面，換一行）。
@@ -65,7 +43,4 @@ export function keepInDraft(text, prev) {
   return readDraft() === whole ? { base, whole } : null;
 }
 
-// 只給測試用：模組層的 lastWritten 是 page-lifetime 快取，跨 case 會互相污染。
-export function resetDraftCacheForTests() {
-  lastWritten = null;
-}
+export const resetDraftCacheForTests = draft.resetForTests;

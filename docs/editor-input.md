@@ -32,9 +32,11 @@ PTT 編輯器（`Ctrl+P` 發文、`y` 回文、寄信）在手機上是縮小的
 4. **不改 PTT 畫面位置** ⇒ 不經閱讀紀錄（送的是使用者自己打的字，位置由編輯器游標決定）。
 5. **modal**：桌機 Modal 開著時 `setModalOpen('editorInput', open)`，打字不漏給 PTT；手機 MobileSheet 自己管。
    鈕要列進 `App._onUploadLayer`（`isEditorInputTarget`），點鈕不被當成點終端機。
+6. **沒插入的字會留著**：每次變更就寫 `editorInputDraft`（`text_draft.js`，不上雲、不進設定備份），開框時帶回並顯示
+   「已帶回上次沒插入的內容」＋清除鍵；**只有真的插入了才清**。單一份、不綁文章。讀不到草稿時不可以清掉框裡的字。
 
 ## 測試
 
 - unit：`tests/unit/editor_input.test.js`（可用條件、濾字、插入／不送三種結果）、`tests/unit/mobile_toolbar.test.js`（編輯器槽）。
-- offline e2e：`editor_input.offline.spec.js`（真滑鼠點鈕、真鍵盤打字、插入整段送出；開關關無鈕）、
+- offline e2e：`editor_input.offline.spec.js`（真滑鼠點鈕、真鍵盤打字、插入整段送出；關掉網頁再開字還在；開關關無鈕）、
   `mobile_editor_input.offline.spec.js`（工具列 → sheet → 插入）。編輯器畫面取自 `tests/unit/fixtures/ptt_src_screens/editor.json`。
