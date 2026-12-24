@@ -17,7 +17,10 @@ const comment = (th, user, text, no) => {
   let w = 0;
   for (const ch of text) {
     const c = ch.charCodeAt(0) > 0x7f ? 2 : 1;
-    if (w + c > 60) (rows.push(""), (w = 0));
+    if (w + c > 60) {
+      rows.push("");
+      w = 0;
+    }
     rows[rows.length - 1] += ch;
     w += c;
   }
