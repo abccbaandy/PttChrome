@@ -102,6 +102,13 @@ EOF
 chmod +x bin/notify.svc
 run bin/initbbs -DoIt
 run bin/shmctl init
+# shmctl 只等服務的行程起來，nest.svc 有時還要一下才開好 socket ⇒ 下一步會連不上。
+i=0
+until [ -S run/nest.svc.sock ]; do
+  i=$((i + 1))
+  [ "$i" -le 30 ] || { echo "start.sh: nest.svc 30 秒還沒開好 socket"; exit 1; }
+  sleep 1
+done
 run bin/nest.ctl import-boards
 
 step "種子資料"
