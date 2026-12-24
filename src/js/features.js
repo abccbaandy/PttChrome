@@ -23,6 +23,7 @@ import { WhatsNew } from './whats_new';
 import { RecentArticles } from './recent_articles';
 import * as prefSync from './pref_sync';
 import { SavedArticles } from './saved_articles';
+import { ReadArticles } from './read_articles';
 import { SplitReader } from './split_reader';
 import { ArticleTools } from './article_tools';
 import { SelectTextPage } from './select_text_page';
@@ -87,6 +88,8 @@ export const HOME_FEATURES = Object.freeze([
 export const READING_FEATURES = Object.freeze([
   // 存到本機（P64）：存好讀累積頁到 IndexedDB、在唯讀頁打開。只掛 keydown／給選單呼叫，沒有 settle。
   { name: 'savedArticles', pref: 'enableSavedArticles', create: (app) => construct(SavedArticles, app), settle: false },
+  // 搜尋讀過的文章：好讀看過的文字自動記在 IndexedDB，指令面板打字找得到。
+  { name: 'readArticles', pref: 'enableReadArticleSearch', create: (app) => construct(ReadArticles, app) },
   // 寬螢幕雙欄閱讀（讀文章時左邊空白列出剛才的文章列表）。
   { name: 'splitReader', pref: 'enableSplitReading', create: (app) => construct(SplitReader, app) },
   // 文章工具側欄（好讀文章時右邊空白放 AID／推文統計／推文者／圖片牆）。

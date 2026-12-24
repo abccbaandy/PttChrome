@@ -3265,6 +3265,33 @@ export const en_US = {
   "tooltip_enableSavedArticles": {
     "message": "Adds \"Save as offline article\" to an easy-reading article's More menu (right-click on desktop): the whole article as read (text, comments, colors) is stored on this device. Open it from \"Offline articles\" on the home dashboard without connecting or sending any key to PTT; \"Open online\" reopens it on PTT. Up to 200 articles, kept on this device only (not synced)."
   },
+  "options_enableReadArticleSearch": {
+    "message": "Search articles you have read"
+  },
+  "tooltip_enableReadArticleSearch": {
+    "message": "Articles read in easy reading have their text (body and comments) kept on this device, so typing in the command palette (F4) finds articles by what was said in them. Up to 500 articles; the oldest are dropped. Never uploaded and not part of the settings backup, but anyone sharing this computer can search it too. Turning this off stops recording and searching; use Clear to delete what is already kept."
+  },
+  "readSearch_count": {
+    "message": "{0} articles kept"
+  },
+  "readSearch_clear": {
+    "message": "Clear"
+  },
+  "readSearch_clearConfirm": {
+    "message": "Clear for good?"
+  },
+  "readSearch_open": {
+    "message": "Search articles you have read"
+  },
+  "readSearch_today": {
+    "message": "read today"
+  },
+  "readSearch_yesterday": {
+    "message": "read yesterday"
+  },
+  "readSearch_onDate": {
+    "message": "read {date}"
+  },
   "options_syncReadLater": {
     "message": "Sync Read later across devices"
   },

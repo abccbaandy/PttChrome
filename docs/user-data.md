@@ -45,6 +45,7 @@
 | `pttchrome.splitReader.collapsed.v1` | `split_reader.js` | 介面 | 否 | 否 | 一個旗標 |
 | `pttchrome.floatToolsPos` | `mobile_layout.js` | 介面 | 否 | 否 | 一組座標 |
 | `pttchrome-saved-articles`（IndexedDB） | `saved_articles_store.js` | 紀錄 | 否 | 有（離線文章一區） | `SAVED_ARTICLES_LIMIT` 篇 |
+| `pttchrome-read-articles`（IndexedDB） | `read_articles_store.js` | 紀錄 | 否 | 否（內文多、而且是自動記的；見 `docs/read-article-search.md`） | `READ_ARTICLES_LIMIT` 篇（滿了丟最舊的） |
 
 不算使用者資料、不在總表的：開站快取的 Service Worker cache（`open_cache.js` 的 `OPEN_CACHE_PREFIX`，
 可以整個丟掉重抓）、deep link 的 BroadcastChannel 名（`deep_link_channel.js`，不落地）、

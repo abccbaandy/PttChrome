@@ -3264,6 +3264,33 @@
   "tooltip_enableSavedArticles": {
     "message": "好讀文章的「更多」（桌機右鍵）多一個「存成離線文章」：把讀到的整篇（內文、推文、顏色）存在這台裝置，首頁「離線文章」點了直接打開，不用連線、不送任何鍵給 PTT；上面的「前往線上版本」開回 PTT 上的那篇。最多 200 篇，只存在這台、不同步。"
   },
+  "options_enableReadArticleSearch": {
+    "message": "搜尋讀過的文章"
+  },
+  "tooltip_enableReadArticleSearch": {
+    "message": "用好讀看過的文章，自動把文字（內文和推文）記在這台裝置；在指令面板（F4）打幾個字，就找得到內文或推文提過的文章。最多 500 篇，滿了丟最舊的。不上傳、不進設定備份；共用電腦的人打開這個網頁也搜得到。關掉後不再記、也搜不到，已經記的要另外按清空。"
+  },
+  "readSearch_count": {
+    "message": "已記 {0} 篇"
+  },
+  "readSearch_clear": {
+    "message": "清空"
+  },
+  "readSearch_clearConfirm": {
+    "message": "確定清空？清掉就找不回來"
+  },
+  "readSearch_open": {
+    "message": "搜尋讀過的文章"
+  },
+  "readSearch_today": {
+    "message": "今天讀過"
+  },
+  "readSearch_yesterday": {
+    "message": "昨天讀過"
+  },
+  "readSearch_onDate": {
+    "message": "{date} 讀過"
+  },
   "options_syncReadLater": {
     "message": "稍後閱讀跨裝置同步"
   },

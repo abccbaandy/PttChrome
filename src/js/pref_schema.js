@@ -240,6 +240,12 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_enableSavedArticles",
     },
     {
+      key: "enableReadArticleSearch",
+      type: "check",
+      titleKey: "options_enableReadArticleSearch",
+      tooltipKey: "tooltip_enableReadArticleSearch",
+    },
+    {
       key: "enableShareTarget",
       type: "check",
       titleKey: "options_enableShareTarget",
