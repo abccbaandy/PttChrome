@@ -142,6 +142,7 @@ import { rememberSearch } from "../../js/search_history";
 import { BoardSearchBridge } from "../../js/board_search_bridge";
 import { readSelectionText } from "../../render/screen_chunk";
 import { commentCardCopyText } from "../../render/comment_card";
+import { listCardLines } from "../../js/select_text_page";
 import { HINT_ERROR } from "../../js/status_hint";
 import {
   menuTargetFromElement,
@@ -293,9 +294,11 @@ const menuHandlerByEventKey = {
   },
   // 存到本機（P64，js/saved_articles.js）：只讀好讀累積頁，一個 byte 都不送。
   saveLocal: (pttchrome) => pttchrome.savedArticles?.saveCurrent?.(),
-  // 手機「選取文字」頁（P81，js/select_text_page.js）：開到長按的那一行，一個 byte 都不送。
-  selectText: (pttchrome, { selectTextTarget: t }) =>
-    t && pttchrome.selectTextPage?.open(t.row),
+  // 手機「選取文字」頁（P81，js/select_text_page.js）：文章開到長按的那一行，列表只放那張卡片的字。
+  selectText: (pttchrome, { selectTextTarget: t }) => {
+    if (t && t.lines) pttchrome.selectTextPage?.openLines(t.lines);
+    else if (t) pttchrome.selectTextPage?.open(t.row);
+  },
   selectAll: (pttchrome) => pttchrome.doSelectAll(),
   // 圖片上傳（urusai）：開檔案選擇器／開上傳紀錄面板。實作在
   // js/image_upload_controller.js，App 在建構時掛成 pttchrome.imageUpload。
@@ -478,11 +481,15 @@ function pusherIdOf(pttchrome, rowElement, pusher) {
 }
 
 // 手機「選取文字」頁（P81）的長按目標：長按的那一列的 data-row（＝畫面那一份 lines 的索引，
-// 好讀累積頁的分塊裡也一樣）。頁面不能開（不是手機、開關關著、不是好讀文章／唯讀頁）⇒ null。
+// 好讀累積頁的分塊裡也一樣），列表卡片則是那張卡片的文字。頁面不能開（不是手機、開關關著、
+// 這個畫面沒有）⇒ null。
 export function selectTextTargetOf(pttchrome, normalEnabled, target) {
   const page = pttchrome.selectTextPage;
-  if (!normalEnabled || !pttchrome.mobile || !page || !page.available())
+  if (!normalEnabled || !pttchrome.mobile || !page || !page.enabled())
     return null;
+  const lines = listCardLines(target);
+  if (lines.length) return { lines };
+  if (!page.available()) return null;
   const rowEl =
     target && target.closest ? target.closest('[data-type="bbsline"]') : null;
   return { row: page.rowOfElement(rowEl) };
@@ -724,42 +731,10 @@ export const ContextMenu = ({ pttchrome }) => {
     };
   }, [pttchrome, update]);
 
-  const onContextMenu = useCallback(
-    (event) => {
-      // **preventDefault 不可以再無條件放在最前面**：壓在內嵌預覽圖上時要整個放行
-      // 瀏覽器原生選單（另存圖片／複製圖片／以智慧鏡頭搜尋）——那是唯一入口，沒有
-      // 任何網頁 API 叫得出來。三個分支的**順序**由 contextMenuDisposition 決定
-      // （純函式，守護 tests/unit/context_menu_disposition.test.js）。
-      const { CmdHandler } = pttchrome;
-      const touch = isTouchContextMenu(event);
-      const disposition = contextMenuDisposition({
-        nativeTarget: isNativeMenuTarget(event.target),
-        ownTarget: isOwnContextMenuTarget(event.target),
-        doDOMMouseScroll: CmdHandler.getAttribute("doDOMMouseScroll") === "1",
-        // 不帶 touch：拖選取把手後補發的 contextmenu 沒有觸控標記（見該函式註解）。
-        mobile: pttchrome.mobile,
-        selectMode: pttchrome.mobileSelectMode,
-        // App：長按內文＝系統選字（docs/mobile.md「App 長按選字」）。
-        nativeSelect: longPressSelects({
-          enabled: nativeSelectEnabled(readEffectivePrefs()),
-          touch,
-          hasSelection: !window.getSelection().isCollapsed,
-          region: articleTextRegion(event.target, {
-            reflow: !!pttchrome.view.reflow,
-          }),
-        }),
-      });
-      if (disposition === "swallow") {
-        // 「按住右鍵滾輪翻頁」放開右鍵時補發的那一次，照舊吞掉。
-        event.stopPropagation();
-        event.preventDefault();
-        CmdHandler.setAttribute("doDOMMouseScroll", "0");
-        return;
-      }
-      if (disposition === "native") return; // 一個 preventDefault 都不准叫
-      if (disposition === "own") return; // 元素自己的 contextmenu listener 處理
-      event.stopPropagation();
-      event.preventDefault();
+  // 開我們的選單。at＝contextmenu 事件，或 { target, clientX, clientY, pageX, pageY }（App 選字列的
+  // 「這則推文」）；touch＝當成手指長按。
+  const openMenu = useCallback(
+    (at, touch) => {
       pttchrome.contextMenuShown = true;
       // 清掉之前先記下長按自動選起來的那個詞：快速搜尋要拿它當關鍵字
       // （quick_search.quickSearchQueryFor）。
@@ -781,7 +756,7 @@ export const ContextMenu = ({ pttchrome }) => {
         pttchrome.lastSelection = pttchrome.view.getSelectionColRow();
       }
 
-      const target = event.target;
+      const target = at.target;
       let contextOnUrl = "";
       // closest 而非「只看 parentElement」：連結內部最深可到 a > span > span
       // （LinkSegmentBuilder 的 TwoColorWord / ForceWidthWord），只找一層的舊寫法
@@ -860,7 +835,7 @@ export const ContextMenu = ({ pttchrome }) => {
       // 格子座標算一次共用（黑名單看 col、下面的「前已讀後未讀」看 row）。
       // clientToPos 已處理列表好讀 body 的捲動偏移，row 就是 render row。
       const pos = normalEnabled
-        ? pttchrome.clientToPos(event.clientX, event.clientY)
+        ? pttchrome.clientToPos(at.clientX, at.clientY)
         : null;
       let blacklistAuthorTarget = null;
       let blacklistAuthorExists = false;
@@ -958,8 +933,8 @@ export const ContextMenu = ({ pttchrome }) => {
 
       update({
         open: true,
-        pageX: event.pageX,
-        pageY: event.pageY,
+        pageX: at.pageX,
+        pageY: at.pageY,
         contextOnUrl,
         aElement,
         contextArticle,
@@ -1013,7 +988,7 @@ export const ContextMenu = ({ pttchrome }) => {
           normalEnabled && prefs.highlightMenuTarget
             ? menuTargetFromElement(target)
             : null,
-        menuAnchor: menuAnchorRect(target, event.clientY, event.clientX),
+        menuAnchor: menuAnchorRect(target, at.clientY, at.clientX),
         quickSearchItems,
         quickSearchQuery,
         articleLinkEnabled: articleLinkAvailable(pttchrome.buf),
@@ -1037,6 +1012,47 @@ export const ContextMenu = ({ pttchrome }) => {
       });
     },
     [pttchrome, update],
+  );
+
+  const onContextMenu = useCallback(
+    (event) => {
+      // **preventDefault 不可以再無條件放在最前面**：壓在內嵌預覽圖上時要整個放行
+      // 瀏覽器原生選單（另存圖片／複製圖片／以智慧鏡頭搜尋）——那是唯一入口，沒有
+      // 任何網頁 API 叫得出來。三個分支的**順序**由 contextMenuDisposition 決定
+      // （純函式，守護 tests/unit/context_menu_disposition.test.js）。
+      const { CmdHandler } = pttchrome;
+      const touch = isTouchContextMenu(event);
+      const disposition = contextMenuDisposition({
+        nativeTarget: isNativeMenuTarget(event.target),
+        ownTarget: isOwnContextMenuTarget(event.target),
+        doDOMMouseScroll: CmdHandler.getAttribute("doDOMMouseScroll") === "1",
+        // 不帶 touch：拖選取把手後補發的 contextmenu 沒有觸控標記（見該函式註解）。
+        mobile: pttchrome.mobile,
+        selectMode: pttchrome.mobileSelectMode,
+        // App：長按文章的字＝系統選字（docs/mobile.md「App 長按選字」）。
+        nativeSelect: longPressSelects({
+          enabled: nativeSelectEnabled(readEffectivePrefs()),
+          touch,
+          hasSelection: !window.getSelection().isCollapsed,
+          region: articleTextRegion(event.target, {
+            reflow: !!pttchrome.view.reflow,
+          }),
+        }),
+      });
+      if (disposition === "swallow") {
+        // 「按住右鍵滾輪翻頁」放開右鍵時補發的那一次，照舊吞掉。
+        event.stopPropagation();
+        event.preventDefault();
+        CmdHandler.setAttribute("doDOMMouseScroll", "0");
+        return;
+      }
+      if (disposition === "native") return; // 一個 preventDefault 都不准叫
+      if (disposition === "own") return; // 元素自己的 contextmenu listener 處理
+      event.stopPropagation();
+      event.preventDefault();
+      openMenu(event, touch);
+    },
+    [pttchrome, openMenu],
   );
 
   // Close ONLY the context menu — never the modal flags. Mantine Menu's
@@ -1937,6 +1953,24 @@ export const ContextMenu = ({ pttchrome }) => {
       pttchrome.onLiveHelperEndKey = noop;
     };
   }, [liveHelperShown, pttchrome, update]);
+
+  // App 選字列的「這則推文」（js/native_select.js）：開長按推文的那個選單。
+  useEffect(() => {
+    pttchrome.openContextMenuAt = ({ target, x, y }) =>
+      openMenu(
+        {
+          target,
+          clientX: x,
+          clientY: y,
+          pageX: x + window.scrollX,
+          pageY: y + window.scrollY,
+        },
+        true,
+      );
+    return () => {
+      pttchrome.openContextMenuAt = noop;
+    };
+  }, [pttchrome, openMenu]);
 
   // Global listeners for opening/closing the menu and its hotkeys. Mounted once;
   // the callbacks are stable (deps are pttchrome + the stable `update`).

@@ -59,6 +59,18 @@ export function rowForLine(row, count, lineText, rowText) {
   return row;
 }
 
+// 手指下那張列表卡片（文章、看板；render/list_card.js）的文字，照卡片的兩行：標題／作者、板名與類別／
+// 敘述。左右兩欄（推文數、日期、序號…）不放。不是卡片、空卡片 ⇒ []。
+export function listCardLines(target) {
+  const card = target && target.closest ? target.closest('.listCard') : null;
+  if (!card) return [];
+  return Array.from(card.querySelectorAll('.listCardMain'), function(line) {
+    return Array.from(line.children, function(el) {
+      return el.textContent.replace(/\u00a0/g, ' ').trim();
+    }).filter(Boolean).join(' ');
+  }).filter(Boolean);
+}
+
 export function SelectTextPage(core) {
   this._core = core;
   this._listeners = new Set();
@@ -100,12 +112,15 @@ SelectTextPage.prototype = {
     return { view: view, buf: buf, lines: lines };
   },
 
-  // 入口要不要出現（開「更多」／長按選單的那一刻算）。
-  available: function() {
+  // 這一頁開不開得了（手機、開關開著）；要列出整篇文章還要看 available。
+  enabled: function() {
     const core = this._core;
-    if (!core || !core.mobile) return false;
-    if (!readEffectivePrefs().mobileSelectTextPage) return false;
-    return !!this._source();
+    return !!core && !!core.mobile && !!readEffectivePrefs().mobileSelectTextPage;
+  },
+
+  // 整篇文章的入口要不要出現（開「更多」／長按選單的那一刻算）。
+  available: function() {
+    return this.enabled() && !!this._source();
   },
 
   // 手指下那個畫面列元素 → 畫面列號。同作者推文合併塊（mergeSameAuthorComments）與推文卡片裡，
@@ -159,6 +174,19 @@ SelectTextPage.prototype = {
       }
     );
     this._set({ open: true, lines: lines, focusIndex: lineIndexForRow(lines, row) });
+    return true;
+  },
+
+  // 只放給的這幾行（列表卡片的長按選單）。
+  openLines: function(texts) {
+    if (!this.enabled() || !texts.length) return false;
+    this._set({
+      open: true,
+      lines: texts.map(function(text, i) {
+        return { row: i, text: text };
+      }),
+      focusIndex: -1,
+    });
     return true;
   },
 

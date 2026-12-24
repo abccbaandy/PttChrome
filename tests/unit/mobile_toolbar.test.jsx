@@ -873,6 +873,27 @@ describe("更多（bottom sheet）", () => {
     expect(core.setMobileSelectMode).toHaveBeenCalledWith(true);
   });
 
+  test("App 開著長按選字：好讀文章沒有「選取模式」；正開著時還在，關得掉", async () => {
+    window.__PTT_ANDROID__ = Object.freeze({ selectMenu: true });
+    window.PttAndroid = { postMessage: () => {}, addEventListener: () => {} };
+    try {
+      const core = makeCore();
+      core.view.reflow = true;
+      renderBar(core);
+      fireEvent.click(byKey("__more"));
+      await vi.waitFor(() => expect(byKey("__settings")).not.toBeNull(), SHEET_WAIT);
+      expect(byKey("__select")).toBeNull();
+      cleanup();
+      core.mobileSelectMode = true;
+      renderBar(core);
+      await openMore();
+      expect(byKey("__select").getAttribute("aria-pressed")).toBe("true");
+    } finally {
+      delete window.__PTT_ANDROID__;
+      delete window.PttAndroid;
+    }
+  });
+
   test("設為全部已讀：只在文章列表（context.markAllRead）出現，按下走 markAllRead.start 並收起", async () => {
     const core = makeCore({ context: { push: false, search: [], markAllRead: true } });
     core.markAllRead = { start: vi.fn(() => true) };

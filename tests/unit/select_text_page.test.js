@@ -168,6 +168,23 @@ describe("SelectTextPage 控制器", () => {
     expect(page.state.lines).toEqual([{ row: 0, text: "存檔" }]);
   });
 
+  test("列表卡片：只放給的那幾行（不必是文章），一個 byte 都不送；開關關著、桌機不開", () => {
+    const core = fakeCore();
+    core.view._renderedLines = [];
+    const page = new SelectTextPage(core);
+    expect(page.available()).toBe(false);
+    expect(page.openLines(["[新聞] 標題", "someone"])).toBe(true);
+    expect(page.state.lines).toEqual([{ row: 0, text: "[新聞] 標題" }, { row: 1, text: "someone" }]);
+    expect(page.state.focusIndex).toBe(-1);
+    expect(core.sent).toEqual([]);
+    page.close();
+    prefOverride.mobileSelectTextPage = false;
+    expect(page.openLines(["字"])).toBe(false);
+    delete prefOverride.mobileSelectTextPage;
+    core.mobile = false;
+    expect(page.openLines(["字"])).toBe(false);
+  });
+
   test("認不出就不出現：原生 24 列鏡像、桌機、開關關著", () => {
     expect(new SelectTextPage(fakeCore({ rendered: "native" })).available()).toBe(false);
     expect(new SelectTextPage(fakeCore({ mobile: false })).available()).toBe(false);

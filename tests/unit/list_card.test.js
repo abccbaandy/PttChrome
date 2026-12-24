@@ -8,6 +8,7 @@ import {
   CARD_LAYOUT,
   layoutSpans,
 } from "../../src/render/list_card";
+import { listCardLines } from "../../src/js/select_text_page";
 import { mountScreen, unmountAll } from "./helpers/mount_screen";
 import { row, seg, color, listRow } from "./helpers/screen_fixtures";
 import {
@@ -40,6 +41,15 @@ describe("buildListCard：文章列表", () => {
     const info = node.querySelector(".listCardMeta > .listCardEnd.listCardInfo");
     expect(text(info)).toContain("350024");
     expect(text(info)).toContain("6/14");
+  });
+
+  test("長按選單的「選取文字」：標題一行、作者一行；按在卡片哪裡都一樣，空卡片沒有", () => {
+    const { node } = buildListCard({ chars, row: 5, kind: "article", listNewPush: 3, forceWidth: 16 });
+    const want = ["□ [心得] 手機卡片測試", "someone"];
+    expect(listCardLines(node.querySelector(".listCardInfo"))).toEqual(want);
+    expect(listCardLines(node.querySelector(".listCardTitleText"))).toEqual(want);
+    expect(listCardLines(buildListCard({ chars: row(), row: 6, kind: "article", forceWidth: 16 }).node)).toEqual([]);
+    expect(listCardLines(document.body)).toEqual([]);
   });
 
   // 推文數與已讀標記是列表最常掃的兩個欄位：各自進左欄（兩行同寬、上下對齊），

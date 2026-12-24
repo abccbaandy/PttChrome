@@ -53,6 +53,7 @@ import LogoutConfirm from "../LogoutConfirm";
 import { scrollContentToTop } from "../../js/app_bar_scroll_top";
 import { endSlotMode, scrollPosFor } from "../../js/toolbar_end_to_top";
 import { androidCanQuit } from "../../js/android_bridge";
+import { selectModeHidden } from "../../js/native_select";
 import {
   MOBILE_KEYPAD_ROWS,
   MOBILE_KEYPAD_EXTRA_ROW,
@@ -1071,7 +1072,7 @@ export const MobileToolbar = ({
       Icon: IconChartBar,
       onClick: onArticleInfo,
     },
-    __select: {
+    __select: !selectModeHidden(pttchrome) && {
       label: i18n("mobileKeypad_select"),
       Icon: IconCursorText,
       onClick: onSelectMode,

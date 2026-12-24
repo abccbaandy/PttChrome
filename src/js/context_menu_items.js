@@ -144,7 +144,7 @@ export function copyPreviews(state, href) {
 //               listener（它在 bubble 階段，這裡是 #BBSWindow capture，先到）。排在 swallow
 //               之後（旗標只在這裡被消費）、selectMode 之前（選取模式開著也要能全篇開圖）。
 //
-// nativeSelect：App 裡長按內文直接選字（native_select.longPressSelects 已經看過手指下是什麼、有沒有選到字）。
+// nativeSelect：App 裡長按文章的字直接選字（native_select.longPressSelects 已經看過手指下是什麼、有沒有選到字）。
 export function contextMenuDisposition({ nativeTarget, ownTarget, doDOMMouseScroll, mobile, selectMode, nativeSelect }) {
   if (doDOMMouseScroll) return "swallow";
   if (ownTarget) return "own";

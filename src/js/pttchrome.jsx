@@ -265,7 +265,11 @@ export const App = function() {
   // 手機下拉重整（只在 mobile 版面起作用，被動監聽）。
   this._uninstallPullRefresh = installPullRefresh(this);
   // Android App：系統選字列上放快速搜尋（只有認得 bridge 'selectMenu' 的 App 有作用）。
-  this.nativeSelectMenu = installNativeSelectMenu({ readText: readSelectionText });
+  this.nativeSelectMenu = installNativeSelectMenu({
+    readText: readSelectionText,
+    isReflow: () => !!this.view.reflow,
+    openCommentMenu: at => this.openContextMenuAt?.(at)
+  });
   this.longPush = new LongPushSession(this, this.view, this.buf, this.commandQueue);
   // 一鍵登出（手機按鍵列）：走 Goodbye → y → 任意鍵，由 server 自己關線。同一條
   // CommandQueue、同樣以 `active` 擋使用者輸入（serialized_op_gate）。

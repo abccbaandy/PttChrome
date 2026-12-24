@@ -12,6 +12,7 @@
 // exit code（刻意分三種，比照 scripts/run-adverse-e2e.mjs）：
 //   0 全綠／略過｜1 有真失敗｜2 環境沒準備好、未取得有效結論（不可以當綠）
 // --no-boot：只用已經在跑的模擬器（CI：emulator-runner 已經開好）。
+// --shard=N/M：只跑第 N 片，照時間分（scripts/android-shards.mjs），不是 Playwright 自己的切法。
 // --no-build：不建 APK，直接用現有的那份（只在確定 android/ 沒改動、要省幾秒時用）。
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -20,6 +21,7 @@ import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { androidE2eNeeded } from "./android-e2e-needed.mjs";
+import { assignShards, listedTests } from "./android-shards.mjs";
 
 const require = createRequire(import.meta.url);
 const env = require("../tests/e2e/android/android_env.js");
@@ -33,13 +35,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ---- 純函式（unit 守護：tests/unit/android_e2e.test.js）----
 
 export function parseArgs(argv) {
-  const opts = { ifChanged: null, keepEmulator: false, boot: true, build: true, passthrough: [] };
+  const opts = { ifChanged: null, keepEmulator: false, boot: true, build: true, shard: null, passthrough: [] };
   for (const arg of argv) {
     const m = /^--if-changed(?:=(.+))?$/.exec(arg);
+    const shard = /^--shard=(\d+)\/(\d+)$/.exec(arg);
     if (m) opts.ifChanged = m[1] || "origin/dev";
     else if (arg === "--keep-emulator") opts.keepEmulator = true;
     else if (arg === "--no-boot") opts.boot = false;
     else if (arg === "--no-build") opts.build = false;
+    else if (shard) opts.shard = { index: Number(shard[1]), total: Number(shard[2]) };
     else opts.passthrough.push(arg);
   }
   return opts;
@@ -168,6 +172,23 @@ async function bootEmulator(before) {
   return null;
 }
 
+// 這一片要跑哪些：先問 playwright 會跑哪些（同樣的 --grep 等參數），再照時間分。
+function shardTargets({ index, total }, passthrough) {
+  const listFile = path.join(os.tmpdir(), `android-e2e-list-${process.pid}.json`);
+  const r = spawnSync(
+    process.execPath,
+    [PLAYWRIGHT_CLI, "test", "--project=android", "--list", "--reporter=json", ...passthrough],
+    { cwd: ROOT, stdio: ["ignore", "inherit", "inherit"], env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: listFile } }
+  );
+  if (r.status !== 0) throw new Error(`[環境] playwright --list 失敗（exit ${r.status}）`);
+  const tests = listedTests(JSON.parse(fs.readFileSync(listFile, "utf8")));
+  fs.unlinkSync(listFile);
+  const shard = assignShards(tests, total)[index - 1];
+  if (!shard || !shard.targets.length) throw new Error(`[環境] 第 ${index}/${total} 片沒有分到測試`);
+  console.log(`第 ${index}/${total} 片（估 ${shard.seconds}s）：${shard.targets.join(" ")}`);
+  return shard.targets;
+}
+
 function runPlaywright(serial, passthrough) {
   const reportFile = path.join(os.tmpdir(), `android-e2e-${process.pid}.json`);
   return new Promise((resolve) => {
@@ -267,7 +288,8 @@ async function main() {
       return 2;
     }
 
-    const { code, report } = await runPlaywright(serial, opts.passthrough);
+    const targets = opts.shard ? shardTargets(opts.shard, opts.passthrough) : [];
+    const { code, report } = await runPlaywright(serial, [...opts.passthrough, ...targets]);
     const verdict = code === 0 ? "pass" : classifyReport(report);
     if (verdict === "pass") {
       console.log("結論：全綠。");

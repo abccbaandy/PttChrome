@@ -21,6 +21,13 @@ object SelectionMenu {
     }
 
     /**
+     * 分享出去的文字：終端機每行補滿 80 格 ⇒ 跨行選取每行後面都帶一串空白，收乾淨。
+     * 跟網頁的 string_util.cleanSelectionText（「複製」）同一套規則。
+     */
+    fun cleanText(text: String): String =
+        text.replace('\u00a0', ' ').replace(Regex("[ \\t\\r\\u3000]+$", RegexOption.MULTILINE), "")
+
+    /**
      * 我們的項目要用的 order：跟「複製」一樣 ⇒ 排在它後面（同 order 照加入順序）。
      * null ＝這一條不加：沒有「複製」（長按輸入框空白處的「貼上」列）、或有「剪下」（輸入框裡選字，
      * 再塞項目會把「貼上」擠進「⋮」）。

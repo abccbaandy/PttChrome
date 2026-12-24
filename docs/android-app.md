@@ -63,12 +63,14 @@ WebView  https://abccbaandy.github.io/PttChrome/
 - 長按選字後系統跳出的那一條（複製、分享…）。`SelectionWebView` 覆寫 `startActionMode(callback, type)`，把 WebView 的 callback 包一層，
   加上快速搜尋的項目（網頁 `native_select.js`，設定頁啟用的內建＋自訂，照設定順序）。其他項目與行為照系統。
 - 清單由網頁**事先**經 bridge `selectMenu` 推過來（開站、選取變動、設定變動，內容有變才推），選字列打開時直接用。打開之後才問會晚一步跳出來。
-  按下去才問網頁 `pttSelectAction(id)` 要開哪個網址，只收 http(s)，用外部瀏覽器開。能力旗標 `config.selectMenu`。
+  按下去才問網頁 `pttSelectAction(id)` 要開哪個網址，只收 http(s)，用外部瀏覽器開；回 null＝網頁自己處理掉了（「這則推文」）。能力旗標 `config.selectMenu`。
 - 寫法上的限制：
   - `onPrepareActionMode` 先 `menu.clear()` 再呼叫原本的：WebView 每次整份重加、不清舊的，重整一次就多一份。
   - 我們的項目 order 跟「複製」一樣、`SHOW_AS_ACTION_ALWAYS` 才會排在它後面；放不下的系統自己收進「⋮」。
   - 只加在有「複製」、沒有「剪下」的那種（一般文字）；輸入框裡不加，免得把「貼上」擠進「⋮」。
   - 有任何一個我們的項目時，關掉系統自己的「網頁搜尋」（`setDisabledActionModeMenuItems`）：有裝 Google App 的手機才有，跟我們的重複。
+- 「分享」由 WebView 直接開分享面板、不經過網頁：`MainActivity.startActivity` 在送出前把文字每行後面的空白去掉（`SelectionMenu.cleanText`，
+  規則同網頁「複製」的 `cleanSelectionText`）。
 - 子類別 ⇒ UIAutomator 用 `android.webkit.WebView` 找不到它，e2e 改讀 View 樹（`fixtures.js#webviewOrigin`）。選字列在另一個視窗也讀不到，
   debug 版把項目與位置寫進 logcat（tag `PttSelect`）。
 - 守護：JVM `SelectionMenuTest`、unit `native_select.test.js`、模擬器 e2e `native_select.android.spec.js`。真機 `unknown`：三星等品牌會自己重排選字列。
