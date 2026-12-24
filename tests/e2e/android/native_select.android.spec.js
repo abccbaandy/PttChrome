@@ -181,8 +181,9 @@ async function expectNothingElse(page) {
 // 手指下是推文時，選字列第一次打開就要有「這則推文」，而且緊接在「複製」後面、不在「⋮」裡。
 async function expectCommentItem(device) {
   await itemAt(device, COMMENT);
-  const [first] = await log(device, 'menu');
-  expect(first.split('|').slice(0, 2)).toEqual(['複製', COMMENT]);
+  const first = (await log(device, 'menu'))[0].split('|');
+  // 系統可能在「複製」前面自己放一顆（英文系統選到中文：Translate）。
+  expect(first.slice(first.indexOf('複製')).slice(0, 2)).toEqual(['複製', COMMENT]);
 }
 const sheetItem = (page, key) => page.locator(`${CONTEXT_SHEET} [data-cmenu="${key}"]`);
 async function closeSheet(page) {
