@@ -256,7 +256,8 @@ export class LinkSegmentBuilder {
     const nodes = this._cellWrapNodes;
     this._cellWrap = null;
     this._cellWrapNodes = null;
-    if (w && nodes && nodes.length) this._pushSeg(el("span", { class: w.cls }, nodes));
+    if (w && nodes && nodes.length)
+      this._pushSeg(el("span", { class: w.cls }, nodes));
   }
 
   _flushAuthorWrap() {
@@ -285,6 +286,19 @@ export class LinkSegmentBuilder {
           element,
         ),
       );
+    } else if (this._aid && this._aid.floor) {
+      // 留言開頭的 >>12 → 捲到那一樓（js/floor_jump.js），不送鍵。
+      const ref = this._aid;
+      const a = el(
+        "a",
+        { class: "aidLink floorRef", href: "#", title: `跳到 #${ref.floor}` },
+        element,
+      );
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        ref.onClick(a);
+      });
+      this._pushSeg(a);
     } else if (this._aid) {
       // AID → in-app navigation link; preventDefault keeps the # href inert.
       // data-aid / data-board 是給右鍵選單用的：那個 href="#" 只是佔位，右鍵端

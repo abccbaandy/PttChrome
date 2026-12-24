@@ -8,6 +8,7 @@
 // Mirrors the DBCS handling in src/js/term_buf.js#getRowText and
 // src/render/color_segment.js.
 
+import { parseFloorRefs } from './floor_refs';
 import { b2u, charCells, COMMENT_TIME_RE, textCellWidth } from './string_util';
 import { cellText } from './unicode_cells';
 import { PAGE_STATE } from './screen_model';
@@ -460,6 +461,7 @@ export class ModernCommentThread {
     this.user = null;
     this.seq = null;
     this.idCol = null;
+    this.floors = new Map(); // 這一篇看過的樓號 → 是否藏起來（>>12 可不可以點，js/floor_jump.js）
     this.dateEnd = undefined; // 標頭列的日期結尾欄（annotateModernComment 填）
     this.hidden = false;
     this.bodyCol = null;
@@ -674,8 +676,14 @@ function annotateModernComment(text, ctx) {
     thread.hidden = hidden;
     thread.filtered = filtered;
   }
+  // 留言開頭的 >>12：那一樓已經載入而且看得到才記（先查再登記自己）。
+  const refs = thread && !hidden ? parseFloorRefs(h.content, thread.floors) : null;
+  if (thread && h.seq != null) thread.floors.set(h.seq, hidden);
   const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid, seq: h.seq, ...cols };
   if (h.idCol != null) result.idCol = h.idCol;
+  if (refs) {
+    result.floorRefs = refs.map((r) => ({ startCol: h.bodyCol + r.start, endCol: h.bodyCol + r.end, from: r.from, to: r.to }));
+  }
   if (h.opBare) {
     result.opBare = true;
     // 畫面上沒有 id，手機卡片要自己寫 ⇒ 用保留大小寫的那份（userid 是小寫，比對用）。

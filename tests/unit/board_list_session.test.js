@@ -531,6 +531,22 @@ describe("本地導覽（游標夾住，不照抄 PTT 的 wrap）", () => {
     expect(queue.expedited).toBe(250);
   });
 
+  // REGRESSION（同 list_session）：End 還沒落地就按 Enter ⇒ 進的是按 End 之前選的那一板。
+  test("End 在路上就按 Enter ⇒ 等落地才進板，進的是最後一板；又按了別的鍵就不進", () => {
+    for (const cancel of [false, true]) {
+      const { s, enqueued } = activeSession();
+      s.onKeyDown(keyEvent("End"));
+      s.onKeyDown(keyEvent("Enter"));
+      expect(enqueued).toHaveLength(1);
+      if (cancel) s.onKeyDown(keyEvent("ArrowUp"));
+      const last = s._termBuf.brdListLineNums[s._termBuf.brdListLineNums.length - 1];
+      enqueued[0].expect({}, { brd: { parked: true, cursorNum: last } });
+      enqueued[0].onDone();
+      expect(s.state).toBe(cancel ? "active" : "opening");
+      if (!cancel) expect(s._selectedNum).toBe(last);
+    }
+  });
+
   test("連按 End 只排一筆", () => {
     const { s, queue, enqueued } = activeSession();
     queue.idle = false;

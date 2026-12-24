@@ -921,6 +921,7 @@ export function ListSession(core, view, termBuf, queue) {
   this._fillPages = 0;
   this._edgeUp = false;
   this._edgeDown = false;
+  this._openAfterJump = false; // 見 _openWaitsForJump
   this._stallUp = false;
   this._stallDown = false;
   // Contiguity-prune pivot override while a far jump is in flight (End/Home):
@@ -1508,6 +1509,7 @@ ListSession.prototype = {
       return;
     }
 
+    if (this._openWaitsForJump(key.class)) return;
     const r = transitionListSession(this.state, { type: 'key', keyClass: key.class });
     this.state = r.next;
     for (let i = 0; i < r.actions.length; ++i) {
@@ -1831,6 +1833,7 @@ ListSession.prototype = {
       this._beginPassthroughBytes(bytes);
       return true;
     }
+    if (this._openWaitsForJump(cls.class)) return true;
     const r = transitionListSession(this.state, { type: 'key', keyClass: cls.class });
     this.state = r.next;
     for (let i = 0; i < r.actions.length; ++i) {
@@ -4418,6 +4421,30 @@ ListSession.prototype = {
     });
   },
 
+  // End／Home 還在路上就按 Enter（「到底、開最新一篇」連著打）：選取還停在按 End 之前那一列 ⇒ 直接開會
+  // 開錯篇。記下來，等落地、選取移到新的那一列再開（原生也是一鍵一鍵照順序吃）。中間又按了別的鍵就作廢。
+  // 回 true ＝先不開。
+  _openWaitsForJump: function(keyClass) {
+    const open = keyClass === 'open' || keyClass === 'open-pinned';
+    this._openAfterJump =
+      open && (this._queue.hasKind('jump-end') || this._queue.hasKind('jump-home'));
+    return this._openAfterJump;
+  },
+
+  _openAfterLanding: function() {
+    if (!this._openAfterJump) return;
+    this._openAfterJump = false;
+    if (this.state !== 'active') return;
+    const pinned = this._selectedNum == null;
+    const r = transitionListSession(this.state, {
+      type: 'key',
+      keyClass: pinned ? 'open-pinned' : 'open'
+    });
+    this.state = r.next;
+    if (pinned) this._beginOpenPinned();
+    else this._beginOpen();
+  },
+
   // End = 原生 End 直通（`\x1b[4~`）。read.c#read_cmd_end CONFIRMED：
   // `read_move_cursor(cx, ctx, last_line, …)`，**含置底文**。舊做法的
   // `99999999\r` 其實落點相同（search_num 夾到 last_line，而 last_line 本來就含
@@ -4505,6 +4532,7 @@ ListSession.prototype = {
           behavior: prefersReducedMotion() ? 'auto' : 'smooth'
         });
         self._forceRedraw();
+        self._openAfterLanding();
       },
       // Benign failure: keep the window where it was (native would too if the
       // server didn't answer).
@@ -4564,6 +4592,7 @@ ListSession.prototype = {
           behavior: prefersReducedMotion() ? 'auto' : 'smooth'
         });
         self._forceRedraw();
+        self._openAfterLanding();
       },
       onFail: function() {
         self._prunePivotOverride = undefined;

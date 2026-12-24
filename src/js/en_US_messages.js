@@ -1109,6 +1109,15 @@ export const en_US = {
   "options_enableAutoFixUrl": {
     "message": "Auto-fix broken URLs (fixed link shown only in easy-reading mode)"
   },
+  "options_enableFloorJump": {
+    "message": "Make >>12 in comments clickable (jump to that comment)"
+  },
+  "tooltip_enableFloorJump": {
+    "message": "Comments in PTT's new comment system: click >>12 or >>5-8 at the start of a comment to scroll to it. A button at the top takes you back to where you were. Easy reading only; comments hidden by the blacklist are not clickable."
+  },
+  "floorJump_back": {
+    "message": "Back to where you were (##floor#)"
+  },
   "options_enableXMentionLink": {
     "message": "Auto-link @handle to X/Twitter"
   },
