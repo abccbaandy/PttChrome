@@ -101,7 +101,7 @@ module.exports = defineConfig({
       name: 'live',
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['preflight'],
-      testIgnore: ['offline/**', 'android/**', 'tools/**', 'preflight.setup.js'],
+      testIgnore: ['offline/**', 'android/**', 'test-site/**', 'tools/**', 'preflight.setup.js'],
     },
     {
       name: 'offline',
@@ -207,6 +207,15 @@ module.exports = defineConfig({
       // 錄影走桌機 screencast，launchBrowser 的 context 不支援；失敗現場留截圖。
       use: { video: 'off', trace: 'off' },
       testMatch: 'android/**/*.android.spec.js',
+    },
+    {
+      // test-site：連自己架的 PTT（upstream 原始碼整站，tools/ptt-test-site），登入不受 PTT 額度限制。
+      // 要先開站並設 PTT_TEST_SITE_PORT，見 docs/ptt-test-site.md。
+      // channel：CI 的 runner 直接用內建的 Chrome（這個 job 要編 upstream，不能跑在 Playwright image 裡）。
+      name: 'test-site',
+      timeout: 120000,
+      use: { ...devices['Desktop Chrome'], channel: process.env.PTT_TEST_CHANNEL || undefined },
+      testMatch: 'test-site/**/*.spec.js',
     },
     {
       name: 'record',

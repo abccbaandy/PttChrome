@@ -1,0 +1,80 @@
+name: PTT Test Site
+
+# 用 upstream pttbbs（ptt/pttbbs main HEAD）的原始碼在 runner 上架一整站，開著新留言系統，
+# 再用本專案的網頁實際連線、登入、操作（tests/e2e/test-site/）。說明：docs/ptt-test-site.md。
+# 跟 ptt-src-screens 的分工：那邊逐個畫面函式吐位元組、只驗解析；這邊驗整段往返。
+# 有 paths 過濾 ⇒ 不可加進 dev 的 required checks（沒動這些檔的 PR 永遠不會跑，會卡 pending）。
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [dev]
+    paths:
+      - ".github/workflows/ptt-test-site.yml"
+      - "tools/ptt-test-site/**"
+      - "tests/e2e/test-site/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ptt-test-site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-site:
+    # 直接跑在 runner 上（不進 Playwright image）：要 clang 與 Go 編 upstream，瀏覽器用 runner 內建的 Chrome。
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PTT_TEST_SITE_PORT: "3000"
+      PTT_TEST_CHANNEL: chrome
+      PTT_TEST_HOME: /tmp/ptt-test-site
+      PTT_USER: e2ealice
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --immutable
+      - name: Clone upstream pttbbs (main HEAD)
+        run: |
+          git clone --depth 1 https://github.com/ptt/pttbbs.git "$RUNNER_TEMP/pttbbs"
+          git -C "$RUNNER_TEMP/pttbbs" log -1 --format='upstream: %h %cd %s' --date=iso
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ runner.temp }}/pttbbs/service/go.mod
+          cache: false
+      # 測試帳號的密碼每次隨機產生，只活在這個 runner 上。
+      - name: Start the test site
+        run: |
+          pass=$(openssl rand -hex 6)
+          echo "::add-mask::$pass"
+          echo "PTT_PASS=$pass" >> "$GITHUB_ENV"
+          PTT_TEST_PASS=$pass sh tools/ptt-test-site/start.sh "$RUNNER_TEMP/pttbbs" "$PTT_TEST_SITE_PORT"
+      - name: Test-site E2E
+        run: node node_modules/@playwright/test/cli.js test --project=test-site
+      # 雲端 session 下載不到 artifact，只讀得到 job log ⇒ 截圖也印成 base64。
+      - name: Screenshots
+        if: always()
+        run: |
+          for f in test-results/test-site-shots/*.jpg; do
+            [ -f "$f" ] || continue
+            base64 -w 0 "$f" | sed "s|^|SHOT $(basename "$f") |"
+            echo
+          done
+      - name: Site logs
+        if: failure()
+        run: |
+          ls -la "$PTT_TEST_HOME" "$PTT_TEST_HOME/run" "$PTT_TEST_HOME/log" || true
+          tail -n 40 "$PTT_TEST_HOME"/log/*.log || true
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ptt-test-site
+          path: test-results/
+          retention-days: 14

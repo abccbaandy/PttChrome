@@ -1,0 +1,98 @@
+#!/bin/sh
+# 用 upstream pttbbs 的原始碼在本機架一整站（新留言系統開著），給 test-site e2e 連。
+# 用法：sh tools/ptt-test-site/start.sh <pttbbs 目錄> [port]
+# 需要 clang、make、go、iconv（ubuntu-latest 內建）。站台資料在 PTT_TEST_HOME（每次重建）。
+# 步驟照 upstream docs/INSTALL.md；說明見 docs/ptt-test-site.md。
+set -eu
+HERE=$(cd "$(dirname "$0")" && pwd)
+P=$(cd "$1" && pwd)
+PORT=${2:-3000}
+SITE=${PTT_TEST_HOME:-/tmp/ptt-test-site}
+LOG=${PTT_TEST_LOG:-/tmp/ptt-test-site-build.log}
+step() { echo "== $1"; }
+fail() {
+  echo "start.sh: $1" >&2
+  tail -80 "$LOG" >&2 || true
+  exit 1
+}
+b5() { printf '%s' "$1" | iconv -f UTF-8 -t BIG5; }
+
+# 只清自己建的站（有標記檔才算），不碰指錯的目錄。
+if [ -e "$SITE" ]; then
+  [ -f "$SITE/.ptt-test-site" ] || fail "$SITE 已存在而且不是測試站，不動它"
+  rm -rf "${SITE:?}"
+fi
+mkdir -p "$SITE"
+: >"$SITE/.ptt-test-site"
+
+step "設定"
+{
+  cat "$P/sample/pttbbs.conf"
+  cat <<EOF | iconv -f UTF-8 -t BIG5
+
+/* ---- PttChrome 測試站 ---- */
+#undef BBSNAME
+#undef BBSENAME
+#undef MYHOSTNAME
+#undef MYIP
+#undef BBSUID
+#undef BBSGID
+#undef CONFIG_OLD_RECOMMEND
+#define BBSNAME "批踢踢實業坊"
+#define BBSENAME "PTT"
+#define MYHOSTNAME "ptt.cc"
+#define MYIP "127.0.0.1"
+#define BBSUID $(id -u)
+#define BBSGID $(id -g)
+#define BBSHOME "$SITE"
+#define USE_PFTERM
+#define USE_PMORE
+#define QUERY_ARTICLE_URL
+#define NO_LOGIN_WAIT
+#define NO_SAVE_WAIT
+#define CONFIG_NEST 1
+EOF
+} >"$P/pttbbs.conf"
+
+step "編譯（log：$LOG）"
+cp "$HERE/seed.c" "$P/util/ptt_test_seed.c"
+EXT_CFLAGS='-Wno-error -Wno-error=implicit-function-declaration'
+export EXT_CFLAGS
+# upstream 的平行相依偶有漏寫（同 tools/ptt-src-screens/generate.sh）⇒ 失敗就再跑一次。
+make -C "$P" -j"$(nproc)" all >"$LOG" 2>&1 || make -C "$P" all >>"$LOG" 2>&1 || fail "upstream 編不過"
+make -C "$P" install >>"$LOG" 2>&1 || fail "make install 失敗"
+make -C "$P/sample" install BBSHOME="$SITE" >>"$LOG" 2>&1 || fail "sample install 失敗"
+# 借 upstream 編 util 工具的那條規則編種子程式：旗標、lib 順序都是它的。
+make -C "$P/util" CPROG_WITH_UTIL_BUILD=ptt_test_seed ptt_test_seed >>"$LOG" 2>&1 || fail "種子程式編不過"
+cp "$P/util/ptt_test_seed" "$SITE/bin/"
+
+step "建站"
+cd "$SITE"
+bin/initbbs -DoIt
+bin/shmctl init
+echo
+bin/nest.ctl import-boards
+
+step "種子資料"
+bin/ptt_test_seed user e2ealice "$PTT_TEST_PASS" "$(b5 愛麗絲)"
+bin/ptt_test_seed user e2ebob "$PTT_TEST_PASS" "$(b5 鮑伯)"
+bin/ptt_test_seed board Test "$(b5 測試)" "$(b5 測試專用看板)"
+bin/ptt_test_seed board Score "$(b5 測試)" "$(b5 開放評分的看板)" score
+for i in 1 2 3; do
+  title="[測試] 第 $i 篇文章"
+  {
+    printf '作者: e2ebob (鮑伯) 看板: Test\n標題: %s\n時間: %s\n\n' "$title" "$(LC_ALL=C date '+%a %b %e %T %Y')"
+    printf '這是第 %s 篇測試文章的內文。\n\n--\n' "$i"
+  } | iconv -f UTF-8 -t BIG5 >"post.$i"
+  bin/post Test "$(b5 "$title")" e2ebob "post.$i"
+done
+
+step "開站"
+bin/mbbsd -d -p "$PORT"
+i=0
+until (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null || nc -z 127.0.0.1 "$PORT" 2>/dev/null; do
+  i=$((i + 1))
+  [ "$i" -lt 50 ] || fail "mbbsd 沒有在 $PORT 聽"
+  sleep 0.2
+done
+echo "測試站開好了：127.0.0.1:$PORT（upstream $(git -C "$P" rev-parse --short HEAD)）"
