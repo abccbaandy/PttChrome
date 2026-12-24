@@ -39,7 +39,7 @@ test('自己寫多行留言：點「送出」送得出去；第二行也算同�
   test.setTimeout(120000);
   const logs = attachConsole(page);
   try {
-    await autoLoginBoot(page, { prefs: { pushKeyOpensLongPush: false, enableEasyReadingList: false } });
+    await autoLoginBoot(page, { prefs: { pushKeyOpensLongPush: false, enableEasyReadingList: false, enableCommentBar: true } });
     await gotoBoard(page, 'Test');
     await openArticle(page);
 
