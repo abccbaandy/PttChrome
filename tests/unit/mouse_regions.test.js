@@ -842,6 +842,23 @@ describe("邊緣翻頁區：pref 關掉＝零回歸", () => {
   });
 });
 
+// 手機沒有指標、也看不到提示帶 ⇒ 點列表的編號、空白或文章行首不可以就這樣離開。
+describe("手機版面（touch）沒有左側退出帶", () => {
+  test("列表、看板列表、文章的左 7 欄都不離開；空列什麼都不做", () => {
+    for (const pageState of [1, 2, 3])
+      for (const col of [0, 3, EXIT_COL_END - 1]) {
+        expect([ACT_EXIT, ACT_EXIT_ARTICLE]).toContain(at({ pageState, row: 5, col }).action);
+        expect(at({ pageState, row: 5, col, touch: true }).action).toBe(ACT_NONE);
+      }
+    expect(at({ pageState: 2, row: 15, col: 2, lineEmpty: true, emptyRowExit: true, touch: true }).action).toBe(ACT_NONE);
+  });
+  test("開文章、邊緣翻頁區照舊", () => {
+    expect(at({ pageState: 2, row: 5, col: 40, touch: true }).action).toBe(ACT_ENTER);
+    expect(at({ pageState: 2, row: 0, col: 40, edgePaging: true, touch: true }).action).toBe(ACT_HOME);
+    expect(at({ pageState: 3, row: 20, col: 2, edgePaging: true, touch: true }).action).toBe(ACT_PAGE_DOWN);
+  });
+});
+
 // 手機換行版面（Phase 3，term_view.reflow）：好讀文章的一列折成好幾行，格子座標對不上
 // 畫面上的字 ⇒ 以 col 判斷的區域整組關掉，否則 tap 內文會被當成「左側退出帶」而跳出文章。
 describe("手機換行版面（reflow）", () => {

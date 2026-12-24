@@ -118,8 +118,14 @@ export function renderChunksAround(el) {
   const ch = el && el.closest ? el.closest("." + CHUNK_CLASS) : null;
   if (!ch) return;
   const around = [ch.previousElementSibling, ch, ch.nextElementSibling];
+  // 已經有的不要再加：classList.add 就算沒變也會讓 MutationObserver 收到一筆，導覽軸看到塊的 class 變了會
+  // 再量一次、又走到這裡 ⇒ 每一幀跑一次停不下來。
   for (let i = 0; i < around.length; ++i)
-    if (isScreenChunk(around[i])) around[i].classList.add(CHUNK_NEAR_CLASS);
+    if (
+      isScreenChunk(around[i]) &&
+      !around[i].classList.contains(CHUNK_NEAR_CLASS)
+    )
+      around[i].classList.add(CHUNK_NEAR_CLASS);
 }
 
 // 塊現在照常渲染（預載邊界內／被選取展開）⇒ 塊內元素的 offsetTop 是真位置。其餘是

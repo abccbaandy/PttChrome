@@ -5,9 +5,11 @@ import { TermBuf } from "../../src/js/term_buf";
 import { AnsiParser } from "../../src/js/ansi_parser";
 import { ACT_ENTER, ACT_EXIT, ACT_NONE } from "../../src/js/mouse_regions";
 import { App } from "../../src/js/pttchrome";
+import { u2b } from "../../src/js/string_util";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
 import essenceFx from "./fixtures/ptt_src_screens/essence.json";
 import classListFx from "./fixtures/ptt_src_screens/class_list.json";
+import boardListFx from "./fixtures/ptt_src_screens/board_list.json";
 
 loadBig5Tables();
 
@@ -62,6 +64,19 @@ describe.each(CASES)("%s", (_n, fx, frame, itemRows) => {
     expect(buf._resolveMouseRegionAt(2, 20).action).toBe(ACT_EXIT);
   });
 });
+
+// board.c#brdlist_empty_renderer：空的看板列表只有第 4 列一行說明，點它不會開任何東西。
+test.each(["空目錄，請按 a 新增或用 y 列出全部看板後按 z 增刪", "通過認證的使用者才能新增看板喔 (可按 s 手動選取)", "本目錄目前尚無看板"])(
+  "空的看板列表：「%s」那一列看起來不能點",
+  (text) => {
+    const fx = { ...boardListFx, frames: [{ name: "fav", bytes: boardListFx.frames[0].bytes + "\x1b7\x1b[4;1H\x1b[K          " + u2b(`--- ${text} ---`) + "\x1b8" }] };
+    const buf = bufAt(fx, "fav");
+    expect(buf.pageState).toBe(2);
+    expect(buf.getRowText(3, 0, 80)).toContain(text);
+    const r = buf._resolveMouseRegionAt(40, 3);
+    expect([r.action, r.cursor, r.highlightRow]).toEqual([ACT_NONE, "auto", -1]);
+  },
+);
 
 test("精華區點第 5 列（空白）⇒ 不可以開任何項目", () => {
   const buf = bufAt(essenceFx, "menu");

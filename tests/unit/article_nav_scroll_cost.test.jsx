@@ -126,6 +126,16 @@ describe("捲動時導覽軸不重量標記（U8）", () => {
   });
 });
 
+// 量 gutter 前會把視窗那塊改成照常渲染；那一下不可以又觸發下一次量，否則文章開著不動也每一幀都在排版（手機一直耗電）。
+test("文章開著不動 ⇒ 量完就停，不會每一幀都在量", async () => {
+  const { nav, settle } = setup({ chunked: true });
+  settle();
+  await frames(5);
+  const spy = vi.spyOn(nav, "_syncGutter");
+  await frames(10);
+  expect(spy).not.toHaveBeenCalled();
+});
+
 describe("捲動時 ArticleNav 元件不重新 render（U8）", () => {
   beforeAll(() => setupI18n());
 
