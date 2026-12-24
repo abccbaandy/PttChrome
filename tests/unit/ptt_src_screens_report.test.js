@@ -202,6 +202,14 @@ describe("ptt-src-screens.yml", () => {
     expect(yml).toContain('git add -N "$d"');
   });
 
+  // 編不了 gem.svc、又下載不到 artifact 的環境只能從 job log 拿回新 fixture；取回指令寫在 docs。
+  test("fixture 的 diff 印進 log，且在 add -N 之後（新場景也在內）；docs 的取回指令對得上前綴", () => {
+    const print = yml.indexOf(`git diff --binary -- "$d" | gzip -9n | base64 -w 200 | sed 's/^/FIXTURE-DIFF /'`);
+    expect(print).toBeGreaterThan(yml.indexOf('git add -N "$d"'));
+    const doc = fs.readFileSync(path.join(__dirname, "../../docs/ptt-src-screens.md"), "utf8");
+    expect(doc).toContain("sed -n 's/^.*Z FIXTURE-DIFF //p' job.log | base64 -d | gunzip | git apply");
+  });
+
   test("PR 的 paths 涵蓋這套東西的每個檔案（改它的 PR 一定會自動驗到）", () => {
     for (const p of [
       ".github/workflows/ptt-src-screens.yml",

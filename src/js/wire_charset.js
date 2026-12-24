@@ -157,6 +157,16 @@ export function big5ToUtf8Wire(bytes) {
   return out;
 }
 
+// 要不要回應 server 的 `ESC[6n`（row／col 1-based）。PTT 有兩處會問：
+//   - logind 的編碼探針（連線當下）：只有回報 col 2 會切成 UTF-8。UTF-8 線路據實回報；Big5 線路
+//     的探針落在 col 3，正確結果＝不切換＝不回應。
+//   - mbbsd 的 OSC 8 探針（term.c#term_init，登入後）：`ESC[H`＋空的 OSC 8＋`ESC[6n`，回報恰為
+//     (1,1) 才會送超連結；不回應 ⇒ 整條連線都沒有 OSC 8（折行網址只能靠我們自己猜著接）。
+// Big5 線路因此只回應 (1,1)：這個值不可能被 logind 當成 UTF-8，其餘位置照舊不回應。
+export function answersCursorRequest(wireCharset, row, col) {
+  return wireCharset === WIRE_UTF8 || (row === 1 && col === 1);
+}
+
 // Cursor Position Report 的回覆（1-based）。
 export function cursorPositionReport(row, col) {
   return '\x1b[' + row + ';' + col + 'R';

@@ -39,13 +39,15 @@ async function recvBytes(page, latin1) {
 
 const utf8 = (text) => String.fromCharCode(...new TextEncoder().encode(text));
 const sentText = (page) => page.evaluate(() => window.__sent.join(''));
+// 游標位置回報（helpers/replay.js 的 stub 另外記，不混進按鍵）
+const cursorReports = (page) => page.evaluate(() => window.__stubWSReplies || []);
 
 test.describe('UTF-8 線路（離線）', () => {
   test('logind 的編碼探針：回報 col 2，server 才會切 UTF-8', async ({ page }) => {
     await bootUtf8(page);
     // 逐位元組照抄 daemon/logind/logind.c#login_ctx_activate
     await recvBytes(page, '\r\xc4\xa1\x1b[6n');
-    await expect.poll(() => sentText(page)).toContain('\x1b[1;2R');
+    await expect.poll(() => cursorReports(page)).toEqual(['\x1b[1;2R']);
   });
 
   test('Big5 收不下的字照原字畫出、格線不歪；打字送出原字的 UTF-8', async ({ page }) => {
@@ -69,4 +71,13 @@ test.describe('UTF-8 線路（離線）', () => {
     await expect.poll(() => sentText(page)).toContain(utf8('한글'));
     expect(await sentText(page)).not.toContain('?');
   });
+});
+
+// 預設的 Big5 線路：跟上面同一條路（stub WebSocket 收包 → telnet → parser → 回送）。
+test('Big5 線路（離線）：編碼探針不回應，登入後的 OSC 8 偵測回報 (1,1)', async ({ page }) => {
+  await bootOffline(page, ptt);
+  // 逐位元組照抄 daemon/logind/logind.c#login_ctx_activate 與 mbbsd/term.c#PROBE_OSC8，依真實順序
+  await recvBytes(page, '\r\xc4\xa1\x1b[6n');
+  await recvBytes(page, '\x1b[H\x1b]8;;\x1b\\\x1b[6n\r\x1b[K');
+  await expect.poll(() => cursorReports(page)).toEqual(['\x1b[1;1R']);
 });

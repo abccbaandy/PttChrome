@@ -34,7 +34,7 @@ export const WIRE_SOURCE = Object.freeze({
   APP_TEXT: 'appText', // App.sendData（設定頁、選單送的文字）
   BBS_CMD: 'bbsCmd', // App.setBBSCmd（滑鼠、滾輪、手勢的方向鍵／翻頁／Enter）
   INPUT_HELPER: 'inputHelper', // 輸入小幫手（色碼、文字）
-  CPR: 'cpr', // 回應 server 的游標位置查詢（UTF-8 線路偵測）
+  CPR: 'cpr', // 回應 server 的游標位置查詢（UTF-8 線路偵測、OSC 8 偵測）
 });
 
 /** @typedef {typeof WIRE_SOURCE[keyof typeof WIRE_SOURCE]} WireSource */
