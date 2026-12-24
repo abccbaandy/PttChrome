@@ -18,13 +18,27 @@ test('自己捲回原來那一則 ⇒ 按鈕收掉；滑鼠點 >>12 不會標出
   await expect(page.locator('#floorBackButton')).toBeVisible();
   await expect(page.locator('#mainContainer .pusherHighlight')).toHaveCount(0);
   await page.mouse.move(400, 300);
-  await expect
-    .poll(async () => {
-      await page.mouse.wheel(0, 600);
-      return page.locator('#floorBackButton').count();
-    })
-    .toBe(0);
-  expect(await floorTop(page, 133)).toBeGreaterThanOrEqual(0);
+  // 每次捲「還差多少」，等捲停再看：連續丟固定的滾輪量，按鈕收掉之後還在路上的那幾下會把它捲過頭。
+  const seen = [];
+  for (let i = 0; i < 5 && (await page.locator('#floorBackButton').count()); i++) {
+    const from = await floorTop(page, 133);
+    await page.mouse.wheel(0, from - 200);
+    await expect.poll(() => floorTop(page, 133)).not.toBe(from); // 捲動真的開始了
+    let last = null;
+    await expect
+      .poll(async () => {
+        const at = await floorTop(page, 133);
+        const still = at === last;
+        last = at;
+        return still;
+      }, { intervals: [150] })
+      .toBe(true);
+    seen.push(last);
+  }
+  await expect(page.locator('#floorBackButton')).toHaveCount(0);
+  const height = await page.evaluate(() => document.querySelector('.main').clientHeight);
+  expect(seen.at(-1), `每次捲停的位置 ${seen}`).toBeGreaterThanOrEqual(0);
+  expect(seen.at(-1)).toBeLessThan(height);
 });
 
 test('那一樓被黑名單藏起來 ⇒ 照舊是普通文字', async ({ page }) => {

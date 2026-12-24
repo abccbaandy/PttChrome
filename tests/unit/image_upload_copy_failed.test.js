@@ -74,3 +74,19 @@ test("再按一次複製：等結果的時候失敗卡被收掉 ⇒ 不會又冒
   await p;
   expect(c._state.failed).toBeNull();
 });
+
+// 「寫文章」頁：上傳要好幾秒，傳完時已經換一篇或關頁 ⇒ 只複製，不插進別篇也不打進終端機。
+test("開始上傳時的目標已經不在 ⇒ 複製；還在 ⇒ 插進去", async () => {
+  copied = true;
+  c._core.onPasteDone = vi.fn();
+  const insert = vi.fn();
+  c.setInsertTarget({ key: "compose:1", insert });
+  expect(await c.insertUrls([URL_A], "compose:1")).toBe("target");
+  expect(insert).toHaveBeenCalledWith(URL_A);
+  c.setInsertTarget({ key: "compose:2", insert });
+  expect(await c.insertUrls([URL_A], "compose:1")).toBe("clipboard");
+  c.setInsertTarget(null);
+  expect(await c.insertUrls([URL_A], "compose:1")).toBe("clipboard");
+  expect(insert).toHaveBeenCalledTimes(1);
+  expect(c._core.onPasteDone).not.toHaveBeenCalled();
+});

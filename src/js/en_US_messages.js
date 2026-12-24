@@ -1256,6 +1256,9 @@ export const en_US = {
   "compose_body": {
     "message": "Text"
   },
+  "compose_image": {
+    "message": "Insert image"
+  },
   "compose_bodyHint": {
     "message": "Write here. Your draft saves as you type."
   },

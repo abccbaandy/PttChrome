@@ -69,10 +69,11 @@ export function ImageUploadController(core) {
   window.addEventListener('drop', function(e) { self._onDrop(e); });
 }
 
-// 頁面上的文字輸入框可以把自己註冊成插入目標（目前唯一的消費者是長推文輸入框
-// LongPushModal）。刻意做成**通用**目標而不是 longPush 專屬：InputHelperModal 之類
-// 的輸入框將來同題。但現在只有一個消費者，所以不做註冊表／堆疊。
-//   target 形狀：{ insert(text) }
+// 頁面上的文字輸入框可以把自己註冊成插入目標（長推文輸入框 LongPushModal、「寫文章」頁
+// ComposePage）。同時只會開著一個，所以不做註冊表／堆疊。
+//   target 形狀：{ insert(text), key? }
+//   key：這個目標是哪一份東西（哪一篇草稿）。上傳到一半換成別份或關掉 ⇒ 不插，改放剪貼簿，
+//   否則圖會跑進別篇文章。沒給＝照上傳結束當下的目標。
 ImageUploadController.prototype.setInsertTarget = function(target) {
   this._insertTarget = target || null;
 };
@@ -242,6 +243,7 @@ ImageUploadController.prototype._start = function(files, rejected) {
 
 ImageUploadController.prototype._runQueue = async function(files, rejected) {
   const token = this._token();
+  const targetKey = (this._insertTarget && this._insertTarget.key) || null;
   const urls = [];
   const failures = rejected.slice();
   for (let i = 0; i < files.length; i++) {
@@ -273,7 +275,7 @@ ImageUploadController.prototype._runQueue = async function(files, rejected) {
     }
   }
   this._setState({ uploading: null });
-  const mode = urls.length ? await this.insertUrls(urls) : null;
+  const mode = urls.length ? await this.insertUrls(urls, targetKey) : null;
   if (failures.length || this._state.failed) {
     this.dismissNotice(); // 「上一批還在上傳」已經過時
     this._addFailures(failures, { mode, urls });
@@ -290,9 +292,12 @@ ImageUploadController.prototype._addFailures = function(failures, batch) {
 
 // 插入的唯一入口（批次結束與面板的「插入」鈕共用）。插入本身是同步的，回傳 promise＝實際
 // 採用的模式：剪貼簿要等寫完才知道成不成（切到別的分頁／App 時瀏覽器會拒絕）。
-ImageUploadController.prototype.insertUrls = async function(urls) {
+// targetKey：開始上傳時的目標（setInsertTarget 的 key），現在不是它了就只複製。
+ImageUploadController.prototype.insertUrls = async function(urls, targetKey) {
   const text = formatInsertText(urls);
   if (!text) return null;
+  if (targetKey && (!this._insertTarget || this._insertTarget.key !== targetKey))
+    return this._copyUrls(urls);
   const buf = this._core.buf;
   const mode = decideInsertMode({
     pageState: buf.pageState,

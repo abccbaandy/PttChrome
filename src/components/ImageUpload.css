@@ -42,6 +42,23 @@
   pointer-events: auto;
 }
 
+/* 「寫文章」頁（z-index 3200）與手機的長推文 sheet（3000）蓋滿畫面：卡片要在它們上面，
+   不然上傳進度與失敗原因都看不到。寫文章頁讓開底下那排按鈕；sheet 貼著底 ⇒ 卡片改到上面。 */
+body:has(.composePage) .ImageUploadStack {
+  z-index: 3300;
+  bottom: calc(var(--vv-kb-inset, 0px) + 128px);
+}
+
+body:has([data-sheet="longPush"]) .ImageUploadStack {
+  z-index: 3300;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  bottom: auto;
+}
+
+body:has(.composePage) .ImageUploadDropZone {
+  z-index: 3400;
+}
+
 /* 不用 dimmed：灰字在紅底上看不清楚。 */
 .ImageUploadCard__Hint {
   opacity: 0.8;

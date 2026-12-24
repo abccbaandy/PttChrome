@@ -153,10 +153,17 @@
 .composePageStats {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px 16px;
   font-size: 13px;
   color: #909296;
   flex: none;
+}
+
+.composePageStats .composePageImage {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
 }
 
 .composePageWarn {

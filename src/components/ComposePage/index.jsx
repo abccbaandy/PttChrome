@@ -151,13 +151,57 @@ const Editor = ({ pttchrome, ctl, state }) => {
   const { draft, save, post } = state;
   const running = !!post && post.phase === "running";
   const firstRef = useRef(null);
+  const bodyRef = useRef(null);
+  // 使用者把游標放進內文過沒有：沒有的話瀏覽器給的位置沒有意義，圖片接在最後面。
+  const caretPlacedRef = useRef(false);
+  const caretRef = useRef(null);
   const [copied, setCopied] = useState(false);
   const mobile = !!pttchrome.mobile;
 
   // 剛開這一篇：電腦直接游標就位（看板還沒填就停在看板，否則標題）。手機不搶，鍵盤會蓋掉半頁。
   useEffect(() => {
+    caretPlacedRef.current = false;
     if (!mobile && firstRef.current) firstRef.current.focus();
   }, [draft.id, mobile]);
+
+  // 圖片：上傳完的網址插在內文游標處，一張一行（文章裡圖片網址自成一行才好讀）。走
+  // image_upload_controller 的插入目標；key＝這一篇，上傳到一半換篇就不會插錯（那時改複製）。
+  // 送出途中內文鎖住 ⇒ 不當目標。
+  const imageUpload = pttchrome.imageUpload;
+  const uploadEnabled = !!(imageUpload && imageUpload.enabled());
+  useEffect(() => {
+    if (!uploadEnabled || running) return undefined;
+    const target = {
+      key: "compose:" + draft.id,
+      insert: (text) => {
+        const el = bodyRef.current;
+        const body = ctl.state.draft.body;
+        const at = caretPlacedRef.current && el ? el.selectionStart : body.length;
+        const to = caretPlacedRef.current && el ? el.selectionEnd : body.length;
+        const before = body.slice(0, at);
+        const after = body.slice(to);
+        const chunk =
+          (before && !before.endsWith("\n") ? "\n" : "") +
+          text.split(" ").join("\n") +
+          (after.startsWith("\n") ? "" : "\n");
+        caretPlacedRef.current = true;
+        caretRef.current = before.length + chunk.length;
+        ctl.edit({ body: before + chunk + after });
+      },
+    };
+    imageUpload.setInsertTarget(target);
+    return () => imageUpload.clearInsertTarget(target);
+  }, [uploadEnabled, running, imageUpload, ctl, draft.id]);
+  // 等這次 commit 完才移游標，否則會被 re-render 蓋掉。
+  useEffect(() => {
+    const caret = caretRef.current;
+    if (caret == null) return;
+    caretRef.current = null;
+    if (bodyRef.current) bodyRef.current.setSelectionRange(caret, caret);
+  }, [draft.body]);
+  const onPaste = (e) => {
+    if (uploadEnabled && !running) imageUpload.tryClipboardImage(e);
+  };
 
   const stats = useMemo(() => bodyStats(draft.body), [draft.body]);
   const dropped = useMemo(
@@ -214,12 +258,28 @@ const Editor = ({ pttchrome, ctl, state }) => {
           </label>
         </div>
         <textarea
+          ref={bodyRef}
+          onFocus={() => {
+            caretPlacedRef.current = true;
+          }}
+          onPaste={onPaste}
           className="composePageText"
           aria-label={i18n("compose_body")}
           placeholder={i18n("compose_bodyHint")}
           {...field("body")}
         />
         <div className="composePageStats">
+          {uploadEnabled && (
+            <button
+              type="button"
+              className="composePageBtn composePageImage pttRipple"
+              data-key="__composeImage"
+              disabled={running}
+              onClick={() => imageUpload.openFilePicker()}
+            >
+              {i18n("compose_image")}
+            </button>
+          )}
           <span>
             {fill(stats.wide.length ? "compose_linesWide" : "compose_lines", {
               lines: stats.lines,
