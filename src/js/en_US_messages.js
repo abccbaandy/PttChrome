@@ -1190,6 +1190,87 @@ export const en_US = {
   "editorInput_busy": {
     "message": "Another operation is in progress, nothing was sent (your text is kept). Try Insert again in a moment."
   },
+  "options_enableComposePage": {
+    "message": "\"Write a post\" page (write first, drafts stay on this device)"
+  },
+  "tooltip_enableComposePage": {
+    "message": "Adds \"Write a post\" to the right-click menu, the mobile More sheet and the command palette: fill in the board, category, title and text on a page of its own. It saves as you type, so drafts survive closing the page or losing the connection."
+  },
+  "compose_page": {
+    "message": "Write a post"
+  },
+  "mobileMoreShort_compose": {
+    "message": "Write"
+  },
+  "compose_close": {
+    "message": "Close (your draft is kept)"
+  },
+  "compose_localOnly": {
+    "message": "Drafts stay on this device"
+  },
+  "compose_saved": {
+    "message": "Draft saved on this device #time#"
+  },
+  "compose_saveFull": {
+    "message": "You already have #limit# drafts, so this one is not saved yet. Delete one you no longer need and it will save by itself."
+  },
+  "compose_saveFailed": {
+    "message": "This draft could not be saved (storage is full, or the browser blocks it). Copy the text before you close the page."
+  },
+  "compose_new": {
+    "message": "New post"
+  },
+  "compose_noDrafts": {
+    "message": "No drafts yet."
+  },
+  "compose_remove": {
+    "message": "Delete this draft"
+  },
+  "compose_removed": {
+    "message": "Draft deleted."
+  },
+  "compose_undo": {
+    "message": "Undo"
+  },
+  "compose_board": {
+    "message": "Board"
+  },
+  "compose_kind": {
+    "message": "Category"
+  },
+  "compose_kindHint": {
+    "message": "Optional"
+  },
+  "compose_title": {
+    "message": "Title"
+  },
+  "compose_body": {
+    "message": "Text"
+  },
+  "compose_bodyHint": {
+    "message": "Write here. Your draft saves as you type."
+  },
+  "compose_lines": {
+    "message": "#lines# lines, all within the PTT line width"
+  },
+  "compose_linesWide": {
+    "message": "#lines# lines; #count# wider than a PTT line will wrap (line #wide#)"
+  },
+  "compose_dropped": {
+    "message": "PTT cannot show: #chars#"
+  },
+  "compose_drafts": {
+    "message": "Drafts (#count#)"
+  },
+  "compose_copy": {
+    "message": "Copy text"
+  },
+  "compose_copied": {
+    "message": "Copied"
+  },
+  "alert_connectionCompose": {
+    "message": "Write a post meanwhile"
+  },
   "listFastScroll_label": {
     "message": "Fast scroll: drag to pick a number, release to jump"
   },

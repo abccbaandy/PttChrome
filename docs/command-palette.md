@@ -14,7 +14,7 @@
 | 空白，或板名開頭 | 最近去過的看板＋我的最愛（空白最多 12 個、打字最多 5 個，最近的在前） | 同下一列「前往看板」 |
 | 板名（`BOARD_RE`） | 前往看板 | 搜尋彈窗的送出（`onSearchConfirm` kind `board` → `submitSearch`，閱讀紀錄 `board-search`） |
 | 任意字／帳號字元／數字 | 搜標題／作者／推文數 | 同上（kind `title`／`author`／`push`） |
-| 動作關鍵字（兩語系） | 重新整理、跳到第一篇未讀、設為全部已讀、複製本篇連結、返回原文、開啟設定、安全模式開／關 | `screenRefresh.refresh`、`unreadJump.start`、`markAllRead.start`、`copyCurrentPostLink`、`aidNavigation.back`、設定頁、`setNativeSafeMode` |
+| 動作關鍵字（兩語系） | 重新整理、跳到第一篇未讀、設為全部已讀、複製本篇連結、返回原文、寫文章、開啟設定、安全模式開／關 | `screenRefresh.refresh`、`unreadJump.start`、`markAllRead.start`、`copyCurrentPostLink`、`aidNavigation.back`、`composePage.open`、設定頁、`setNativeSafeMode` |
 | 設定名稱 | 設定項（最多 4 筆） | 開設定頁＋`PrefModal jumpTarget`（與設定搜尋同一套跳轉） |
 
 ## 規則

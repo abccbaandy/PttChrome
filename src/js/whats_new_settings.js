@@ -78,6 +78,7 @@ export const FEATURE_SETTING = {
   推文實況: "enableLiveArticleHelper",
   底部推文列: "enableCommentBar",
   編輯器輸入框: "enableEditorInput",
+  寫文章頁: "enableComposePage",
   拖曳貼圖上傳: "enableImageUpload",
   搜尋彈窗: "searchKeyOpensModal",
   推文數常用門檻: "searchPushPresets",

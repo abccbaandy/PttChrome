@@ -1,0 +1,285 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { IconTrash, IconX } from "@tabler/icons-react";
+import { i18n } from "../../js/i18n";
+import {
+  bodyStats,
+  draftIsEmpty,
+  COMPOSE_DRAFTS_LIMIT,
+} from "../../js/compose_drafts";
+import { stripNonBig5 } from "../../js/long_push";
+import "./ComposePage.css";
+
+// 「寫文章」頁（js/compose_page.js、docs/compose-page.md）：全螢幕、恆為暗色，狀態只從
+// pttchrome.composePage.onChange 來。規則同 SelectTextPage：開著＝modal（App.setModalOpen
+// 具名來源，終端機鍵盤／滑鼠入口讓位）、系統返回＝關掉（registerSheetDismiss）。
+export const COMPOSE_PAGE_Z_INDEX = 3200; // 高於 MobileSheet（3000）與登出確認（3100）
+
+const MODAL_SOURCE = "composePage";
+const COPIED_MS = 1500;
+
+const fill = (id, map) =>
+  i18n(id).replace(/#(\w+)#/g, (m, k) => (k in map ? String(map[k]) : m));
+
+const pad = (n) => String(n).padStart(2, "0");
+const clock = (at) => {
+  const d = new Date(at);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const dayClock = (at) => {
+  const d = new Date(at);
+  return `${d.getMonth() + 1}/${d.getDate()} ${clock(at)}`;
+};
+
+const SAVE_TEXT = {
+  ok: "compose_saved",
+  full: "compose_saveFull",
+  failed: "compose_saveFailed",
+};
+const saveText = (save) =>
+  fill(SAVE_TEXT[save.result], {
+    time: clock(save.at),
+    limit: COMPOSE_DRAFTS_LIMIT,
+  });
+
+const DraftList = ({ ctl, state }) => (
+  <div className="composePageBody composePageList">
+    <button
+      type="button"
+      className="composePageBtn composePagePrimary pttRipple"
+      data-key="__composeNew"
+      onClick={() => ctl.startNew()}
+    >
+      {i18n("compose_new")}
+    </button>
+    {state.removed && (
+      <div className="composePageNote" role="status">
+        <span>{i18n("compose_removed")}</span>
+        <button
+          type="button"
+          className="composePageLink"
+          data-key="__composeUndoRemove"
+          onClick={() => ctl.undoRemove()}
+        >
+          {i18n("compose_undo")}
+        </button>
+      </div>
+    )}
+    {!state.drafts.length && (
+      <div className="composePageNote">{i18n("compose_noDrafts")}</div>
+    )}
+    {state.drafts.map((d) => (
+      <div className="composePageItem" key={d.id}>
+        <button
+          type="button"
+          className="composePageItemOpen pttRipple"
+          data-compose-draft={d.id}
+          onClick={() => ctl.openDraft(d.id)}
+        >
+          <span className="composePageItemTitle">
+            {(d.kind ? `[${d.kind}] ` : "") +
+              (d.title.trim() || d.body.trim().split(/\r?\n/)[0])}
+          </span>
+          <span className="composePageItemMeta">
+            {[d.board, dayClock(d.at)].filter(Boolean).join(" · ")}
+          </span>
+        </button>
+        <button
+          type="button"
+          className="composePageIcon pttRipple"
+          aria-label={i18n("compose_remove")}
+          title={i18n("compose_remove")}
+          onClick={() => ctl.remove(d.id)}
+        >
+          <IconTrash size={18} stroke={1.75} aria-hidden="true" />
+        </button>
+      </div>
+    ))}
+  </div>
+);
+
+const Editor = ({ pttchrome, ctl, state }) => {
+  const { draft, save } = state;
+  const firstRef = useRef(null);
+  const [copied, setCopied] = useState(false);
+  const mobile = !!pttchrome.mobile;
+
+  // 剛開這一篇：電腦直接游標就位（看板還沒填就停在看板，否則標題）。手機不搶，鍵盤會蓋掉半頁。
+  useEffect(() => {
+    if (!mobile && firstRef.current) firstRef.current.focus();
+  }, [draft.id, mobile]);
+
+  const stats = useMemo(() => bodyStats(draft.body), [draft.body]);
+  const dropped = useMemo(
+    () =>
+      Array.from(new Set(stripNonBig5(draft.title + draft.body).dropped))
+        .filter((c) => c.trim())
+        .join(" "),
+    [draft.title, draft.body],
+  );
+  const field = (key) => ({
+    name: "compose_" + key,
+    value: draft[key],
+    onChange: (e) => ctl.edit({ [key]: e.target.value }),
+  });
+  const onCopy = () => {
+    Promise.resolve(pttchrome.doCopy(draft.body)).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      setTimeout(() => setCopied(false), COPIED_MS);
+    });
+  };
+  const focusBoard = !draft.board;
+  // 看板填好之後不可以把焦點搬走 ⇒ 只在換一篇的時候決定（上面的 effect 只看 draft.id）。
+  return (
+    <>
+      <div className="composePageBody composePageEditor">
+        <div className="composePageFields">
+          <label className="composePageField" data-field="board">
+            <span>{i18n("compose_board")}</span>
+            <input
+              ref={focusBoard ? firstRef : null}
+              autoCapitalize="none"
+              autoComplete="off"
+              spellCheck={false}
+              {...field("board")}
+            />
+          </label>
+          <label className="composePageField" data-field="kind">
+            <span>{i18n("compose_kind")}</span>
+            <input
+              autoComplete="off"
+              placeholder={i18n("compose_kindHint")}
+              {...field("kind")}
+            />
+          </label>
+          <label className="composePageField" data-field="title">
+            <span>{i18n("compose_title")}</span>
+            <input
+              ref={focusBoard ? null : firstRef}
+              autoComplete="off"
+              {...field("title")}
+            />
+          </label>
+        </div>
+        <textarea
+          className="composePageText"
+          aria-label={i18n("compose_body")}
+          placeholder={i18n("compose_bodyHint")}
+          {...field("body")}
+        />
+        <div className="composePageStats">
+          <span>
+            {fill(stats.wide.length ? "compose_linesWide" : "compose_lines", {
+              lines: stats.lines,
+              wide: stats.wide.slice(0, 5).join("、"),
+              count: stats.wide.length,
+            })}
+          </span>
+          {dropped && (
+            <span className="composePageWarn">
+              {fill("compose_dropped", { chars: dropped })}
+            </span>
+          )}
+        </div>
+      </div>
+      {save && save.result !== "ok" && (
+        <div className="composePageWarn composePageSaveWarn" role="alert">
+          {saveText(save)}
+        </div>
+      )}
+      <div className="composePageFooter">
+        <button
+          type="button"
+          className="composePageBtn pttRipple"
+          data-key="__composeDrafts"
+          onClick={() => ctl.showList()}
+        >
+          {fill("compose_drafts", { count: state.drafts.length })}
+        </button>
+        <button
+          type="button"
+          className="composePageBtn composePagePrimary pttRipple"
+          data-key="__composeCopy"
+          disabled={!draft.body.trim()}
+          onClick={onCopy}
+        >
+          {i18n(copied ? "compose_copied" : "compose_copy")}
+        </button>
+      </div>
+    </>
+  );
+};
+
+const Page = ({ pttchrome, ctl, state }) => {
+  const close = useCallback(() => ctl.close(), [ctl]);
+  const { draft, save } = state;
+
+  useEffect(() => {
+    pttchrome.setModalOpen(MODAL_SOURCE, true);
+    return () => pttchrome.setModalOpen(MODAL_SOURCE, false);
+  }, [pttchrome]);
+  useEffect(() => pttchrome.registerSheetDismiss(close), [pttchrome, close]);
+  useEffect(() => {
+    const onKey = (e) => {
+      // 組字中的 Esc 是取消組字。
+      if (e.key !== "Escape" || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [close]);
+
+  return createPortal(
+    <div
+      className="nomouse_command composePage"
+      data-key="__composePage"
+      role="dialog"
+      aria-modal="true"
+      aria-label={i18n("compose_page")}
+      style={{ zIndex: COMPOSE_PAGE_Z_INDEX }}
+    >
+      <div className="composePageHeader">
+        <span className="composePageTitle">{i18n("compose_page")}</span>
+        <span className="composePageStatus" role="status">
+          {draft && !draftIsEmpty(draft) && save && save.result === "ok"
+            ? saveText(save)
+            : i18n("compose_localOnly")}
+        </span>
+        <button
+          type="button"
+          className="composePageIcon pttRipple"
+          data-key="__composeClose"
+          aria-label={i18n("compose_close")}
+          title={i18n("compose_close")}
+          onClick={close}
+        >
+          <IconX size={22} stroke={2} aria-hidden="true" />
+        </button>
+      </div>
+      {draft ? (
+        <Editor pttchrome={pttchrome} ctl={ctl} state={state} />
+      ) : (
+        <DraftList ctl={ctl} state={state} />
+      )}
+    </div>,
+    document.body,
+  );
+};
+
+export const ComposePage = ({ pttchrome }) => {
+  const ctl = pttchrome && pttchrome.composePage;
+  const [state, setState] = useState(() => (ctl ? ctl.state : null));
+
+  useEffect(() => {
+    if (!ctl || typeof ctl.onChange !== "function") return undefined;
+    return ctl.onChange((s) => setState(s));
+  }, [ctl]);
+
+  if (!state || !state.open) return null;
+  return <Page pttchrome={pttchrome} ctl={ctl} state={state} />;
+};
+
+export default ComposePage;

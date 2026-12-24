@@ -269,6 +269,8 @@ export const CommandPalette = ({
       opened={show}
       onClose={onHide}
       withCloseButton={false}
+      // 關掉後終端機的焦點由 App.setModalOpen 還；從這裡開另一頁（寫文章）時不可以被搶回 #t。
+      returnFocus={false}
       // 貼頂不置中：結果多寡不移動輸入框（同 SearchModal）。
       yOffset="10vh"
       size="lg"

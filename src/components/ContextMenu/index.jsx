@@ -54,6 +54,7 @@ import SearchStatus from "../SearchStatus";
 import FollowOnly from "../FollowOnly";
 import ListFastScroll from "../ListFastScroll";
 import EditorInput from "../EditorInput";
+import ComposePage from "../ComposePage";
 import AidBackButton from "../AidBackButton";
 import MessageInbox from "../MessageInbox";
 import HelpMenu from "../HelpMenu";
@@ -203,6 +204,7 @@ const setNativeSafeMode = (pttchrome, on) => {
 };
 
 const menuHandlerByEventKey = {
+  compose: (pttchrome) => pttchrome.composePage?.open?.(),
   addAuthorBlacklist: (pttchrome, { blacklistAuthorTarget }) =>
     quickAddBlacklist(pttchrome, "blacklist", blacklistAuthorTarget),
   // 關注名單（P33）：同一條存檔管線，目標同黑名單（游標下的作者／推文者）。
@@ -547,6 +549,7 @@ const initialState = {
   commandPaletteKey: "",
   // 長推文一鍵發送：總開關（enableLongPush）＋「現在這個畫面按 X 推得了文嗎」。
   longPushEnabled: false,
+  composeEnabled: false,
   // 輸入框顯示「會分成幾則」用的**預估**上限；真正送出時由 LongPushSession 依
   // 推文輸入列的 prompt（自己的帳號）與畫面上的推文列（有沒有 IP 欄）校正。
   // 這個保守初值只在「輸入框還沒開過」時成立——開的那一刻 openLongPush 會現算。
@@ -1003,6 +1006,7 @@ export const ContextMenu = ({ pttchrome }) => {
         // 長推文要真的按得到 X。判準與「攔截推文鍵」共用**同一個**函式，兩處不可能
         // 分歧（見 long_push_gate.js；push_screen 的分歧是前車之鑑）。攔截那邊多一
         // 道 atPagerStatusRow 是刻意的不對稱：吞掉按鍵比多畫一個選單項嚴重。
+        composeEnabled: !!pttchrome.composePage?.available?.(),
         longPushEnabled: longPushAvailable({
           prefs,
           pageState: pttchrome.buf.pageState,
@@ -1357,6 +1361,7 @@ export const ContextMenu = ({ pttchrome }) => {
         back: !!pttchrome.aidNavigation?.canGoBack?.(),
         safeMode: !!prefs.nativeSafeMode,
         saveDebugRecord: !!pttchrome.canSaveBackgroundRecording?.(),
+        compose: !!pttchrome.composePage?.available?.(),
         quickBoards: prefs.paletteQuickBoards
           ? pttchrome.homeDashboard?.quickBoards?.() || null
           : null,
@@ -1547,6 +1552,9 @@ export const ContextMenu = ({ pttchrome }) => {
         case "saveArticle":
           pttchrome.savedArticles?.saveCurrent?.();
           return;
+        case "compose":
+          pttchrome.composePage?.open?.();
+          return;
         default:
           return;
       }
@@ -1616,6 +1624,7 @@ export const ContextMenu = ({ pttchrome }) => {
       inputHelper: !!prefs.enableInputHelper,
       liveArticleHelper: !!prefs.enableLiveArticleHelper,
       commandPalette: !!prefs.enableCommandPalette,
+      compose: !!pttchrome.composePage?.available?.(),
     };
   }, [pttchrome]);
   // tools＝開「更多」那一刻 queryToolbarTools 的結果（稍後再讀要用當時的目標）。
@@ -1648,7 +1657,8 @@ export const ContextMenu = ({ pttchrome }) => {
           openPalette();
           return;
         case "paste":
-          menuHandlerByEventKey.paste(pttchrome);
+        case "compose":
+          menuHandlerByEventKey[key](pttchrome);
           return;
         default:
           return;
@@ -1974,6 +1984,7 @@ export const ContextMenu = ({ pttchrome }) => {
     inputHelperEnabled,
     liveArticleHelperEnabled,
     longPushEnabled,
+    composeEnabled,
     longPushMaxBytes,
     showsLongPush,
     longPushPreflight,
@@ -2038,6 +2049,7 @@ export const ContextMenu = ({ pttchrome }) => {
         inputHelperEnabled={inputHelperEnabled}
         liveArticleHelperEnabled={liveArticleHelperEnabled}
         longPushEnabled={longPushEnabled}
+        composeEnabled={composeEnabled}
         contextArticle={contextArticle}
         previews={previews}
         onTitleBlacklistClick={onTitleBlacklistClick}
@@ -2177,6 +2189,7 @@ export const ContextMenu = ({ pttchrome }) => {
       />
       <SelectTextPage pttchrome={pttchrome} />
       <SavedReaderOverlay pttchrome={pttchrome} />
+      <ComposePage pttchrome={pttchrome} />
       <ArticleFindBar pttchrome={pttchrome} />
     </Fragment>
   );
