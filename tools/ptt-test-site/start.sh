@@ -76,6 +76,14 @@ cp "$P/util/ptt_test_seed" "$SITE/bin/"
 
 step "建站"
 cd "$SITE"
+# notify.svc 不會自己進背景，而 `shmctl init` 逐一等每個服務返回 ⇒ 會卡在它，後面的 nest.svc 起不來。
+# 包一層放到背景；upstream 之後讓它自己進背景也照樣能用。
+mv bin/notify.svc bin/notify.svc.fg
+cat >bin/notify.svc <<'EOF'
+#!/bin/sh
+setsid "$0.fg" "$@" >>log/notify.svc.log 2>&1 </dev/null &
+EOF
+chmod +x bin/notify.svc
 run bin/initbbs -DoIt
 run bin/shmctl init
 run bin/nest.ctl import-boards
