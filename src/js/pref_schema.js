@@ -1126,13 +1126,13 @@ export const PREF_SEARCH_ITEMS = [
   ...inSection("about", "about_version_title", null, []),
   ...inSection("about", "options_debugMode_title", null, [
     {
-      kind: "ui",
-      key: "ui:debugMode",
+      key: "enableRecordButton",
+      type: "check",
       titleKey: "options_debugMode",
       tooltipKey: "options_debugMode_desc",
     },
     {
-      key: "bgDebugRecord",
+      key: "enableBgRecord",
       type: "check",
       titleKey: "options_bgDebugRecord",
       tooltipKey: "options_bgDebugRecord_desc",

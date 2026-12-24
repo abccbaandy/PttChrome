@@ -139,7 +139,7 @@ export const FEATURE_SETTING = {
   更新後的新功能介紹: "showWhatsNew",
   "安全模式：全部用原生": "nativeSafeMode",
   右鍵選單精簡: "enableInputHelper",
-  "Debug 錄製模式": "bgDebugRecord",
+  "Debug 錄製模式": "enableBgRecord",
   "AI agent 操作（實驗性）": null,
 };
 

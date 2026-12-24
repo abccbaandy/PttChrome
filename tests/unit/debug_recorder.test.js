@@ -2,7 +2,8 @@
 // real-input: tests/e2e/offline/debug_record.offline.spec.js
 //   （好讀長頁的真滾輪寫進錄製檔；本檔手捏事件只測分支邏輯，見 tests/unit/e2e_real_input.test.js）
 import { DebugRecorder, snapshotState, cursorGeomSample, keyboardSample } from "../../src/js/debug_recorder";
-import { diag, diagActive } from "../../src/js/diag";
+import { RING_WINDOW_MS } from "../../src/js/debug_recorder_logic";
+import { diag, diagActive, diagMeasuring } from "../../src/js/diag";
 
 // mock app：只給 recorder 用到的面。onData / conn._sendRaw 保留原行為可驗證。
 function makeApp() {
@@ -211,6 +212,116 @@ describe("DebugRecorder", () => {
     const recvEv = out.events.find((e) => e.dir === "recv");
     const decoded = atob(recvEv.data);
     expect(decoded).toBe("code xxxxxxxxxxxxxxxx end");
+  });
+
+  // 背景錄製預設開著、從開站就在錄；存檔時的遮蔽只認得 prefs 裡的帳密，手動打的、密碼管理員
+  // 填的都不在 prefs ⇒ 密碼不准進緩衝。
+  describe("密碼不進緩衝", () => {
+    const withScreen = (rows, cur, pageState = 0) => {
+      const { app, calls } = makeApp();
+      Object.assign(app.buf, {
+        rows: rows.length,
+        pageState,
+        cur_y: cur[1],
+        cur_x: cur[0],
+        getRowText: (r, a, b) => rows[r].slice(a, b),
+      });
+      const rec = new DebugRecorder(app, { windowMs: RING_WINDOW_MS });
+      rec.start();
+      const sent = () => rec.events.filter((e) => e.dir === "send").map((e) => e.data);
+      return { app, calls, rec, sent };
+    };
+
+    it("登入畫面：代號、密碼整頁都遮，控制鍵照留；真的送出去的不變", () => {
+      const t = withScreen(["歡迎", "請輸入代號，或以 guest 參觀: ", ""], [20, 1]);
+      t.app.conn._sendRaw("tester\r");
+      // 打得快：密碼趕在密碼提示印出來之前送出
+      t.app.conn._sendRaw("hunter2\r");
+      t.app.conn._sendRaw("h");
+      t.app.conn._sendRaw("\x7f");
+      t.app.conn._sendRaw("\x1b[D");
+      expect(t.sent()).toEqual(["x\r", "x\r", "x", "\x7f", "\x1b[D"]);
+      expect(t.calls.sendRaw).toEqual(["tester\r", "hunter2\r", "h", "\x7f", "\x1b[D"]);
+      expect(t.rec.snapshot()).not.toContain(btoa("hunter2\r"));
+      t.rec.stop({ discard: true });
+    });
+
+    it("登入後問密碼的欄位（游標前面就是提示）也遮；兩步驟驗證碼也遮", () => {
+      const a = withScreen(["設定", "請輸入原密碼: ", ""], [8, 1], 1);
+      a.app.conn._sendRaw("old\r");
+      expect(a.sent()).toEqual(["x\r"]);
+      a.rec.stop({ discard: true });
+      const b = withScreen(["請輸入兩步驟驗證碼(6位限時數字): "], [0, 0]);
+      b.app.conn._sendRaw("123456\r");
+      expect(b.sent()).toEqual(["x\r"]);
+      b.rec.stop({ discard: true });
+    });
+
+    it("其他畫面照錄：列表標題、文章內文寫到密碼或登入提示不算；telnet 協商原樣", () => {
+      const list = withScreen(["看板", "> 1234  □ [問題] 密碼忘了"], [0, 1], 2);
+      list.app.conn._sendRaw("1234\r");
+      list.app.conn._sendRaw("\xff\xfb\x1f");
+      expect(list.sent()).toEqual(["1234\r", "\xff\xfb\x1f"]);
+      list.rec.stop({ discard: true });
+      const article = withScreen(["請輸入代號那一行怪怪的", "  瀏覽 第 1/1 頁"], [14, 1], 3);
+      article.app.conn._sendRaw("X");
+      expect(article.sent()).toEqual(["X"]);
+      article.rec.stop({ discard: true });
+    });
+
+    it("存檔時連自動登入手上那組帳密、登入後認出的帳號一起遮（prefs 裡沒有）", () => {
+      const t = withScreen([""], [0, 0]);
+      t.app.autoLogin = { _user: "myuser", _pass: "secret99", _otpSecret: "ABCDEFGH" };
+      t.app.view._selfId = "myuser";
+      t.app.onData("hi myuser secret99 ABCDEFGH end");
+      const out = JSON.parse(t.rec.snapshot({ prefs: { autoLoginUser: "", autoLoginPassword: "" } }));
+      const recv = out.events.filter((e) => e.dir === "recv").map((e) => atob(e.data)).join("");
+      expect(recv).toContain("hi xxxxxx xxxxxxxx xxxxxxxx end");
+      t.rec.stop({ discard: true });
+    });
+  });
+
+  // 背景錄製常駐 ⇒ 捲動時不准每幀量版面（耗電）；手動錄製才逐筆記、才量。
+  it("背景錄製：捲動位置節流、停下來補一筆，渲染鏈不量版面；轉成手動錄製就逐筆", () => {
+    const { app } = makeApp();
+    const main = document.createElement("div");
+    main.style.cssText = "height: 900px; overflow-y: auto";
+    const content = document.createElement("div");
+    content.style.height = "5000px";
+    main.appendChild(content);
+    document.body.appendChild(main);
+    app.view.mainDisplay = main;
+    const rec = new DebugRecorder(app, { windowMs: RING_WINDOW_MS });
+    let now = 1000;
+    rec._now = () => now;
+    rec.start();
+    expect(diagActive()).toBe(true);
+    expect(diagMeasuring()).toBe(false);
+    const tops = () => rec.events.filter((e) => e.tag === "main.scroll").map((e) => e.info.top);
+    const scrollTo = (top, type = "scroll") => {
+      main.scrollTop = top;
+      main.dispatchEvent(new window.Event(type));
+    };
+    scrollTo(100);
+    now += 16;
+    scrollTo(200);
+    now += 16;
+    scrollTo(300);
+    expect(tops()).toEqual([100]);
+    scrollTo(300, "scrollend");
+    expect(tops()).toEqual([100, 300]);
+    now += 300;
+    scrollTo(400);
+    expect(tops()).toEqual([100, 300, 400]);
+
+    rec.promote();
+    expect(diagMeasuring()).toBe(true);
+    scrollTo(500);
+    scrollTo(600);
+    expect(tops()).toEqual([100, 300, 400, 500, 600]);
+    rec.stop({ discard: true });
+    expect(diagMeasuring()).toBe(false);
+    main.remove();
   });
 
   // 「150% 滾輪往上捲不動、畫面上下抖」的錄製檔在開文後

@@ -899,7 +899,7 @@ export const en_US = {
     "message": "Leave empty to upload anonymously; with a token the uploads belong to your urusai account and stay manageable"
   },
 
-  // debug recording mode (about tab, runtime-only)
+  // debug recording (about tab)
   "options_debugMode_title": {
     "message": "Debug"
   },
@@ -907,13 +907,13 @@ export const en_US = {
     "message": "Debug recording mode"
   },
   "options_debugMode_desc": {
-    "message": "Adds a record button to the floating \"⋯\" tools at the bottom right (on every screen) to capture connection traffic and app state for bug reports. This setting is never saved and resets to off on page reload."
+    "message": "Adds a record button to the floating \"⋯\" tools at the bottom right (on phones, under More) on every screen, to capture connection traffic and app state for bug reports. Nothing is recorded until you press it, and passwords and verification codes are left out."
   },
   "options_bgDebugRecord": {
     "message": "Keep a rolling recording of the last 3 minutes"
   },
   "options_bgDebugRecord_desc": {
-    "message": "Continuously records the last 3 minutes of connection traffic in the background (kept in memory only, never uploaded). When a hard-to-reproduce bug happens, use \"Save last 3 min\" in the \"⋯\" tools or type \"record\" in the command palette to save what just happened."
+    "message": "Continuously records the last 3 minutes of connection traffic in the background (kept in memory only, never uploaded, without passwords or verification codes). When a hard-to-reproduce bug happens, use \"Save last 3 min\" in the \"⋯\" tools or type \"record\" in the command palette to save what just happened."
   },
   "mergeImageCaption_on": {
     "message": "Merge captions (image above)"
@@ -985,7 +985,7 @@ export const en_US = {
     "message": "Unavailable while recording; stopping saves it all"
   },
   "debugRecord_downloaded_warning": {
-    "message": "Recording downloaded. It contains every key you typed (manually entered passwords cannot be auto-redacted); review before sharing."
+    "message": "Recording downloaded. It contains the screens and keys from that time (anything typed at the login screen or into password and code prompts is masked); review before sharing."
   },
 
   // enhanced add-on options

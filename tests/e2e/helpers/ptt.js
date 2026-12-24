@@ -310,6 +310,9 @@ async function installAutoLoginPrefs(page, extra) {
           enableCommentBar: false,
           // 文末的下一篇標題卡同理（好讀累積頁尾端多一張卡片）。
           enableNextArticleCard: false,
+          // 錄製鈕與背景錄製：「⋯」會在每個畫面出現；fixtures 自己開一個 DebugRecorder，任何時刻只能有一個。
+          enableRecordButton: false,
+          enableBgRecord: false,
           // 開站回到上次的地方：live 的共用 session 不准有測試以外的按鍵。
           resumeLastPlace: false,
           autoLoginSkipWelcome: true,

@@ -43,8 +43,6 @@ const openConnectionTab = (prefs = {}) => {
         show
         onSave={() => {}}
         onReset={() => {}}
-        debugMode={false}
-        onDebugModeChange={() => {}}
       />
     </MantineProvider>,
   );

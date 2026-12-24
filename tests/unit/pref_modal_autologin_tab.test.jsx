@@ -66,8 +66,6 @@ const openTab = (prefs = {}) => {
         show
         onSave={onSave}
         onReset={() => {}}
-        debugMode={false}
-        onDebugModeChange={() => {}}
       />
     </MantineProvider>,
   );
@@ -261,8 +259,6 @@ describe("不被瀏覽器密碼管理員誤判成登入表單", () => {
           show
           onSave={() => {}}
           onReset={() => {}}
-          debugMode={false}
-          onDebugModeChange={() => {}}
         />
       </MantineProvider>,
     );

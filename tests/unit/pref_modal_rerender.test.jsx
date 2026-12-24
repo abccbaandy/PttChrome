@@ -93,8 +93,6 @@ function openGeneralTab() {
         show
         onSave={() => {}}
         onReset={() => {}}
-        debugMode={false}
-        onDebugModeChange={() => {}}
       />
     </MantineProvider>,
   );

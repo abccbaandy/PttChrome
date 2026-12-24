@@ -53,8 +53,6 @@ const openModal = (prefs = {}) => {
         show
         onSave={() => {}}
         onReset={() => {}}
-        debugMode={false}
-        onDebugModeChange={() => {}}
       />
     </MantineProvider>,
   );

@@ -9,11 +9,17 @@ import {
   RING_KEYFRAME_MS,
   RING_MAX_BYTES,
   RING_TRIM_EVERY_MS,
+  RING_SCROLL_EVERY_MS,
+  isLoginPromptRow,
+  isSecretPrompt,
+  isTelnetNegotiation,
+  maskTyped,
 } from './debug_recorder_logic';
 import { AnsiParser } from './ansi_parser';
 import { setDiagSink } from './diag';
 import { OWNER_BOARD_LIST } from './list_render_owner';
 import { filterSummary } from './list_row_filter';
+import { PAGE_STATE } from './screen_model';
 
 // 輕量狀態快照：純讀取，不深拷貝 buf。欄位缺就缺（防呆）。
 //
@@ -198,6 +204,15 @@ export function keyboardSample(app, ev, doc) {
   }
 }
 
+// 送出的這一筆會不會是密碼／驗證碼（debug_recorder_logic.js「密碼不進錄製檔」）。
+export function secretInputOnScreen(buf) {
+  if (!buf || typeof buf.getRowText !== 'function') return false;
+  if (buf.cur_x > 0 && isSecretPrompt(buf.getRowText(buf.cur_y, 0, buf.cur_x))) return true;
+  if (buf.pageState === PAGE_STATE.READING) return false;
+  for (let r = 0; r < buf.rows; ++r) if (isLoginPromptRow(buf.getRowText(r, 0, buf.cols))) return true;
+  return false;
+}
+
 const LIST_VIEW_SEL = '.listBodyView';
 const TOUCH_TYPES = ['touchstart', 'touchend', 'touchcancel'];
 
@@ -220,6 +235,7 @@ export class DebugRecorder {
     this._bytes = 0;
     this._lastTrimT = 0;
     this._lastKeyT = -Infinity;
+    this._lastScrollT = {}; // 每一種捲動 log 上次記的時間（_scrollDue）
   }
 
   get background() {
@@ -275,6 +291,7 @@ export class DebugRecorder {
   // 背景 → 手動：不再裁切、開始做幾何取樣；已錄的最後幾分鐘留著當作前情提要（檔頭仍是關鍵幀）。
   promote() {
     this.windowMs = 0;
+    this._setDiagSink();
     this.log('record.promote');
   }
 
@@ -290,9 +307,19 @@ export class DebugRecorder {
     this._patchedConn = conn;
     this._origSendRaw = orig;
     conn._sendRaw = function (data) {
-      if (data) rec._push({ dir: 'send', data, state: snapshotState(app) });
+      if (data) rec._push({ dir: 'send', data: rec._sendForRecord(data), state: snapshotState(app) });
       return orig.call(conn, data);
     };
+  }
+
+  // 密碼與驗證碼不進緩衝。判斷不了（讀畫面出錯）就當成是：寧可少錄一個鍵。
+  _sendForRecord(data) {
+    if (isTelnetNegotiation(data)) return data;
+    try {
+      return secretInputOnScreen(this.app.buf) ? maskTyped(data) : data;
+    } catch (e) {
+      return maskTyped(data);
+    }
   }
 
   _unpatchConn() {
@@ -320,7 +347,7 @@ export class DebugRecorder {
 
     // 渲染鏈的診斷 log（圖片尺寸模式、佔位盒掛載／卸載／高度）走 module 級出口，
     // 見 diag.js。
-    setDiagSink((tag, info) => this.log(tag, info));
+    this._setDiagSink();
     this._watchScroller(app.view && app.view.mainDisplay);
     this._watchList();
     this._watchKeyboard();
@@ -342,6 +369,20 @@ export class DebugRecorder {
     this._maybeKeyframe();
   }
 
+  _setDiagSink() {
+    setDiagSink((tag, info) => this.log(tag, info), { measure: !this.background });
+  }
+
+  // 這一筆捲動要不要記（背景錄製節流，見 RING_SCROLL_EVERY_MS）。要在量位置**之前**問。
+  _scrollDue(tag) {
+    if (!this.windowMs) return true;
+    const now = this._now();
+    const last = this._lastScrollT[tag];
+    if (last !== undefined && now - last < RING_SCROLL_EVERY_MS) return false;
+    this._lastScrollT[tag] = now;
+    return true;
+  }
+
   // 好讀長頁的捲動軌跡：使用者的滾輪輸入（main.wheel）對照實際捲動位置
   // （main.scroll）。「滾輪往上捲不動、畫面上下抖」這類問題只看 bytes 完全看不出來
   // （實例：開文後 23 秒一筆事件都沒有）。
@@ -356,14 +397,18 @@ export class DebugRecorder {
         mode: e.deltaMode,
         top: Math.round(scroller.scrollTop),
       });
-    this._onScroll = () =>
+    this._onScroll = (e) => {
+      if (e.type === 'scroll' && !this._scrollDue('main.scroll')) return;
       this.log('main.scroll', {
         top: Math.round(scroller.scrollTop),
         sh: scroller.scrollHeight,
         ch: scroller.clientHeight,
       });
+    };
     scroller.addEventListener('wheel', this._onWheel, { passive: true });
     scroller.addEventListener('scroll', this._onScroll, { passive: true });
+    // 節流會漏掉停下來的那個位置（手動錄製也記，多一筆無妨）。
+    scroller.addEventListener('scrollend', this._onScroll, { passive: true });
   }
 
   // 列表好讀的捲動視口是 render 層的常駐節點，但錄製開始時可能還沒建立（或之後被重建），
@@ -377,6 +422,7 @@ export class DebugRecorder {
     this._onListScroll = (e) => {
       const t = e.target;
       if (!t || !t.matches || !t.matches(LIST_VIEW_SEL)) return;
+      if (e.type === 'scroll' && !this._scrollDue('list.scroll')) return;
       this.log('list.scroll', listViewSample(app, t));
     };
     this._onListWheel = (e) => {
@@ -408,6 +454,7 @@ export class DebugRecorder {
     };
     const opt = { capture: true, passive: true };
     document.addEventListener('scroll', this._onListScroll, opt);
+    document.addEventListener('scrollend', this._onListScroll, opt);
     document.addEventListener('wheel', this._onListWheel, opt);
     for (const type of TOUCH_TYPES) document.addEventListener(type, this._onTouch, opt);
   }
@@ -416,6 +463,7 @@ export class DebugRecorder {
     if (typeof document === 'undefined' || !this._onListScroll) return;
     const opt = { capture: true, passive: true };
     document.removeEventListener('scroll', this._onListScroll, opt);
+    document.removeEventListener('scrollend', this._onListScroll, opt);
     document.removeEventListener('wheel', this._onListWheel, opt);
     for (const type of TOUCH_TYPES) document.removeEventListener(type, this._onTouch, opt);
     this._onListScroll = null;
@@ -454,6 +502,7 @@ export class DebugRecorder {
     if (!this._scroller) return;
     this._scroller.removeEventListener('wheel', this._onWheel, { passive: true });
     this._scroller.removeEventListener('scroll', this._onScroll, { passive: true });
+    this._scroller.removeEventListener('scrollend', this._onScroll, { passive: true });
     this._scroller = null;
     this._onWheel = null;
     this._onScroll = null;
@@ -497,6 +546,9 @@ export class DebugRecorder {
 
   _serialize(events, prefs, extraMeta) {
     const app = this.app;
+    // 自動登入的帳密多半在密碼管理員裡、不在 prefs ⇒ 連同它手上那一組、登入後認出的帳號一起遮
+    //（送出的密碼本來就沒進緩衝，這是第二道）。
+    const auto = app.autoLogin || {};
     return serializeRecording({
       events,
       cols: (app.buf && app.buf.cols) || 80,
@@ -510,12 +562,12 @@ export class DebugRecorder {
         extraMeta
       ),
       redact: {
-        ids: prefs && prefs.autoLoginUser ? [prefs.autoLoginUser] : [],
+        ids: [prefs && prefs.autoLoginUser, auto._user, app.view && app.view._selfId].filter(Boolean),
         // The 2FA secret is a long-lived credential — leaking it in a recording
         // means the account's second factor has to be reset to revoke it.
-        secrets: prefs
-          ? [prefs.autoLoginPassword, prefs.autoLoginOtpSecret].filter(Boolean)
-          : [],
+        secrets: [prefs && prefs.autoLoginPassword, prefs && prefs.autoLoginOtpSecret, auto._pass, auto._otpSecret].filter(
+          Boolean
+        ),
       },
     });
   }

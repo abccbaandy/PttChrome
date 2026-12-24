@@ -223,7 +223,7 @@ live 核心只驗幾個畫面；這個工具把整卷 live 錄製檔**每一幀*
   `tests/unit/debug_recorder.test.js`、`tests/e2e/offline/debug_record.offline.spec.js`。
 
 ### 背景自動錄製（最近 3 分鐘）
-難重現的 bug 等發現時才按錄製已經來不及。pref `bgDebugRecord`（設定 → 關於，會記住、預設關）
+難重現的 bug 等發現時才按錄製已經來不及。pref `enableBgRecord`（設定 → 關於，**預設開**；錄製鈕是另一個 pref `enableRecordButton`，也預設開）
 讓同一個 `DebugRecorder` 以環形緩衝模式常駐，只留最後 `RING_WINDOW_MS`；「⋯」裡的
 「存下最近 3 分鐘」或指令面板「錄製」＝ `snapshot()` 下載，錄製器照樣繼續錄。
 - **檔頭一定是完整畫面**：每 `RING_KEYFRAME_MS`（20s）在 recv 前把當下畫面寫成一筆合成 recv
@@ -238,9 +238,15 @@ live 核心只驗幾個畫面；這個工具把整卷 live 錄製檔**每一幀*
 - 重連換了 conn 物件：`App._attachConn` 呼叫 `recorder.attachConn`，送出改錄新連線（手動錄製同受益）。
 - **成本**（真 Chromium 量測，`cchat-many-images` 卷）：每筆收發多 ~1.3µs（state 快照＋push），
   `onData` 整體量不出差異；關鍵幀 ~0.08ms、20 秒最多一張；裁切每秒最多一次；**沒有計時器**，
-  閒置時零喚醒、不耗電。背景模式不做會強制 reflow 的 `cursor.geom` 取樣（`wantsGeometry`）。
+  閒置時零喚醒、不耗電。**背景模式不准量版面**（預設常駐，手機捲動時每幀一次就看得出耗電）：不做 `cursor.geom`
+  （`wantsGeometry`），渲染鏈的 log 只記發生了什麼、不量高度（`diag.js#diagMeasuring`），捲動位置每
+  `RING_SCROLL_EVERY_MS` 最多一筆、停下來（`scrollend`）再補一筆。要逐幀軌跡就按手動錄製。
   記憶體：一般瀏覽三分鐘約數百 KB，保險絲 `RING_MAX_BYTES` 8MB（超過就提早裁到下一張關鍵幀）。
   存檔那一下才序列化（重度三分鐘約 3000 筆、~50ms）。
+- **密碼不進緩衝**（從開站就在錄 ⇒ 登入那段一定在裡面，而存檔時的 redact 只認得 prefs 裡的帳密）：送出的當下
+  看畫面，登入畫面（看得到代號／驗證碼提示）或游標前面在問密碼、驗證碼 ⇒ 打的字換成一個 `x`，控制鍵照留
+  （`debug_recorder.js#secretInputOnScreen`、`debug_recorder_logic.js#maskTyped`；手動錄製同一套）。存檔時再用自動登入
+  手上那組帳密＋登入後認出的帳號遮一次。新增會問密碼的畫面，提示字不在 `SECRET_PROMPT_RE` 裡要補。
 - 守護：`tests/unit/debug_recorder_ring.test.js`（裁切規則、關鍵幀 round-trip、錄十分鐘後存檔解回
   當下畫面）、`tests/unit/debug_record_control.test.js`（單一錄製器的轉換）、上面那支 offline spec。
 

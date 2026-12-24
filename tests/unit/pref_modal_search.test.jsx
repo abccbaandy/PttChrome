@@ -49,8 +49,6 @@ const openModal = (prefs = {}) => {
         show
         onSave={onSave}
         onReset={() => {}}
-        debugMode={false}
-        onDebugModeChange={() => {}}
       />
     </MantineProvider>,
   );
@@ -227,8 +225,6 @@ describe("設定搜尋框", () => {
           show={show}
           onSave={onSave}
           onReset={() => {}}
-          debugMode={false}
-          onDebugModeChange={() => {}}
         />
       </MantineProvider>
     );

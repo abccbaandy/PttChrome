@@ -103,8 +103,6 @@ const openTabOf = (key, prefs) => {
         show
         onSave={() => {}}
         onReset={() => {}}
-        debugMode={false}
-        onDebugModeChange={() => {}}
       />
     </MantineProvider>,
   );

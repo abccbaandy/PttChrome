@@ -52,8 +52,6 @@ test("開設定頁不噴 unique key 警告", () => {
           show
           onSave={() => {}}
           onReset={() => {}}
-          debugMode={false}
-          onDebugModeChange={() => {}}
         />
       </MantineProvider>,
     );

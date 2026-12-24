@@ -161,9 +161,14 @@ export const DEFAULT_PREFS = {
   commandPaletteKey: "F4",
   // 指令面板空白時列出最近去過的看板與我的最愛、打板名開頭時排最前（command_palette.quickBoardItems）。
   paletteQuickBoards: true,
-  // 背景自動錄製最近 3 分鐘（js/debug_record_control.js）：環形緩衝只在記憶體，存檔要
-  // 使用者自己按。預設關：錄的是全部連線位元組（含鍵入），由需要回報 bug 的人自己開。
-  bgDebugRecord: false,
+  // 「錄製」鈕（js/debug_record_control.js）：收在「⋯」／手機「更多」裡，任何畫面都有，按了才開始錄。
+  // 預設開：問題發生時才去設定頁找開關，現場已經沒了。不替使用者送鍵 ⇒ 不在安全模式名單。
+  enableRecordButton: true,
+  // 背景自動錄製最近 3 分鐘：環形緩衝只在記憶體、不上傳，存檔要使用者自己按。預設開，所以
+  // 密碼與驗證碼送出當下就換掉、不進緩衝（debug_recorder_logic.js「密碼不進錄製檔」），捲動也節流。
+  // 舊 key bgDebugRecord（預設關）不沿用：開過設定頁的人都存著當時的預設值 false，翻預設對他們無效
+  //（同 cursorRowBackground 的註解）。
+  enableBgRecord: true,
   // 重新整理（docs/screen-refresh.md）：F5／⌘R 在看板列表、文章列表、文章裡改成
   // 重整 PTT 畫面（其他畫面照舊交給瀏覽器）。瀏覽器網址列旁的重新整理按鈕頁面攔不到。
   refreshKeyIntercept: true,

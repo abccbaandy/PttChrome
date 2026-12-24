@@ -63,7 +63,7 @@ test('toggleDebugRecording：開始回 true、焦點還給終端機', () => {
   app.debugRecorder = null;
 });
 
-// 背景錄製（pref bgDebugRecord → App.setBackgroundRecording）。
+// 背景錄製（pref enableBgRecord → App.setBackgroundRecording）。
 test('背景錄製開／關 ⇒ 錄製器開在環形緩衝模式／丟棄，view 存檔鈕旗標跟著變並重畫', () => {
   const app = makeApp();
   app.bgDebugRecord = false;
