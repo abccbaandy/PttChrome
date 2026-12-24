@@ -42,6 +42,7 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 |---|---|
 | 種子程式編不過，訊息說 UTF-8 在 Big5 原始碼裡 | upstream 的 `mk/clang_src.py` 只收 Big5 的 `.c` ⇒ `start.sh` 先用 iconv 轉 |
 | 開站停在 `shmctl init`，最後一行是 notify.svc listening | `shmctl init` 逐一等每個服務返回，upstream 的 `notify.svc` 卻留在前景 ⇒ `start.sh` 包一層放到背景。同類問題看「站台指令一律限時」印出的是哪一個 |
+| `import-boards failed: connect to …/nest.svc.sock`（偶發） | `shmctl init` 返回時 nest.svc 還沒開好 socket ⇒ `start.sh` 先等到它在（最多 30 秒） |
 | `invalid UTF-8 was detected in one or more arguments` | runner 的 `timeout` 只收 UTF-8 參數，站台工具要 Big5 ⇒ `start.sh` 的 `run` 進到子行程才轉 |
 
 ## 加一個情境
