@@ -278,6 +278,7 @@ export const App = function() {
   // 搜尋彈窗送出的兩步在途（article_search.submitSearch 寫、serialized_op_gate 讀）。
   this.searchInFlight = false;
   this.view.onAidClick = (aid, board) => this.onAidClick(aid, board);
+  this.view.onFloorJump = (from, to, link) => this.floorJump?.go(from, to, link);
   // 功能鍵按鈕（畫面上的 `[d]刪除` / `(y)回應`）→ 送出那個按鍵。
   // **只指派這一次，引用從此不變**：annotationsKey.refs 與 render/screen.js 的
   // outerHTML 節點重用都以它的參考身分為前提（每幀新建箭頭函式會讓整份標註快取
@@ -2660,6 +2661,10 @@ App.prototype.onPrefChange = function(name, value) {
       break;
     case 'enableUrlAi':
       this.view.enableUrlAi = value;
+      this.view.redraw(true);
+      break;
+    case 'enableFloorJump':
+      this.view.enableFloorJump = value;
       this.view.redraw(true);
       break;
     case 'enableXMentionLink':

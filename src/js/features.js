@@ -28,6 +28,7 @@ import { SplitReader } from './split_reader';
 import { ArticleTools } from './article_tools';
 import { SelectTextPage } from './select_text_page';
 import { ArticleFind } from './article_find';
+import { FloorJump } from './floor_jump';
 import { CommentBar } from './comment_bar';
 import { SearchStatus } from './search_status';
 import { FollowOnly } from './follow_only';
@@ -112,6 +113,8 @@ export const PERIPHERAL_FEATURES = Object.freeze([
   { name: 'listFastScroll', pref: 'enableListFastScroll', create: (app) => construct(ListFastScroll, app) },
   // 編輯器輸入框（P27）：PTT 編輯器畫面用一般文字框打字，按插入走貼上漏斗。
   { name: 'editorInput', pref: 'enableEditorInput', create: (app) => construct(EditorInput, app) },
+  // 點留言裡的 >>12 跳到那一樓（只捲好讀的視口）。
+  { name: 'floorJump', pref: 'enableFloorJump', create: (app) => construct(FloorJump, app) },
   // 讀完接著讀下一篇（好讀文末的下一篇標題卡）。
   { name: 'nextArticle', pref: 'enableNextArticleCard', create: (app) => construct(NextArticle, app) },
 ]);

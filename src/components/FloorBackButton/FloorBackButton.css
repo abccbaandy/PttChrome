@@ -1,0 +1,19 @@
+/* 「返回原文」也在時（連過來的文章裡再點 >>12）排在它下面。 */
+.aidBackButton + .floorBackButton {
+  top: 54px;
+}
+
+body.mobile-layout .aidBackButton + .floorBackButton {
+  top: calc(48px + var(--safe-top, 0px) + 52px);
+}
+
+/* 推文篩選列、手機找字列也停在上緣 ⇒ 讓開。 */
+body:has(.commentFilterBar) .floorBackButton,
+body:has(.articleFindBar) .floorBackButton {
+  top: 92px;
+}
+
+body.mobile-layout:has(.commentFilterBar) .floorBackButton,
+body.mobile-layout:has(.articleFindBar) .floorBackButton {
+  top: calc(48px + var(--safe-top, 0px) + 60px);
+}

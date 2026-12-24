@@ -1108,6 +1108,15 @@
   "options_enableAutoFixUrl": {
     "message": "自動修復斷掉的連結 (需開好讀模式才會顯示修復後連結)"
   },
+  "options_enableFloorJump": {
+    "message": "留言裡的 >>12 可以點，跳到那一樓"
+  },
+  "tooltip_enableFloorJump": {
+    "message": "PTT 新留言系統的留言：開頭寫的 >>12、>>5-8 點一下就捲到那一樓並亮一下，上面會出現「回到剛才的位置」。只在好讀文章有效；被黑名單藏起來的樓不能點。"
+  },
+  "floorJump_back": {
+    "message": "回到剛才的位置（##floor#）"
+  },
   "options_enableXMentionLink": {
     "message": "自動連結 @帳號 到 X/Twitter"
   },

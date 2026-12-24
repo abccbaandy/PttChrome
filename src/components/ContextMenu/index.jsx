@@ -55,6 +55,7 @@ import FollowOnly from "../FollowOnly";
 import ListFastScroll from "../ListFastScroll";
 import EditorInput from "../EditorInput";
 import AidBackButton from "../AidBackButton";
+import FloorBackButton from "../FloorBackButton";
 import MessageInbox from "../MessageInbox";
 import HelpMenu from "../HelpMenu";
 import { onPrefSaveImpl } from "./pref_save";
@@ -2166,6 +2167,7 @@ export const ContextMenu = ({ pttchrome }) => {
       <EditorInput pttchrome={pttchrome} />
       <MobileAppBar pttchrome={pttchrome} />
       <AidBackButton pttchrome={pttchrome} />
+      <FloorBackButton pttchrome={pttchrome} />
       <MessageInbox pttchrome={pttchrome} />
       <MobileToolbar
         pttchrome={pttchrome}
