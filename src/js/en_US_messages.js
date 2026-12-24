@@ -1229,6 +1229,24 @@ export const en_US = {
   "compose_new": {
     "message": "New post"
   },
+  "compose_reply": {
+    "message": "Reply to: #title#"
+  },
+  "compose_quoteOff": {
+    "message": "Remove quote"
+  },
+  "compose_quoteOn": {
+    "message": "Restore quote"
+  },
+  "compose_stepReply": {
+    "message": "Opening the reply…"
+  },
+  "compose_needOwnText": {
+    "message": "There is only quoted text so far. Write something of your own."
+  },
+  "compose_tooMuchQuote": {
+    "message": "Too much quoted text; PTT will stop the post. Trim the quote or write a few more lines."
+  },
   "compose_noDrafts": {
     "message": "No drafts yet."
   },

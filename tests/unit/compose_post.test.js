@@ -20,6 +20,7 @@ import {
 import { serializedOpHint } from '../../src/js/serialized_op_gate';
 import { setupI18n, i18n } from '../../src/js/i18n';
 import { loadBig5Tables } from './helpers/load_big5_tables';
+import replyFx from './fixtures/ptt_src_screens/reply_prompt.json';
 
 beforeAll(() => {
   setupI18n();
@@ -155,7 +156,7 @@ function setup(ptt) {
 describe('preparePost／postProblem', () => {
   const draft = { board: ' Test ', kind: '[心得]', title: ' 標題😀 ', body: '一\t二\r\n三\n\n\n' };
   test('濾掉畫不出來的字、Tab 換空白、去掉結尾空行', () => {
-    expect(preparePost(draft)).toEqual({ board: 'Test', kind: '心得', title: '標題', lines: ['一    二', '三'] });
+    expect(preparePost(draft)).toEqual({ board: 'Test', kind: '心得', title: '標題', replyAid: '', lines: ['一    二', '三'] });
   });
   test('超過編輯器一行上限的長行先斷開，字一個不少', () => {
     const long = '字'.repeat(400);
@@ -275,6 +276,64 @@ test('匿名板存檔時問 ID ⇒ 停在那一題讓使用者自己答；確定
   const r = setup(ptt).run().result();
   expect(r).toMatchObject({ ok: false, unsure: false, takeover: true });
   expect(r.message).toContain('使用原ID');
+});
+
+describe('回文', () => {
+  const reply = { kind: '', title: 'Re: [心得] 洗冷氣', body: '※ 引述《a》之銘言：\n: 原文\n\n我的回應', reply: { aid: '1abcDEFG', quote: '' } };
+  const toBoard = '▲ 回應至 (F)看板 (M)作者信箱 (B)二者皆是 (Q)取消？[F] ';
+  const replyPtt = (over) =>
+    fakePtt({
+      screens: {
+        replyTo: () => ask(22, toBoard, 3),
+        replyTitle: () => CLEAR + at(19, '發表文章於【 Test 】 測試 看板') + at(20, '原標題: Re: [心得] 洗冷氣') + ask(21, '採用原標題[Y/n]? ', 3),
+        quote: () => ask(22, '請問要引用原文嗎(Y/N/All/Repost)？[Y] ', 3),
+      },
+      on: {
+        list: (k, go) => (k === 'y' ? go('replyTo') : undefined),
+        replyTo: (k, go) => (k === 'f\r' ? go('replyTitle') : undefined),
+        replyTitle: (k, go) => (k === '\r' ? go('quote') : undefined),
+        quote: (k, go) => (k === 'n\r' ? go('editor') : undefined),
+        ...over,
+      },
+    });
+
+  test('停在那一篇按 y：回看板、用原標題、不再引用一次，接著照發文的後半段', () => {
+    const ptt = replyPtt();
+    const { run, core } = setup(ptt);
+    const r = run(reply);
+    expect(r.result()).toEqual({ ok: true });
+    expect(core.aidNavigation.startBoard.mock.calls[0].slice(0, 2)).toEqual(['Test', { aid: '1abcDEFG' }]);
+    expect(ptt.log).toEqual(['y', 'f\r', '\r', 'n\r', '※ 引述《a》之銘言：\r: 原文\r\r我的回應', '\x18', 's\r', '\r', ' ']);
+    expect(r.steps[1]).toBe('compose_stepReply');
+  });
+
+  test('upstream 原始碼畫的「回應至」認得出來', () => {
+    const { core } = setup(replyPtt());
+    const parser = new AnsiParser(core.buf);
+    for (const f of replyFx.frames) {
+      parser.feed(f.bytes);
+      core.buf.notify();
+    }
+    const rowTexts = Array.from({ length: 24 }, (_, r) => core.buf.getRowText(r, 0, 80));
+    expect(classifyPostScreen({ rowTexts, rows: 24, prompt: core.buf.inputPromptText(), field: core.buf.inputFieldText(), typing: false }).kind).toBe('replyTo');
+  });
+
+  test('不能回看板、這個板不開放回文 ⇒ 停在那一題，不替使用者改寄信', () => {
+    for (const q of ['▲ 無法回應至看板。 改回應至 (M)作者信箱 (Q)取消？[Q] ', '很抱歉, 本板不開放回覆文章，要改回信給作者嗎？ [y/N]: ']) {
+      const ptt = replyPtt({ list: () => ask(22, q, 3) });
+      const r = setup(ptt).run(reply).result();
+      expect(r).toMatchObject({ ok: false, unsure: false, takeover: true });
+      expect(r.message).toContain(q.trim());
+      expect(ptt.log).toEqual(['y']);
+    }
+  });
+
+  test('只有引言、引言太多 ⇒ 一個鍵都不送；標題太長不擋（PTT 自己帶）', () => {
+    const many = Array.from({ length: 20 }, (_, i) => ': ' + i).join('\n');
+    expect(postProblem(preparePost({ ...reply, board: 'Test', body: ': 原文' }))).toBe('compose_needOwnText');
+    expect(postProblem(preparePost({ ...reply, board: 'Test', body: many + '\n一行' }))).toBe('compose_tooMuchQuote');
+    expect(postProblem(preparePost({ ...reply, board: 'Test', title: 'Re: ' + '長'.repeat(30) }))).toBe(null);
+  });
 });
 
 test('內容檢查擋下 ⇒ 給理由，內文留在 PTT 的編輯器裡', () => {

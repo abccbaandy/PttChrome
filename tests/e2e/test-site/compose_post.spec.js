@@ -83,6 +83,27 @@ test('寫文章頁發得出去：從主功能表、從看板裡各發一篇，�
       return b.pageLines.map((_, r) => b.getRowText(r, 0, b.cols, b.pageLines).trimEnd());
     });
     for (const l of lines) expect(all).toContain(l);
+
+    // 接著回剛剛那一篇（還開在畫面上）：引言先帶進來、刪到剩一行，走 PTT 自己的回文。
+    await page.evaluate(() => window.__app.composePage.open());
+    await page.locator('[data-key="__composeReply"]').click();
+    const text0 = page.locator('textarea[name="compose_body"]');
+    const quoted = (await text0.inputValue()).trim().split('\n');
+    expect(quoted[0]).toMatch(/^※ 引述《e2ealice .*》之銘言：$/);
+    expect(quoted.slice(1)).toEqual(lines.map((l) => `: ${l}`));
+    await expect(page.locator('input[name="compose_title"]')).toHaveValue('Re: [開箱] 第二篇');
+    await text0.fill([...quoted.slice(0, 2), '', '這是回文的內容'].join('\n'));
+    await shot(page, 'compose-reply-page');
+    await page.locator('[data-key="__composePost"]').click();
+    await page.locator('[data-key="__composePostYes"]').click();
+    await expect(page.locator('[data-post-phase="done"], [data-post-phase="failed"]')).toBeVisible({ timeout: 60000 });
+    await shot(page, 'compose-reply-result');
+    await expect(page.locator('[data-post-phase="done"]')).toBeVisible();
+    await page.keyboard.press('Escape');
+    text = await reopenLatest(page);
+    await shot(page, 'compose-reply-reopened');
+    for (const s of ['Re: [開箱] 第二篇', quoted[0], ': 第 1 行：一次送進編輯器的內文', '這是回文的內容']) expect(text).toContain(s);
+    expect(text).not.toContain(': 第 2 行');
   } catch (e) {
     await shot(page, 'compose-failed').catch(() => {});
     console.log(logs.slice(-40).join('\n'));

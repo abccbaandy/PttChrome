@@ -1228,6 +1228,24 @@
   "compose_new": {
     "message": "寫新的一篇"
   },
+  "compose_reply": {
+    "message": "回這一篇：#title#"
+  },
+  "compose_quoteOff": {
+    "message": "拿掉引言"
+  },
+  "compose_quoteOn": {
+    "message": "放回引言"
+  },
+  "compose_stepReply": {
+    "message": "正在打開回文…"
+  },
+  "compose_needOwnText": {
+    "message": "還沒寫你自己的話，現在只有引言。"
+  },
+  "compose_tooMuchQuote": {
+    "message": "引言太多了，PTT 會擋下來。刪掉一些引言，或多寫幾行。"
+  },
   "compose_noDrafts": {
     "message": "目前沒有草稿。"
   },

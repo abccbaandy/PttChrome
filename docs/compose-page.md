@@ -11,11 +11,12 @@
 |---|---|
 | `compose_drafts.js` | 草稿的讀寫與上限、`bodyStats`（幾行、哪幾行會折行） |
 | `compose_page.js` | 控制器：開著哪一篇、存了沒、清單、復原刪除 |
+| `compose_reply.js` | 回文的引言：照 PTT 的規則從好讀累積頁做出來、引言比例 |
 | `compose_post.js` | 發到看板：送鍵序列、發文途中的畫面分類 `classifyPostScreen`、送之前的整理 `preparePost` |
 | `components/ComposePage` | 全螢幕頁（portal 到 body，恆為暗色，規則同選取文字頁） |
 | pref | `enableComposePage`（預設開，設定 → 一般） |
 
-入口：右鍵選單、手機「更多」、指令面板、斷線提示框（`ConnectionAlert` 的 `onCompose`）。有草稿時先列清單，沒有就直接開新的一篇。
+入口：右鍵選單、手機「更多」、指令面板、斷線提示框（`ConnectionAlert` 的 `onCompose`）。有草稿、或正在讀一篇可以回的文章時先列清單，都沒有就直接開新的一篇。
 
 ## 規則
 
@@ -56,11 +57,25 @@
 - 送的字先經 `preparePost`：濾掉 PTT 畫不出來的字、Tab 換成空白、超過編輯器一行上限的長行先斷開（不然行號對不上）。
 - 線路：到看板那段由 `aidNavigation` 佔著，之後由 `composePost`（`wire_lease.SESSION_WIRE_RANK`）；兩種列表好讀停泊成原生鏡像，
   收尾經 `recordFor(core).releaseExternal()` 交回。逾時不送 `\f` 探路：途中多半是一鍵就生效的提問。
-- 不做：顏色碼、範本、回文、寄信、選簽名檔。
+- 不做：顏色碼、範本、寄信、選簽名檔。
+
+## 回文
+
+在好讀文章裡開這一頁，清單最上面多一顆「回這一篇」。認不出是哪一篇（站內信、原生畫面、轉錄文、沒有文章網址）⇒ 沒有這顆，
+原生的 `y` 照舊。
+
+- **走 PTT 自己的回文**，不是發一篇標題叫「Re:」的新文章：鎖回文的板、已結案的文章照樣擋得住。
+  `startBoard(board, { aid })` 停在那一篇（不重新開文章）→ `y` → `f`（看板）→ Enter（採用原標題）→ `n`（不引用）→ 空白編輯器，
+  之後同上表。提問字樣出自 `bbs.c#do_generalboardreply`／`do_reply_title`、`edit.c#edit_quote_into`。
+- 「無法回應至看板，改回信…」「本板不開放回覆文章…」停在原地，不替使用者改寄信。
+- **引言先放進內文讓使用者自己刪改**，所以對 PTT 回答不引用。規則照 `edit.c`：到「--」為止，空行、第二層引言不帶；
+  畫面上寫滿一列的是同一段，接回一行。
+- PTT 存檔時會擋引言超過八成的文章（`check_quote`），這裡送之前就先說；只有引言沒有自己的字也不送。
+- 看板與標題鎖住（PTT 自己帶）。草稿多一個 `reply: { aid, quote }`，之後再打開照樣回到那一篇。
 
 ## 測試
 
-- unit：`compose_drafts.test.js`（存取、上限、別的分頁）、`compose_page.test.js`（控制器：什麼時候存、存不進去、復原）、
+- unit：`compose_reply.test.js`（引言）、`compose_drafts.test.js`（存取、上限、別的分頁）、`compose_page.test.js`（控制器：什麼時候存、存不進去、復原）、
   `compose_page_ui.test.jsx`（畫面）、`compose_post.test.js`（照原始碼的畫面走完整段發文、每一種停手）。
 - offline e2e：`compose_page.offline.spec.js`（指令面板開頁、真鍵盤打字不漏給 PTT、重新整理後草稿還在、斷線提示框開頁）。
-- 測試站：`tests/e2e/test-site/compose_post.spec.js` 真的發一篇、重開看到內文（`docs/ptt-test-site.md`）。
+- 測試站：`tests/e2e/test-site/compose_post.spec.js` 真的發一篇、回一篇，重開看到內文（`docs/ptt-test-site.md`）。

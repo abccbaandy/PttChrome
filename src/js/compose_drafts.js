@@ -16,7 +16,8 @@ export const COMPOSE_DRAFTS_LIMIT = 30;
 export const PTT_LINE_COLS = 78;
 
 /**
- * @typedef {{ id: string, board: string, kind: string, title: string, body: string, at: number, postedAt: number }} ComposeDraft
+ * @typedef {{ aid: string, quote: string }} ComposeReply 回哪一篇（在 board 板上）、當初帶進來的引言
+ * @typedef {{ id: string, board: string, kind: string, title: string, body: string, at: number, postedAt: number, reply?: ComposeReply }} ComposeDraft
  * @typedef {'ok' | 'removed' | 'full' | 'failed'} SaveResult
  */
 
@@ -29,6 +30,7 @@ const str = (v) => (typeof v === 'string' ? v : '');
  */
 export function normalizeDraft(d) {
   if (!d || typeof d !== 'object' || !str(d.id)) return null;
+  const reply = d.reply && str(d.reply.aid) ? { reply: { aid: d.reply.aid, quote: str(d.reply.quote) } } : {};
   return {
     id: d.id,
     board: str(d.board),
@@ -36,7 +38,8 @@ export function normalizeDraft(d) {
     title: str(d.title),
     body: str(d.body),
     at: Number.isFinite(d.at) ? d.at : 0,
-    postedAt: Number.isFinite(d.postedAt) ? d.postedAt : 0
+    postedAt: Number.isFinite(d.postedAt) ? d.postedAt : 0,
+    ...reply
   };
 }
 

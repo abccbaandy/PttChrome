@@ -211,3 +211,29 @@ test("預覽：畫的是真的會送出去的字，切回來內文與游標都�
   expect(document.querySelector(".composePreview")).toBeNull();
   expect(field("body").selectionStart).toBe(2);
 });
+
+test("回文：看板與標題鎖住、沒有種類，游標停在引言後面，引言一鍵拿掉再放回", () => {
+  const app = mount();
+  act(() => app.composePage.close());
+  const target = { board: "Test", aid: "1abcDEFG", title: "[心得] 洗冷氣" };
+  const rows = [" 作者  a (b)      看板  Test", " 標題  [心得] 洗冷氣", " 時間  x", "─".repeat(39), "原文"];
+  app.composePage._replyTarget = () => target;
+  Object.assign(app.buf, { pageLines: rows, getRowText: (r) => rows[r] || "" });
+  act(() => void app.composePage.open());
+  expect(key("composeReply").textContent).toContain("[心得] 洗冷氣");
+  fireEvent.click(key("composeReply"));
+
+  const quote = "※ 引述《a (b)》之銘言：\n: 原文";
+  expect(field("title").value).toBe("Re: [心得] 洗冷氣");
+  expect([field("board").readOnly, field("title").readOnly, field("body").readOnly]).toEqual([true, true, false]);
+  expect(field("kind")).toBeNull();
+  expect(document.activeElement).toBe(field("body"));
+  expect(field("body").selectionStart).toBe((quote + "\n\n").length);
+
+  type("body", quote + "\n\n推");
+  fireEvent.click(key("composeQuote"));
+  expect(field("body").value).toBe("推");
+  expect(key("composeQuote").textContent).toBe(i18n("compose_quoteOn"));
+  fireEvent.click(key("composeQuote"));
+  expect(field("body").value).toBe(quote + "\n\n推");
+});

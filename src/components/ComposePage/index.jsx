@@ -7,6 +7,7 @@ import {
   draftIsEmpty,
   COMPOSE_DRAFTS_LIMIT,
 } from "../../js/compose_drafts";
+import { isQuoted } from "../../js/compose_reply";
 import { stripNonBig5 } from "../../js/long_push";
 import { ComposePreview } from "./ComposePreview";
 import "./ComposePage.css";
@@ -45,9 +46,22 @@ const saveText = (save) =>
 
 const DraftList = ({ ctl, state }) => (
   <div className="composePageBody composePageList">
+    {state.replyTo && (
+      <button
+        type="button"
+        className="composePageBtn composePagePrimary pttRipple"
+        data-key="__composeReply"
+        onClick={() => ctl.startReply()}
+      >
+        {fill("compose_reply", { title: state.replyTo.title })}
+      </button>
+    )}
     <button
       type="button"
-      className="composePageBtn composePagePrimary pttRipple"
+      className={
+        "composePageBtn pttRipple" +
+        (state.replyTo ? "" : " composePagePrimary")
+      }
       data-key="__composeNew"
       onClick={() => ctl.startNew()}
     >
@@ -159,12 +173,19 @@ const Editor = ({ pttchrome, ctl, state }) => {
   const [copied, setCopied] = useState(false);
   const [preview, setPreview] = useState(false);
   const mobile = !!pttchrome.mobile;
+  const reply = draft.reply;
 
-  // 剛開這一篇：電腦直接游標就位（看板還沒填就停在看板，否則標題）。手機不搶，鍵盤會蓋掉半頁。
+  // 剛開這一篇：電腦直接游標就位（回文＝引言後面；看板還沒填就停在看板，否則標題）。手機不搶，鍵盤會蓋掉半頁。
   useEffect(() => {
     caretPlacedRef.current = false;
     setPreview(false);
-    if (!mobile && firstRef.current) firstRef.current.focus();
+    if (mobile) return;
+    if (reply && bodyRef.current) {
+      const el = bodyRef.current;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+      el.scrollTop = el.scrollHeight;
+    } else if (firstRef.current) firstRef.current.focus();
   }, [draft.id, mobile]);
 
   // 圖片：上傳完的網址插在內文游標處，一張一行（文章裡圖片網址自成一行才好讀）。走
@@ -179,7 +200,8 @@ const Editor = ({ pttchrome, ctl, state }) => {
       insert: (text) => {
         const el = bodyRef.current;
         const body = ctl.state.draft.body;
-        const at = caretPlacedRef.current && el ? el.selectionStart : body.length;
+        const at =
+          caretPlacedRef.current && el ? el.selectionStart : body.length;
         const to = caretPlacedRef.current && el ? el.selectionEnd : body.length;
         const before = body.slice(0, at);
         const after = body.slice(to);
@@ -214,10 +236,11 @@ const Editor = ({ pttchrome, ctl, state }) => {
         .join(" "),
     [draft.title, draft.body],
   );
+  // 回文的看板與標題由那一篇決定（PTT 自己帶）。
   const field = (key) => ({
     name: "compose_" + key,
     value: draft[key],
-    readOnly: running,
+    readOnly: running || (!!reply && key !== "body"),
     onChange: (e) => ctl.edit({ [key]: e.target.value }),
   });
   const onCopy = () => {
@@ -243,14 +266,16 @@ const Editor = ({ pttchrome, ctl, state }) => {
               {...field("board")}
             />
           </label>
-          <label className="composePageField" data-field="kind">
-            <span>{i18n("compose_kind")}</span>
-            <input
-              autoComplete="off"
-              placeholder={i18n("compose_kindHint")}
-              {...field("kind")}
-            />
-          </label>
+          {!reply && (
+            <label className="composePageField" data-field="kind">
+              <span>{i18n("compose_kind")}</span>
+              <input
+                autoComplete="off"
+                placeholder={i18n("compose_kindHint")}
+                {...field("kind")}
+              />
+            </label>
+          )}
           <label className="composePageField" data-field="title">
             <span>{i18n("compose_title")}</span>
             <input
@@ -295,6 +320,21 @@ const Editor = ({ pttchrome, ctl, state }) => {
           >
             {i18n(preview ? "compose_previewBack" : "compose_preview")}
           </button>
+          {reply && reply.quote && (
+            <button
+              type="button"
+              className="composePageBtn composePageImage pttRipple"
+              data-key="__composeQuote"
+              disabled={running}
+              onClick={() => ctl.toggleQuote()}
+            >
+              {i18n(
+                draft.body.split("\n").some(isQuoted)
+                  ? "compose_quoteOff"
+                  : "compose_quoteOn",
+              )}
+            </button>
+          )}
           <span>
             {fill(stats.wide.length ? "compose_linesWide" : "compose_lines", {
               lines: stats.lines,
