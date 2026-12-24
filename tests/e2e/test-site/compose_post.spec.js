@@ -1,0 +1,84 @@
+// 連自己架的 PTT（docs/ptt-test-site.md）：在「寫文章」頁寫好一篇 → 發到看板 → 重新開那一篇，
+// 看板上真的有、內文一字不差（js/compose_post.js、docs/compose-page.md「發到看板」）。
+//
+// unit（compose_post.test）的對面是照原始碼寫的假 PTT；這裡是真的 mbbsd：鍵序、等待時機、
+// PTT 真的收下。兩種出發點：主功能表、看板列表裡（列表好讀接管中）。
+const { test, expect } = require('@playwright/test');
+const {
+  autoLoginBoot,
+  gotoBoard,
+  pressAndSettle,
+  readScreen,
+  waitEasyReadingComplete,
+  waitScreenIdle,
+  attachConsole,
+} = require('../helpers/ptt');
+
+const pageState = (page) => page.evaluate(() => window.__app.buf.pageState);
+const shot = async (page, name) => {
+  await page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
+  console.log(`--- ${name} ---\n${await readScreen(page)}\n---`);
+};
+
+async function writeAndPost(page, { kind, title, body, tag }) {
+  await page.evaluate(() => window.__app.composePage.open());
+  const list = page.locator('[data-key="__composeNew"]');
+  if (await list.count()) await list.click();
+  await page.locator('input[name="compose_board"]').fill('Test');
+  await page.locator('input[name="compose_kind"]').fill(kind);
+  await page.locator('input[name="compose_title"]').fill(title);
+  await page.locator('textarea[name="compose_body"]').fill(body);
+  await page.locator('[data-key="__composePost"]').click();
+  await shot(page, `${tag}-confirm`);
+  await page.locator('[data-key="__composePostYes"]').click();
+  await expect(page.locator('[data-post-phase="done"], [data-post-phase="failed"]')).toBeVisible({ timeout: 60000 });
+  await shot(page, `${tag}-result`);
+  await expect(page.locator('[data-post-phase="done"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.composePage')).toHaveCount(0);
+}
+
+async function reopenLatest(page) {
+  for (let i = 0; i < 4 && (await pageState(page)) !== 2; i++) await pressAndSettle(page, 'ArrowLeft');
+  await waitScreenIdle(page);
+  await pressAndSettle(page, 'End');
+  await pressAndSettle(page, 'Enter');
+  await expect.poll(() => pageState(page)).toBe(3);
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  return readScreen(page);
+}
+
+test('寫文章頁發得出去：從主功能表、從看板裡各發一篇，重開看得到完整內文', async ({ page }) => {
+  test.setTimeout(180000);
+  const logs = attachConsole(page);
+  try {
+    await autoLoginBoot(page);
+    await writeAndPost(page, {
+      kind: '心得',
+      title: '寫文章頁第一篇',
+      body: '第一行：從主功能表發的\n\n第三行：中間空一行\n結尾 END',
+      tag: 'compose-menu',
+    });
+    let text = await reopenLatest(page);
+    await shot(page, 'compose-menu-reopened');
+    for (const s of ['[心得] 寫文章頁第一篇', '第一行：從主功能表發的', '第三行：中間空一行', '結尾 END'])
+      expect(text).toContain(s);
+
+    // 看板裡、60 行，種類不在 PTT 的清單裡。
+    await gotoBoard(page, 'Test');
+    const lines = Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 行：一次送進編輯器的內文`);
+    await writeAndPost(page, { kind: '開箱', title: '第二篇', body: lines.join('\n'), tag: 'compose-list' });
+    text = await reopenLatest(page);
+    await shot(page, 'compose-list-reopened');
+    expect(text).toContain('[開箱] 第二篇');
+    const all = await page.evaluate(() => {
+      const b = window.__app.buf;
+      return b.pageLines.map((_, r) => b.getRowText(r, 0, b.cols, b.pageLines).trimEnd());
+    });
+    for (const l of lines) expect(all).toContain(l);
+  } catch (e) {
+    await shot(page, 'compose-failed').catch(() => {});
+    console.log(logs.slice(-40).join('\n'));
+    throw e;
+  }
+});

@@ -81,7 +81,13 @@ const DraftList = ({ ctl, state }) => (
               (d.title.trim() || d.body.trim().split(/\r?\n/)[0])}
           </span>
           <span className="composePageItemMeta">
-            {[d.board, dayClock(d.at)].filter(Boolean).join(" · ")}
+            {[
+              d.board,
+              dayClock(d.at),
+              d.postedAt ? i18n("compose_postedTag") : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         </button>
         <button
@@ -98,8 +104,52 @@ const DraftList = ({ ctl, state }) => (
   </div>
 );
 
+// 發文走到哪：確認 → 進度 → 結果。
+const PostPanel = ({ ctl, draft, post }) => (
+  <div
+    className="composePagePost"
+    data-post-phase={post.phase}
+    role={post.phase === "failed" ? "alert" : "status"}
+  >
+    {post.phase === "confirm" ? (
+      <>
+        <span>
+          {fill("compose_confirm", {
+            board: draft.board.trim(),
+            title: (draft.kind ? `[${draft.kind}] ` : "") + draft.title.trim(),
+          })}
+        </span>
+        <span className="composePagePostActions">
+          <button
+            type="button"
+            className="composePageBtn pttRipple"
+            data-key="__composePostNo"
+            onClick={() => ctl.cancelPost()}
+          >
+            {i18n("compose_confirmNo")}
+          </button>
+          <button
+            type="button"
+            className="composePageBtn composePagePrimary pttRipple"
+            data-key="__composePostYes"
+            onClick={() => ctl.confirmPost()}
+          >
+            {i18n("compose_confirmYes")}
+          </button>
+        </span>
+      </>
+    ) : (
+      <span>
+        {post.message}
+        {post.note && <span className="composePagePostNote">{post.note}</span>}
+      </span>
+    )}
+  </div>
+);
+
 const Editor = ({ pttchrome, ctl, state }) => {
-  const { draft, save } = state;
+  const { draft, save, post } = state;
+  const running = !!post && post.phase === "running";
   const firstRef = useRef(null);
   const [copied, setCopied] = useState(false);
   const mobile = !!pttchrome.mobile;
@@ -120,6 +170,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
   const field = (key) => ({
     name: "compose_" + key,
     value: draft[key],
+    readOnly: running,
     onChange: (e) => ctl.edit({ [key]: e.target.value }),
   });
   const onCopy = () => {
@@ -188,23 +239,37 @@ const Editor = ({ pttchrome, ctl, state }) => {
           {saveText(save)}
         </div>
       )}
+      {post && <PostPanel ctl={ctl} draft={draft} post={post} />}
       <div className="composePageFooter">
         <button
           type="button"
           className="composePageBtn pttRipple"
           data-key="__composeDrafts"
+          disabled={running}
           onClick={() => ctl.showList()}
         >
           {fill("compose_drafts", { count: state.drafts.length })}
         </button>
+        <span className="composePageSpace" />
         <button
           type="button"
-          className="composePageBtn composePagePrimary pttRipple"
+          className="composePageBtn pttRipple"
           data-key="__composeCopy"
           disabled={!draft.body.trim()}
           onClick={onCopy}
         >
           {i18n(copied ? "compose_copied" : "compose_copy")}
+        </button>
+        <button
+          type="button"
+          className="composePageBtn composePagePrimary pttRipple"
+          data-key="__composePost"
+          disabled={!!post && post.phase !== "failed"}
+          onClick={() => ctl.askPost()}
+        >
+          {draft.board.trim()
+            ? fill("compose_post", { board: draft.board.trim() })
+            : i18n("compose_postNoBoard")}
         </button>
       </div>
     </>

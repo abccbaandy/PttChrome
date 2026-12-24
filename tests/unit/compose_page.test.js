@@ -90,7 +90,7 @@ describe('compose_drafts', () => {
     storage.setItem(KEY, '{oops');
     expect(readDrafts()).toEqual([]);
     storage.setItem(KEY, JSON.stringify({ drafts: [null, { id: 5 }, { id: 'x', title: 7, body: 'ok' }] }));
-    expect(readDrafts()).toEqual([{ id: 'x', board: '', kind: '', title: '', body: 'ok', at: 0 }]);
+    expect(readDrafts()).toEqual([{ id: 'x', board: '', kind: '', title: '', body: 'ok', at: 0, postedAt: 0 }]);
   });
 
   test('bodyStats：78 欄放得下、79 欄會折行；結尾空行不算', () => {
@@ -169,6 +169,64 @@ describe('ComposePage', () => {
     c.openDraft(c.state.drafts[0].id);
     expect(c.state).toMatchObject({ draft: { body: '很長的文章' }, save: { result: 'ok' } });
     expect(readDrafts()[0].body).toBe('很長的文章');
+  });
+
+  test('發文：填得不夠當場說、不送；確認才送；成功標成已發出，再改就不算', () => {
+    const c = make('看板《Test》');
+    const start = (c._poster.start = vi.fn());
+    c.open();
+    c.edit({ title: '標題' });
+    c.askPost();
+    expect(c.state.post).toMatchObject({ phase: 'failed' });
+    c.edit({ body: '內文' });
+    expect(c.state.post).toBe(null);
+    c.askPost();
+    expect(c.state.post.phase).toBe('confirm');
+    expect(start).not.toHaveBeenCalled();
+    c.confirmPost();
+    expect(start.mock.calls[0][0]).toMatchObject({ board: 'Test', title: '標題', body: '內文' });
+
+    // 送到一半：關不掉、改不動。
+    c.close();
+    c.edit({ body: '改' });
+    expect(c.state).toMatchObject({ open: true, draft: { body: '內文' }, post: { phase: 'running' } });
+    start.mock.calls[0][2]({ ok: true });
+    expect(c.state.post.phase).toBe('done');
+    expect(readDrafts()[0].postedAt).toBeGreaterThan(0);
+    c.edit({ body: '內文二' });
+    c.flush();
+    expect(readDrafts()[0]).toMatchObject({ body: '內文二', postedAt: 0 });
+  });
+
+  test('發文失敗：草稿還在，說得出是還沒發、要自己接手，還是不確定', () => {
+    const c = make('看板《Test》');
+    const start = (c._poster.start = vi.fn());
+    c.open();
+    c.edit({ title: '標題', body: '內文' });
+    const fail = (r) => {
+      c.askPost();
+      c.confirmPost();
+      start.mock.lastCall[2]({ ok: false, message: '原因', ...r });
+      return c.state.post;
+    };
+    const kept = fail({});
+    const takeover = fail({ takeover: true });
+    const unsure = fail({ unsure: true });
+    expect(new Set([kept.note, takeover.note, unsure.note]).size).toBe(3);
+    expect(unsure).toEqual({ phase: 'failed', message: '原因', note: '' });
+    expect(readDrafts()[0]).toMatchObject({ body: '內文', postedAt: 0 });
+  });
+
+  test('滿了先丟最舊的已發出，還沒發的不丟', () => {
+    seed(COMPOSE_DRAFTS_LIMIT);
+    const [a, b] = readDrafts().slice(-2);
+    saveDraft({ ...a, postedAt: 1 });
+    saveDraft({ ...b, postedAt: 1 });
+    expect(saveDraft({ ...newDraft(999), title: '新的' })).toBe('ok');
+    const ids = readDrafts().map((d) => d.id);
+    expect(ids).toHaveLength(COMPOSE_DRAFTS_LIMIT);
+    expect(ids).toContain(a.id);
+    expect(ids).not.toContain(b.id);
   });
 
   test('草稿滿了 ⇒ 刪掉一篇就自動補存；刪除可以復原', () => {

@@ -2,7 +2,8 @@
 // 「寫文章」頁的草稿（docs/compose-page.md）。只存這台裝置（localStorage），不上雲、不進設定備份。
 //
 // 規則：
-//   1. **滿了不丟舊的**：草稿是使用者打的字，不是可以重抓的快取 ⇒ 滿了就不能再開新的，讓使用者自己刪。
+//   1. **滿了不丟還沒發的**：草稿是使用者打的字，不是可以重抓的快取 ⇒ 滿了就不能再開新的，讓使用者自己刪。
+//      已經發出去的（postedAt）留著當底稿，滿了先丟最舊的那幾篇。
 //   2. **寫不進去要說**：畫面上寫著「已存在這台裝置」，存不進去（容量滿、隱私模式）就不能再那樣寫。
 //   3. 每次寫之前重讀、只動自己那一篇：別的分頁同時在寫另一篇不會被蓋掉。
 
@@ -15,7 +16,7 @@ export const COMPOSE_DRAFTS_LIMIT = 30;
 export const PTT_LINE_COLS = 78;
 
 /**
- * @typedef {{ id: string, board: string, kind: string, title: string, body: string, at: number }} ComposeDraft
+ * @typedef {{ id: string, board: string, kind: string, title: string, body: string, at: number, postedAt: number }} ComposeDraft
  * @typedef {'ok' | 'removed' | 'full' | 'failed'} SaveResult
  */
 
@@ -34,7 +35,8 @@ export function normalizeDraft(d) {
     kind: str(d.kind),
     title: str(d.title),
     body: str(d.body),
-    at: Number.isFinite(d.at) ? d.at : 0
+    at: Number.isFinite(d.at) ? d.at : 0,
+    postedAt: Number.isFinite(d.postedAt) ? d.postedAt : 0
   };
 }
 
@@ -60,7 +62,8 @@ export function newDraft(now, seed) {
     kind: '',
     title: '',
     body: '',
-    at: now
+    at: now,
+    postedAt: 0
   };
 }
 
@@ -98,7 +101,11 @@ export function saveDraft(draft) {
     if (rest.length !== list.length) writeAll(rest);
     return 'removed';
   }
-  if (rest.length === list.length && list.length >= COMPOSE_DRAFTS_LIMIT) return 'full';
+  while (rest.length >= COMPOSE_DRAFTS_LIMIT) {
+    const i = rest.findLastIndex((d) => d.postedAt);
+    if (i < 0) return 'full';
+    rest.splice(i, 1);
+  }
   return writeAll([draft, ...rest]) ? 'ok' : 'failed';
 }
 
