@@ -454,6 +454,7 @@ export function buildModernCommentCard(o) {
         type: "bbsrow",
         srow: row,
         "data-pusher": o.pusher,
+        "data-pusher-floor": o.pusherFloor,
         class: cx("commentCard", "modernCommentCard", {
           pusherHighlight: o.pusherHighlight,
           mentionsSelf: o.mentionsSelf,
@@ -483,7 +484,11 @@ export function buildModernCommentCont(o) {
       {
         type: "bbsrow",
         srow: row,
+        "data-pusher": o.pusher,
+        "data-pusher-cont": o.pusherCont,
+        "data-pusher-floor": o.pusherFloor,
         class: cx("commentCard", "commentCardCont", {
+          pusherHighlight: o.pusherHighlight,
           mentionsSelf: o.mentionsSelf,
           justPushed: o.justPushed,
         }),

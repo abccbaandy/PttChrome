@@ -185,6 +185,13 @@ describe("annotationsKey / sameKey", () => {
       expect(sameKey(withRows([1, 23], 24), withRows(null, 24))).toBe(false);
       expect(sameKey(withRows([1, 23], 24), withRows([23], 24))).toBe(false);
     });
+    test("同一列、只有某幾顆可點（多行文字區）⇒ 不同", () => {
+      const only = base();
+      only.enhance.functionKeyRows = [23];
+      only.enhance.functionKeyOnly = "\x18\x03";
+      only.lineCount = 24;
+      expect(sameKey(annotationsKey(only), withRows([23], 24))).toBe(false);
+    });
     test("同樣長度、不同列 ⇒ 不同", () => {
       expect(sameKey(withRows([1, 23], 24), withRows([1, 22], 24))).toBe(false);
     });

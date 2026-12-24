@@ -154,6 +154,8 @@ export function annotationsKey(input) {
     // 以「從頭／從尾數第幾列」入 key（fnRowsKey）：列表視窗的序列一變長，最後一列的
     // 列號就跟著變，原樣入 key ⇒ 補頁到上限之前每補一頁整份序列重建。
     fnRowsKey(e.functionKeyRows, input && input.lineCount),
+    // 這一列只有哪幾顆可點（多行文字區）：同理。
+    stable(e.functionKeyOnly),
     // 手機列表卡片（'article'｜'board'｜undefined）：同一批列物件改畫成卡片，節點
     // 重用條件（rowIdentityStable）看不到這件事 ⇒ 必須進 key，切換時整批重建。
     stable(e.listCards),

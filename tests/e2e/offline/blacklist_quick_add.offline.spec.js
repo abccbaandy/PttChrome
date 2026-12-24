@@ -435,6 +435,20 @@ test.describe('黑名單快速新增 · 新格式推文（離線重放）', () =
     await expect.poll(async () => String(await readPref(page, 'blacklist')).trim()).toBe('Nina');
   });
 
+  // 一則多行推文的第二行以後：那一列上沒有帳號，選單跟第一行一樣。
+  test('單純易讀主題：多行推文的第二行也點得到那個人', async ({ page }) => {
+    await openArticle(page, 'simple');
+    const cont = '#mainContainer span[type="bbsrow"][data-pusher-cont]';
+    await expect(page.locator(cont).first()).toBeVisible();
+    const name = await page.locator(cont).first().getAttribute('data-pusher-cont');
+    const t = await targetAt(page, 'data-pusher-cont', 0, name);
+    await rightClickTarget(page, t);
+    const item = menuItem(page, await label(page, 'cmenu_addAuthorBlacklist'));
+    await expect(item).toContainText(name);
+    await item.click();
+    await expect.poll(async () => String(await readPref(page, 'blacklist')).trim()).toBe(name);
+  });
+
   for (const [where, col, hit] of [
     ['帳號第一個字', 0, true],
     ['帳號最後一個字', 4, true],

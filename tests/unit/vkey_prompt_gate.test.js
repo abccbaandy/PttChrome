@@ -18,7 +18,8 @@ import { App } from "../../src/js/pttchrome";
 import { AidNavigation } from "../../src/js/aid_navigation";
 import { CommandQueue } from "../../src/js/command_queue";
 import { submitSearch, submitBlockedHint, PROMPT_PENDING_HINT } from "../../src/js/article_search";
-import { functionKeyRows } from "../../src/js/footer_keys";
+import { functionKeyOnly, functionKeyRows } from "../../src/js/footer_keys";
+import { computeAnnotations } from "../../src/js/screen_annotations";
 import { navKeyBlockReason } from "../../src/js/nav_key_gate";
 import { bottomPromptShown } from "../../src/js/status_hint";
 import { u2b } from "../../src/js/string_util";
@@ -216,9 +217,47 @@ describe("新留言系統的多行文字區（游標在已打文字後面）", (
     expect(serializedSends(bufAt(pushFlow, "list", AREA))).toEqual(BLOCKED);
   });
 
-  test("上方殘留的功能鍵一顆都不掃", () => {
-    const buf = bufAt(pushFlow, "list", AREA);
-    expect(functionKeyRows(buf.pageState, buf.rows, buf.isMenuScreen(), buf.promptKind())).toBeNull();
+  // vta_draw 的底列（vs_cmd_bar，指令表 multiline_cmds）。
+  const FOOTER = "\x1b[24;1H\x1b[K 留言 1/15  (^X)送出 (Enter)換行 (↑↓)移動 (^K)刪至行尾 (^Y)刪段 (^Z)說明 (^C)放棄 \x1b[22;17H";
+  const fnKeysOf = (buf) => {
+    const kind = buf.promptKind();
+    const sent = [];
+    const { annotations } = computeAnnotations(
+      buf.lines,
+      {
+        pageState: buf.pageState,
+        functionKeyRows: functionKeyRows(buf.pageState, buf.rows, buf.isMenuScreen(), kind),
+        functionKeyOnly: functionKeyOnly(kind),
+        onFunctionKey: (bytes) => sent.push(bytes),
+      },
+      null, false, {}, {}, {}, null, null,
+    );
+    const keys = [];
+    annotations.forEach((a, y) => a && a.fnKeys && a.fnKeys.forEach((k) => keys.push([y, k.label, k.onClick])));
+    return { keys, sent };
+  };
+
+  test.each(["list", "article"])("從 %s 開的：底列只有送出、放棄可以點；上方殘留的功能鍵一顆都不掃", (from) => {
+    const buf = bufAt(pushFlow, from, AREA + u2b(FOOTER));
+    expect(buf.promptKind()).toBe("textArea");
+    const { keys, sent } = fnKeysOf(buf);
+    expect(keys.map(([y, label]) => [y, label])).toEqual([[23, "(^X)"], [23, "(^C)"]]);
+    keys.forEach(([, , click]) => click());
+    expect(sent).toEqual(["\x18", "\x03"]);
+  });
+
+  test("按了送出、PTT 再問一次：Y／S／N… 都不是按鈕（要按 Enter 的輸入欄）", () => {
+    const ask = "\x1b[24;1H\x1b[K確定要送出嗎? (Y/S)送出 [N/E]繼續編輯 (Q/A)放棄: ";
+    for (const field of ["", "\x1b[7m  \x1b[m\x1b[24;51H"])
+      expect(fnKeysOf(bufAt(pushFlow, "list", AREA + u2b(ask + field))).keys).toEqual([]);
+  });
+
+  test("認不出底列 ⇒ 沒有按鈕", () => {
+    expect(fnKeysOf(bufAt(pushFlow, "list", AREA)).keys).toEqual([]);
+  });
+
+  test("其他提問不受限制：null ＝整列照舊", () => {
+    for (const kind of [null, "typeMenu", "ratingMenu", "footerSelect", "input"]) expect(functionKeyOnly(kind)).toBeNull();
   });
 
   test("返回手勢不送 ←：在這裡是移動草稿裡的游標，不是離開", () => {

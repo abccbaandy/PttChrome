@@ -418,6 +418,8 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
   一則跨多列、每列仍是自己的 bbsrow（列獨立）：標頭列 `.modernCommentCard`（id・`#N`・已編輯 …… IP 月/日 時間，年份不畫）
   ＋內容；續行 `.commentCardCont`（只有內容，從 annotation 的 `modernBodyCol` 讀——`annotateModernComment` 對每條續行都回
   `{ modernBody, modernBodyCol }`，桌機不用它）。分隔線畫在標頭卡片**上緣**（續行不知道自己是不是最後一列）。
+  續行也帶 `data-pusher`（點選高亮、長按選單跟標頭列一樣）＋`data-pusher-cont`（帳號的寫法；推文間距不算它）＋
+  `data-pusher-floor`（「回覆」填 `>>樓號`）；annotation 只給 `pusher`／`pusherCont`／`seq`，**不給 `userid`**（那是「一則的第一列」）。
   刪除／隱藏的內容 `.commentCardDeleted` 灰色。守護：unit `ptt_src_screens`「P60 手機推文卡片」（upstream 產的兩代畫面）。
 - id 標示（原PO `.commentByAuthor` 青／我 `.commentBySelf` 綠／關注 `.commentByFollow` 橘，桌機同一組 class）：字換色＋同色淡底
   （P60：深藍底看不出來）；上班模式與游標列加亮的特異度較高，照舊由它們決定。

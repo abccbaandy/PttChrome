@@ -1460,6 +1460,8 @@ export class ScreenController {
       floor: ann && ann.floor,
       hidden: ann && ann.hidden,
       pusher: ann && ann.pusher,
+      pusherCont: ann && ann.pusherCont,
+      pusherFloor: ann && ann.seq,
       pusherIdCol: ann && ann.idCol,
       pusherContentCol: ann && ann.contentCol,
       pusherContentEnd: ann && ann.contentEnd,
@@ -1555,6 +1557,8 @@ export class ScreenController {
       highlightClass:
         this.highlight.row === row ? this.highlight.cls : undefined,
       pusher: ann.pusher,
+      pusherCont: ann.pusherCont,
+      pusherFloor: ann.seq,
       pusherHighlight: isPusherHighlighted(ann, this._selectedPusher),
       authorIdStart: ann.authorIdStart,
       authorIdBare: ann.authorIdBare,

@@ -127,11 +127,13 @@ export function applyFunctionKeys(result, lines, enhance) {
   const rows = enhance && enhance.functionKeyRows;
   if (!rows || !rows.length) return;
   const onFunctionKey = enhance.onFunctionKey;
+  const only = enhance.functionKeyOnly; // 只有這幾顆（footer_keys.functionKeyOnly），null ＝不限
   for (let k = 0; k < rows.length; ++k) {
     const row = rows[k];
     if (row < 0 || row >= lines.length) continue;
-    const keys = parseFunctionKeys(lines[row]);
-    if (!keys) continue;
+    let keys = parseFunctionKeys(lines[row]);
+    if (keys && only) keys = keys.filter((item) => only.includes(item.keyBytes));
+    if (!keys || !keys.length) continue;
     const fnKeys = keys.map((item) => ({
       startCol: item.startCol,
       endCol: item.endCol,
@@ -170,7 +172,7 @@ export function applyCommentFilterSkips(result, expanded, texts) {
     const start = row;
     let count = 0;
     while (row < n && inRun(result[row])) {
-      if (result[row].filtered && result[row].pusher !== undefined) ++count;
+      if (result[row].filtered && result[row].userid !== undefined) ++count;
       ++row;
     }
     if (count === 0) continue;
@@ -347,7 +349,7 @@ function annotationFrontier(lines, texts, result, opts) {
     // 與跨行網址偵測同一個 skip 判準（computeAnnotations 的 isSkipRow）。
     const skip = (row) => {
       const a = result[row];
-      return !!(a && (a.pusher !== undefined || a.hidden));
+      return !!(a && (a.userid !== undefined || a.hidden));
     };
     f = Math.min(f, bodyWrapFrontier(lines, skip, { guess: opts.wrapGuess }));
   }
@@ -663,9 +665,10 @@ export function computeAnnotations(
       // 留言中間的空行（整列空白）到下一列才知道是這一則的 ⇒ 回頭補標，黑名單、篩選才會整則一起藏。
       // 上一列落在前沿快路徑的前綴裡也不會漏：annotationFrontier 把還在等的空行留在前沿之後。
       if (ann && ann.blankBefore && row > 0) {
-        const { hidden, filtered, modernBodyCol } = ann;
-        base[row - 1] = { ...(base[row - 1] || {}), hidden, modernBody: true, modernBodyCol };
-        if (filtered) base[row - 1].filtered = true;
+        const blank = { ...(base[row - 1] || {}), hidden: ann.hidden, modernBody: true };
+        for (const k of ["filtered", "modernBodyCol", "pusher", "pusherCont", "seq", "idCol"])
+          if (ann[k] !== undefined) blank[k] = ann[k];
+        base[row - 1] = blank;
       }
     }
     // 有候選的列（遞增）。純 append 時前綴沿用、只掃新列 ⇒ 串候選是 O(候選數)。
@@ -707,8 +710,9 @@ export function computeAnnotations(
     const wrapCache = new Map();
     {
       const isSkipRow = (row) => {
+        // 看 userid（一則推文的第一列）不看 pusher：新留言的續行也帶 pusher，但續行之間的長網址照接。
         const a = base[row];
-        return !!(a && (a.pusher !== undefined || a.hidden));
+        return !!(a && (a.userid !== undefined || a.hidden));
       };
       const detectWrapped = (ls, skip) =>
         (autoFixUrl ? detectBodyWrappedUrls(ls, skip) : []).concat(
