@@ -81,7 +81,7 @@ test('自己寫多行留言：點「送出」送得出去；第二行也算同�
     const y = (await second.boundingBox()).height / 2;
     const clickable = async (x) => {
       await second.hover({ position: { x, y } });
-      return page.evaluate(() => getComputedStyle(document.querySelector('#BBSWin')).cursor === 'pointer');
+      return page.evaluate(() => window.__app.buf.BBSWin.style.cursor === 'pointer');
     };
     expect(await clickable(at[0] - 12)).toBe(false);
     expect(await clickable(at[1] + 40)).toBe(false);
