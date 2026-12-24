@@ -201,18 +201,24 @@ async function installReplay(page, opts = {}) {
       // 但把送出的 bytes 转回 latin1 字串交给 window.__stubWSSent（若测试装了）：
       // list 重放的门控在「WS 送出层」而非 er._send —— 这样 CommandQueue 的机器键
       // 和使用者键盘键（都走 conn→WS）用同一个 hook 就全捕捉得到。
+      //
+      // 游標位置回報（`ESC[r;cR`，回答 server 的 `ESC[6n`）不是按鍵：另記在 window.__stubWSReplies，
+      // 不進 __stubWSSent。用 upstream 畫面組的卷一開頭就會問一次，混進去的話每支「送了哪些鍵」
+      // 的斷言都會多一筆。
       send(data) {
-        if (window.__stubWSSent) {
-          let s = data;
-          if (typeof s !== 'string') {
-            try {
-              s = String.fromCharCode.apply(String, new Uint8Array(s));
-            } catch (e) {
-              s = '';
-            }
+        let s = data;
+        if (typeof s !== 'string') {
+          try {
+            s = String.fromCharCode.apply(String, new Uint8Array(s));
+          } catch (e) {
+            s = '';
           }
-          window.__stubWSSent(s);
         }
+        if (/^\x1b\[\d+;\d+R$/.test(s)) {
+          (window.__stubWSReplies = window.__stubWSReplies || []).push(s);
+          return;
+        }
+        if (window.__stubWSSent) window.__stubWSSent(s);
       }
       close() {
         this.readyState = 3; // CLOSED
