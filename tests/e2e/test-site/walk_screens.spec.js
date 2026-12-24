@@ -36,6 +36,7 @@ const snapshot = (page) =>
     return { rows, ps: b.pageState, question, cursor: [b.cur_y, b.cur_x] };
   });
 const sig = (s) => s.rows.join('\n') + s.cursor;
+const inEditor = (s) => /^ *編輯文章/.test(s.rows[23]);
 const mainMenu = (s) => s.rows[0].includes('主功能表');
 
 test('走遍每個畫面：不偷送鍵、能點的有反應、不替你回答', async ({ page }) => {
@@ -54,22 +55,27 @@ test('走遍每個畫面：不偷送鍵、能點的有反應、不替你回答',
         if (prev) prev(s);
       };
       new MutationObserver((l) => (window.__walk.dom += l.length)).observe(document.body, {
-        childList: true, subtree: true, attributes: true, characterData: true,
+        childList: true,
+        subtree: true,
+        attributes: true,
+        characterData: true,
       });
     });
   };
   const settle = async () => {
     await waitScreenIdle(page);
-    await page.waitForFunction(
-      () => {
-        const w = window.__walk;
-        const now = performance.now();
-        if (w.n !== w.sent.length || w.d !== w.dom) Object.assign(w, { n: w.sent.length, d: w.dom, at: now });
-        return now - w.at > 250;
-      },
-      null,
-      { timeout: 8000 }
-    ).catch(() => {});
+    await page
+      .waitForFunction(
+        () => {
+          const w = window.__walk;
+          const now = performance.now();
+          if (w.n !== w.sent.length || w.d !== w.dom) Object.assign(w, { n: w.sent.length, d: w.dom, at: now });
+          return now - w.at > 250;
+        },
+        null,
+        { timeout: 8000 },
+      )
+      .catch(() => {});
   };
   const press = async (key) => {
     await sendKey(page, key);
@@ -90,6 +96,13 @@ test('走遍每個畫面：不偷送鍵、能點的有反應、不替你回答',
       await closeOwnUi();
       const s = await snapshot(page);
       if (s.question == null && (there(s) || mainMenu(s))) return s;
+      if (inEditor(s)) {
+        // 編輯器：^X → a（放棄）→ Enter。直接斷線的話，下次登入會先問要不要救回這篇。
+        await press('Control+x');
+        await press('a');
+        await press('Enter');
+        continue;
+      }
       await press(s.question != null ? 'Control+c' : i % 4 === 3 ? 'Space' : 'ArrowLeft');
     }
     console.log('### 回不到主功能表，重新連線\n' + (await snapshot(page)).rows.join('\n'));
@@ -119,14 +132,17 @@ test('走遍每個畫面：不偷送鍵、能點的有反應、不替你回答',
         const x = box.left + (box.width * (col + 0.5)) / 80;
         const y = box.top + (box.height * (row + 0.5)) / 24;
         await page.mouse.move(x, y);
-        const at = await page.evaluate(({ x, y }) => {
-          const el = document.elementFromPoint(x, y);
-          if (!el || !el.closest('.main')) return null;
-          if (el.closest('button, input, textarea, select')) return null;
-          const a = el.closest('a');
-          if (a && /^https?:/.test(a.getAttribute('href') || '')) return null; // 外部連結會開新分頁
-          return { cursor: getComputedStyle(el).cursor, link: a ? a.textContent.trim() || 'a' : null };
-        }, { x, y });
+        const at = await page.evaluate(
+          ({ x, y }) => {
+            const el = document.elementFromPoint(x, y);
+            if (!el || !el.closest('.main')) return null;
+            if (el.closest('button, input, textarea, select')) return null;
+            const a = el.closest('a');
+            if (a && /^https?:/.test(a.getAttribute('href') || '')) return null; // 外部連結會開新分頁
+            return { cursor: getComputedStyle(el).cursor, link: a ? a.textContent.trim() || 'a' : null };
+          },
+          { x, y },
+        );
         if (!at) continue;
         ++report.points;
         const clickable = !!at.link || looksClickable(at.cursor);
@@ -142,7 +158,10 @@ test('走遍每個畫面：不偷送鍵、能點的有反應、不替你回答',
         const after = await snapshot(page);
         const w = await page.evaluate((b) => ({ sent: window.__walk.sent.slice(b.n).join(''), dom: window.__walk.dom - b.dom }), base);
         const problem = judgeClick({
-          cursor: at.cursor, link: at.link, question: before.question, sent: w.sent,
+          cursor: at.cursor,
+          link: at.link,
+          question: before.question,
+          sent: w.sent,
           reacted: w.dom > 0 || sig(before) !== sig(after),
         });
         if (clickable) report.clicked.push(`${at.link || at.cursor.slice(0, 7)}→${JSON.stringify(w.sent)}`);
@@ -164,7 +183,11 @@ test('走遍每個畫面：不偷送鍵、能點的有反應、不替你回答',
     await probe(path, open);
     return true;
   };
-  const menuItems = (s) => s.rows.map((t) => /^[ >●]*\(([A-Z0-9])\)(\S+)/.exec(t.trim())).filter(Boolean).map((m) => [m[1], m[2]]);
+  const menuItems = (s) =>
+    s.rows
+      .map((t) => /^[ >●]*\(([A-Z0-9])\)(\S+)/.exec(t.trim()))
+      .filter(Boolean)
+      .map((m) => [m[1], m[2]]);
   // 主功能表的一項（再往下一層的一項）。
   const menu = async (k, sk) => {
     await home();
@@ -176,43 +199,58 @@ test('走遍每個畫面：不偷送鍵、能點的有反應、不替你回答',
     await press('ArrowRight');
   };
 
+  const walk = async () => {
+    await visit('主功能表', home);
+    await home();
+    const top = menuItems(await snapshot(page)).filter(([k]) => !SKIP_MENU.has(k));
+    expect(top.length).toBeGreaterThan(4);
+
+    // 看板、文章先走：那是最常用的。
+    const inList = (s) => s.ps === 2 && /《Test》/.test(s.rows[0]);
+    const list = async () => {
+      if (inList(await backTo(inList))) return;
+      await gotoBoard(page, 'Test');
+      await settle();
+    };
+    const article = async () => {
+      await list();
+      await press('Enter');
+      await waitEasyReadingComplete(page, { timeout: 15000 });
+      await settle();
+    };
+    await visit('文章列表', list);
+    await visit('文章', article);
+    for (const k of LIST_KEYS)
+      await visit(`文章列表 按 ${k}`, async () => {
+        await list();
+        await press(k);
+      });
+    for (const k of ARTICLE_KEYS)
+      await visit(`文章 按 ${k}`, async () => {
+        await article();
+        await press(k);
+      });
+
+    for (const [k, name] of top) {
+      if (!(await visit(name, () => menu(k)))) continue;
+      await menu(k);
+      const s = await snapshot(page);
+      if (s.ps !== 1 || mainMenu(s)) continue;
+      for (const [sk, sub] of menuItems(s)) await visit(`${name}／${sub}`, () => menu(k, sk));
+    }
+  };
+
   await boot();
   await settle();
-  await visit('主功能表', home);
-  await home();
-  const top = menuItems(await snapshot(page)).filter(([k]) => !SKIP_MENU.has(k));
-  expect(top.length).toBeGreaterThan(4);
-
-  // 看板、文章先走：那是最常用的。
-  const inList = (s) => s.ps === 2 && /《Test》/.test(s.rows[0]);
-  const list = async () => {
-    if (inList(await backTo(inList))) return;
-    await gotoBoard(page, 'Test');
-    await settle();
-  };
-  const article = async () => {
-    await list();
-    await press('Enter');
-    await waitEasyReadingComplete(page, { timeout: 15000 });
-    await settle();
-  };
-  await visit('文章列表', list);
-  await visit('文章', article);
-  for (const k of LIST_KEYS) await visit(`文章列表 按 ${k}`, async () => { await list(); await press(k); });
-  for (const k of ARTICLE_KEYS) await visit(`文章 按 ${k}`, async () => { await article(); await press(k); });
-
-  for (const [k, name] of top) {
-    if (!(await visit(name, () => menu(k)))) continue;
-    await menu(k);
-    const s = await snapshot(page);
-    if (s.ps !== 1 || mainMenu(s)) continue;
-    for (const [sk, sub] of menuItems(s))
-      await visit(`${name}／${sub}`, () => menu(k, sk));
-  }
-
+  // 中途走不下去也把走過的印出來，才知道停在哪。
+  let stopped = null;
+  await walk().catch((e) => (stopped = e));
   console.log(`### 走了 ${screens.length} 個畫面，${Math.round((Date.now() - startedAt) / 1000)} 秒${timeUp() ? '（時間到，沒走完）' : ''}`);
   screens.forEach((s) => console.log('SCREEN ' + JSON.stringify(s)));
-  problems.forEach((p) => console.log(`PROBLEM ${p.path}（第 ${p.row} 列第 ${p.col} 欄）：${p.problem}\n--- 點之前 ---\n${p.screen}\n--- 點之後 ---\n${p.after}\n---`));
+  problems.forEach((p) =>
+    console.log(`PROBLEM ${p.path}（第 ${p.row} 列第 ${p.col} 欄）：${p.problem}\n--- 點之前 ---\n${p.screen}\n--- 點之後 ---\n${p.after}\n---`),
+  );
+  if (stopped) throw stopped;
   expect(screens.length).toBeGreaterThan(30);
   expect(problems.map((p) => `${p.path} (${p.row},${p.col})：${p.problem}`)).toEqual([]);
 });
