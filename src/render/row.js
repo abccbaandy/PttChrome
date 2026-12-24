@@ -58,6 +58,10 @@ function noticeSegments(text, forceWidth) {
 // pusher: lower-cased comment author id (when this row is a 推/噓/→ line) →
 //   exposed as data-pusher so a click can highlight all rows by the same pusher.
 // pusherIdCol: 帳號從第幾欄開始（新格式推文，annotateComment 的 idCol）→ data-pusher-id-col。
+// pusherCont: 新留言系統一則多行推文的第二行以後 → data-pusher-cont="<帳號，畫面上的大小寫>"。點推文高亮、
+//   右鍵選單照 data-pusher 走；帳號多半不在這一列上 ⇒ 選單從這裡讀寫法。推文間距（main.css
+//   .commentSpacing）不算它：同一則的行之間不留空。
+// pusherFloor: PTT 自己印在列尾的樓號（新留言系統）→ data-pusher-floor，「回覆這則」填 >>N 用。
 // pusherContentCol / pusherContentEnd / pusherDateEnd: 該推文列內容文字的起始欄、
 //   內容結尾欄、日期結尾欄 → data-pusher-col / -end / -date-end。滑鼠的推文可點區
 //   （使用者自選起訖，js/mouse_regions.pusherClickRange）據此判斷，App.mouse_click
@@ -99,6 +103,8 @@ export function buildRow({
   floor,
   hidden,
   pusher,
+  pusherCont,
+  pusherFloor,
   pusherIdCol,
   pusherContentCol,
   pusherContentEnd,
@@ -187,6 +193,8 @@ export function buildRow({
         type: "bbsrow",
         srow: row,
         "data-pusher": pusher,
+        "data-pusher-cont": pusherCont,
+        "data-pusher-floor": pusherFloor,
         "data-pusher-id-col": pusherIdCol,
         "data-pusher-col": pusherContentCol,
         "data-pusher-end": pusherContentEnd,

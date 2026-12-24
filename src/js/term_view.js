@@ -5,7 +5,7 @@ import * as wire from './wire_send';
 import { cursorColorForBg } from './cursor_color';
 import { DEFAULT_HIGHLIGHT_BG, cursorHighlightClasses, highlightColStart, resolveHighlightRow, withListOpening } from './cursor_highlight';
 import { clickableColStart, DEFAULT_LIST_CLICK_START, DEFAULT_PUSH_CLICK_START, DEFAULT_PUSH_CLICK_END, cursorCss, CUR_BACK, CUR_POINTER, CUR_AUTO, EXIT_COL_END, resolveMouseGates, resolveMouseRegion, visibleHintBand, listViewportScrollable } from './mouse_regions';
-import { functionKeyRows, parseFunctionKeys } from './footer_keys';
+import { functionKeyOnly, functionKeyRows, parseFunctionKeys } from './footer_keys';
 import { edgeBandRect, exitBandRect } from './mouse_geometry';
 import { calcTermSize, termLayoutOffsets, listViewportCut } from './term_size';
 import { renderOverlayRow, renderScreen } from './term_ui';
@@ -1632,6 +1632,8 @@ TermView.prototype = {
           // this.onFunctionKey，與 onAidClick 同一種 view-optional callback 慣例；
           // **引用必須穩定**，annotationsKey.refs 與 outerHTML 節點重用都靠它）。
           functionKeyRows: fnRows,
+          // 多行文字區只有送出／放棄兩顆可點（footer_keys.functionKeyOnly）。沒有功能鍵列就不必問。
+          functionKeyOnly: fnRows ? functionKeyOnly(this.buf.promptKind()) : null,
           onFunctionKey: this.onFunctionKey,
           // 手機主功能表大按鈕（render/menu_card.js）。旗標已由本函式開頭的
           // _syncMobileSurface 對帳成這一幀的值。進 annotationsKey。

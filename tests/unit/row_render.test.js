@@ -111,6 +111,17 @@ describe("列 pusher highlight", () => {
     expect(at({}).hasAttribute("data-pusher-id-col")).toBe(false);
   });
 
+  test("多行推文的第二行以後：帶帳號的寫法與樓號；一般推文列不帶", () => {
+    const at = (extra) =>
+      bbsrow(mountRow({ chars: chars("      second"), row: 1, pusher: "amy", ...extra }).container);
+    const cont = at({ pusherCont: "Amy", pusherFloor: 12 });
+    expect(cont.getAttribute("data-pusher")).toBe("amy");
+    expect(cont.getAttribute("data-pusher-cont")).toBe("Amy");
+    expect(cont.getAttribute("data-pusher-floor")).toBe("12");
+    expect(at({}).hasAttribute("data-pusher-cont")).toBe(false);
+    expect(at({}).hasAttribute("data-pusher-floor")).toBe(false);
+  });
+
   test("沒給終點欄位（合併塊）⇒ 不輸出屬性（點擊端放寬成整列到底）", () => {
     const { container } = mountRow({ chars: chars("PU wowbenny: hi"), row: 0, pusher: "wowbenny", pusherContentCol: 13 });
     expect(bbsrow(container).hasAttribute("data-pusher-end")).toBe(false);

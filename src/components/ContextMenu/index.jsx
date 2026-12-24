@@ -91,6 +91,7 @@ import {
   listBlacklistTargets,
   copyTextFor,
   copyPreviews,
+  commentReplyPrefix,
   displayUserId,
 } from "../../js/context_menu_items";
 import {
@@ -251,11 +252,11 @@ const menuHandlerByEventKey = {
     pttchrome.doCopy(copyTextFor("copyComment", state)),
   copyCommentAll: (pttchrome, state) =>
     pttchrome.doCopy(copyTextFor("copyCommentAll", state)),
-  // 回覆這則推文：推文列切成 →、預填「帳號 」並叫出輸入框。只是預填，送出照推文列。
-  replyComment: (pttchrome, { replyCommentTarget }) =>
+  // 回覆這則推文：推文列切成 →、預填「帳號 」（新留言系統「>>樓號 」）並叫出輸入框。只是預填，送出照推文列。
+  replyComment: (pttchrome, { replyCommentTarget, replyCommentFloor }) =>
     pttchrome.commentBar?.prefill?.({
       type: "arrow",
-      text: replyCommentTarget + " ",
+      text: commentReplyPrefix(replyCommentTarget, replyCommentFloor),
     }),
   // 推文篩選（P29）：只改顯示，view 負責重畫與把點的那一列放回原位。
   filterCommentUser: (pttchrome, { commentFilterTarget: t }) =>
@@ -457,6 +458,9 @@ function flashLongPushBlocked(pttchrome, resume) {
 
 // 推文列的帳號，照畫面上的大小寫；原PO 用檔頭那份（有的留言主題不把原PO 的帳號印在推文列上）。
 function pusherIdOf(pttchrome, rowElement, pusher) {
+  // 多行留言的第二行以後：帳號不一定在這一列上，寫法由標頭列帶過來（render/row.js 的 pusherCont）。
+  const cont = rowElement.getAttribute("data-pusher-cont");
+  if (cont) return cont;
   const byline = pttchrome.view && pttchrome.view._articleByline;
   return displayUserId(rowElement.textContent, pusher, byline && byline.author);
 }
@@ -507,6 +511,7 @@ const initialState = {
   titleFollowKeyword: null,
   // 長按／右鍵的推文是誰推的（「回覆這則」；推文列沒出現或開關關掉 ⇒ null）。
   replyCommentTarget: null,
+  replyCommentFloor: null,
   // 推文篩選（P29）：{ pusher, op, row, active } | null。
   commentFilterTarget: null,
   // 列表好讀模式下，右鍵那一列可不可以做「前已讀後未讀」（{ num } / null）。
@@ -910,6 +915,9 @@ export const ContextMenu = ({ pttchrome }) => {
         pttchrome.commentBar?.state?.available
           ? pusherIdOf(pttchrome, rowElement, replyPusher)
           : null;
+      // 那一則的樓號（新留言系統才有）：回覆填 >>樓號。
+      const replyCommentFloor =
+        replyCommentTarget && rowElement.getAttribute("data-pusher-floor");
 
       // 「前已讀後未讀」（列表好讀）：只要列號，可行與否由 listSession 判定
       // ——它一併擋掉非 active／非 buffer、header 列、空白列與置底文。
@@ -947,6 +955,7 @@ export const ContextMenu = ({ pttchrome }) => {
         blacklistTitleTarget,
         titleFollowKeyword,
         replyCommentTarget,
+        replyCommentFloor,
         commentFilterTarget: commentFilterTargetOf(
           pttchrome,
           prefs,

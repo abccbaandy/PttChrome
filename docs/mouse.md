@@ -162,7 +162,7 @@ Enter 會被輸入框吃掉（等於替使用者送出搜尋／進錯看板）�
 |---|---|---|---|---|
 | 文章列表（含列表好讀、看板列表平滑捲動） | `mouseListClickStart` | push 8／date 11／author 17／title 30（readdoent 欄位，見上「依據」） | author | `clickableColStart`／`listClickColStart`（未知值退回預設） |
 | 選單（pageState 1） | 無 | 固定 `MENU_COL_START` 8 | — | `clickableColStart` |
-| 推文列起點 | `mousePushClickStart` | author＝該列的 `idCol`（新格式推文，經 `data-pusher-id-col`），沒有＝`COMMENT_USERID_COL` 3／content＝`contentCol` | content | `pusherClickRange` |
+| 推文列起點 | `mousePushClickStart` | author＝該列的 `idCol`（新格式推文，經 `data-pusher-id-col`；一則多行時第二行以後（`data-pusher-cont`）用標頭列的），沒有＝`COMMENT_USERID_COL` 3／content＝`contentCol` | content | `pusherClickRange` |
 | 推文列終點 | `mousePushClickEnd` | content＝`contentEnd`／date＝`dateEnd`／time＝∞ | content | `pusherClickRange` |
 
 預設推文「內容起 → 內容止」：左 0-6 欄留給退出帶、右側（IP／日期／時間）留給邊緣翻頁的上下頁。

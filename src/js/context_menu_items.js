@@ -175,6 +175,13 @@ export function listBlacklistTargets({ cards, region, listAuthor, listTitle }) {
   };
 }
 
+// 「回覆這則」預填的開頭：有樓號（新留言系統，PTT 印在列尾）⇒「>>12 」，網頁版會變成連到那一樓的連結
+// （寫法照 bbs.c#comment 的說明「建議可在留言最開頭使用 >>No 的方式標註」）；舊格式沒有樓號 ⇒「帳號 」。
+export function commentReplyPrefix(userid, floor) {
+  const n = Number(floor);
+  return (floor && Number.isInteger(n) && n > 0 ? ">>" + n : userid) + " ";
+}
+
 // 選單上顯示、回覆與加入名單用的帳號：data-pusher／data-list-author 是小寫過的（比對用），
 // 照畫面上的大小寫寫（PTT 帳號不分大小寫，但看起來要跟畫面一樣）。推文列、文章列裡帳號前面
 // 只有記號與數字，第一個不分大小寫相符的位置就是它；找不到就用原值。

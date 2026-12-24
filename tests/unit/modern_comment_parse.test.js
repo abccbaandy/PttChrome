@@ -121,8 +121,9 @@ describe('annotateComment：新格式', () => {
     const anns = rows.map((t) => annotateComment(t, ctx));
     expect(anns[0].mentionsSelf).toBeUndefined();
     // 續行一律標 modernBody（P60 手機卡片從 modernBodyCol 讀內容：「│」2 格，後面沒有空白）。
-    expect(anns[1]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 2 });
-    expect(anns[2]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 2, mentionsSelf: true });
+    expect(anns[1]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 2 });
+    expect(anns[1].mentionsSelf).toBeUndefined();
+    expect(anns[2]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 2, mentionsSelf: true });
     const own = ctxOf({ selfId: 'someuser' });
     expect([H1, '│someuser 自己'].map((t) => annotateComment(t, own))[1].mentionsSelf).toBeUndefined();
   });
@@ -135,7 +136,7 @@ describe('annotateComment：新格式', () => {
     expect(anns[1]).toEqual({ hidden: true, modernBody: true });
     expect(anns[2]).toEqual({ hidden: true, modernBody: true });
     expect(anns[3]).toMatchObject({ hidden: false, userid: 'someuser' });
-    expect(anns[4]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 2 });
+    expect(anns[4]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 2 });
     expect(anns[5]).toBeNull();
   });
 
@@ -298,7 +299,7 @@ describe('annotateComment：87c3a1f3 之後', () => {
     expect(anns[1]).toEqual({ hidden: true, modernBody: true });
     expect(anns[2]).toMatchObject({ hidden: false, userid: 'alice' });
     expect(anns[2].floor).toBeUndefined();
-    expect(anns[3]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 7 });
+    expect(anns[3]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 7 });
     expect(anns[4]).toBeNull();
     expect(anns[5]).toBeNull();
   });
@@ -321,7 +322,7 @@ describe('annotateComment：87c3a1f3 之後', () => {
     const ctx2 = ctxOf({ selfId: 'meuser' });
     const anns = [pipeHeader('bob', '第一行', '10/28/2026 12:00', '3'), '     MeUser 看這'].map((t) => annotateComment(t, ctx2));
     expect(anns[0].mentionsSelf).toBeUndefined();
-    expect(anns[1]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 5, mentionsSelf: true });
+    expect(anns[1]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 5, mentionsSelf: true });
     const own = ctxOf({ selfId: 'bob' });
     expect(annotateComment(head.replace('@meuser', '@bob'), own).mentionsSelf).toBeUndefined();
   });
@@ -423,19 +424,19 @@ describe('annotateComment：ea9fe3d6 之後', () => {
   test('單純易讀：「id: 」續行接在同一則下，內容欄＝標頭的內容欄；原PO 高亮落在「推 」之後', () => {
     const ctx = ctxOf();
     const anns = [P1, 'alice: 第二行', 'bob: 別人'].map((t) => annotateComment(t, ctx));
-    expect(anns[1]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 7 });
+    expect(anns[1]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 7 });
     expect(anns[2]).toBeNull();
     const c = annotateComment(classicHeader('alice', '嗨', '10/28/2026 12:00', '1'), ctxOf());
     expect([c.authorIdStart, c.authorIdEnd]).toEqual([3, 8]);
     const ctx2 = ctxOf();
     const cont = [classicHeader('alice', '嗨', '10/28/2026 12:00', '1'), '→ alice: 第二行'].map((t) => annotateComment(t, ctx2));
-    expect(cont[1]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 10 });
+    expect(cont[1]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 10 });
   });
 
   test('提到我：在「id: 」續行就標續行', () => {
     const ctx = ctxOf({ selfId: 'meuser' });
     const anns = [pipeHeader('bob', '第一行', '10/28/2026 12:00', '3'), 'bob: MeUser 看這'].map((t) => annotateComment(t, ctx));
-    expect(anns[1]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 5, mentionsSelf: true });
+    expect(anns[1]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 5, mentionsSelf: true });
   });
 });
 
@@ -510,19 +511,19 @@ describe('0c3e3973 之後：續行「→ 」＋空白縮到內容欄', () => {
   test('單純易讀／經典醒目原PO：續行內容欄＝標頭內容欄', () => {
     const ctx = ctxOf();
     const a = [P1, simpleCont('alice', '第二行')].map((t) => annotateComment(t, ctx));
-    expect(a[1]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 7 });
+    expect(a[1]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 7 });
     const ctx2 = ctxOf();
     const b = [classicHeader('alice', '嗨', '10/28/2026 12:00', '1'), classicOpCont('alice', '第二行')].map((t) =>
       annotateComment(t, ctx2),
     );
-    expect(b[1]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 10 });
+    expect(b[1]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 10 });
   });
 
   test('縮排不到內容欄、或「→ 」後面直接是字 ⇒ 不算續行；多出來的空白是內容自己的', () => {
     const ctx = ctxOf();
     expect([P1, '→ ' + '   ' + '少一格'].map((t) => annotateComment(t, ctx))[1]).toBeNull();
     const ctx2 = ctxOf();
-    expect([P1, '→ ' + '      ' + '多一格'].map((t) => annotateComment(t, ctx2))[1]).toEqual({
+    expect([P1, '→ ' + '      ' + '多一格'].map((t) => annotateComment(t, ctx2))[1]).toMatchObject({
       hidden: false,
       modernBody: true,
       modernBodyCol: 7,
@@ -670,7 +671,7 @@ describe('0a247821 之後：經典批兔主題（「→ id:內容 … 推 MM/DD 
     expect(anns[0]).toMatchObject({ modern: true, hidden: true, userid: 'badguy' });
     expect(anns[1]).toEqual({ hidden: true, modernBody: true });
     expect(anns[2]).toMatchObject({ modern: true, hidden: false, userid: 'alice', authorIdStart: 3, authorIdEnd: 8 });
-    expect(anns[3]).toEqual({ hidden: false, modernBody: true, modernBodyCol: 9 });
+    expect(anns[3]).toMatchObject({ hidden: false, modernBody: true, modernBodyCol: 9 });
     expect(anns[4]).toBeNull();
   });
 

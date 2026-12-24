@@ -470,7 +470,7 @@
     "message": "推文選單的「回覆這則」"
   },
   "tooltip_commentReplyMenu": {
-    "message": "長按（桌機右鍵）一則推文，選單多一項「回覆」：推文列切成 →、先填好對方帳號，接著打字按 Enter 送出。"
+    "message": "長按（桌機右鍵）一則推文，選單多一項「回覆」：推文列切成 →、先填好對方帳號，接著打字按 Enter 送出。新留言系統的留言有樓號，改填 >>樓號。"
   },
   "options_mobileCommentBarFold": {
     "message": "手機推文列收進底部導覽"

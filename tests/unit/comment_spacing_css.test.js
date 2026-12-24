@@ -52,6 +52,11 @@ const emValue = (body, prop) => {
 };
 
 describe("main.css 的推文區塊行距契約", () => {
+  test("多行推文的第二行以後不留塊間間距（同一則）", () => {
+    const m = STRIPPED.match(/([^{}]*\.commentSpacing[^{}]*\[data-pusher\][^{},]*),[^{}]*\{[^}]*margin-top/);
+    expect(m && m[1]).toContain(":not([data-pusher-cont])");
+  });
+
   test("塊間（單則推文列與合併塊）有 margin-top", () => {
     const body = ruleFor('span[type="bbsrow"][data-pusher]');
     expect(body).not.toBeNull();

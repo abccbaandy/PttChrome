@@ -444,6 +444,9 @@ const BLANK_ROW_RE = /^ *$/;
 export class ModernCommentThread {
   constructor() {
     this.userid = null;
+    this.user = null;
+    this.seq = null;
+    this.idCol = null;
     this.hidden = false;
     this.bodyCol = null;
     this.contPrefix = null;
@@ -453,6 +456,9 @@ export class ModernCommentThread {
   // h：parseModernCommentHeader 的結果。
   start(h) {
     this.userid = h.userid;
+    this.user = h.user || null;
+    this.seq = h.seq != null ? h.seq : null;
+    this.idCol = h.idCol != null ? h.idCol : null;
     this.bodyCol = h.bodyCol != null ? h.bodyCol : null;
     this.contPrefix = h.contPrefix || null;
     this.blankPending = false;
@@ -609,9 +615,12 @@ function markAuthorId(result, userid, idCol, ctx) {
 // 新格式推文（見 parseModernCommentHeader）。標頭列：推文者／黑名單／原PO 高亮，
 // **不給樓層**（`[N]` 就是 server 給的樓號）、不給推文可點區欄位（沒有內容欄）。
 // `modern: true` 讓 comment_merge.groupSameAuthorRuns 不把它當舊格式推文合併。
+// 樓號另記在 seq（「回覆這則」填 >>N 用）。
 // 內容續行（modernCommentBodyText）：該則被黑名單藏起來時回 { hidden }；其餘回
-// { modernBody, modernBodyCol }（內容提到我（ctx.selfId）時另帶 mentionsSelf）。上一列整列空白、到這一列才知道
-// 那個空行也是這一則的 ⇒ 帶 blankBefore，由 computeAnnotations 回頭補標那一列。
+// { modernBody, modernBodyCol, pusher, pusherCont, seq, idCol }（內容提到我（ctx.selfId）時另帶 mentionsSelf）：
+// 點推文高亮、右鍵選單跟標頭列一樣。帳號多半不在這一列上 ⇒ pusherCont 記畫面上的大小寫。**不給 userid**：
+// 那是「一則推文的第一列」的意思（合併、新推文標記、剛推的那則都靠它數則數）。
+// 上一列整列空白、到這一列才知道那個空行也是這一則的 ⇒ 帶 blankBefore，由 computeAnnotations 回頭補標那一列。
 // 沒有 ctx.modernThread（反向讀取的 tail）時內容列一律不標 ⇒ 最多少藏幾列，不會藏錯。
 function annotateModernComment(text, ctx) {
   const thread = ctx.modernThread;
@@ -622,11 +631,17 @@ function annotateModernComment(text, ctx) {
     const r = { hidden: thread.hidden, modernBody: true };
     if (next.blankBefore) r.blankBefore = true;
     if (thread.hidden) {
-      if (thread.filtered) r.filtered = true;
-      return r;
+      if (!thread.filtered) return r;
+      // 篩掉的可以展開（applyCommentFilterSkips 的 filterShown）⇒ 要畫、要點得到，欄位照給。
+      r.filtered = true;
     }
     // modernBodyCol：手機推文卡片（P60）把這一列畫成上一張卡片的續行，從這格讀內容。
     r.modernBodyCol = modernCommentBodyCol(text, thread);
+    r.pusher = thread.userid;
+    r.pusherCont = thread.user || thread.userid;
+    if (thread.seq != null) r.seq = thread.seq;
+    if (thread.idCol != null) r.idCol = thread.idCol;
+    if (thread.hidden) return r;
     // 提到我：標在含那段字的 │ 內容列（標頭列只有帳號與時間）。
     if (thread.userid !== ctx.selfId && mentionsUser(next.body, ctx.selfId)) r.mentionsSelf = true;
     return r;
@@ -639,7 +654,7 @@ function annotateModernComment(text, ctx) {
     thread.hidden = hidden;
     thread.filtered = filtered;
   }
-  const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid };
+  const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid, seq: h.seq };
   if (h.idCol != null) result.idCol = h.idCol;
   if (h.opBare) {
     result.opBare = true;

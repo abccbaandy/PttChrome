@@ -293,7 +293,18 @@ export function parseFunctionKeys(chars) {
 // 都是殘影，點下去的鍵會被當成答案 ⇒ 一顆都不畫。唯一例外是推文型別選單與評分選單：它們就畫在
 // 最後一列、是單鍵 vkey（bbs.c#recommend／vote_post_prompt），那一列的 [1] 是真的選項 ⇒ 只掃最後一列。
 // 底列指令列（footerSelect：快速切換、文章資訊）同樣是最後一列的單鍵選項。
-const LAST_ROW_CHOICES = ['typeMenu', 'ratingMenu', 'footerSelect'];
+// 多行文字區（textArea，vtuikit.c#vta_draw 的 vs_cmd_bar）的指令也在最後一列，但只有一部分給點，見 functionKeyOnly。
+const LAST_ROW_CHOICES = ['typeMenu', 'ratingMenu', 'footerSelect', 'textArea'];
+
+// 這一種提問只有哪幾顆鍵畫成按鈕（送出的 byte 串起來）；null ＝不限。
+// 多行文字區只給「(^X)送出」「(^C)放棄」：手機鍵盤沒有 Ctrl，不點就送不出去；兩顆按了 PTT 都會再問一次。
+// 「(^Y)刪段」「(^K)刪至行尾」不問就刪掉正在寫的字，點錯救不回來 ⇒ 維持純文字。
+// 接著的「確定要送出嗎? (Y/S)送出…」是要按 Enter 的輸入欄（promptKind 'input'），這裡也不收 Y、S。
+const TEXT_AREA_KEYS = '\x18\x03';
+export function functionKeyOnly(promptKind) {
+  return promptKind === 'textArea' ? TEXT_AREA_KEYS : null;
+}
+
 export function functionKeyRows(pageState, rows, menuScreen, promptKind) {
   if (!rows || rows < 2) return null;
   if (promptKind) return LAST_ROW_CHOICES.indexOf(promptKind) >= 0 ? [rows - 1] : null;

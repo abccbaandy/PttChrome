@@ -1241,8 +1241,9 @@ span.listCard[data-board-unread="none"]:not(
       像素＝整段預讀期間細微震動。量測見 easy_reading_longpost_perf.offline.spec.js。
    守護：tests/unit/comment_spacing_css.test.js、tests/unit/comment_spacing_class.test.js */
 /* 推文列與合併塊是分塊（.screenChunk）的直系子層：commentSpacing 只在累積長頁掛，
-   而累積長頁一律分塊（render/screen_chunk.js）。 */
-#mainContainer.commentSpacing > .screenChunk > span[type="bbsrow"][data-pusher],
+   而累積長頁一律分塊（render/screen_chunk.js）。新留言系統一則多行推文的第二行以後
+   （data-pusher-cont）跟第一行是同一則 ⇒ 不留間距。 */
+#mainContainer.commentSpacing > .screenChunk > span[type="bbsrow"][data-pusher]:not([data-pusher-cont]),
 #mainContainer.commentSpacing > .screenChunk > .mergedCommentBlock {
   margin-top: round(0.55em, 1px);
 }

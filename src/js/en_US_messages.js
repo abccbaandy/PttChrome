@@ -470,7 +470,7 @@ export const en_US = {
     "message": "\"Reply\" in the comment menu"
   },
   "tooltip_commentReplyMenu": {
-    "message": "Long-press (right-click on desktop) a comment to get a \"Reply\" item: the comment bar switches to → with that user's ID filled in, so you just type and press Enter."
+    "message": "Long-press (right-click on desktop) a comment to get a \"Reply\" item: the comment bar switches to → with that user's ID filled in, so you just type and press Enter. On the new comment system, >>floor is filled in instead."
   },
   "options_mobileCommentBarFold": {
     "message": "Tuck the comment bar into the bottom nav on mobile"
