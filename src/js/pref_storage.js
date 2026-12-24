@@ -479,6 +479,8 @@ export const DEFAULT_PREFS = {
   enableAutoFixUrl: true, // detect & show a repaired link below a broken URL
   // 裸網域（無 scheme、無路徑，如 indiegametw.com）原位變成可點連結。
   enableBareDomainLink: true,
+  // 新留言系統：留言開頭的 >>12 可以點，捲到那一樓（js/floor_jump.js，docs/comment-floor-jump.md）。
+  enableFloorJump: true,
   enableXMentionLink: true, // auto-link @handle to x.com when the X account exists
   // 圖片上傳（urusai 圖床）：拖放／貼上／右鍵選單上傳，成功後把直連網址送進
   // 推文列或編輯器。預設開——只有真的拖檔案進來才會作用，不會干擾既有操作。

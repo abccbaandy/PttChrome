@@ -230,6 +230,7 @@ export function detectRowExtras(chars, text, ann, opts) {
     enableXMention,
     easyReading,
     onAidClick,
+    onFloorJump,
     hasSteamgifts,
     bareDomainLink,
   } = opts;
@@ -285,6 +286,16 @@ export function detectRowExtras(chars, text, ann, opts) {
         onClick: () => onAidClick(a.aid, a.board),
       });
     }
+  }
+  // 留言開頭的 >>12（js/floor_jump.js）：借 aids 的管線（同樣是「點了在 App 裡處理」的連結），floor 標明是它。
+  if (easyReading && onFloorJump && ann && ann.floorRefs) {
+    for (const f of ann.floorRefs)
+      (aids || (aids = [])).push({
+        startCol: f.startCol,
+        endCol: f.endCol,
+        floor: f.from,
+        onClick: (link) => onFloorJump(f.from, f.to, link),
+      });
   }
   // Steamgifts giveaway 代碼連結：文章層 gate（hasSteamgifts）通過後逐列抓
   // 「獨立成列的 5 碼英數」。
@@ -420,6 +431,7 @@ export function computeAnnotations(
     inListContext,
     listEasyReading,
     onAidClick,
+    onFloorJump,
     followAuthors,
     followTitleKeywords,
     commentFilter,
@@ -593,6 +605,7 @@ export function computeAnnotations(
       enableXMention,
       easyReading,
       onAidClick,
+      onFloorJump,
       hasSteamgifts,
     };
     // 裸網域 AI 複核：全頁的灰色候選收成一份清單（含推文合併塊重跑出來的），

@@ -200,6 +200,7 @@ export function annotationsKey(input) {
     sig: sig,
     refs: [
       e.onAidClick,
+      e.onFloorJump,
       e.onFunctionKey,
       input.onHyperLinkMouseOver,
       input.onHyperLinkMouseOut
