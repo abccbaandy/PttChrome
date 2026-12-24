@@ -11,15 +11,18 @@ const sources = readdirSync(dir)
 
 const count = (text, re) => (text.match(re) || []).length;
 
+// 含子類別（SelectionWebView）。
+const CREATED = /\b\w*WebView\(this/g;
+
 test("每個 new WebView 都關掉 content／file 存取", () => {
   for (const { f, text } of sources) {
-    const created = count(text, /\bWebView\(this/g);
+    const created = count(text, CREATED);
     expect({ f, contentOff: count(text, /allowContentAccess = false/g) }).toEqual({ f, contentOff: created });
     expect({ f, fileOff: count(text, /allowFileAccess = false/g) }).toEqual({ f, fileOff: created });
   }
 });
 
 test("掃描本身有掃到 WebView（防路徑或 regex 失效變成恆綠）", () => {
-  const total = sources.reduce((n, { text }) => n + count(text, /\bWebView\(this/g), 0);
+  const total = sources.reduce((n, { text }) => n + count(text, CREATED), 0);
   expect(total).toBeGreaterThanOrEqual(2);
 });

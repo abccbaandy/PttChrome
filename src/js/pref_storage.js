@@ -357,6 +357,9 @@ export const DEFAULT_PREFS = {
   // 手機「選取文字」頁（P81，select_text_page.js）：好讀文章「更多」與長按選單的入口。只讀畫面、
   // 不送鍵 ⇒ 不在安全模式清單。
   mobileSelectTextPage: true,
+  // Android App 長按文章內文直接用系統選字（native_select.js），不用先開選取模式。只決定長按開誰、
+  // 不送鍵 ⇒ 不在安全模式清單。
+  appLongPressSelect: true,
   // 手機文章內找字（P75，article_find.js）：好讀文章「更多」的「找字」。只讀畫面、標亮用瀏覽器的
   // Highlight API、不送鍵 ⇒ 不在安全模式清單。
   mobileFindInArticle: true,

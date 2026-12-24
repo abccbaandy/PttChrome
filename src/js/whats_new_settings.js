@@ -125,6 +125,7 @@ export const FEATURE_SETTING = {
   手機開鍵盤輸入: "mobilePromptKeyboard",
   手機按任意鍵繼續: "mobileAnyKeyContinue",
   手機選取文字: "mobileSelectTextPage",
+  "App 長按選字": "appLongPressSelect",
   手機折行保留縮排: "mobileHangIndent",
   手機文章內找字: "mobileFindInArticle",
   手機文章資訊: "mobileArticleInfo",

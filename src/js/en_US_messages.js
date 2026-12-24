@@ -3589,6 +3589,12 @@ export const en_US = {
   "tooltip_mobileSelectTextPage": {
     "message": "Adds \"Select text\" to the More sheet and long-press menu of mobile easy-reading articles: opens the article text as a padded, wrapped page where the system selection handles work for selecting and copying. No keys are sent."
   },
+  "options_appLongPressSelect": {
+    "message": "Long-press article text to select it (App)"
+  },
+  "tooltip_appLongPressSelect": {
+    "message": "Long-press the body of an easy-reading article to select text; keep holding and drag to pick a range. The system selection bar has Copy, Share and your enabled quick searches. Long-pressing comments, lists and links is unchanged. When off, long-pressing the body opens our menu again; use Select mode in the More sheet to select text."
+  },
   "saved_section": {
     "message": "Offline articles"
   },

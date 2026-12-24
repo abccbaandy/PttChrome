@@ -35,6 +35,7 @@ async function forceMobileLayout(page, prefs = {}) {
 // 尺寸（49 列，cassette 的 24 列畫在上半部）——跟真手機同一個長條比例。
 // 注意：49 列時 cassette 的狀態列不在底列 ⇒ pageState 0（不是「文章頁」），依畫面判讀的
 // 行為（nav_key_gate 等）會照實擋下。
+// opts.cassette：換一卷（預設第一卷 article）。
 // opts.reload：頁面已經開著（APK 的 WebView 開機就載好了）⇒ 裝好 stub／init script 後 reload，
 // 不 goto（goto 會多一筆 history）。
 async function openScreen(page, prefs = {}, opts = {}) {
@@ -51,7 +52,7 @@ async function openScreen(page, prefs = {}, opts = {}) {
   if (!(await page.evaluate(() => window.__app.mobile))) {
     throw envError('沒有進手機版面（mobileLayout pref 沒套上）');
   }
-  await replayCassette(page, article, { easyReading: !!prefs.enableEasyReading });
+  await replayCassette(page, opts.cassette || article, { easyReading: !!prefs.enableEasyReading });
   await expect.poll(() => page.evaluate(() => window.__app.buf.getRowText(0).trim().length)).toBeGreaterThan(0);
   // 開站＋重放到第一個畫面花多久（dev server 未打包的模組在模擬器上逐一載入；見 fixtures.js 的 context）。
   console.log(`[android] openScreen${opts.reload ? '（reload）' : ''}：${((Date.now() - t0) / 1000).toFixed(1)}s`);

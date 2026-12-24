@@ -156,7 +156,7 @@ describe("設定索引的欄位型別", () => {
   test("appOnly：網頁版一律不畫、不進設定搜尋；Android App 照舊", () => {
     expect(
       PREF_SEARCH_ITEMS.filter((it) => it.appOnly).map((it) => it.key),
-    ).toEqual(["tapToLoadImagesOnMobileData"]);
+    ).toEqual(["tapToLoadImagesOnMobileData", "appLongPressSelect"]);
     const key = "tapToLoadImagesOnMobileData";
     expect(prefShown(key, {}, { android: false })).toBe(false);
     expect(prefShown(key, {}, { android: false, mobile: true })).toBe(false);

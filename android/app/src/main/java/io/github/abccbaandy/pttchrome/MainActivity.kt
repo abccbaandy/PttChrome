@@ -202,7 +202,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature", "MissingOnRenderProcessGone")
     private fun createWebView(site: String) {
         siteInUse = site
-        val wv = WebView(this)
+        val wv = SelectionWebView(this) { openInExternalBrowser(it) }
         wv.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -252,6 +252,8 @@ class MainActivity : ComponentActivity() {
             .put("fetchImage", true)
             // 認得 bridge 'fetchOg'：網頁據此才讓 https 連結的預覽卡由原生直接抓、不經 Worker（OgFetch.kt）。
             .put("fetchOg", true)
+            // 認得 bridge 'selectMenu'：網頁據此才把快速搜尋推進原生選字列、長按內文改成直接選字（SelectionWebView.kt）。
+            .put("selectMenu", true)
         restoringRenderer = false
         WebViewCompat.addDocumentStartJavaScript(
             wv, "window.__PTT_ANDROID__ = Object.freeze($config);", origins
@@ -262,6 +264,11 @@ class MainActivity : ComponentActivity() {
             when (request.optString("op")) {
                 "openAppSettings" -> {
                     openSettings()
+                    reply.postMessage(JSONObject().put("id", request.optInt("id")).put("ok", true).toString())
+                    return@addWebMessageListener
+                }
+                "selectMenu" -> {
+                    wv.setMenuItems(SelectionMenu.parse(request.optJSONArray("items")))
                     reply.postMessage(JSONObject().put("id", request.optInt("id")).put("ok", true).toString())
                     return@addWebMessageListener
                 }
