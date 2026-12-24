@@ -151,6 +151,19 @@ export function commentTailCols(text, contentCol) {
   };
 }
 
+// 新格式留言的可點區欄位（同上三欄，cell 空間；h ＝parseModernCommentHeader 的結果）。算不出內容從哪到哪的
+// （已刪除的、87c3a1f3 之前內容不在標頭列上的）回 {} ⇒ 該列維持整列可點。
+function modernHeaderCols(text, h) {
+  if (h.bodyCol == null || h.deleted || !h.content) return {};
+  const endIdx = h.bodyIdx + h.content.length;
+  const cols = { contentCol: h.bodyCol, contentEnd: cellColOf(text, endIdx) };
+  // 時間欄是「MM/DD[/YYYY] HH:MM」；只剩「HH:MM」或整段擠掉的沒有日期。
+  const dateLen = h.time ? h.time.indexOf(' ') : -1;
+  const at = dateLen > 0 ? text.lastIndexOf(h.time) : -1;
+  if (at >= endIdx) cols.dateEnd = cellColOf(text, at + dateLen);
+  return cols;
+}
+
 // 能不能當黑名單項目：只有真帳號（names.c#is_validuserid 的形狀）。小天使匿名推文的
 // 「<暱稱>小天使」不是帳號，加進黑名單只會變成一條永遠不中的規則。
 export function isBlacklistableUserId(id) {
@@ -447,6 +460,7 @@ export class ModernCommentThread {
     this.user = null;
     this.seq = null;
     this.idCol = null;
+    this.dateEnd = undefined; // 標頭列的日期結尾欄（annotateModernComment 填）
     this.hidden = false;
     this.bodyCol = null;
     this.contPrefix = null;
@@ -613,7 +627,8 @@ function markAuthorId(result, userid, idCol, ctx) {
 }
 
 // 新格式推文（見 parseModernCommentHeader）。標頭列：推文者／黑名單／原PO 高亮，
-// **不給樓層**（`[N]` 就是 server 給的樓號）、不給推文可點區欄位（沒有內容欄）。
+// **不給樓層**（`[N]` 就是 server 給的樓號）。推文可點區欄位見 modernHeaderCols；續行的內容從 modernBodyCol 起、
+// 到那一列的字尾，日期欄沿用標頭列的（中間的空行只留一格 ⇒ 其餘照樣退出／翻頁）。
 // `modern: true` 讓 comment_merge.groupSameAuthorRuns 不把它當舊格式推文合併。
 // 樓號另記在 seq（「回覆這則」填 >>N 用）。
 // 內容續行（modernCommentBodyText）：該則被黑名單藏起來時回 { hidden }；其餘回
@@ -641,6 +656,9 @@ function annotateModernComment(text, ctx) {
     r.pusherCont = thread.user || thread.userid;
     if (thread.seq != null) r.seq = thread.seq;
     if (thread.idCol != null) r.idCol = thread.idCol;
+    r.contentCol = r.modernBodyCol;
+    r.contentEnd = Math.max(cellColOf(text, text.trimEnd().length), r.contentCol + 1);
+    if (thread.dateEnd != null) r.dateEnd = thread.dateEnd;
     if (thread.hidden) return r;
     // 提到我：標在含那段字的 │ 內容列（標頭列只有帳號與時間）。
     if (thread.userid !== ctx.selfId && mentionsUser(next.body, ctx.selfId)) r.mentionsSelf = true;
@@ -649,12 +667,14 @@ function annotateModernComment(text, ctx) {
   const blocked = !!(ctx.blacklist && ctx.blacklist.has(h.userid));
   const filtered = !blocked && isFilteredOut(h.userid, ctx);
   const hidden = blocked || filtered;
+  const cols = modernHeaderCols(text, h);
   if (thread) {
     thread.start(h);
+    thread.dateEnd = cols.dateEnd;
     thread.hidden = hidden;
     thread.filtered = filtered;
   }
-  const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid, seq: h.seq };
+  const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid, seq: h.seq, ...cols };
   if (h.idCol != null) result.idCol = h.idCol;
   if (h.opBare) {
     result.opBare = true;

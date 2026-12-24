@@ -159,13 +159,18 @@ export function pusherClickRange(cols, rangeOn, start, end) {
   if (!rangeOn) return { start: 0, end: Infinity };
   const c = cols || {};
   const num = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
-  let s;
-  if (start === 'author') s = commentIdStartCol(c.idCol);
-  else s = num(c.contentCol);
   let e;
   if (end === 'time') e = null;
   else if (end === 'date') e = num(c.dateEnd);
   else e = num(c.contentEnd);
+  let s;
+  if (start === 'author') s = commentIdStartCol(c.idCol);
+  else {
+    // 新留言的內容可以從退出帶裡面開始（帳號短，或 6b8e3151 原PO 的裸文字從第 0 欄起）⇒ 起點讓到帶子右緣，
+    // 左邊一樣點得到「離開」。整段內容都在帶子裡的短留言不讓，不然點不到。
+    s = num(c.contentCol);
+    if (s != null && s < EXIT_COL_END && (e == null || e > EXIT_COL_END)) s = EXIT_COL_END;
+  }
   return {
     start: s == null ? 0 : s,
     end: e == null || e <= (s || 0) ? Infinity : e
