@@ -9,7 +9,14 @@ P=$(cd "$1" && pwd)
 PORT=${2:-3000}
 SITE=${PTT_TEST_HOME:-/tmp/ptt-test-site}
 LOG=${PTT_TEST_LOG:-/tmp/ptt-test-site-build.log}
-step() { echo "== $1"; }
+step() { echo "== $(date +%T) $1"; }
+# 站台指令一律限時：某個服務沒起來時會一直等，要在這裡停下來講是哪一個。
+# 輸出進檔案再印：服務會留在背景，直接接著這支的輸出會讓呼叫端等不到結束。
+run() {
+  echo "  $1 $2"
+  timeout 60 "$@" >run.out 2>&1 </dev/null || { rc=$?; cat run.out; fail "$1 $2 失敗（$rc）"; }
+  cat run.out
+}
 fail() {
   echo "start.sh: $1" >&2
   tail -80 "$LOG" >&2 || true
@@ -69,27 +76,26 @@ cp "$P/util/ptt_test_seed" "$SITE/bin/"
 
 step "建站"
 cd "$SITE"
-bin/initbbs -DoIt
-bin/shmctl init
-echo
-bin/nest.ctl import-boards
+run bin/initbbs -DoIt
+run bin/shmctl init
+run bin/nest.ctl import-boards
 
 step "種子資料"
-bin/ptt_test_seed user e2ealice "$PTT_TEST_PASS" "$(b5 愛麗絲)"
-bin/ptt_test_seed user e2ebob "$PTT_TEST_PASS" "$(b5 鮑伯)"
-bin/ptt_test_seed board Test "$(b5 測試)" "$(b5 測試專用看板)"
-bin/ptt_test_seed board Score "$(b5 測試)" "$(b5 開放評分的看板)" score
+run bin/ptt_test_seed user e2ealice "$PTT_TEST_PASS" "$(b5 愛麗絲)"
+run bin/ptt_test_seed user e2ebob "$PTT_TEST_PASS" "$(b5 鮑伯)"
+run bin/ptt_test_seed board Test "$(b5 測試)" "$(b5 測試專用看板)"
+run bin/ptt_test_seed board Score "$(b5 測試)" "$(b5 開放評分的看板)" score
 for i in 1 2 3; do
   title="[測試] 第 $i 篇文章"
   {
     printf '作者: e2ebob (鮑伯) 看板: Test\n標題: %s\n時間: %s\n\n' "$title" "$(LC_ALL=C date '+%a %b %e %T %Y')"
     printf '這是第 %s 篇測試文章的內文。\n\n--\n' "$i"
   } | iconv -f UTF-8 -t BIG5 >"post.$i"
-  bin/post Test "$(b5 "$title")" e2ebob "post.$i"
+  run bin/post Test "$(b5 "$title")" e2ebob "post.$i"
 done
 
 step "開站"
-bin/mbbsd -d -p "$PORT"
+run bin/mbbsd -d -p "$PORT"
 i=0
 until (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null || nc -z 127.0.0.1 "$PORT" 2>/dev/null; do
   i=$((i + 1))
