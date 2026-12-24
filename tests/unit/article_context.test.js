@@ -1,5 +1,6 @@
 import {
   articleContextFromScreen,
+  articleHeaderRow,
   shouldClearArticleContextOnSettle
 } from "../../src/js/comment_parse";
 import { parseStatusRow } from "../../src/js/string_util";
@@ -59,6 +60,39 @@ describe("articleContextFromScreen（每幀：設定／清空／沿用）", () =
         rowsUnknown: true
       })
     ).toBeNull();
+  });
+});
+
+// 作者用 E 編輯文章時在最前面多留了空行：pmore 不格式化檔頭，原樣印在空行下面。
+describe("articleHeaderRow（檔頭不在第 0 列）", () => {
+  const top = parseStatusRow(
+    "  瀏覽 第 1/2 頁 ( 39%)  目前顯示: 第 01~46 行 (y)回應(X)推文  (←)離開(h)說明  "
+  );
+  const later = parseStatusRow(
+    "  瀏覽 第 2/2 頁 (100%)  目前顯示: 第 37~82 行 (y)回應(X)推文  (←)離開(h)說明  "
+  );
+  const at = (rows, status, n = 23) => articleHeaderRow((r) => rows[r], n, status);
+  const RAW = ["作者: someuser (原來 都不想要) 看板: Test", "標題: [創作] 收盤之後—", "時間: Wed Dec 23 20:48:42 2026"];
+
+  test("前面有空行 ⇒ 檔頭那一列；接著照常讀出作者／看板／標題", () => {
+    expect(at(["", ...RAW], top)).toBe(1);
+    expect(at(["", "   ", "", ...RAW], top)).toBe(3);
+    expect(articleContextFromScreen(RAW[0], RAW[1], top)).toEqual({
+      author: "someuser",
+      board: "Test",
+      title: "[創作] 收盤之後—",
+    });
+  });
+  test("平常的檔頭在第 0 列", () => {
+    expect(at(["作者  someuser (nick) 看板 Test", "標題  [閒聊] 測試"], top)).toBe(0);
+  });
+  test("不是首頁、上面有別的字、作者列下面不是標題、檔頭刪掉了、整頁空白 ⇒ 0", () => {
+    expect(at(["", ...RAW], later)).toBe(0);
+    expect(at(["", ...RAW], null)).toBe(0);
+    expect(at(["補充：", ...RAW], top)).toBe(0);
+    expect(at(["", RAW[0], "內文"], top)).toBe(0);
+    expect(at(["", "內文", "內文"], top)).toBe(0);
+    expect(at([], top)).toBe(0);
   });
 });
 

@@ -144,6 +144,20 @@ test("landedOn：檔頭主題對不上（T 只改 .DIR）⇒ 改比途中列表�
   expect(landedOn(entry, { author: "eve", title: "[問題] 第二篇" }, { author: "bob", subject: entry.subject })).toBe(false);
 });
 
+test("landedOn：檔頭被作者編輯掉（讀不出作者、或作者欄被改過）⇒ 看途中列表上游標標的那一列", () => {
+  const entry = { num: 5, author: "bob", subject: "[問題] 第二篇" };
+  const seen = { num: 5, author: "Bob", subject: "[問題] 第二篇" };
+  expect(landedOn(entry, { author: null, title: null }, seen)).toBe(true);
+  expect(landedOn(entry, { author: "tom", title: "[問題] 第二篇" }, seen)).toBe(true);
+  // 沒有那一列可以比、或那一列是別篇 ⇒ 不猜。
+  expect(landedOn(entry, { author: null, title: null })).toBe(false);
+  expect(landedOn(entry, { author: null, title: null }, { author: "eve", subject: "[問題] 第二篇" })).toBe(false);
+});
+
+test("landedOn：匿名板列表的作者欄帶「.」、檔頭解析不帶 ⇒ 同一個人", () => {
+  expect(landedOn({ author: "Anonymous.", subject: "[告白] 你" }, { author: "anonymous", title: "[告白] 你" })).toBe(true);
+});
+
 test("閱讀紀錄：next-article 不還原（同雙欄閱讀的換文）", () => {
   expect(RESTORE_TABLE["next-article"]).toEqual(RESTORE_TABLE["split-open"]);
 });
@@ -172,7 +186,8 @@ function makeCore() {
       get pageState() {
         return frame.pageState;
       },
-      getRowText: (r) => frame.rowTexts[r],
+      // 第四個參數＝好讀累積頁（pageLines，這裡每列直接是字串）；不給＝目前畫面。
+      getRowText: (r, c0, c1, lines) => (lines ? lines[r] : frame.rowTexts[r]),
       // 真 TermBuf 的判定；假 buf 沒有實況畫面（要測實況的那條自己換掉）。
       isLiveScreenNow: () => false,
       addEventListener: (name, fn) => (listeners[name] = fn),
@@ -210,11 +225,12 @@ function makeCore() {
     }
     listeners.screenSettled();
   };
-  const read = (board, author, title) => {
+  // lines：累積頁各列的文字。
+  const read = (board, author, title, lines = [""]) => {
     core.view._articleBoard = board;
     core.view._articleAuthor = author;
     core.view._articleTitle = title;
-    core.buf.pageLines = [[]];
+    core.buf.pageLines = lines;
     show(articleScreen());
   };
   return { core, easyReading, next, hints, starts, subStarts, show, read, busyQueue: (v) => (queueIdle = !v) };
@@ -425,6 +441,72 @@ describe("NextArticle：何時出現", () => {
     easyReading.easyReadingReachedPageEnd = true;
     read("C_Chat", "bob", "[問題] 我的另一篇");
     expect(next.state.visible).toBe(false);
+  });
+  // 作者用 E 編輯時把檔頭刪掉的文章：作者／看板／標題都讀不出來。
+  describe("檔頭被作者編輯掉的文章", () => {
+    const BODY = (board = "C_Chat") => [
+      "直接就是內文",
+      "第二行",
+      "--",
+      "※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4 (臺灣)",
+      "※ 文章網址: https://www.ptt.cc/bbs/" + board + "/M.1700000000.A.123.html",
+      "推 eve         : 推                                              09/01 12:00",
+    ];
+    const OTHER = ["另一篇的內文", ...BODY().slice(1)];
+
+    test("剛從列表打開、文末網址是同一個板 ⇒ 照樣出現下一篇", () => {
+      const { next, show, read } = makeCore();
+      show(PAGE()); // 游標停在 102
+      read(null, null, null, BODY());
+      expect(next.state).toMatchObject({ visible: true, entry: expect.objectContaining({ num: 104 }) });
+    });
+    test("還沒讀完先 settle 過幾次、累積頁變長 ⇒ 仍是同一篇", () => {
+      const { next, show, read, easyReading } = makeCore();
+      show(PAGE());
+      easyReading.easyReadingReachedPageEnd = false;
+      read(null, null, null, [...BODY().slice(0, 1), "第二行", "--", "a", "b"].concat("c"));
+      easyReading.easyReadingReachedPageEnd = true;
+      read(null, null, null, ["直接就是內文", "第二行", "--", "a", "b", "c", ...BODY().slice(2)]);
+      expect(next.state).toMatchObject({ visible: true, entry: expect.objectContaining({ num: 104 }) });
+    });
+    test("沒有文末網址（信件）、網址是別的板 ⇒ 不出現（不拿游標猜）", () => {
+      const { next, show, read } = makeCore();
+      show(PAGE());
+      read(null, null, null, BODY().slice(0, 3));
+      expect(next.state.visible).toBe(false);
+      show(PAGE());
+      read(null, null, null, BODY("Test"));
+      expect(next.state.visible).toBe(false);
+    });
+    test("看過列表之後在文章裡換到別篇（原生鍵）⇒ 游標不可信，不出現", () => {
+      const { next, show, read } = makeCore();
+      show(PAGE());
+      read("C_Chat", "bob", "[問題] 第二篇");
+      read(null, null, null, BODY());
+      expect(next.state.visible).toBe(false);
+      show(PAGE());
+      read(null, null, null, BODY());
+      read(null, null, null, OTHER);
+      expect(next.state.visible).toBe(false);
+    });
+    test("點卡片換到這種文章 ⇒ 不跳「不是卡片上那篇」，接著出現再下一篇", () => {
+      const { next, show, read, starts, hints } = makeCore();
+      show(PAGE());
+      read("C_Chat", "alice", "[閒聊] 第一篇");
+      next.open();
+      show(PAGE()); // 途中：<編號>⏎ 之後游標停在 102
+      read(null, null, null, BODY());
+      starts[0].onEnd({ ok: true });
+      expect(hints).toEqual([]);
+      read(null, null, null, BODY());
+      expect(next.state).toMatchObject({ visible: true, entry: expect.objectContaining({ num: 104 }) });
+    });
+    test("只有作者那一欄被改過、主題還在 ⇒ 照樣出現", () => {
+      const { next, show, read } = makeCore();
+      show(PAGE());
+      read("C_Chat", "tom", "[問題] 第二篇");
+      expect(next.state).toMatchObject({ visible: true, entry: expect.objectContaining({ num: 104 }) });
+    });
   });
   test("回到列表 ⇒ 收起", () => {
     const { next, show, read } = makeCore();

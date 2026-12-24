@@ -193,6 +193,7 @@ describe("cursorHintFresh：開文前的游標只對看過列表後的第一篇�
     expect(cursorHintFresh(null, { author: "bob", title: "x" })).toBe(false);
     const list = { cursorNum: 2 };
     expect(cursorHintFresh(list, { author: null, title: "x" })).toBe(false);
+    // 讀不出作者的不留下紀錄：之後讀得出來的那篇照樣是「第一篇」。
     expect(cursorHintFresh(list, { board: "C_Chat", author: "bob", title: "x" })).toBe(true);
   });
 });

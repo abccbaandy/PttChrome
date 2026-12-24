@@ -129,7 +129,41 @@ async function openFromList(page, index) {
   await drawArticle(page, ENTRIES[index]);
 }
 
+// 作者編輯過的文章，檔頭不在第一行或整個不見（作者可以改整份檔案）⇒ pmore 原樣印出來。
+const FOOTER_1_1 = '  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~12 行  (y)回應(X%)推文(h)說明(←)離開 ';
+const EDITED_ARTICLES = {
+  檔頭前面多了空行: (entry) => ({
+    1: '作者: ' + entry.author + ' (暱稱) 看板: Test',
+    2: '標題: 改過的標題',
+    3: '時間: Mon Sep  1 12:00:00 2025',
+    5: '內文第一行',
+    23: FOOTER_1_1,
+  }),
+  檔頭整個刪掉: () => ({
+    0: '內文第一行',
+    1: '第二行',
+    3: '--',
+    4: '※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4 (臺灣)',
+    5: '※ 文章網址: https://www.ptt.cc/bbs/Test/M.1700000000.A.123.html',
+    23: FOOTER_1_1,
+  }),
+};
+
 test.describe('讀完接著讀下一篇', () => {
+  for (const [name, frame] of Object.entries(EDITED_ARTICLES)) {
+    test('作者編輯過的文章（' + name + '）⇒ 照樣出現下一篇', async ({ page }) => {
+      await boot(page);
+      await drawList(page, 4);
+      await onData(page, frame(ENTRIES[4]), 23, 80);
+      await waitScreenSettled(page, { 23: '瀏覽' });
+      await expect(card(page)).toBeVisible();
+      await expect(card(page)).toContainText(ENTRIES[5].title);
+      expect(await lastTextBottom(page, '內文第一行')).toBeLessThanOrEqual(
+        (await waitRectStable(page, '#nextArticleCard')).top + 1
+      );
+    });
+  }
+
   test('讀到文末 ⇒ 文末下面出現下一篇的標題卡，不蓋字', async ({ page }) => {
     await boot(page);
     await drawList(page, 4);

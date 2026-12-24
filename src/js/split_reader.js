@@ -201,25 +201,33 @@ export function shownEntries(entries, filter, keepNum) {
   return out.length === entries.length ? entries : out;
 }
 
+// 列表的作者欄與檔頭的作者是不是同一個。匿名板兩邊都是「自訂名稱.」（edit.c#write_header），
+// 檔頭解析（comment_parse.parseArticleAuthor）只取英數、不帶那個點 ⇒ 尾端的點不比。
+export function sameAuthor(a, b) {
+  const key = (s) => String(s || '').toLowerCase().replace(/\.$/, '');
+  return !!key(a) && key(a) === key(b);
+}
+
 // 正在讀的這篇是清單上哪一篇：作者＋主題（列表主題可能被截成 …）。同主題的回文很多，
 // 所以先信「開文前游標停的那篇」，再信唯一的符合者，都不成就不標（null）。
 // 主題對不上也可能是同一篇：PTT 的 T（bbs.c edit_title）只改 .DIR 的標題（modify_dir_lite），
 // 文章檔頭不動 ⇒ 改過標題的文章，列表與檔頭永遠不一樣。hintFresh（cursorHintFresh）時，
 // 游標那篇作者對得上就信它。
+// 檔頭是文章檔案裡的字，作者用 E 編輯時可以改掉或整個刪掉 ⇒ 讀不出作者（null）時沒有東西可以
+// 反駁游標，hintFresh 就信它；作者那一欄被改過、主題還對得上也信。
 export function findCurrentNum(entries, article, hintNum, hintFresh) {
-  if (!entries || !article || !article.author) return null;
-  const author = String(article.author).toLowerCase();
+  if (!entries || !article) return null;
+  const author = article.author;
   const subject = subjectKey(article.title);
-  const hits = subject
-    ? entries.filter(
-        (e) => e.subject && !e.deleted && String(e.author).toLowerCase() === author && subjectMatches(e.subject, subject)
-      )
-    : [];
+  const hits =
+    author && subject
+      ? entries.filter((e) => e.subject && !e.deleted && sameAuthor(e.author, author) && subjectMatches(e.subject, subject))
+      : [];
   if (hintNum != null) {
     for (const e of hits) if (e.num === hintNum) return e.num;
     if (hintFresh) {
       const e = entries.find((x) => x.num === hintNum);
-      if (e && !e.deleted && String(e.author).toLowerCase() === author) return e.num;
+      if (e && !e.deleted && (!author || sameAuthor(e.author, author) || subjectMatches(e.subject, subject))) return e.num;
     }
   }
   return hits.length === 1 ? hits[0].num : null;
@@ -228,10 +236,13 @@ export function findCurrentNum(entries, article, hintNum, hintFresh) {
 // 「開文前游標停的那篇」（list.cursorNum）只對看過列表之後打開的第一篇可信：之後在文章裡
 // 用原生鍵換文（pmore 讀完按空白＝read.c READ_NEXT、]／+ 同主題）不經過列表，游標早就不是
 // 那篇了。第一次看到的檔頭記在 list 上（每次列表 settle 都換一個新的 list 物件），之後檔頭
-// 不同 ⇒ 不可信。
+// 不同 ⇒ 不可信。讀不出作者的文章（檔頭被作者刪掉、系統公告）改用內文最前面幾列認
+// （article.bodyKey，next_article.js#articleBodyKey）；也沒有 ⇒ 不記、不可信。
 export function cursorHintFresh(list, article) {
-  if (!list || !article || !article.author) return false;
-  const key = [article.board, article.author, article.title].map((s) => String(s || '').toLowerCase()).join('\n');
+  if (!list || !article || (!article.author && !article.bodyKey)) return false;
+  const key = article.author
+    ? [article.board, article.author, article.title].map((s) => String(s || '').toLowerCase()).join('\n')
+    : 'body\n' + article.bodyKey;
   if (list.articleKey == null) list.articleKey = key;
   return list.articleKey === key;
 }

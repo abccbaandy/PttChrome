@@ -26,6 +26,7 @@ import {
   mergeSnapshot,
   sameBoard,
   findCurrentNum,
+  sameAuthor,
   cursorHintFresh,
   sameListEntry,
   snapshotCursorVerify
@@ -42,6 +43,7 @@ import { measureContentEdge, stackFloorOf } from './bottom_stack';
 import { CHUNK_CLASS } from '../render/screen_chunk';
 import { screenOf } from './screen_model';
 import { easyArticleReadToEnd } from './toolbar_end_to_top';
+import { parseOwnArticleUrlLine } from './aid_parse';
 
 export const NEXT_ARTICLE_ID = 'nextArticleCard';
 export const NEXT_ARTICLE_VEIL_ID = 'nextArticleVeil';
@@ -112,20 +114,42 @@ export function listEndsAfter(entries, num, endNum) {
 
 // 落地的文章是不是卡片上那一篇（作者＋主題，列表主題可能被截成 …）。檔頭主題對不上也
 // 可能是同一篇：PTT 的 T（bbs.c edit_title）只改 .DIR、不改文章檔頭 ⇒ 這時改比 seen（換文
-// 途中 `<編號>⏎` 之後列表上游標停的那一列）：列表對列表，改過的標題兩邊一樣。
+// 途中 `<編號>⏎` 之後列表上游標停的那一列）：列表對列表，改過的標題兩邊一樣。檔頭整個被
+// 作者編輯掉（讀不出作者）、或只剩主題對得上時也是看 seen。
 export function landedOn(entry, article, seen) {
-  if (!entry || !article || !article.author) return false;
-  const author = String(entry.author).toLowerCase();
-  if (author !== String(article.author).toLowerCase()) return false;
+  if (!entry || !article) return false;
   const subject = subjectKey(article.title);
-  if (subject && entry.subject && subjectMatches(entry.subject, subject)) return true;
-  return !!(
-    seen &&
-    String(seen.author).toLowerCase() === author &&
-    seen.subject &&
-    entry.subject &&
-    subjectMatches(seen.subject, entry.subject)
-  );
+  const authorOk = sameAuthor(entry.author, article.author);
+  const subjectOk = !!(subject && entry.subject && subjectMatches(entry.subject, subject));
+  if (authorOk && subjectOk) return true;
+  return (authorOk || subjectOk || !article.author) && sameListEntry(seen, entry);
+}
+
+// 讀不出檔頭作者的文章（作者用 E 編輯時把檔頭刪了）拿什麼認「還是同一篇」：累積頁最前面幾列。
+// 只在好讀正在畫這篇時取：換文途中（functionMode）與接手之前，pageLines 還不是這篇。
+const BODY_KEY_ROWS = 5;
+export function articleBodyKey(core) {
+  const er = core && core.easyReading;
+  const buf = core && core.buf;
+  const acc = (buf && buf.pageLines) || [];
+  if (!er || !er._enabled || er._functionMode || !acc.length) return null;
+  const rows = [];
+  for (let r = 0; r < Math.min(BODY_KEY_ROWS, acc.length); r++) rows.push((buf.getRowText(r, 0, buf.cols, acc) || '').trimEnd());
+  return rows.join('\n').trim() ? rows.join('\n') : null;
+}
+
+// 累積頁裡有沒有系統寫的「※ 發信站」＋「※ 文章網址」是這個板的。檔頭讀不出看板時用它確認
+// 真的是這個板的文章：信件、精華區沒有這一組，不能拿列表的游標去猜。從文末往回找。
+export function hasOwnUrlOfBoard(buf, board) {
+  const acc = (buf && buf.pageLines) || [];
+  let text = acc.length ? buf.getRowText(acc.length - 1, 0, buf.cols, acc) : '';
+  for (let r = acc.length - 1; r > 0; r--) {
+    const prev = buf.getRowText(r - 1, 0, buf.cols, acc);
+    const url = parseOwnArticleUrlLine(prev, text);
+    if (url && sameBoard(url.board, board)) return true;
+    text = prev;
+  }
+  return false;
 }
 
 // 快照裡同一個編號的兩列是不是同一篇：住在 split_reader（雙欄閱讀換文也要用），這裡轉出。
@@ -343,8 +367,9 @@ NextArticle.prototype = {
       return;
     }
     const view = core.view || {};
-    const board = view._articleBoard;
+    let board = view._articleBoard;
     const article = { board: board, author: view._articleAuthor, title: view._articleTitle };
+    if (!article.author) article.bodyKey = articleBodyKey(core);
     // 每次文章 settle 都要記（不只讀到文末那幾次）：中途在文章裡換篇再讀到底，也要認得出
     // 游標已經不可信。換文途中不記（落地後 done 會重來）。
     const hintFresh = !this._nav && screenOf(buf).inArticle && cursorHintFresh(this._lastList, article);
@@ -354,6 +379,8 @@ NextArticle.prototype = {
     }
     const list = this._lastList;
     const snap = list && (list.mode === 'plain' ? this._snapshot : this._subSnapshot);
+    // 檔頭沒有看板（被作者編輯掉了）：剛從這個板的列表打開、文末網址也是這個板 ⇒ 就是它。
+    if (!board && hintFresh && hasOwnUrlOfBoard(buf, list.board)) board = list.board;
     if (!board || !snap || !sameBoard(list.board, board) || !sameBoard(snap.board, board)) {
       this._hide();
       return;
