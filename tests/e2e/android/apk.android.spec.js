@@ -10,7 +10,7 @@
 // （stub 攔 APK 本機 proxy 那條 ws://127.0.0.1:<port>/bbs/<token>）。
 // 密碼管理員／Google 登入 bridge 沒有測：模擬器上沒有 Google 帳號與已存密碼。
 const { test, expect, envError } = require('./fixtures');
-const { parseResumedPackage, parseResumedActivity, activeNotificationTexts } = require('./android_env');
+const { parseResumedPackage, activeNotificationTexts } = require('./android_env');
 const {
   article,
   byKey,
@@ -33,14 +33,14 @@ const {
   imeHistory,
   imeShows,
   appLog,
+  resumedActivity,
+  waitChromeOpened,
 } = require('./screen');
 
 // 左鍵關掉：真 tap 落在終端機上時不可以自己送鍵（左側退出帶、邊緣翻頁）。
 const PREFS = { mouseLeftClick: false };
-const CHROME = 'com.android.chrome';
 
 const resumedPackage = (device) => device.shell('dumpsys activity activities').then((b) => parseResumedPackage(String(b)));
-const resumedActivity = (device) => device.shell('dumpsys activity activities').then((b) => parseResumedActivity(String(b)));
 // 同一份文件、同一條連線：Activity／WebView 被重建的話，舊的 page 會關掉（evaluate 丟錯）或旗標不見。
 const sameDocument = (page) =>
   page.evaluate(() => !!window.__sameDocument && window.__app.isConnected()).catch(() => false);
@@ -153,17 +153,7 @@ test.describe('Android APK：返回鍵、外部連結、軟鍵盤（真觸控／
     const appTask = (await resumedActivity(device)).task;
 
     await tap(page, device, '[data-e2e-link]');
-    // 等 Chrome 在**自己的 task** 開好分頁。只看套件名不夠：Chrome 的跳板 IntentDispatcher 先疊在
-    // App 的 task 裡（那一刻前景已是 Chrome），約 0.2s 後才開真分頁 ⇒ 太早叫回 App 會被它蓋掉（wm 事件實測）。
-    await expect
-      .poll(
-        async () => {
-          const r = await resumedActivity(device);
-          return !!r && r.pkg === CHROME && r.task !== appTask;
-        },
-        { timeout: 20000, message: '外部連結沒有在 Chrome 自己的 task 開起來' }
-      )
-      .toBe(true);
+    await waitChromeOpened(device, appTask);
     expect(page.url()).toBe(before);
 
     await bringBack(apk);
