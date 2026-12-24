@@ -29,6 +29,7 @@ export const ANDROID_E2E_GLOBS = [
   "tests/e2e/android/**",
   "scripts/run-android-e2e.mjs",
   "scripts/android-e2e-needed.mjs",
+  "scripts/android-shards.mjs",
 ];
 
 // `**` 跨目錄、`*` 不跨 `/`，其餘字面比對。

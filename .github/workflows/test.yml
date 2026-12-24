@@ -307,10 +307,8 @@ jobs:
   #（失敗全帶 [android-env]）—— 2 也是紅，判讀見 docs/ci-troubleshooting.md。
   # 不重試：斷言紅一次都不能吞；環境類的已知源（ANR／GPU 當機對話框）fixture 已處理。
   # 實測（spike 20 輪）開機 81–128s、整個 job 約 3 分，與其他 job 平行，牆鐘時間不變。
-  # 拆三片（各開一台模擬器）：android 是整輪 CI 的牆鐘（單片 ~6.3 分，其中測試 ~3 分、開機前後固定
-  # ~2.5 分），其他 job 約 3 分收工。兩片時（#372）依檔案切成 6／5 條，重的那片 4.6 分仍是牆鐘 ⇒ 三片。
-  # Playwright 的 android project 不是 fullyParallel ⇒ 依檔案分片，每片各自建 APK（背景，跟 cache
-  # 還原重疊，不加牆鐘）。
+  # 拆三片（各開一台模擬器）：android 是整輪 CI 的牆鐘，每片固定要付開機前後約 2 分。哪一條分到哪一片
+  # 照時間算（scripts/android-shards.mjs），不是 Playwright 自己的切法。
   test-e2e-android-shard:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -334,21 +332,37 @@ jobs:
           node-version: 24
           cache: yarn
 
-      - run: yarn install --immutable
+      # 背景跑，跟下面的系統映像還原（網路 I/O，15～30 秒）重疊；結果由「Wait for …」收。
+      - name: Install (background)
+        run: |
+          mkdir -p "$RUNNER_TEMP/deps"
+          nohup sh -c 'yarn install --immutable > "$RUNNER_TEMP/deps/install.log" 2>&1; echo $? > "$RUNNER_TEMP/deps/exit"' > /dev/null 2>&1 &
 
       # apk.android.spec.js 要裝的 debug APK（只有 debug 版開 WebView 除錯，Playwright 才連得進去；
       # android.yml 有簽章 secrets 時產的是 release 版，而且只在改到 android/ 時才跑）。
+      # APK 只由 android/ 決定（網頁是測試時另外開站載的）⇒ android/ 一個檔都沒動就用上次建的那份，
+      # 省掉 JDK／gradle。key 不准放寬、不准加 restore-keys：拿到舊 APK 就是在測舊 code。
+      - name: Cache debug APK
+        id: apk
+        uses: actions/cache@v6
+        with:
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          key: android-debug-apk-${{ hashFiles('android/**') }}-v1
+
       - uses: actions/setup-java@v6
+        if: steps.apk.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: 21
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: steps.apk.outputs.cache-hit != 'true'
 
       # 背景建：跟下面的 KVM／系統映像 cache 還原（~50s，網路 I/O）重疊，android job 是整輪 CI 的牆鐘。
-      # 背景進程跨 step 存活（runner 收尾時才清 orphan）；結果由「Wait for debug APK」收，
+      # 背景進程跨 step 存活（runner 收尾時才清 orphan）；結果由「Wait for …」收，
       # 它在開模擬器之前、把 gradle 的 exit code 原樣傳出（守護 tests/unit/android_e2e.test.js）。
       - name: Build debug APK (background)
+        if: steps.apk.outputs.cache-hit != 'true'
         working-directory: android
         run: |
           mkdir -p "$RUNNER_TEMP/apk"
@@ -375,8 +389,16 @@ jobs:
           path: /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
           key: android-sysimg-34-google_apis-x86_64-v1
 
-      # 等背景的 debug APK 建完（模擬器開機吃 CPU，不跟 gradle 搶）；gradle 紅就照它的 exit code 紅。
+      # 等背景的 yarn install 與 debug APK 建完（模擬器開機吃 CPU，不跟它們搶）；誰紅就照誰的 exit code 紅。
+      - name: Wait for dependencies
+        timeout-minutes: 10
+        run: |
+          while [ ! -f "$RUNNER_TEMP/deps/exit" ]; do sleep 1; done
+          tail -n 30 "$RUNNER_TEMP/deps/install.log"
+          exit "$(cat "$RUNNER_TEMP/deps/exit")"
+
       - name: Wait for debug APK
+        if: steps.apk.outputs.cache-hit != 'true'
         timeout-minutes: 15
         run: |
           while [ ! -f "$RUNNER_TEMP/apk/exit" ]; do sleep 2; done
@@ -388,6 +410,8 @@ jobs:
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           ANDROID_E2E_APK: ${{ github.workspace }}/android/app/build/outputs/apk/debug/app-debug.apk
+          # 每個 test.step 花幾秒也印出來：時間花在哪、紅在哪一段，log 直接看得到。
+          PLAYWRIGHT_LIST_PRINT_STEPS: "1"
         with:
           api-level: 34
           target: google_apis

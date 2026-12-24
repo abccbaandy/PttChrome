@@ -11,6 +11,7 @@ import config from "../../playwright.config.js";
 import androidEnv from "../e2e/android/android_env.js";
 import { ANDROID_E2E_GLOBS, globToRegExp, matchAndroidE2e } from "../../scripts/android-e2e-needed.mjs";
 import { apkBuildPlan, classifyReport, parseArgs } from "../../scripts/run-android-e2e.mjs";
+import { assignShards, KEEP_TOGETHER, listedTests, secondsOf, TEST_SECONDS } from "../../scripts/android-shards.mjs";
 
 const { ENV_ERROR_TAG, pickEmulatorSerial, toDevicePoint, parseAdbDevices } = androidEnv;
 const ROOT = path.resolve(__dirname, "../..");
@@ -236,9 +237,56 @@ describe("parseArgs", () => {
       keepEmulator: true,
     });
   });
+  test("--shard=N/M 自己處理（照時間分），不透傳給 playwright", () => {
+    expect(parseArgs(["--no-boot", "--shard=2/3", "--grep", "x"])).toMatchObject({
+      shard: { index: 2, total: 3 },
+      passthrough: ["--grep", "x"],
+    });
+    expect(parseArgs([]).shard).toBeNull();
+  });
   test("--no-build；預設要建", () => {
     expect(parseArgs([]).build).toBe(true);
     expect(parseArgs(["--no-build"])).toMatchObject({ build: false, passthrough: [] });
+  });
+});
+
+// CI 等的是最慢那片。漏分一條＝那條靜默不跑、CI 照樣全綠。
+describe("分片照時間分", () => {
+  const spec = (file, line, title) => ({ file: `android/${file}.android.spec.js`, line, title });
+  const tests = [
+    ...TEST_SECONDS.map(([file, title], i) => spec(file, 100 + i, title)),
+    spec("apk", 105, "另一條：App 收掉之後不會留下通知"), // 同一行產生的第二條
+    spec("brand_new", 1, "表裡沒有的測試"),
+  ];
+  test("每一條剛好在一片裡（表裡沒列的也在），同一行的不拆", () => {
+    for (const total of [1, 2, 3, 4]) {
+      const all = assignShards(tests, total).flatMap((s) => s.targets);
+      expect([...all].sort()).toEqual([...new Set(tests.map((t) => `${t.file}:${t.line}`))].sort());
+    }
+  });
+  test("三片差不多重；跟清單順序無關（各片在不同機器上各算一次）", () => {
+    const shards = assignShards(tests, 3);
+    const seconds = shards.map((s) => s.seconds);
+    expect(Math.max(...seconds) - Math.min(...seconds)).toBeLessThanOrEqual(25);
+    expect(assignShards([...tests].reverse(), 3)).toEqual(shards);
+  });
+  test("縮一次螢幕跑完整個檔的 spec 留在同一片", () => {
+    for (const f of KEEP_TOGETHER) {
+      const holding = assignShards(tests, 3).filter((s) => s.targets.some((t) => t.includes(`/${f}.android`)));
+      expect(holding, f).toHaveLength(1);
+    }
+  });
+  test("listedTests：讀 playwright --list 的 JSON（巢狀 suite）", () => {
+    const t = spec("apk", 5, "a");
+    expect(listedTests({ suites: [{ specs: [], suites: [{ specs: [{ ...t, tests: [] }] }] }] })).toEqual([t]);
+    expect(listedTests(null)).toEqual([]);
+  });
+  test("表裡每一列都對得到現有的測試（改名不得讓它默默失效）", () => {
+    for (const [file, title, seconds] of TEST_SECONDS) {
+      const src = fs.readFileSync(path.join(ROOT, `tests/e2e/android/${file}.android.spec.js`), "utf8");
+      expect(src, `${file}：${title}`).toContain(title);
+      expect(secondsOf(`android/${file}.android.spec.js`, title)).toBe(seconds);
+    }
   });
 });
 
@@ -409,7 +457,7 @@ describe("test.yml：test-e2e-android-shard job", () => {
   // 系統映像每輪現抓偶爾拿到壞 zip（模擬器沒開機就紅）⇒ 開模擬器前先從 cache 還原，
   // 且 cache 的路徑／key 要跟 emulator-runner 實際裝的映像一致，不然還原了也白還原。
   test("開模擬器前先從 cache 還原同一個系統映像", () => {
-    const cache = body.indexOf("actions/cache@");
+    const cache = body.indexOf("name: Cache Android system image");
     const emu = body.indexOf("android-emulator-runner@");
     expect(cache).toBeGreaterThan(-1);
     expect(emu).toBeGreaterThan(cache);
@@ -440,12 +488,30 @@ describe("test.yml：test-e2e-android-shard job", () => {
   test("背景建的 APK 在開模擬器前等完，exit code 原樣傳出", () => {
     const bg = body.indexOf('echo $? > "$RUNNER_TEMP/apk/exit"');
     const wait = body.indexOf("name: Wait for debug APK");
-    const cache = body.indexOf("actions/cache@");
+    const cache = body.indexOf("name: Cache Android system image");
     const emu = body.indexOf("android-emulator-runner@");
     expect(bg).toBeGreaterThan(-1);
     expect(cache).toBeGreaterThan(bg);
     expect(wait).toBeGreaterThan(cache);
     expect(emu).toBeGreaterThan(wait);
     expect(body).toContain('exit "$(cat "$RUNNER_TEMP/apk/exit")"');
+  });
+  // key 少算一個檔、或加了 restore-keys，就會裝到舊 APK：測的是舊 code，還是綠的。
+  test("快取的 APK：key 是整個 android/ 的雜湊、沒有 restore-keys；沒命中才建", () => {
+    const step = /- name: Cache debug APK\n([\s\S]*?)\n\n/.exec(body)[1];
+    expect(step).toMatch(/path: android\/app\/build\/outputs\/apk\/debug\/app-debug\.apk/);
+    expect(step).toMatch(/key: android-debug-apk-\$\{\{ hashFiles\('android\/\*\*'\) \}\}-v\d+$/m);
+    expect(body).not.toMatch(/^\s*restore-keys:/m);
+    for (const name of ["Build debug APK (background)", "Wait for debug APK"]) {
+      const at = body.indexOf(`name: ${name}`);
+      expect(body.slice(at, at + 200), name).toMatch(/if: steps\.apk\.outputs\.cache-hit != 'true'/);
+    }
+  });
+  test("背景的 yarn install 在開模擬器前等完，exit code 原樣傳出", () => {
+    const bg = body.indexOf('echo $? > "$RUNNER_TEMP/deps/exit"');
+    const wait = body.indexOf('exit "$(cat "$RUNNER_TEMP/deps/exit")"');
+    expect(bg).toBeGreaterThan(-1);
+    expect(wait).toBeGreaterThan(bg);
+    expect(body.indexOf("android-emulator-runner@")).toBeGreaterThan(wait);
   });
 });

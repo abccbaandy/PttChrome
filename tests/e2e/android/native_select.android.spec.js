@@ -72,6 +72,12 @@ const openedUrl = async (device) => {
   await expect.poll(async () => (await log(device, 'action')).length, { timeout: 10000 }).toBeGreaterThan(0);
   return (await log(device, 'action')).pop().split(' ');
 };
+// 按了快速搜尋、外部瀏覽器到前景之後叫回 App（同一個 Activity，頁面還在）。
+async function backToApp({ device, activity, pkg }) {
+  await expect.poll(() => inFront(device), { timeout: 20000 }).toBe(CHROME);
+  await device.shell(`am start -n ${activity}`);
+  await expect.poll(() => inFront(device), { timeout: 15000 }).toBe(pkg);
+}
 const inFront = (device) => device.shell('dumpsys activity activities').then((b) => parseResumedPackage(String(b)));
 
 const selection = (page) =>
@@ -82,6 +88,12 @@ const selection = (page) =>
     const z = rs[rs.length - 1];
     return { text: String(s), right: z.right, bottom: z.bottom };
   });
+
+// 清掉選取（選字列跟著收）：下一段從「沒有選取」開始，讀到的字不會是上一段留下的。
+async function clearSelection(page) {
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await expect.poll(() => selection(page).then((s) => s.text)).toBe('');
+}
 
 // 畫面上 pattern 第一次出現的那個字（pattern 的第一個字）。先捲到中間（top：不捲），等位置不動了才回。
 async function charPoint(page, pattern, { within = '#mainContainer', region = 'body', scroll = true } = {}) {
@@ -209,119 +221,190 @@ test.describe('Android App：長按文章的字直接選字（真觸控）', () 
   test.use({ apkLocale: 'zh-TW' });
 
   // 好讀需要一屏＝cassette 的 24 列 ⇒ 縮螢幕高（同 mobile_chrome）。要在 App 啟動前。
-  test.beforeEach(async ({ android }) => {
+  // 整個 describe 只縮、只復原一次：每條之間尺寸一樣，不必每條都等 restoreScreenSize；而且模擬器整台消失的
+  // 現場都在換尺寸之後（issue #287），換得越少越好。afterAll 在 apk fixture 收掉 App 與 Chrome 之後才跑
+  // ⇒ 不會等一個前景還在吃 CPU 的 Chrome（每條復原時會等滿 60 秒）。
+  test.beforeAll(async ({ android }) => {
     await android.device.shell('wm size 1080x1400');
   });
-  test.afterEach(async ({ android }) => {
+  test.afterAll(async ({ android }) => {
     const { device } = android;
     await restoreScreenSize(device);
   });
 
-  test('長按不放直接拖出範圍，選字列有 Google，按了用外部瀏覽器查那段字；沒有我們的選單、沒有送鍵', async ({ apk }) => {
-    test.setTimeout(180000);
+  // 同一份文章、同一組設定的幾件事放在同一條（每開一次 App 要 8 秒左右）；哪一段壞了看 test.step。
+  test('內文：長按不放直接拖出範圍；系統分享與複製的字不帶補位空白；連結照舊開我們的選單；選一段按 Google 開外部瀏覽器；「選取文字」頁也有快速搜尋', async ({ apk }) => {
+    test.setTimeout(240000);
     const { device, page } = apk;
     await open(apk);
     // 文章最上面往下拖：網頁若還收得到觸控，就會變成下拉重整。
-    const top = await charPoint(page, '(?<=：黃仁勳)喊話增產成功', { scroll: false });
-    await longPress(apk, top, { x: 60, y: 150 });
-    await expect.poll(() => selection(page).then((s) => s.text.split('\n').length)).toBeGreaterThan(2);
-    expect(await page.evaluate(() => window.__did)).toContain('touchcancel');
-    await itemAt(device, GOOGLE);
-    expect(await page.evaluate(() => document.querySelectorAll('.pullRefreshIndicator.visible').length)).toBe(0);
-    await expectNothingElse(page);
+    const dragFromTop = async () =>
+      longPress(apk, await charPoint(page, '(?<=：黃仁勳)喊話增產成功', { scroll: false }), { x: 60, y: 150 });
 
-    // 系統的「複製」會發 copy 事件，每行後面的補位空白收乾淨。
-    const raw = (await selection(page)).text;
-    expect(raw).toMatch(/[ \u00a0]{4,}\n/);
-    await tapItem(device, '複製');
-    await expect.poll(() => page.evaluate(() => window.__copied || '')).toContain('原文標題');
-    const copied = await page.evaluate(() => window.__copied);
-    expect(copied).not.toMatch(/[ \u00a0]\n/);
-    expect(copied).toBe(raw.replace(/\u00a0/g, ' ').replace(/ +$/gm, ''));
+    await test.step('長按不放直接拖：選到好幾行，沒有下拉重整、沒有我們的選單、沒有送鍵', async () => {
+      await dragFromTop();
+      await expect.poll(() => selection(page).then((s) => s.text.split('\n').length)).toBeGreaterThan(2);
+      expect(await page.evaluate(() => window.__did)).toContain('touchcancel');
+      await itemAt(device, GOOGLE);
+      expect(await page.evaluate(() => document.querySelectorAll('.pullRefreshIndicator.visible').length)).toBe(0);
+      await expectNothingElse(page);
+    });
 
-    // 一行裡的一段。
-    await longPress(apk, await charPoint(page, '執行長黃仁勳'), { x: 120, y: 0 });
-    await expect.poll(() => selection(page).then((s) => s.text.length)).toBeGreaterThan(2);
-    const picked = norm((await selection(page)).text);
-    await itemAt(device, GOOGLE);
-    expect(await lastMenu(device)).toEqual(expect.arrayContaining(['複製', GOOGLE, '分享']));
-    await tapItem(device, GOOGLE);
-    expect(await openedUrl(device)).toEqual([
-      'google',
-      'https://www.google.com/search?q=' + encodeURIComponent(picked),
-    ]);
-    await expect.poll(() => inFront(device), { timeout: 20000 }).toBe(CHROME);
-    await expectNothingElse(page);
+    await test.step('系統的「分享」：分享出去的字一樣，每行後面不帶空白', async () => {
+      await itemAt(device, '分享');
+      const raw = (await selection(page)).text;
+      expect(raw).toMatch(/[ \u00a0]{4,}\n/);
+      await tapItem(device, '分享');
+      await expect.poll(async () => (await log(device, 'share')).length, { timeout: 15000 }).toBe(1);
+      const [shared] = await log(device, 'share');
+      expect(JSON.parse(shared)).toBe(raw.replace(/\u00a0/g, ' ').replace(/ +$/gm, ''));
+      // 收掉分享面板，回到 App。
+      await expect.poll(() => inFront(device), { timeout: 15000 }).not.toBe(apk.pkg);
+      await keyevent(device, 'KEYCODE_BACK');
+      await expect.poll(() => inFront(device), { timeout: 15000 }).toBe(apk.pkg);
+      await expectNoKeys(page);
+    });
+
+    await test.step('系統的「複製」會發 copy 事件，每行後面的補位空白收乾淨', async () => {
+      await dragFromTop();
+      await itemAt(device, '複製');
+      const raw = (await selection(page)).text;
+      expect(raw).toMatch(/[ \u00a0]{4,}\n/);
+      await tapItem(device, '複製');
+      await expect.poll(() => page.evaluate(() => window.__copied || '')).toContain('原文標題');
+      const copied = await page.evaluate(() => window.__copied);
+      expect(copied).not.toMatch(/[ \u00a0]\n/);
+      expect(copied).toBe(raw.replace(/\u00a0/g, ' ').replace(/ +$/gm, ''));
+    });
+
+    await test.step('連結的長按照舊開我們的選單、不留選取；「更多」沒有選取模式', async () => {
+      await longPress(apk, await charPoint(page, 'reurl\\.cc', { region: 'any' }));
+      await expect(page.locator(CONTEXT_SHEET)).toBeVisible();
+      expect((await selection(page)).text).toBe('');
+      await closeSheet(page);
+      expect(await selectModeListed(page)).toBe(false);
+    });
+
+    await test.step('一行裡的一段：選字列有 Google，按了用外部瀏覽器查那段字', async () => {
+      await longPress(apk, await charPoint(page, '執行長黃仁勳'), { x: 120, y: 0 });
+      await expect.poll(() => selection(page).then((s) => s.text.length)).toBeGreaterThan(2);
+      const picked = norm((await selection(page)).text);
+      await itemAt(device, GOOGLE);
+      expect(await lastMenu(device)).toEqual(expect.arrayContaining(['複製', GOOGLE, '分享']));
+      await tapItem(device, GOOGLE);
+      expect(await openedUrl(device)).toEqual([
+        'google',
+        'https://www.google.com/search?q=' + encodeURIComponent(picked),
+      ]);
+      await backToApp(apk);
+      await expectNothingElse(page);
+      await clearSelection(page);
+    });
+
+    await test.step('「更多」的「選取文字」頁：選字列也有快速搜尋', async () => {
+      await page.locator(byKey('__more')).click();
+      await page.locator(byKey('__selectText')).click();
+      await expect(page.locator('[data-select-text-body]')).toBeVisible();
+      await longPress(apk, await charPoint(page, '輝達執行長', { within: '[data-select-text-body]' }));
+      const picked = norm((await selection(page)).text);
+      expect(picked).not.toBe('');
+      await tapItem(device, GOOGLE);
+      expect((await openedUrl(device))[1]).toBe('https://www.google.com/search?q=' + encodeURIComponent(picked));
+    });
   });
 
-  test('系統的「分享」：跨行分享出去的字，每行後面不帶空白', async ({ apk }) => {
-    test.setTimeout(120000);
-    const { device, page } = apk;
-    await open(apk);
-    await longPress(apk, await charPoint(page, '(?<=：黃仁勳)喊話增產成功', { scroll: false }), { x: 60, y: 150 });
-    await itemAt(device, '分享');
-    const raw = (await selection(page)).text;
-    expect(raw).toMatch(/[ \u00a0]{4,}\n/);
-    await tapItem(device, '分享');
-    await expect.poll(async () => (await log(device, 'share')).length, { timeout: 15000 }).toBe(1);
-    const [shared] = await log(device, 'share');
-    expect(JSON.parse(shared)).toBe(raw.replace(/\u00a0/g, ' ').replace(/ +$/gm, ''));
-    // 收掉分享面板，回到 App。
-    await expect.poll(() => inFront(device), { timeout: 15000 }).not.toBe(apk.pkg);
-    await keyevent(device, 'KEYCODE_BACK');
-    await expect.poll(() => inFront(device), { timeout: 15000 }).toBe(apk.pkg);
-    await expectNoKeys(page);
-  });
-
-  test('推文的字也是長按選字，選字列多「這則推文」開那個人的選單；長按帳號那一行直接開選單', async ({ apk }) => {
-    test.setTimeout(180000);
+  test('推文：選字列多「這則推文」開那個人的選單；多個快速搜尋照設定順序排在「複製」後面，放不下的在「⋮」裡一樣會開；拖把手不開我們的選單；選到數字才有 pixiv', async ({ apk }) => {
+    test.setTimeout(240000);
     const { device, page } = apk;
     await open(apk, { quickSearchCustom: CUSTOM });
-    await longPress(apk, await charPoint(page, '拜託不要', { region: 'comment' }));
-    await expectCommentItem(device);
-    expect((await selection(page)).text).not.toBe('');
-    await expectNothingElse(page);
 
-    await tapItem(device, COMMENT);
-    await expect(sheetItem(page, 'addAuthorBlacklist')).toHaveAttribute('aria-label', /'sunbox'/);
-    await expect(sheetItem(page, 'copyComment')).toBeVisible();
-    expect((await selection(page)).text).toBe('');
-    // 選單在那一則旁邊，不蓋住它。
-    const gap = () =>
-      page.evaluate((sel) => {
-        const card = [...document.querySelectorAll('.commentCard')].find((c) => /拜託不要/.test(c.textContent));
-        const c = card.getBoundingClientRect();
-        const s = document.querySelector(sel).getBoundingClientRect();
-        return Math.round(Math.max(s.top - c.bottom, c.top - s.bottom));
-      }, CONTEXT_SHEET);
-    await expect.poll(gap).toBe(8); // sheet_placement.SHEET_ANCHOR_GAP_PX
-    await closeSheet(page);
+    await test.step('推文的字也是長按選字，「這則推文」開那個人的選單', async () => {
+      await longPress(apk, await charPoint(page, '拜託不要', { region: 'comment' }));
+      await expectCommentItem(device);
+      expect((await selection(page)).text).not.toBe('');
+      await expectNothingElse(page);
 
-    // 合併塊的第二則：複製的是那一則，不是第一則。
-    await longPress(apk, await charPoint(page, '如果需求有到', { region: 'comment' }));
-    await expectCommentItem(device);
-    await tapItem(device, COMMENT);
-    await expect(sheetItem(page, 'addAuthorBlacklist')).toHaveAttribute('aria-label', /'omanorboyo'/);
-    await expect(sheetItem(page, 'copyCommentAll')).toBeVisible();
-    await page.evaluate(() => {
-      const app = window.__app;
-      app.doCopy = (t) => ((window.__menuCopied = t), Promise.resolve(true));
+      await tapItem(device, COMMENT);
+      await expect(sheetItem(page, 'addAuthorBlacklist')).toHaveAttribute('aria-label', /'sunbox'/);
+      await expect(sheetItem(page, 'copyComment')).toBeVisible();
+      expect((await selection(page)).text).toBe('');
+      // 選單在那一則旁邊，不蓋住它。
+      const gap = () =>
+        page.evaluate((sel) => {
+          const card = [...document.querySelectorAll('.commentCard')].find((c) => /拜託不要/.test(c.textContent));
+          const c = card.getBoundingClientRect();
+          const s = document.querySelector(sel).getBoundingClientRect();
+          return Math.round(Math.max(s.top - c.bottom, c.top - s.bottom));
+        }, CONTEXT_SHEET);
+      await expect.poll(gap).toBe(8); // sheet_placement.SHEET_ANCHOR_GAP_PX
+      await closeSheet(page);
     });
-    await sheetItem(page, 'copyComment').click();
-    expect(await page.evaluate(() => window.__menuCopied)).toMatch(/^如果需求有到/);
-    await expect(page.locator(CONTEXT_SHEET)).toHaveCount(0);
 
-    // 帳號那一行。
-    await longPress(apk, await charPoint(page, 'sunbox', { region: 'commentHead' }));
-    await expect(sheetItem(page, 'addAuthorBlacklist')).toHaveAttribute('aria-label', /'sunbox'/);
-    expect((await selection(page)).text).toBe('');
-    await closeSheet(page);
+    await test.step('合併塊的第二則：複製的是那一則，不是第一則', async () => {
+      await longPress(apk, await charPoint(page, '如果需求有到', { region: 'comment' }));
+      await expectCommentItem(device);
+      await tapItem(device, COMMENT);
+      await expect(sheetItem(page, 'addAuthorBlacklist')).toHaveAttribute('aria-label', /'omanorboyo'/);
+      await expect(sheetItem(page, 'copyCommentAll')).toBeVisible();
+      await page.evaluate(() => {
+        const app = window.__app;
+        app.doCopy = (t) => ((window.__menuCopied = t), Promise.resolve(true));
+      });
+      await sheetItem(page, 'copyComment').click();
+      expect(await page.evaluate(() => window.__menuCopied)).toMatch(/^如果需求有到/);
+      await expect(page.locator(CONTEXT_SHEET)).toHaveCount(0);
+    });
 
-    // 選的是內文 ⇒ 沒有這一顆。
-    await longPress(apk, await charPoint(page, '輝達執行長'));
-    await itemAt(device, GOOGLE);
-    expect(await lastMenu(device)).not.toContain(COMMENT);
-    await expectNothingElse(page);
+    await test.step('長按帳號那一行直接開選單', async () => {
+      await longPress(apk, await charPoint(page, 'sunbox', { region: 'commentHead' }));
+      await expect(sheetItem(page, 'addAuthorBlacklist')).toHaveAttribute('aria-label', /'sunbox'/);
+      expect((await selection(page)).text).toBe('');
+      await closeSheet(page);
+    });
+
+    const names = [GOOGLE, ...CUSTOM.map((c) => c.name)];
+    const pt = await charPoint(page, '輝達執行長');
+    await test.step('選的是內文：沒有「這則推文」，快速搜尋照設定順序排在「複製」後面', async () => {
+      await longPress(apk, pt);
+      await itemAt(device, GOOGLE);
+      expect(await lastMenu(device)).not.toContain(COMMENT);
+      await expectNothingElse(page);
+      const menu = await lastMenu(device);
+      const from = menu.indexOf('複製') + 1;
+      expect(menu.slice(from, from + names.length)).toEqual(names);
+      expect(menu.length, '同一項出現兩次').toBe(new Set(menu).size);
+    });
+
+    await test.step('拖結尾把手：放開後系統補發一次不是觸控的 contextmenu，不可以變成我們的選單', async () => {
+      const before = await selection(page);
+      const origin = await webviewOrigin(device);
+      const a = toDevicePoint(origin, pt.dpr, { x: before.right + 4, y: before.bottom + 10 });
+      const b = toDevicePoint(origin, pt.dpr, { x: before.right + 90, y: before.bottom + 10 });
+      await device.shell(`input swipe ${a.x} ${a.y} ${b.x} ${b.y} 800`);
+      await expect.poll(() => selection(page).then((s) => s.text.length)).toBeGreaterThan(before.text.length);
+      await expectNothingElse(page);
+    });
+
+    await test.step('「⋮」：這一排放不下的那幾個（我們的在前、分享與全部選取在後），按了一樣會開', async () => {
+      await itemAt(device, '⋮');
+      const onBar = Object.keys(await shownItems(device));
+      const hidden = names.filter((n) => !onBar.includes(n));
+      expect(hidden.length, `選字列上看得到：${onBar.join('、')}`).toBeGreaterThan(0);
+      await tapItem(device, '⋮');
+      await itemAt(device, hidden[0]);
+      const picked = norm((await selection(page)).text);
+      await tapItem(device, hidden[0]);
+      const id = CUSTOM.find((c) => c.name === hidden[0]).id;
+      expect(await openedUrl(device)).toEqual([id, `https://${id}.example/?q=${encodeURIComponent(picked)}`]);
+      await backToApp(apk);
+    });
+
+    await test.step('只收數字的：選到數字才出現', async () => {
+      await longPress(apk, await charPoint(page, '2030(?=\\s至)'));
+      await expect.poll(() => selection(page).then((s) => s.text.trim())).toBe('2030');
+      await expect.poll(async () => (await lastMenu(device)).filter((x) => /pixiv/i.test(x)).length).toBe(2);
+      await expectNothingElse(page);
+    });
   });
 
   test('列表卡片長按 →「選取文字」選得到標題，選字列有快速搜尋；「更多」沒有選取模式', async ({ apk }) => {
@@ -364,70 +447,6 @@ test.describe('Android App：長按文章的字直接選字（真觸控）', () 
     await tapItem(device, GOOGLE);
     expect((await openedUrl(device))[1]).toBe('https://www.google.com/search?q=' + encodeURIComponent(picked));
     await expectNoKeys(page);
-  });
-
-  test('多個快速搜尋：照設定順序排在「複製」後面，放不下的在「⋮」裡，按了一樣會開；選到數字才有 pixiv；拖把手不開我們的選單', async ({ apk }) => {
-    test.setTimeout(180000);
-    const { device, page } = apk;
-    await open(apk, { quickSearchCustom: CUSTOM });
-    const pt = await charPoint(page, '輝達執行長');
-    await longPress(apk, pt);
-    await itemAt(device, GOOGLE);
-    const names = [GOOGLE, ...CUSTOM.map((c) => c.name)];
-    const menu = await lastMenu(device);
-    const from = menu.indexOf('複製') + 1;
-    expect(menu.slice(from, from + names.length)).toEqual(names);
-    expect(menu.length, '同一項出現兩次').toBe(new Set(menu).size);
-
-    // 拖結尾把手：放開後系統補發一次不是觸控的 contextmenu，不可以變成我們的選單。
-    const before = await selection(page);
-    const origin = await webviewOrigin(device);
-    const a = toDevicePoint(origin, pt.dpr, { x: before.right + 4, y: before.bottom + 10 });
-    const b = toDevicePoint(origin, pt.dpr, { x: before.right + 90, y: before.bottom + 10 });
-    await device.shell(`input swipe ${a.x} ${a.y} ${b.x} ${b.y} 800`);
-    await expect.poll(() => selection(page).then((s) => s.text.length)).toBeGreaterThan(before.text.length);
-    await expectNothingElse(page);
-
-    // 「⋮」：這一排放不下的那幾個（我們的在前、分享與全部選取在後）。
-    await itemAt(device, '⋮');
-    const onBar = Object.keys(await shownItems(device));
-    const hidden = names.filter((n) => !onBar.includes(n));
-    expect(hidden.length, `選字列上看得到：${onBar.join('、')}`).toBeGreaterThan(0);
-    await tapItem(device, '⋮');
-    await itemAt(device, hidden[0]);
-    const picked = norm((await selection(page)).text);
-    await tapItem(device, hidden[0]);
-    const id = CUSTOM.find((c) => c.name === hidden[0]).id;
-    expect(await openedUrl(device)).toEqual([id, `https://${id}.example/?q=${encodeURIComponent(picked)}`]);
-    await expect.poll(() => inFront(device), { timeout: 20000 }).toBe(CHROME);
-
-    // 只收數字的：選到數字才出現。
-    await device.shell(`am start -n ${apk.activity}`);
-    await expect.poll(() => inFront(device), { timeout: 15000 }).toBe(apk.pkg);
-    await longPress(apk, await charPoint(page, '2030(?=\\s至)'));
-    await expect.poll(() => selection(page).then((s) => s.text.trim())).toBe('2030');
-    await expect.poll(async () => (await lastMenu(device)).filter((x) => /pixiv/i.test(x)).length).toBe(2);
-    await expectNothingElse(page);
-  });
-
-  test('連結的長按照舊開我們的選單；「更多」沒有選取模式，「選取文字」頁的選字列也有快速搜尋', async ({ apk }) => {
-    test.setTimeout(180000);
-    const { device, page } = apk;
-    await open(apk);
-    await longPress(apk, await charPoint(page, 'reurl\\.cc', { region: 'any' }));
-    await expect(page.locator(CONTEXT_SHEET)).toBeVisible();
-    expect((await selection(page)).text).toBe('');
-    await closeSheet(page);
-    expect(await selectModeListed(page)).toBe(false);
-
-    await page.locator(byKey('__more')).click();
-    await page.locator(byKey('__selectText')).click();
-    await expect(page.locator('[data-select-text-body]')).toBeVisible();
-    await longPress(apk, await charPoint(page, '輝達執行長', { within: '[data-select-text-body]' }));
-    const picked = norm((await selection(page)).text);
-    expect(picked).not.toBe('');
-    await tapItem(device, GOOGLE);
-    expect((await openedUrl(device))[1]).toBe('https://www.google.com/search?q=' + encodeURIComponent(picked));
   });
 
   test('開關關掉 ⇒ 長按內文、推文照舊開我們的選單、不留選取；「更多」的選取模式又回來，開了可以選字', async ({ apk }) => {
