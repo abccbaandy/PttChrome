@@ -11,18 +11,32 @@ SITE=${PTT_TEST_HOME:-/tmp/ptt-test-site}
 LOG=${PTT_TEST_LOG:-/tmp/ptt-test-site-build.log}
 step() { echo "== $(date +%T) $1"; }
 # 站台指令一律限時：某個服務沒起來時會一直等，要在這裡停下來講是哪一個。
+# 參數用 UTF-8 寫，進到子行程才轉 Big5（runner 的 timeout 不收非 UTF-8 的參數）。
 # 輸出進檔案再印：服務會留在背景，直接接著這支的輸出會讓呼叫端等不到結束。
 run() {
   echo "  $1 $2"
-  timeout 60 "$@" >run.out 2>&1 </dev/null || { rc=$?; cat run.out; fail "$1 $2 失敗（$rc）"; }
-  cat run.out
+  # shellcheck disable=SC2016
+  timeout 60 sh -c '
+    n=$#
+    while [ "$n" -gt 0 ]; do
+      a=$(printf %s "$1" | iconv -f UTF-8 -t BIG5)
+      shift
+      set -- "$@" "$a"
+      n=$((n - 1))
+    done
+    exec "$@"' sh "$@" >run.out 2>&1 </dev/null || {
+    rc=$?
+    iconv -f BIG5 -t UTF-8 -c run.out >&2
+    echo "start.sh: $1 $2 失敗（$rc）" >&2
+    exit 1
+  }
+  iconv -f BIG5 -t UTF-8 -c run.out
 }
 fail() {
   echo "start.sh: $1" >&2
   tail -80 "$LOG" >&2 || true
   exit 1
 }
-b5() { printf '%s' "$1" | iconv -f UTF-8 -t BIG5; }
 
 # 只清自己建的站（有標記檔才算），不碰指錯的目錄。
 if [ -e "$SITE" ]; then
@@ -89,17 +103,17 @@ run bin/shmctl init
 run bin/nest.ctl import-boards
 
 step "種子資料"
-run bin/ptt_test_seed user e2ealice "$PTT_TEST_PASS" "$(b5 愛麗絲)"
-run bin/ptt_test_seed user e2ebob "$PTT_TEST_PASS" "$(b5 鮑伯)"
-run bin/ptt_test_seed board Test "$(b5 測試)" "$(b5 測試專用看板)"
-run bin/ptt_test_seed board Score "$(b5 測試)" "$(b5 開放評分的看板)" score
+run bin/ptt_test_seed user e2ealice "$PTT_TEST_PASS" "愛麗絲"
+run bin/ptt_test_seed user e2ebob "$PTT_TEST_PASS" "鮑伯"
+run bin/ptt_test_seed board Test "測試" "測試專用看板"
+run bin/ptt_test_seed board Score "測試" "開放評分的看板" score
 for i in 1 2 3; do
   title="[測試] 第 $i 篇文章"
   {
     printf '作者: e2ebob (鮑伯) 看板: Test\n標題: %s\n時間: %s\n\n' "$title" "$(LC_ALL=C date '+%a %b %e %T %Y')"
     printf '這是第 %s 篇測試文章的內文。\n\n--\n' "$i"
   } | iconv -f UTF-8 -t BIG5 >"post.$i"
-  run bin/post Test "$(b5 "$title")" e2ebob "post.$i"
+  run bin/post Test "$title" e2ebob "post.$i"
 done
 
 step "開站"

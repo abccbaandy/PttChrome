@@ -31,7 +31,8 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 
 ## 什麼時候跑
 
-- 改到這套檔案的 PR、每天一次（upstream 改了留言協定要在使用者遇到前知道）、手動 dispatch。
+- 改到這套檔案的 PR、每天一次（upstream 改了留言協定要在使用者遇到前知道，紅了開 issue「PTT 測試站檢查失敗」）、
+  手動 dispatch。
 - **不加進每個 PR**：編 upstream 整站要三分多鐘，一般 PR 用不到。有 paths 過濾 ⇒ 不可加進 dev 的 required checks。
 - 失敗時截圖以 base64 印在 log（`SHOT <檔名> <base64>`），雲端 session 讀得到 log、下載不到 artifact。
 
@@ -41,6 +42,7 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 |---|---|
 | 種子程式編不過，訊息說 UTF-8 在 Big5 原始碼裡 | upstream 的 `mk/clang_src.py` 只收 Big5 的 `.c` ⇒ `start.sh` 先用 iconv 轉 |
 | 開站停在 `shmctl init`，最後一行是 notify.svc listening | `shmctl init` 逐一等每個服務返回，upstream 的 `notify.svc` 卻留在前景 ⇒ `start.sh` 包一層放到背景。同類問題看「站台指令一律限時」印出的是哪一個 |
+| `invalid UTF-8 was detected in one or more arguments` | runner 的 `timeout` 只收 UTF-8 參數，站台工具要 Big5 ⇒ `start.sh` 的 `run` 進到子行程才轉 |
 
 ## 加一個情境
 

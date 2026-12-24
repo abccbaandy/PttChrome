@@ -254,6 +254,13 @@ describe("isProjectRun / projectRuns", () => {
     expect(isProjectRun({ ...screens, event: "pull_request" })).toBe(true);
   });
 
+  test("測試站：schedule／dispatch 不算（紅了另開 issue），PR 觸發的算", () => {
+    const site = { ...deploy, name: "PTT Test Site", event: "schedule", path: ".github/workflows/ptt-test-site.yml" };
+    expect(isProjectRun(site)).toBe(false);
+    expect(isProjectRun({ ...site, event: "workflow_dispatch" })).toBe(false);
+    expect(isProjectRun({ ...site, event: "pull_request" })).toBe(true);
+  });
+
   test("side run 連結論都不進（REGRESSION：舊版只從 isProjectRun 排除，結論仍看全部 run ⇒ 同 sha 的 nightly 紅會讓 push 判紅）", () => {
     const hunt = { ...deploy, event: "schedule", path: ".github/workflows/flaky-hunt.yml" };
     const screens = { ...deploy, event: "workflow_dispatch", path: ".github/workflows/ptt-src-screens.yml" };
