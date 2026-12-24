@@ -8,8 +8,10 @@ const { autoLoginBoot, gotoBoard, sendKey, waitScreenIdle, waitEasyReadingComple
 const { judgeClick, looksClickable } = require('../helpers/walk_rules');
 
 // 一段的時間上限：到了就停在下一個畫面之前，走到的照樣判。分兩段，看板那段走不完也不會擠掉選單。
-const BUDGET_MS = 8 * 60 * 1000;
-const PARTS = { 看板: 25, 選單: 12 }; // 至少要走到幾個畫面
+const PARTS = {
+  看板: { minutes: 11, atLeast: 25 }, // atLeast：至少要走到幾個畫面
+  選單: { minutes: 6, atLeast: 25 },
+};
 // 一個畫面裡，看起來能點的最多點幾種（點完要重新走進來）。
 const CLICKS_PER_SCREEN = 3;
 // 格點：橫的五處、直的十列（80×24 的格子中心）。
@@ -43,7 +45,8 @@ const sig = (s) => s.rows.join('\n') + s.cursor;
 const inEditor = (s) => /^ *編輯文章/.test(s.rows[23]);
 const mainMenu = (s) => s.rows[0].includes('主功能表');
 
-for (const [part, atLeast] of Object.entries(PARTS)) test(`走遍每個畫面（${part}）：不偷送鍵、能點的有反應、不替你回答`, async ({ page }) => {
+for (const [part, { minutes, atLeast }] of Object.entries(PARTS)) test(`走遍每個畫面（${part}）：不偷送鍵、能點的有反應、不替你回答`, async ({ page }) => {
+  const BUDGET_MS = minutes * 60 * 1000;
   test.setTimeout(BUDGET_MS + 180000);
   const startedAt = Date.now();
   const timeUp = () => Date.now() - startedAt > BUDGET_MS;
@@ -107,7 +110,7 @@ for (const [part, atLeast] of Object.entries(PARTS)) test(`走遍每個畫面（
         await press('Enter');
         continue;
       }
-      await press(s.question != null ? 'Control+c' : i % 4 === 3 ? 'Space' : 'ArrowLeft');
+      await press(s.question != null ? 'Control+c' : i % 4 === 3 ? 'Space' : i === 6 ? 'Enter' : 'ArrowLeft');
     }
     console.log('### 回不到主功能表，重新連線\n' + (await snapshot(page)).rows.join('\n'));
     await boot();
@@ -215,7 +218,7 @@ for (const [part, atLeast] of Object.entries(PARTS)) test(`走遍每個畫面（
     s.rows
       .map((t) => /^[ >●]*\(([A-Z0-9])\)(\S+)/.exec(t.trim()))
       .filter(Boolean)
-      .map((m) => [m[1], m[2]]);
+      .map((m) => [m[1], `(${m[1]})${m[2]}`]);
   // 主功能表的一項（再往下一層的一項）。
   const menu = async (k, sk) => {
     await home();
