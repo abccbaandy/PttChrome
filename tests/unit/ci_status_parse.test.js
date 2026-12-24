@@ -265,6 +265,7 @@ describe("isProjectRun / projectRuns", () => {
     const hunt = { ...deploy, event: "schedule", path: ".github/workflows/flaky-hunt.yml" };
     const screens = { ...deploy, event: "workflow_dispatch", path: ".github/workflows/ptt-src-screens.yml" };
     expect(isSideRun(hunt)).toBe(true);
+    expect(isSideRun({ ...hunt, name: "Unit Coverage", path: ".github/workflows/unit-coverage.yml" })).toBe(true);
     expect(isSideRun(screens)).toBe(true);
     expect(isSideRun({ ...screens, event: "pull_request" })).toBe(false);
     expect(isSideRun(deploy)).toBe(false);

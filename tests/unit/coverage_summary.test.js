@@ -1,6 +1,6 @@
-// CI 的 unit coverage 契約：test-unit job 跑 coverage 版、把摘要寫進 Job Summary、上傳報告，
-// 而且 coverage 只供觀察，不准讓 CI 變紅（不設門檻、摘要／上傳步驟不會失敗）。
-// 平常的 `yarn test:unit` 不開 coverage（不拖慢本機）。說明見 docs/ci-troubleshooting.md「unit coverage」。
+// CI 的 unit coverage 契約：每天的 unit-coverage.yml 跑 coverage 版、把摘要寫進 Job Summary、上傳報告；
+// 擋合併的 test-unit 不開 coverage（插樁讓它多五成以上），coverage 只供觀察、不設門檻。
+// 平常的 `yarn test:unit` 也不開（不拖慢本機）。說明見 docs/ci-troubleshooting.md「unit coverage」。
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -9,14 +9,10 @@ import { formatCoverageSummary, METRICS } from "../../scripts/coverage-summary.m
 const ROOT = path.join(__dirname, "..", "..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
 const YAML = read(".github/workflows/test.yml");
+const COVERAGE_YAML = read(".github/workflows/unit-coverage.yml");
 const PKG = JSON.parse(read("package.json"));
 const VITEST_CONFIG = read("vitest.config.mjs");
 
-// 取 test-unit job 的內容（頂層 job 是 2 空格縮排的 `<name>:`）。
-const unitJob = () => {
-  const m = /^ {2}test-unit:\s*$([\s\S]*?)(?=^ {2}[A-Za-z][\w-]*:\s*$)/m.exec(YAML);
-  return m ? m[1] : "";
-};
 // 取某個 step（`- name: X` 起到下一個 `- ` step 前）。
 const step = (body, name) => {
   const re = new RegExp(`^ {6}- name: ${name}\\s*$([\\s\\S]*?)(?=^ {6}- |(?![\\s\\S]))`, "m");
@@ -39,9 +35,17 @@ describe("CI unit coverage", () => {
     expect(PKG.devDependencies["@vitest/coverage-v8"]).toBe(PKG.devDependencies.vitest);
   });
 
-  test("test-unit job 跑 coverage 版，摘要與上傳步驟 always 且不會讓 job 紅", () => {
-    const job = unitJob();
-    expect(job).toMatch(/^\s*yarn test:unit:coverage\s*$/m);
+  test("擋合併的 test.yml 不開 coverage", () => {
+    expect(YAML).not.toMatch(/test:unit:coverage|--coverage/);
+  });
+
+  test("unit-coverage.yml：定時跑（不跟 push／PR 綁），摘要與上傳步驟 always 且不會讓 job 紅", () => {
+    const on = /^on:\n([\s\S]*?)^\S/m.exec(COVERAGE_YAML)[1];
+    expect(on).toMatch(/^ {2}schedule:/m);
+    expect(on).not.toMatch(/^ {2}(push|pull_request)/m);
+    const job = COVERAGE_YAML.slice(COVERAGE_YAML.indexOf("  unit-coverage:"));
+    expect(job).toMatch(/run: yarn test:unit:coverage\s*$/m);
+    expect(job).toMatch(/image: mcr\.microsoft\.com\/playwright:v\$\{\{ needs\.playwright-version\.outputs\.version \}\}-noble/);
 
     const summary = step(job, "Coverage summary");
     expect(summary).not.toBeNull();

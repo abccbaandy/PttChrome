@@ -87,7 +87,7 @@ export default defineConfig({
           // API server 預設 port 63315，被佔用會自動往下找，多 session 並行不衝突。
           name: 'unit-browser',
           include: browserFiles,
-          setupFiles: ['tests/unit/setup.js'],
+          setupFiles: ['tests/unit/setup.js', 'tests/unit/setup_browser.js'],
           browser: {
             enabled: true,
             // 介面語系一律中文，比照 e2e（理由見 tests/e2e/e2e_locale.js）。

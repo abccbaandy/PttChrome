@@ -259,16 +259,18 @@ describe("錨點覆蓋度（索引裡每一項都跳得到）", () => {
 
   // 終端機大小的兩種模式是互斥的渲染分支：fixed-term-size 出欄／列數，
   // fixed-font-size 出字級。兩種都跑一次取聯集，才涵蓋得到全部欄位。
-  const anchorsInTab = (tab, prefs) => {
-    const { unmount } = openModal(prefs);
+  const goTo = (tab) =>
     fireEvent.click(
       screen.getByRole("tab", { name: i18n(TAB_LABEL_KEY[tab]) }),
     );
-    const found = new Set(
-      [...document.querySelectorAll("[data-pref-anchor]")].map((el) =>
-        el.getAttribute("data-pref-anchor"),
-      ),
+  const anchorsNow = () =>
+    [...document.querySelectorAll("[data-pref-anchor]")].map((el) =>
+      el.getAttribute("data-pref-anchor"),
     );
+  const anchorsInTab = (tab, prefs) => {
+    const { unmount } = openModal(prefs);
+    goTo(tab);
+    const found = new Set(anchorsNow());
     unmount();
     return found;
   };
@@ -283,18 +285,27 @@ describe("錨點覆蓋度（索引裡每一項都跳得到）", () => {
     }
   };
 
-  Object.entries(byTab).forEach(([tab, items]) => {
-    test(`「${tab}」分頁的 ${items.length} 個錨點都在 DOM 裡`, () => {
-      const found = new Set([
-        ...anchorsInTab(tab, { termSizeMode: "fixed-term-size" }),
-        ...anchorsInTab(tab, { termSizeMode: "fixed-font-size" }),
-        ...(items.some((it) => it.appOnly)
-          ? anchorsInApp(tab, { termSizeMode: "fixed-term-size" })
-          : []),
-      ]);
-      const missing = items.filter((it) => !found.has(it.key)).map((it) => it.key);
-      expect(`${tab} 缺錨點: ${missing.join(", ")}`).toBe(`${tab} 缺錨點: `);
-    });
+  // 開一次設定頁要好幾百毫秒 ⇒ 每組設定只開一次，一個分頁一個分頁點過去；切到那一頁的當下收。
+  test("每個分頁的錨點都在 DOM 裡", () => {
+    const found = Object.fromEntries(Object.keys(byTab).map((tab) => [tab, new Set()]));
+    const collect = (tabs, prefs) => {
+      const { unmount } = openModal(prefs);
+      for (const tab of tabs) {
+        goTo(tab);
+        anchorsNow().forEach((k) => found[tab].add(k));
+      }
+      unmount();
+    };
+    collect(Object.keys(byTab), { termSizeMode: "fixed-term-size" });
+    collect(Object.keys(byTab), { termSizeMode: "fixed-font-size" });
+    for (const [tab, items] of Object.entries(byTab)) {
+      if (items.some((it) => it.appOnly))
+        anchorsInApp(tab, { termSizeMode: "fixed-term-size" }).forEach((k) => found[tab].add(k));
+    }
+    const missing = Object.entries(byTab).flatMap(([tab, items]) =>
+      items.filter((it) => !found[tab].has(it.key)).map((it) => `${tab}：${it.key}`),
+    );
+    expect(missing).toEqual([]);
   });
 
   // 只對 Android App 有用的格子（行動網路省流量開圖）：網頁版設定頁、搜尋框都不出現；App 裡照舊。

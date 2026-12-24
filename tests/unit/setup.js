@@ -1,9 +1,8 @@
 // unit 與 unit-browser 兩個 project 共用（vitest.config.mjs）。
 // DOM 測試跑在真 Chromium（unit-browser），scrollIntoView／document.fonts 這類 API 都是真的，
 // 不需要補；jsdom 時代的補丁已移除。
-// jest-dom adds DOM matchers; testing-library sets IS_REACT_ACT_ENVIRONMENT and
-// wraps render in act() itself, so no global React or test-renderer shim is needed.
-import "@testing-library/jest-dom";
+// 每個測試檔都會重新載入這一支，node 那幾百個檔也算 ⇒ 只放兩邊都要的；只有 DOM 測試用得到的
+// （jest-dom）在 setup_browser.js。
 // 英文語系在正式版是開站前 await 的 lazy chunk（src/js/i18n.js 檔頭）；測試裡
 // setupI18n() 是同步呼叫，所以先註冊好。
 import { registerLocale, setupI18n } from "../../src/js/i18n";

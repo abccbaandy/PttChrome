@@ -9,10 +9,17 @@ jobs:
   # 五個測試 job 平行跑。不含 live e2e：連真實 PTT、guest 名額常滿會 fast-fail，不適合當 gate。
   # 跑在 Playwright image 裡：unit-browser project（Vitest Browser Mode）要真 Chromium，
   # 理由同下方 e2e job（不跑 playwright install）。
-  test-unit:
+  # 兩個 vitest project 各一個 job：都是吃 CPU 的，擠在同一台要 170～230 秒，分開後各約 110～165 秒
+  #（docs/ci-troubleshooting.md「CI 耗時」）。漏一格＝那個 project 靜默不跑（守護 ci_playwright_container.test.js）。
+  test-unit-project:
     needs: playwright-version
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      # 同 offline shard：一格紅不砍另一格。
+      fail-fast: false
+      matrix:
+        project: [unit, unit-browser]
     container:
       image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
       options: --user 1001 --ipc=host
@@ -44,33 +51,28 @@ jobs:
 
       # oxlint 只開抓真錯的規則（.oxlintrc.json，docs/build-modernization.md「lint」）；整個 repo 幾秒跑完。
       - name: Lint
+        if: matrix.project == 'unit'
         run: yarn lint
 
       # 只檢查檔頭寫了 // @ts-check 的模組（tsconfig.check.json，docs/build-modernization.md「型別檢查」）。
       - name: Typecheck
+        if: matrix.project == 'unit'
         run: yarn typecheck
 
-      # 跑 coverage 版（v8，unit＋unit-browser 合併）。只供觀察、不設門檻：摘要與上傳都
-      # if: always() 且不會失敗，coverage 不准讓 CI 變紅（docs/ci-troubleshooting.md「unit coverage」）。
-      # 守護 tests/unit/coverage_summary.test.js。
-      - name: Unit tests
+      # 不開 coverage：插樁讓這一步多五成以上，而這個 job 擋合併。coverage 每天在 unit-coverage.yml 跑一次
+      #（docs/ci-troubleshooting.md「unit coverage」）。守護 tests/unit/coverage_summary.test.js。
+      - name: Unit tests (${{ matrix.project }})
         run: |
-          yarn test:unit:coverage
+          yarn vitest run --project ${{ matrix.project }}
 
-      - name: Coverage summary
-        if: always()
-        continue-on-error: true
-        run: node scripts/coverage-summary.mjs coverage/coverage-summary.json
-
-      - name: Upload coverage report
-        if: always()
-        continue-on-error: true
-        uses: actions/upload-artifact@v7
-        with:
-          name: unit-coverage-attempt-${{ github.run_attempt }}
-          path: coverage/
-          if-no-files-found: ignore
-          retention-days: 14
+  # required check 綁的是 `test / test-unit`：同 test-e2e-offline 的收斂 job（always()，
+  # 上游紅或被取消時這裡要紅，skipped 對 required check 等於通過）。
+  test-unit:
+    needs: test-unit-project
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test-unit-project.result }}" = success
 
   test-integration:
     runs-on: ubuntu-latest
