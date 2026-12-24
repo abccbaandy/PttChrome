@@ -64,7 +64,7 @@ CI 紅但與被測 code 無關見 `docs/ci-troubleshooting.md`。
   `[android] launchBrowser／openScreen` 的秒數。
 - 已做的加速：e2e 開站用打包版（`PTTCHROME_E2E_BUNDLE=1` 保留探針的 build＋vite preview，`E2E_SERVER=bundle`；
   dev server 的未打包模組是每條開站的大宗，#346、#347、#350）；android 的 APK 背景建跟系統映像還原重疊（#353）；
-  android 模擬器 e2e 拆三片（#372、#373）。unit 的大宗是 `pref_modal_*`（PrefModal 整份 re-render）。
+  android 模擬器 e2e 分片（各開一台，片數見 `docs/android-e2e.md`「CI」）。unit 的大宗是 `pref_modal_*`（PrefModal 整份 re-render）。
 - 沒有 `/dev/kvm` 的環境跑不了 `yarn test:e2e:android`：android 的對照實驗用 Flaky Hunt dispatch
   （`suite=android`、`repeat=5`，ref 可以是 PR 分支），`grep` 吃 JS regex，排除測試用負向前瞻
   `^(?!.*(標題片段A|B))`；一次約 20 分鐘。

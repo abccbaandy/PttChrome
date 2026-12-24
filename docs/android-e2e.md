@@ -35,7 +35,7 @@
 | `scripts/android-shards.mjs` | `--shard=N/M` 照時間分片（每條估幾秒的表） |
 | `scripts/run-android-e2e.mjs` | `yarn test:e2e:android`：找／建 AVD、開機、跑、分類 exit 0/1/2、自己開的自己關 |
 | `scripts/android-e2e-needed.mjs` | `--if-changed[=base]` 的檔案名單（預設 base `origin/dev`） |
-| `.github/workflows/test.yml` job `test-e2e-android-shard`（三片）＋收斂 job `test-e2e-android` | CI：每次都跑，emulator-runner 開機＋`--no-boot --shard=N/3` |
+| `.github/workflows/test.yml` job `test-e2e-android-shard`（四片）＋收斂 job `test-e2e-android` | CI：每次都跑，emulator-runner 開機＋`--no-boot --shard=N/4` |
 | 守護 | `tests/unit/android_e2e.test.js`、`tests/unit/e2e_offline_no_network.test.js`「android e2e：OS 層斷網」 |
 
 ## 跑法
@@ -108,7 +108,7 @@ API 35 google_apis（Chrome 124，GPU 不當）試過、**棄用**：
 
 ## CI（`test.yml` job `test-e2e-android-shard`）
 
-拆三片、各開一台模擬器。這個 job 是整輪 CI 的牆鐘，每片 4～5 分：固定成本約 2 分多（系統映像還原 15～35s、SDK 安裝 ~16s、
+拆四片、各開一台模擬器。這個 job 是整輪 CI 的牆鐘，每片約 4 分：固定成本約 2 分多（系統映像還原 15～35s、SDK 安裝 ~16s、
 開機 ~45s、等系統穩定 15～25s），其餘是測試本身。
 - **分片照時間、不照檔案**（`scripts/android-shards.mjs`）：一條從 9 秒到一分多都有，照檔案或條數切會有一片特別久，而 CI 等的是最慢那片。
   要跑哪些由 `playwright --list` 決定，表只給秒數 ⇒ 新測試沒填也不會漏跑，只是不平均；最慢與最快的片差超過一分鐘就更新表。
@@ -116,7 +116,7 @@ API 35 google_apis（Chrome 124，GPU 不當）試過、**棄用**：
 - **加測試前先想能不能併**：開一次 App／Chrome 固定 7～9 秒。同一份 cassette、同一組設定的幾件事放同一條、用 `test.step` 分段
   （CI log 印每段幾秒）；下一段不可以讀到上一段留下的選取或選字列。純判斷（哪一則推文、哪些項目進清單）放 unit。
 - **要縮螢幕的 describe 用 `beforeAll`／`afterAll` 各換一次**，不要每條換：換尺寸後的等待（踩坑表 issue #287）不能省，能省的是次數；
-  換得越少，模擬器整台消失的機會也越低。這種檔要列進 `KEEP_TOGETHER`，不然每片各換一次。
+  換得越少，模擬器整台消失的機會也越低。這種檔要列進 `KEEP_TOGETHER`，不然每片各換一次（整份超過 `GROUP_SECONDS` 秒才切成幾段）。
 - **收尾等 CPU 閒之前，前景不可以還是外部連結開起來的 Chrome**：CI 上量到 Chrome 在前景時閒置率停在 43～60%
   ⇒ `restoreScreenSize` 常常等滿 60 秒才「逾時照跑」。`afterAll` 在 `apk` fixture 收掉 Chrome 之後才跑，沒有這個問題；`afterEach` 會。
 required check 綁的是收斂 job `test-e2e-android`（always()，同 `test-e2e-offline`）。flaky-hunt 的 android-repeat 仍是單片。

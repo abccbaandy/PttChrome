@@ -11,7 +11,7 @@ import config from "../../playwright.config.js";
 import androidEnv from "../e2e/android/android_env.js";
 import { ANDROID_E2E_GLOBS, globToRegExp, matchAndroidE2e } from "../../scripts/android-e2e-needed.mjs";
 import { apkBuildPlan, classifyReport, parseArgs } from "../../scripts/run-android-e2e.mjs";
-import { assignShards, KEEP_TOGETHER, listedTests, secondsOf, TEST_SECONDS } from "../../scripts/android-shards.mjs";
+import { assignShards, GROUP_SECONDS, KEEP_TOGETHER, listedTests, secondsOf, TEST_SECONDS } from "../../scripts/android-shards.mjs";
 
 const { ENV_ERROR_TAG, pickEmulatorSerial, toDevicePoint, parseAdbDevices } = androidEnv;
 const ROOT = path.resolve(__dirname, "../..");
@@ -264,16 +264,17 @@ describe("分片照時間分", () => {
       expect([...all].sort()).toEqual([...new Set(tests.map((t) => `${t.file}:${t.line}`))].sort());
     }
   });
-  test("三片差不多重；跟清單順序無關（各片在不同機器上各算一次）", () => {
-    const shards = assignShards(tests, 3);
+  test("四片差不多重；跟清單順序無關（各片在不同機器上各算一次）", () => {
+    const shards = assignShards(tests, 4);
     const seconds = shards.map((s) => s.seconds);
     expect(Math.max(...seconds) - Math.min(...seconds)).toBeLessThanOrEqual(25);
-    expect(assignShards([...tests].reverse(), 3)).toEqual(shards);
+    expect(assignShards([...tests].reverse(), 4)).toEqual(shards);
   });
-  test("縮一次螢幕跑完整個檔的 spec 留在同一片", () => {
+  test("縮一次螢幕跑完整個檔的 spec 盡量留在同一片：只切成 GROUP_SECONDS 放不下的那幾段", () => {
     for (const f of KEEP_TOGETHER) {
-      const holding = assignShards(tests, 3).filter((s) => s.targets.some((t) => t.includes(`/${f}.android`)));
-      expect(holding, f).toHaveLength(1);
+      const total = TEST_SECONDS.filter(([file]) => file === f).reduce((n, [, , s]) => n + s, 0);
+      const holding = assignShards(tests, 4).filter((s) => s.targets.some((t) => t.includes(`/${f}.android`)));
+      expect(holding.length, f).toBeLessThanOrEqual(Math.ceil(total / GROUP_SECONDS));
     }
   });
   test("listedTests：讀 playwright --list 的 JSON（巢狀 suite）", () => {
