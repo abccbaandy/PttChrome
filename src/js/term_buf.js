@@ -1655,7 +1655,7 @@ TermBuf.prototype = {
   // 或評分選單（bbs.c#vote_post_prompt 的 vkey：⏎／空白＝推，方向鍵只是收掉選單、剩下的鍵落在列表上），
   // 或 chat.c 的聊天畫面（輸入欄沒有反白；點列送的 ↑⏎ 會把輸入歷史送給對方），
   // 或舊版一對一水球名單（wmsg.c#ofo_my_write 的 vkey：↑↓ 換人，其他鍵開始寫訊息給那個人），
-  // 或多行文字區（vtuikit.c#vtextarea，新留言系統的留言、檢舉理由、投票意見…：游標停在已打文字後面的普通空白；↑↓← 在草稿裡移動、⏎ 換行）。
+  // 或多行文字區（vtuikit.c#vtextarea，新留言系統的留言、檢舉理由、投票意見…：游標可能停在反白的字上，也可能是字後面的普通空白；↑↓← 在草稿裡移動、⏎ 換行）。
   // 或底列指令列（psb.c#cmd_footer_select：Ctrl-Z「快速切換」、Q「文章資訊」；沒綁的鍵＝取消並丟掉 ⇒ 點列送的第一個方向鍵被吃掉）。
   // 或「任何鍵都等於同意」的提問（screen_dismiss.isAnyKeyAgreesScreen：站外信「確定要寄出嗎? (Y/N) [Y]」，← 也會寄出）。
   // 這幾種畫面上方都是殘影、pageState 也黏在原畫面 ⇒ 滑鼠點列／游標底色／功能鍵都不該
@@ -1671,8 +1671,12 @@ TermBuf.prototype = {
   // 哪一種的呼叫端（footer_keys.functionKeyRows：選單自己那一列的選項是真的，要留著）用它，
   // 不要各自再列一次。
   promptKind: function() {
-    if (this.isCursorOnInputField()) return 'input';
     var last = this.getRowText(this.rows - 1, 0, this.cols);
+    if (this.isCursorOnInputField()) {
+      // 多行文字區的字也是反白的（vtuikit.c#vta_draw 用同一個 VCLR_INPUT_FIELD）：還沒打字、或游標移進
+      // 已打的字裡，游標那格都跟輸入欄一樣。底列的「確定要送出嗎?／要放棄嗎？」才是輸入欄。
+      return this.cur_y < this.rows - 1 && this._isTextArea(last) ? 'textArea' : 'input';
+    }
     // 聊天室裡按 Ctrl-Z 也是它 ⇒ 排在聊天畫面之前。
     if (footerSelectCaption(last)) return 'footerSelect';
     if (this.isChatWindowNow()) return 'chat';

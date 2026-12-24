@@ -61,8 +61,8 @@ const TEXT_AREA = {
   curY: 18,
 };
 TEXT_AREA.rows[17] = "請輸入留言 (Enter換行, ^Y刪行, ^X送出, ^C取消)";
-// 文字區按 ^C 後的 getdata；空答案（^C）＝N ⇒ 回到文字區。
-const GIVE_UP = { ...TEXT_AREA, input: true, rows: TEXT_AREA.rows.slice() };
+// 文字區按 ^C 後的 vans（底列，游標也在底列）；空答案（^C）＝N ⇒ 回到文字區。
+const GIVE_UP = { ...TEXT_AREA, input: true, curY: ROWS - 1, rows: TEXT_AREA.rows.slice() };
 GIVE_UP.rows[ROWS - 1] = "確定要放棄嗎？[y/N]: ";
 
 function makeHarness(initial) {

@@ -250,6 +250,20 @@ describe("新留言系統的多行文字區（游標在已打文字後面）", (
     const ask = "\x1b[24;1H\x1b[K確定要送出嗎? (Y/S)送出 [N/E]繼續編輯 (Q/A)放棄: ";
     for (const field of ["", "\x1b[7m  \x1b[m\x1b[24;51H"])
       expect(fnKeysOf(bufAt(pushFlow, "list", AREA + u2b(ask + field))).keys).toEqual([]);
+    expect(bufAt(pushFlow, "list", AREA + u2b(ask + "\x1b[30;47m  \x1b[m\x1b[24;51H")).promptKind()).toBe("input");
+  });
+
+  // REGRESSION（自己架的 PTT 上抓到的）：文字區的字是反白的，剛開還沒打字、或游標移進已打的字裡時，
+  // 游標那格跟輸入欄一樣 ⇒ 曾被當成一般輸入欄，底列整排都變成按鈕。
+  test.each([
+    ["還沒打字", "\x1b[22;1H\x1b[Ktestuser: \x1b[0;30;47m \x1b[0;1;30m________\x1b[m\x1b[22;11H"],
+    ["游標移進已打的字裡", "\x1b[22;1H\x1b[Ktestuser: \x1b[0;30;47mhello\x1b[m \x1b[0;1;30m____\x1b[m\x1b[22;13H"],
+  ])("%s：照樣是多行文字區，只有送出、放棄可以點", (_n, row) => {
+    const buf = bufAt(pushFlow, "article", AREA + u2b(FOOTER + row));
+    expect(buf.isCursorOnInputField()).toBe(true);
+    expect(buf.promptKind()).toBe("textArea");
+    expect(fnKeysOf(buf).keys.map(([, label]) => label)).toEqual(["(^X)", "(^C)"]);
+    expect(mouseSends(buf)).toEqual(NOTHING);
   });
 
   test("認不出底列 ⇒ 沒有按鈕", () => {
