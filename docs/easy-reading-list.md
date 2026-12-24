@@ -207,7 +207,8 @@ pref `enableEasyReadingList`（**2026-09-16 起預設 on**）＋`easyReadingList
   - **前景優先，不再靜默丟棄**：舊碼開頭 `if (!this._queue.idle) return;` 讓佇列忙碌時
     整個按鍵零 byte 消失（見不變量 18）。現在改為 `flushPendingKind('prefetch')` ＋
     `expedite(250)` ＋ 排在在飛的那筆後面（**不 flush 它**，不變量 7），並
-    `_setLoading(true)`。連按用 `queue.hasKind('jump-')` 去重；`_prunePivotOverride`
+    `_setLoading(true)`。連按用 `queue.hasKind('jump-')` 去重；
+    還沒落地就按 Enter ⇒ 記下來等落地再開（`_openWaitsForJump`；直接開會開到按 End 之前選的那一篇），看板列表同樣；`_prunePivotOverride`
     改在 `cmd.onSend` 才設（排隊期間設會讓那筆 prefetch 的 prune 用到錯的樞紐）。
   - **交換條件**：Home/End 從此每次一趟 round-trip（實測 ~100ms），沒有「邊已確認就
     本地瞬移」的快路徑。換掉的是「`_edgeUp`/`_edgeDown` 被誤設 ⇒ End 只跳到 buffer

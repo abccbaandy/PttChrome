@@ -293,6 +293,7 @@ export function BoardListSession(core, view, termBuf, queue) {
   this._scrollFrac = 0;
   this._edgeUp = false;
   this._edgeDown = false;
+  this._openAfterJump = false; // End／Home 落地後接著進板，見 onKeyDown
   this._fillPages = 0;
   this._fillTarget = 0;
   this._frozenWatchdog = null;
@@ -689,7 +690,16 @@ BoardListSession.prototype = {
       this._beginInplaceTransaction(key.bytes);
       return;
     }
+    // End／Home 還在路上就按 Enter ⇒ 等落地再進板，不然進的是按 End 之前那一板（同 list_session._openWaitsForJump）。
+    this._openAfterJump = key.class === 'open' && this._queue.hasKind(BRD_CMD_PREFIX + 'jump-');
+    if (this._openAfterJump) return;
     this._runKeyClass(key, { repeat: !!e.repeat });
+  },
+
+  _openAfterLanding: function() {
+    if (!this._openAfterJump) return;
+    this._openAfterJump = false;
+    if (this.state === 'active') this._runKeyClass({ class: 'open' }, null);
   },
 
   _runKeyClass: function(key, opts) {
@@ -1946,6 +1956,7 @@ BoardListSession.prototype = {
           behavior: prefersReducedMotion() ? 'auto' : 'smooth'
         };
         self._forceRedraw();
+        self._openAfterLanding();
       },
       onFail: function() {
         self._prunePivotOverride = undefined;
@@ -1990,6 +2001,7 @@ BoardListSession.prototype = {
           behavior: prefersReducedMotion() ? 'auto' : 'smooth'
         };
         self._forceRedraw();
+        self._openAfterLanding();
       },
       onFail: function() {
         self._prunePivotOverride = undefined;

@@ -1510,6 +1510,36 @@ describe("Home/End 不得因佇列忙碌而靜默丟棄", () => {
     expect(enqueued.filter((c) => (c.kind || "").indexOf("jump-") === 0).length).toBe(1);
   });
 
+  // REGRESSION（測試站抓到）：End 還沒落地就按 Enter ⇒ 開的是按 End 之前選的那一篇。
+  test("End 在路上就按 Enter ⇒ 等落地才開，開的是最後一篇", () => {
+    const { s, enqueued } = busySession();
+    const key = (k) => s.onKeyDown({ key: k, preventDefault() {} });
+    s.state = "active";
+    const before = s._selectedNum;
+    key("End");
+    key("Enter");
+    expect(enqueued.filter((c) => /^open/.test(c.kind))).toEqual([]);
+    expect(s.state).toBe("active");
+    enqueued.find((c) => c.kind === "jump-end").onDone();
+    const open = enqueued[enqueued.length - 1];
+    expect(open.kind).toMatch(/^open/);
+    if (s._selectedNum != null) {
+      expect(s._selectedNum).not.toBe(before);
+      expect(open.keys).toBe(s._selectedNum + "\r");
+    }
+  });
+
+  test("等的時候又按了別的鍵 ⇒ 不替他開", () => {
+    const { s, enqueued } = busySession();
+    const key = (k) => s.onKeyDown({ key: k, preventDefault() {} });
+    s.state = "active";
+    key("End");
+    key("Enter");
+    key("ArrowUp");
+    enqueued.find((c) => c.kind === "jump-end").onDone();
+    expect(enqueued.filter((c) => /^open/.test(c.kind))).toEqual([]);
+  });
+
   // 不變量 17 的殘留洞：buffer 裡一列編號都沒有時，舊碼 `anchor == null → return`
   // 讓 End 永遠送不出去 —— 而「唯一逃生口」正是這種畫面上的導覽鍵。
   test("buffer 沒有任何編號列時 End 仍送得出去（不變量 17 死局）", () => {

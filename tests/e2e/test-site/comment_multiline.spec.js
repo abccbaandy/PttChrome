@@ -15,6 +15,8 @@ const {
 } = require('../helpers/ptt');
 
 const LINES = ['第一行：測試站的多行留言', '第二行：換行要留著', '第三行：到這裡結束'];
+// 一列 60 欄放不下 ⇒ PTT 折成兩列。
+const LONG_URL = 'https://www.example.com/news/2026/12/24/a-very-long-article-slug-that-goes-on?id=123456';
 
 const pageState = (page) => page.evaluate(() => window.__app.buf.pageState);
 
@@ -47,7 +49,7 @@ test('多行留言送得出去，重新開文章看得到每一行', async ({ pa
     await page.keyboard.press('Shift+X');
     const box = page.locator('[name="longPushText"]');
     await expect(box).toBeVisible({ timeout: 20000 });
-    await box.fill(LINES.join('\n'));
+    await box.fill(LINES.concat(LONG_URL).join('\n'));
     await shot(page, '4-typed');
     await box.press('Control+Enter');
     await expect.poll(() => page.evaluate(() => window.__app.longPush.active), { timeout: 30000 }).toBe(false);
@@ -62,6 +64,11 @@ test('多行留言送得出去，重新開文章看得到每一行', async ({ pa
     await shot(page, '6-reopened');
     const text = await readScreen(page);
     for (const line of LINES) expect(text).toContain(line);
+    // 折成兩列的長網址：每一列都連到完整的網址（js/body_wrap.js#detectCommentWrappedUrls）。
+    const hrefs = await page.locator('#mainContainer [data-pusher] a[href^="https://www.example.com"]').evaluateAll((els) => els.map((a) => a.getAttribute('href')));
+    console.log(`長網址的連結：${JSON.stringify(hrefs)}`);
+    expect(hrefs).toHaveLength(2);
+    for (const h of hrefs) expect(h).toBe(LONG_URL);
   } catch (e) {
     await shot(page, 'failed').catch(() => {});
     console.log(logs.slice(-40).join('\n'));
