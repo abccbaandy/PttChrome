@@ -70,7 +70,9 @@ class MainActivity : ComponentActivity() {
     /** bridge 'fetchOg' 同時最多幾個（OgFetch.kt）。 */
     private val ogFetchSlots = Semaphore(2)
     /** 行動數據／計費網路判定（bridge 'networkState'；變了就發 'pttandroid:network' 給網頁）。 */
-    private val networkWatch by lazy { NetworkWatch(this) { reportNetwork(it) } }
+    private val networkWatch by lazy {
+        NetworkWatch(this, onSwitch = { reportNetworkChange() }) { reportNetwork(it) }
+    }
     /** 目前 WebView 載入的來源；注入規則跟著 WebView 建立時決定，換來源＝重建 WebView。 */
     private var pageSource = PageSource.PRODUCTION
     /** 注入給目前這個 WebView 的站台（協議在 App 設定改了，就要重建 WebView 重新注入）。 */
@@ -605,6 +607,12 @@ class MainActivity : ComponentActivity() {
     private fun reportNetwork(metered: Boolean) {
         webView?.evaluateJavascript(
             "window.dispatchEvent(new CustomEvent('pttandroid:network',{detail:{metered:$metered}}))", null,
+        )
+    }
+
+    private fun reportNetworkChange() {
+        webView?.evaluateJavascript(
+            "window.dispatchEvent(new CustomEvent('pttandroid:networkchange'))", null,
         )
     }
 

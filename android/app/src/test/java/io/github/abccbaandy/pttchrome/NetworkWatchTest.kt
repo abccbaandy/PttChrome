@@ -12,6 +12,16 @@ class NetworkWatchTest {
     }
 
     @Test
+    fun firstReportIsNotASwitch() {
+        val s = NetworkSwitch<String>()
+        assertEquals(false, s.available("wifi"))
+        assertEquals(false, s.available("wifi"))
+        assertEquals(true, s.available("cell"))
+        assertEquals(false, s.available("cell"))
+        assertEquals(true, s.available("wifi2"))
+    }
+
+    @Test
     fun unmeteredWifiIsNot() {
         assertEquals(false, isMeteredNetwork(cellular = false, notMetered = true))
     }

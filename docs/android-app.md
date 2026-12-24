@@ -25,7 +25,7 @@ WebView  https://abccbaandy.github.io/PttChrome/
 | `.../WsProtocol.kt` | RFC 6455 握手／frame 純邏輯（JVM test 守護） |
 | `.../CredentialBridge.kt` | Credential Manager：get/create password、雲端同步 Google 登入（ID token）／登出 |
 | `.../UpdateCheck.kt`／`AppUpdater.kt` | App 內更新：查 GitHub Release、下載驗證、PackageInstaller 安裝（見「App 內更新」） |
-| `.../NetworkWatch.kt` | 預設網路是否行動數據／計費（見「行動網路點了才開圖」） |
+| `.../NetworkWatch.kt` | 預設網路是否行動數據／計費（見「行動網路點了才開圖」）；換網路（見「換網路」） |
 | `.../FileSave.kt` | bridge `saveFile` 的檔名清理（存檔流程本身在 `MainActivity`） |
 | `.../PageSource.kt` | 頁面來源（正式版／dev server）與 dev 網址白名單（JVM `PageSourceTest`） |
 | `.../AppSettings.kt`／`SettingsActivity.kt` | APK 自己的設定（SharedPreferences，不經 pref_sync）＋原生設定頁（含 ptt.cc 連結預設開啟狀態） |
@@ -57,6 +57,13 @@ WebView  https://abccbaandy.github.io/PttChrome/
 - 網頁 `android_bridge.watchAndroidMeteredNetwork`：先綁 `pttandroid:network` 事件再問 `networkState`；事件比回覆新就以事件為準。舊 APK 沒宣告 `config.networkState` ⇒ 恆當非行動網路。
 - 閘門 `src/js/image_load_gate.js`（pref `tapToLoadImagesOnMobileData`，預設開）：成立時 `render/inline_preview_slot.js` 對 `ImagePreviewer.isPreviewableUrl` 為真的連結不掛載預覽（連 `requestPreview` 都不呼叫），放 `.previewTapLoad` 按鈕。點＝`unlockImage(href)`；長按＝contextmenu（不自己計時）＝`unlockAllImages`，其餘照一般延遲載入；ContextMenu 看到 `[data-own-contextmenu]` 回 `'own'` 讓開。解鎖以 href 存 module 級、掛載過的自動記下（重建／切網路不收回），換文章 `screen.js` 呼叫 `resetImageUnlocks`。閘門期間不套佔位高度與替身盒。
 - 守護：unit `image_tap_load.test.js`、`android_network_state.test.js`、`context_menu_disposition.test.js`；offline e2e `image_tap_load.offline.spec.js`（假 APK 殼＋真右鍵）。真機 `unknown`（真長按在 Android 發 contextmenu 為 Chromium 既有行為，見 `docs/mobile.md`）。
+
+## 換網路
+- 手機從 Wi-Fi 換到行動網路（或反過來）時，綁在舊網路上的連線會死掉，但網頁不一定馬上知道（一般連線靠 OkHttp ping 約 20～40 秒，SSH 沒有 ping）。
+- 原生 `NetworkSwitch`（`NetworkWatch.kt`，JVM `NetworkWatchTest`）：預設網路換成另一個 `Network` 就發 `pttandroid:networkchange`。註冊當下的第一次回報不算；onLost 不清記錄 ⇒「斷網又連上」也算。舊 APK 不發 ⇒ 網頁沒有這個行為。
+- 網頁 `App.onNetworkChange`：還連著 ⇒ 立刻送檢查封包、6 秒沒回應就收掉；35 秒後再查一次（系統會讓舊網路多活約 30 秒，第一次可能還通）。見 `docs/pttbbs-screen-protocol.md` 1.3。
+- 自動重連 `src/js/network_reconnect.js`：斷線與換網路相隔 60 秒內（哪個先都算）⇒ 不跳斷線提示、直接重連一次，之後由自動登入與 `reconnect_resume.js` 帶回原處。不自動的情況：自己登出、那條連線還沒登入過、被 PTT 擋登入或因搜尋太頻繁被踢、斷線提示有話要說（例：打到一半的推文存成草稿）、60 秒內已經自動過一次。App 在背景 ⇒ 等回到前景才連（不在口袋裡一直重新登入）。
+- 守護：unit `network_reconnect.test.js`、`network_reconnect_wiring.test.js`、`android_network_state.test.js`。真機 `unknown`。
 
 ## 登出並關閉 App
 - 網頁登出確認（手機「更多」→ 登出，`components/LogoutConfirm`）的「登出並關閉 App」：先走完 PTT 正常登出

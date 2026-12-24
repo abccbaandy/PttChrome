@@ -58,6 +58,8 @@
 //   APK 刻意不讓鍵盤把 WebView 縮小（那是 layout resize ⇒ 改列數、重送 NAWS，
 //   docs/mobile.md「軟鍵盤蓋住底列」），所以 visualViewport 量不到鍵盤，改由原生告知。
 //   'pttandroid:network'  detail: { metered }  預設網路改變（行動數據／計費網路 ⇔ 其他）。
+//   'pttandroid:networkchange'  預設網路換成另一個（Wi-Fi ⇔ 行動網路、換 Wi-Fi、斷網後又有網路），
+//                        不管計不計費。舊 APK 不發。網頁據此立刻檢查連線（App.onNetworkChange）。
 //
 // 原生 → 網頁的同步呼叫（evaluateJavascript 取回傳值）：
 //   window.pttHostBack()  系統返回鍵且 WebView 不能 goBack（history sentinel 還沒疊）時呼叫；
@@ -251,6 +253,15 @@ export function watchAndroidMeteredNetwork(fn) {
     })
     .catch(() => null);
   return () => window.removeEventListener(NETWORK_EVENT, handler);
+}
+
+// 換了網路（見檔頭）。回傳取消訂閱；不在 App 裡就什麼都不做。
+export const NETWORK_CHANGE_EVENT = 'pttandroid:networkchange';
+export function onAndroidNetworkChange(fn) {
+  if (!isAndroidApp()) return () => {};
+  const handler = () => fn();
+  window.addEventListener(NETWORK_CHANGE_EVENT, handler);
+  return () => window.removeEventListener(NETWORK_CHANGE_EVENT, handler);
 }
 
 // 這個 APK 認得 'fetchImage'（見檔頭）。舊 APK ⇒ 離線文章照舊只存圖片連結。

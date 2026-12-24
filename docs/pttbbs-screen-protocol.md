@@ -287,6 +287,12 @@ Mantine Modal 的 Escape handler 比 `term_view` 的 keydown listener 先跑，�
   落在推文型別選單就是型別靜默變「推」（本專案舊實作的坑）；`IAC NOP`（telnet.c `case NOP`）無回應
   ⇒ 單向流量、偵測不到半開；`IAC AYT`（`telnet_send_ayt`）回明文 `I'm still alive.` 加 CRLF，污染畫面。
 - 計時與半開斷線判定：`src/js/keep_alive.js`（任何送出重置計時；probe 後 30s 無任何 recv ⇒ `conn.abort()`）。
+  - 一直打字會重置計時 ⇒ 另看「最早那個還沒回應的按鍵」（`TelnetConnection.unansweredSince`），滿 30s 就 probe。
+    有些鍵 PTT 不回東西，所以只觸發 probe、不直接判斷線。
+  - Android App 換網路：立刻 probe、只等 6s，35s 後再查一次（`docs/android-app.md`「換網路」）。
+  - 判斷線前至少要跑過 3 次每秒的檢查：App 被凍結醒來時，回應可能還排在後面。
+  - pref `antiIdleTime` 設 0 ⇒ 以上全部不送。
+  - 守護 `tests/unit/keep_alive.test.js`、`network_reconnect.test.js`。
 
 ## 2. 時序不變量 → client 三推論
 

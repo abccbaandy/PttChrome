@@ -64,6 +64,8 @@ export function TelnetConnection(socket) {
   // 建構當下就起算：連線剛建立視為剛有過往返。
   this.lastSendAt = Date.now();
   this.lastRecvAt = this.lastSendAt;
+  // 送了按鍵之後還沒收到任何 bytes：最早那個按鍵的時間，收到就清成 null（keep_alive.js）。
+  this.unansweredSince = null;
   // close 只 dispatch 一次：abort() 會先自己發，之後 socket 遲到的 close 要吞掉。
   this._closed = false;
 }
@@ -84,6 +86,7 @@ TelnetConnection.prototype._onClose = function(e) {
 TelnetConnection.prototype._onDataAvailable = function(e) {
   if (this._closed) return;
   this.lastRecvAt = Date.now();
+  this.unansweredSince = null;
   var str = e.detail.data;
   var data='';
   var count = str.length;
@@ -244,6 +247,7 @@ TelnetConnection.prototype._sendEscaped = function(str, opts) {
   // 資料 bytes 的唯一匯流點 ⇒ 「剛剛送了什麼鍵」的觀察者掛這裡（board_note_skip 的
   // arm 判定）。協商／keep-alive 走 _sendRaw，本來就不是按鍵，不經過這裡。
   if (this.onDataSent) this.onDataSent(str);
+  if (this.unansweredSince == null) this.unansweredSince = Date.now();
   const guarded = guardEscSequence(this._vkState, str, opts);
   // 送出**之前**的狀態：debug recorder 要錄的是這個（send 那一列的 snapshotState
   // 在 _sendRaw 裡才跑，那時 _vkState 已經被下一行覆寫）。要證實「這個鍵有沒有被

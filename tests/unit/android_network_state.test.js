@@ -6,7 +6,9 @@
 //     宣告／分支／權限用靜態掃描守住。
 import {
   androidCanReportNetwork,
+  NETWORK_CHANGE_EVENT,
   NETWORK_EVENT,
+  onAndroidNetworkChange,
   watchAndroidMeteredNetwork,
 } from "../../src/js/android_bridge";
 import activity from "../../android/app/src/main/java/io/github/abccbaandy/pttchrome/MainActivity.kt?raw";
@@ -85,6 +87,29 @@ describe("web side", () => {
     watchAndroidMeteredNetwork(fn)();
     fire(true);
     expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe("換網路（'pttandroid:networkchange'）", () => {
+  test("App 裡：每次都轉給網頁；取消訂閱後不再轉；不在 App 裡什麼都不做", () => {
+    const fn = vi.fn();
+    onAndroidNetworkChange(fn)();
+    window.dispatchEvent(new CustomEvent(NETWORK_CHANGE_EVENT));
+    expect(fn).not.toHaveBeenCalled();
+    installAndroid();
+    stop = onAndroidNetworkChange(fn);
+    window.dispatchEvent(new CustomEvent(NETWORK_CHANGE_EVENT));
+    window.dispatchEvent(new CustomEvent(NETWORK_CHANGE_EVENT));
+    expect(fn).toHaveBeenCalledTimes(2);
+    stop();
+    window.dispatchEvent(new CustomEvent(NETWORK_CHANGE_EVENT));
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  test("原生：預設網路換成另一個就發，跟計不計費無關", () => {
+    expect(watch).toMatch(/override fun onAvailable\(network: Network\) \{\s*if \(switch\.available\(network\)\) onSwitch\(\)/);
+    expect(activity).toMatch(/onSwitch = \{ reportNetworkChange\(\) \}/);
+    expect(activity).toContain("'" + NETWORK_CHANGE_EVENT + "'");
   });
 });
 
