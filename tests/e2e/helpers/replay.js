@@ -144,6 +144,12 @@ async function installReplay(page, opts = {}) {
   // 收進 hidden="until-found" ⇒ 挑「第一個預覽插槽／第一張圖」的 spec 會挑到收起的那個。
   // 預設關，只有 quote_collapse 兩支 spec 以 opts.quoteCollapse 打開。
   if (!opts.quoteCollapse) off.enableQuoteCollapse = false;
+  // 錄製鈕與背景錄製（pref enableRecordButton／enableBgRecord，預設開）讓「⋯」在每個畫面都出現、
+  // 接走落在右下角的滑鼠 ⇒ 預設關，只有 debug_record spec 以 opts.debugRecord 用出廠值開機。
+  if (!opts.debugRecord) {
+    off.enableRecordButton = false;
+    off.enableBgRecord = false;
+  }
   if (Object.keys(off).length) {
     await page.addInitScript(({ KEY, off }) => {
       try {

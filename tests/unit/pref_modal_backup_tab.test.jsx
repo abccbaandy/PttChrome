@@ -59,8 +59,6 @@ const renderModal = (prefs = {}) => {
         show
         onSave={() => {}}
         onReset={onReset}
-        debugMode={false}
-        onDebugModeChange={() => {}}
       />
     </MantineProvider>,
   );

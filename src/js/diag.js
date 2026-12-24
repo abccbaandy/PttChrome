@@ -6,14 +6,20 @@
 // 由 DebugRecorder 掛上 sink，沒在錄的時候 diag() 是一次 null 檢查、零成本。
 //
 // 呼叫端要自己決定「量不量」：會觸發 layout 的量測（offsetHeight 之類）只能在
-// diagActive() 為真時才做，不可以為了 log 平白多一次 reflow。
+// diagMeasuring() 為真時才做，不可以為了 log 平白多一次 reflow。
+//
+// 背景錄製預設常駐 ⇒ 只有手動錄製准量版面：會觸發 layout 的欄位一律看 diagMeasuring()，
+// 背景錄製時留 null／不記（同 DebugRecorder.wantsGeometry）。
 let sink = null;
+let measuring = false;
 
-export function setDiagSink(fn) {
+export function setDiagSink(fn, opts) {
   sink = typeof fn === 'function' ? fn : null;
+  measuring = !!sink && !(opts && opts.measure === false);
 }
 
 export const diagActive = () => sink !== null;
+export const diagMeasuring = () => measuring;
 
 export function diag(tag, info) {
   if (sink) sink(tag, info);

@@ -54,8 +54,6 @@ const openModal = ({ mobile = false } = {}) =>
         mobile={mobile}
         onSave={() => {}}
         onReset={() => {}}
-        debugMode={false}
-        onDebugModeChange={() => {}}
       />
     </MantineProvider>,
   );

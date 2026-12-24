@@ -58,8 +58,6 @@ const open = (prefs = {}) => {
         show
         onSave={onSave}
         onReset={onReset}
-        debugMode={false}
-        onDebugModeChange={() => {}}
         pttchrome={pttchrome}
       />
     </MantineProvider>,

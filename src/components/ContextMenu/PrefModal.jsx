@@ -21,7 +21,6 @@ import {
   Select,
   Textarea,
   SegmentedControl,
-  Switch,
   Title,
   Text,
   Anchor,
@@ -1016,8 +1015,6 @@ export const PrefModal = ({
   show,
   onSave,
   onReset,
-  debugMode,
-  onDebugModeChange,
   jumpTarget,
   registerBack,
   mobile,
@@ -1058,15 +1055,12 @@ export const PrefModal = ({
   // 閱讀紀錄（P98，js/history_backup.js）匯出／匯入的最後一次結果（已組好的字串）。
   const [historyBackupMsg, setHistoryBackupMsg] = useState(null);
   const historyImportInputRef = useRef(null);
-  // 設定搜尋跳轉：pendingJump 是「要跳去哪」的指令，flashKey 是「現在哪一項在
-  // 閃」。分成兩個 state 是因為跳轉要等一個 frame（見下面的 effect），而高亮的
+  // 設定搜尋跳轉：pendingJump 是「要跳去哪」的指令，「現在哪一項在閃」另外記
+  // （useFlashKey，各列自己訂閱）。分成兩份 是因為跳轉要等一個 frame（見下面的 effect），而高亮的
   // 生命週期比跳轉長。
   const [pendingJump, setPendingJump] = useState(null);
-  const flashKey = useFlashKey();
   const importInputRef = useRef(null);
   const { colorScheme, setColorScheme } = useMantineColorScheme();
-
-  const anchor = useCallback((key) => anchorFor(key, flashKey), [flashKey]);
 
   // 要排在指令面板跳轉的 effect 前面：打開＝回清單，有跳轉目標時再被它改成直接進分類。
   useEffect(() => {
@@ -2540,20 +2534,17 @@ export const PrefModal = ({
               </PrefAnchor>
               <PrefAnchor anchorKey="section:options_debugMode_title">
                 <Title order={5}>{i18n("options_debugMode_title")}</Title>
-                {/* runtime-only：不進 values / DEFAULT_PREFS / pref_storage /
-                  pref_sync —— 不落地、不上雲，重新整理即重設為關閉。 */}
-                <Switch
-                  id="pref-debug-mode"
-                  checked={!!debugMode}
-                  onChange={(e) => onDebugModeChange(e.currentTarget.checked)}
-                  label={i18n("options_debugMode")}
-                  description={i18n("options_debugMode_desc")}
-                  mb="xs"
-                  {...anchor("ui:debugMode")}
-                />
                 <PrefCheckbox
-                  name="bgDebugRecord"
-                  checked={values.bgDebugRecord}
+                  name="enableRecordButton"
+                  checked={values.enableRecordButton}
+                  onChange={onCheckboxChange}
+                  description={i18n("options_debugMode_desc")}
+                >
+                  {i18n("options_debugMode")}
+                </PrefCheckbox>
+                <PrefCheckbox
+                  name="enableBgRecord"
+                  checked={values.enableBgRecord}
                   onChange={onCheckboxChange}
                   description={i18n("options_bgDebugRecord_desc")}
                 >

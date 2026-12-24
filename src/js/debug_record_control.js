@@ -1,11 +1,11 @@
 // Debug 錄製的開／停（原 src/components/DebugRecordButton 裡的邏輯）。
 // 錄製鈕本身住在「⋯」浮動工具的面板裡（render/merge_buttons.js#createDebugRecordButton），
-// 由 App 的 debug 模式（設定→關於，runtime-only）決定出不出現；這裡只管錄製器的生命週期：
+// 由 pref enableRecordButton（設定→關於，預設開）決定出不出現；這裡只管錄製器的生命週期：
 //   開始 ＝ new DebugRecorder(app).start()（monkey-patch onData/_sendRaw）
 //   停止 ＝ stop → redact → 觸發下載 JSON（schema 見 debug_recorder_logic.js）
 // app.debugRecorder 是唯一的狀態（null ＝沒在錄）。下載與 prefs 讀取可注入（測試用）。
 //
-// 背景錄製（pref bgDebugRecord）：同一個 DebugRecorder 開在環形緩衝模式，只留最後
+// 背景錄製（pref enableBgRecord，預設開）：同一個 DebugRecorder 開在環形緩衝模式，只留最後
 // 三分鐘（debug_recorder_logic.js#RING_WINDOW_MS），「存下最近 3 分鐘」＝ snapshot 下載、
 // 繼續錄。**任何時刻只有一個錄製器**（兩個都 monkey-patch onData，停止順序不對就還原
 // 錯）：手動開始 ＝背景那個 promote 成完整錄製（前面三分鐘一起帶進檔案）；手動停止

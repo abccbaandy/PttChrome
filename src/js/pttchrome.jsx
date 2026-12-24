@@ -311,14 +311,14 @@ export const App = function() {
   setListenerErrorPolicy({ onError: (info) => this._onFeatureError(info) });
   // 全域未捕捉的例外：只在開著 debug 錄製時記一筆（page_error_log.js），不攔、不上傳。
   if (typeof window !== 'undefined') installPageErrorLog(window, () => this.debugRecorder);
-  // Debug 模式（設定→關於，runtime-only）：開著時「⋯」浮動工具裡出現錄製鈕。
+  // Debug 模式（pref enableRecordButton，設定→關於）：開著時「⋯」浮動工具裡出現錄製鈕。
   // 唯一寫入點 setDebugMode。
   this.debugMode = false;
   this._debugRecordDownloadedListeners = new Set();
   // 錄製鈕的點擊入口（render/screen.js 經 enhance.onDebugRecord 呼叫）。
   // **只指派這一次，引用從此不變**（同 onFunctionKey 的理由）。
   this.view.onDebugRecord = () => this.toggleDebugRecording();
-  // 背景錄製（pref bgDebugRecord，只留最後三分鐘）：唯一寫入點 setBackgroundRecording。
+  // 背景錄製（pref enableBgRecord，只留最後三分鐘）：唯一寫入點 setBackgroundRecording。
   // 「存下最近 3 分鐘」鈕同樣收在「⋯」裡，入口引用同上只指派一次。
   this.bgDebugRecord = false;
   this.view.onDebugSave = () => this.saveBackgroundRecording();
@@ -1564,7 +1564,7 @@ App.prototype.onFunctionKey = function(bytes, label) {
   this.view._send(bytes);
 };
 
-// Debug 模式開關（PrefModal 的 Switch 經 ContextMenu 呼叫）。關閉時若仍在錄製：
+// Debug 模式開關（pref enableRecordButton）。關閉時若仍在錄製：
 // 先停止並下載（不丟資料），再讓「⋯」裡的錄製鈕消失。
 App.prototype.setDebugMode = function(enabled) {
   const on = !!enabled;
@@ -1575,7 +1575,7 @@ App.prototype.setDebugMode = function(enabled) {
   this.view.redraw(true);
 };
 
-// 背景錄製開關（pref bgDebugRecord）。關掉＝丟掉緩衝；手動錄製中不受影響
+// 背景錄製開關（pref enableBgRecord）。關掉＝丟掉緩衝；手動錄製中不受影響
 //（手動停止時看 this.bgDebugRecord 決定要不要補開背景錄製）。
 App.prototype.setBackgroundRecording = function(enabled) {
   const on = !!enabled;
@@ -2630,7 +2630,10 @@ App.prototype.onPrefChange = function(name, value) {
     case 'enableCommentFilter':
       if (!value && this.view.clearCommentFilter) this.view.clearCommentFilter();
       break;
-    case 'bgDebugRecord':
+    case 'enableRecordButton':
+      this.setDebugMode(value);
+      break;
+    case 'enableBgRecord':
       this.setBackgroundRecording(value);
       break;
     case 'showWhatsNew':

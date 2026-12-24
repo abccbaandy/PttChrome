@@ -37,8 +37,6 @@ const openGeneralTab = (prefs = {}, onSave = () => {}) => {
         show
         onSave={onSave}
         onReset={() => {}}
-        debugMode={false}
-        onDebugModeChange={() => {}}
       />
     </MantineProvider>,
   );

@@ -30,7 +30,7 @@ const stored = () => JSON.parse(window.localStorage.getItem(PREF_KEY)).values;
 const open = (onSave) => {
   render(
     <MantineProvider>
-      <PrefModal show onSave={onSave} onReset={() => {}} debugMode={false} onDebugModeChange={() => {}} />
+      <PrefModal show onSave={onSave} onReset={() => {}} />
     </MantineProvider>,
   );
   const tab = screen.getByRole("tab", { name: i18n("options_general") });

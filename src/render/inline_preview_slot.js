@@ -74,7 +74,7 @@ import {
 import { renderInto, unmountFrom } from "../js/react_root";
 import { markLinkCardWanted } from "../js/link_card";
 import { i18n } from "../js/i18n";
-import { diag, diagActive } from "../js/diag";
+import { diag, diagActive, diagMeasuring } from "../js/diag";
 import { el } from "./dom";
 import {
   LAZY_MEDIA_SELECTOR,
@@ -565,9 +565,13 @@ export function createInlinePreviewSlot(href, sizeMode = "normal") {
 
   // 錄製期間的佔位盒軌跡（tag preview.slot，見 js/diag.js）。高度類問題（捲動時
   // 版面跳動）要看的是「哪一張、在哪個模式、內容／佔位／替身盒各多高」。會觸發
-  // layout 的量測只在錄製時做。
+  // layout 的量測只在手動錄製時做（背景錄製常駐，只記發生了什麼）。
   function logSlot(ev) {
     if (!diagActive()) return;
+    if (!diagMeasuring()) {
+      diag("preview.slot", { ev, href, mode: state.sizeMode });
+      return;
+    }
     diag("preview.slot", {
       ev,
       href,

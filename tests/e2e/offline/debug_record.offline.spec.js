@@ -1,11 +1,12 @@
 // Debug 錄製模式 offline e2e：不連真實 PTT（stub WebSocket），驗
-//   1) 設定→關於 開啟 Switch → 「⋯」浮動工具出現（非文章畫面也要有），面板裡有錄製鈕
+//   1) 設定→關於 開啟「錄製鈕」 → 「⋯」浮動工具出現（非文章畫面也要有），面板裡有錄製鈕
 //   2) 開始錄製 → 「⋯」標示錄製中 → feedRaw 餵 bytes → 停止 → 觸發下載，檔案 JSON
 //      可解析、events 含 recv/send、cassette 為既有 schema（on/recv base64）
-//   3) 錄製中關掉 Switch ⇒ 自動停止並下載、「⋯」消失
-//   4) 重新整理 → Switch 回到關閉、按鈕消失（不記憶 / 不落地）
-//   5) 背景自動錄製（pref，會記住）：「⋯」裡的「存下最近 3 分鐘」下載的檔從整頁畫面
-//      （關鍵幀）開始、含存檔前的收發；存完照樣繼續錄；重新整理後仍開著
+//   3) 錄製中關掉它 ⇒ 自動停止並下載、「⋯」消失
+//   4) 出廠值：錄製鈕與背景自動錄製都開著，不必進設定；「⋯」裡的「存下最近 3 分鐘」下載的檔
+//      從整頁畫面（關鍵幀）開始、含存檔前的收發；存完照樣繼續錄
+//   5) 登入畫面打的帳號密碼不在存下來的檔裡
+//   6) 關掉會記住：重新整理後仍關著
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { hoverFloatTools } = require('../helpers/real_input');
@@ -36,7 +37,7 @@ async function openAboutTab(page) {
     .locator('.PrefModal__Grid__Col--left')
     .getByText(await label(page, 'options_about'), { exact: true })
     .click();
-  await expect(page.locator('#pref-debug-mode')).toBeAttached();
+  await expect(page.locator('#pref-check-enableRecordButton')).toBeAttached();
 }
 
 async function readDownload(download) {
@@ -45,21 +46,21 @@ async function readDownload(download) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-async function boot(page) {
-  await installReplay(page);
+async function boot(page, opts) {
+  await installReplay(page, opts);
   await page.goto('/');
   await waitConnected(page);
 }
 
 test.describe('Debug 錄製模式（offline）', () => {
-  test('開啟 Switch → 錄製 → 停止下載 JSON → 重整後重設', async ({ page }) => {
+  test('開啟錄製鈕 → 錄製 → 停止下載 JSON → 錄製中關掉也會下載', async ({ page }) => {
     await boot(page);
 
-    // 預設關閉：無錄製按鈕
+    // 關著（測試開機的預設）：無錄製按鈕
     await expect(page.locator('#debugRecordBtn')).toHaveCount(0);
 
     await openAboutTab(page);
-    await page.locator('#pref-debug-mode').check();
+    await page.locator('#pref-check-enableRecordButton').check();
     // 關掉設定 modal（Mantine close button）
     await page.locator('.PrefModal [aria-label="Close"]').click();
     await expect(page.locator('.PrefModal')).toBeHidden();
@@ -123,22 +124,15 @@ test.describe('Debug 錄製模式（offline）', () => {
     await btn.click();
     await expect(tools).toHaveAttribute('data-recording', '');
     await openAboutTab(page);
+    await page.locator('#pref-check-enableRecordButton').uncheck();
     const [autoDownload] = await Promise.all([
       page.waitForEvent('download'),
-      page.locator('#pref-debug-mode').uncheck(),
+      page.locator('.PrefModal [aria-label="Close"]').click(),
     ]);
     expect(autoDownload.suggestedFilename()).toMatch(/^ptt-debug-.*\.json$/);
-    await page.locator('.PrefModal [aria-label="Close"]').click();
     await expect(page.locator('.PrefModal')).toBeHidden();
     await expect(page.locator('#floatTools')).toHaveCount(0);
     expect(await page.evaluate(() => window.__app.debugRecorder)).toBe(null);
-
-    // 重新整理：不記憶 → Switch 關閉、按鈕消失
-    await page.reload();
-    await waitConnected(page);
-    await expect(page.locator('#debugRecordBtn')).toHaveCount(0);
-    await openAboutTab(page);
-    await expect(page.locator('#pref-debug-mode')).not.toBeChecked();
   });
 
   // 好讀長頁的捲動軌跡（main.wheel／main.scroll）：真滾輪捲過去，錄製檔要記到
@@ -151,7 +145,7 @@ test.describe('Debug 錄製模式（offline）', () => {
     test.setTimeout(90000);
     await bootOffline(page, ptt);
     await openAboutTab(page);
-    await page.locator('#pref-debug-mode').check();
+    await page.locator('#pref-check-enableRecordButton').check();
     await page.locator('.PrefModal [aria-label="Close"]').click();
     await expect(page.locator('.PrefModal')).toBeHidden();
     await ptt.applyPrefs(page, { enableEasyReading: true });
@@ -184,14 +178,9 @@ test.describe('Debug 錄製模式（offline）', () => {
     expect(scrolls[scrolls.length - 1].info.top).toBeGreaterThan(topBefore);
   });
 
-  test('背景自動錄製：事後按「存下最近 3 分鐘」⇒ 下載剛剛的經過，錄製不中斷、重整後仍開著', async ({ page }) => {
-    await boot(page);
-    await expect(page.locator('#debugSaveBtn')).toHaveCount(0);
-
-    await openAboutTab(page);
-    await page.locator('#pref-check-bgDebugRecord').check();
-    await page.locator('.PrefModal [aria-label="Close"]').click();
-    await expect(page.locator('.PrefModal')).toBeHidden();
+  test('出廠值就在背景錄：事後按「存下最近 3 分鐘」⇒ 下載剛剛的經過，錄製不中斷；關掉會記住', async ({ page }) => {
+    await boot(page, { debugRecord: true });
+    await expect(page.locator('#debugRecordBtn')).toHaveCount(1);
     expect(await page.evaluate(() => !!window.__app.debugRecorder?.background)).toBe(true);
 
     // bug「已經發生」：錄製開著時的收發，事後才去按存檔
@@ -241,9 +230,45 @@ test.describe('Debug 錄製模式（offline）', () => {
     const [fromPalette] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
     expect(fromPalette.suggestedFilename()).toMatch(/^ptt-debug-.*\.json$/);
 
-    // pref 會記住：重新整理後背景錄製仍開著
+    // 兩個都關掉 ⇒ 「⋯」消失、不再錄；重新整理後仍關著（預設開不會把它打開）
+    await openAboutTab(page);
+    await expect(page.locator('#pref-check-enableBgRecord')).toBeChecked();
+    await page.locator('#pref-check-enableBgRecord').uncheck();
+    await page.locator('#pref-check-enableRecordButton').uncheck();
+    await page.locator('.PrefModal [aria-label="Close"]').click();
+    await expect(page.locator('.PrefModal')).toBeHidden();
+    await expect(page.locator('#floatTools')).toHaveCount(0);
     await page.reload();
     await waitConnected(page);
-    expect(await page.evaluate(() => !!window.__app.debugRecorder?.background)).toBe(true);
+    expect(await page.evaluate(() => window.__app.debugRecorder)).toBe(null);
+    await expect(page.locator('#debugRecordBtn')).toHaveCount(0);
+  });
+
+  test('登入畫面打的帳號密碼不在存下來的檔裡，登入後的按鍵照錄', async ({ page }) => {
+    await boot(page, { debugRecord: true });
+    // 「請輸入代號：」「請輸入您的密碼：」（Big5），游標停在密碼欄
+    await feedRaw(
+      page,
+      '\x1b[2J\x1b[H\x1b[21;1H\xbd\xd0\xbf\xe9\xa4\x4a\xa5\x4e\xb8\xb9: tester\x1b[22;1H\xbd\xd0\xbf\xe9\xa4\x4a\xb1\x7a\xaa\xba\xb1\x4b\xbd\x58: '
+    );
+    await waitScreenSettled(page);
+    await page.locator('#t').focus();
+    await page.keyboard.type('hunter2');
+    await page.keyboard.press('Enter');
+    await feedRaw(page, '\x1b[2J\x1b[Hlogged in');
+    await waitScreenSettled(page);
+    await page.keyboard.type('after');
+
+    const save = page.locator('#debugSaveBtn');
+    await hoverFloatTools(page);
+    const [download] = await Promise.all([page.waitForEvent('download'), save.click()]);
+    const json = await readDownload(download);
+    const sent = json.events
+      .filter((e) => e.dir === 'send')
+      .map((e) => Buffer.from(e.data, 'base64').toString('latin1'))
+      .join('');
+    expect(sent).toContain('xxxxxxx\r');
+    expect(sent).toContain('after');
+    expect(sent).not.toContain('hunter2');
   });
 });

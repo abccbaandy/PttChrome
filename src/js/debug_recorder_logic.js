@@ -47,8 +47,28 @@ export function classifySend(bytes) {
   return { on: 'raw', send: b64encode(bytes) };
 }
 
+// ── 密碼不進錄製檔 ─────────────────────────────────────────────────────────
+// 背景錄製預設開著、從開站就在錄 ⇒ 登入那段一定在裡面。存檔時的遮蔽（redact）只認得設定裡
+// 存的帳密，手動打的、密碼管理員填的它都不知道 ⇒ 送出的當下就換掉，密碼從來不進緩衝。
+// 兩種畫面要遮（其他照錄，鍵才看得懂）：
+//   1. 登入畫面：看得到代號或驗證碼的提示，整頁都遮 —— 打得快時密碼會趕在密碼提示印出來之前送出。
+//      文章裡可能引用這些字，呼叫端不在文章畫面問。
+//   2. 游標那一列、游標前面的字問的是密碼或驗證碼（改密碼、進設了密碼的看板…）。
+const LOGIN_PROMPT_RE = /請輸入代號|請輸入帳號|請輸入兩步驟|請輸入兩階段|位限時數字|位救援碼/;
+const SECRET_PROMPT_RE = /密碼|驗證碼|認證碼|密鑰|passw(?:or)?d/i;
+export function isLoginPromptRow(text) {
+  return LOGIN_PROMPT_RE.test(text || '');
+}
+export function isSecretPrompt(textBeforeCursor) {
+  return SECRET_PROMPT_RE.test(textBeforeCursor || '');
+}
+// 打的字換成一個 x（連續幾個也只留一個 ⇒ 看不出長度）；Enter、倒退、方向鍵這些控制鍵照留。
+export function maskTyped(bytes) {
+  return bytes.replace(/(\x1b(?:\[[0-9;]*[ -\/]*[@-~]|O[@-~]))|[^\x00-\x1f\x7f]+/g, (m, esc) => esc || 'x');
+}
+
 // telnet 協商 / NAWS（IAC 開頭）之類的機器 bytes：不影響畫面流，導出時略過。
-function isTelnetNegotiation(bytes) {
+export function isTelnetNegotiation(bytes) {
   return bytes.charCodeAt(0) === 0xff;
 }
 
@@ -121,6 +141,9 @@ export const RING_KEYFRAME_MS = 20 * 1000;
 export const RING_MAX_BYTES = 8 * 1024 * 1024;
 // 裁切（掃一遍 events）最多每秒一次；閒置時沒有事件就完全不做事（不用計時器）。
 export const RING_TRIM_EVERY_MS = 1000;
+// 捲動位置每次量都可能逼瀏覽器當場排版（捲動時每幀一次就看得出耗電）⇒ 背景錄製最多這麼久記
+// 一筆，捲動停下來那一刻（scrollend）再補一筆最後的位置。手動錄製每一筆都記。
+export const RING_SCROLL_EVERY_MS = 250;
 // 一筆事件除了 data 之外的估計開銷（state 快照物件、log info）。
 const EVENT_OVERHEAD = 200;
 // 只在「變了」才記的現況 log：被裁掉時把最後一筆搬到新檔頭，否則存檔時不知道當下
@@ -201,7 +224,7 @@ export function serializeRecording({ events, meta = {}, cols = 80, rows = 24, re
         recordedAt: new Date().toISOString(),
         redacted: { ids: ids.length > 0, secrets: secrets.length > 0, ips: true },
         warning:
-          'send 事件含使用者鍵入的所有按鍵；手動輸入的密碼無法自動偵測，分享前請自行檢查敏感資訊。' +
+          'send 事件含使用者鍵入的按鍵（登入畫面、密碼與驗證碼欄打的字已換成 x）；recv 事件是當時的畫面（可能有信件、水球），分享前請自行檢查敏感資訊。' +
           'list.filter 事件含黑名單設定（作者 id／標題關鍵字）。',
       },
       meta

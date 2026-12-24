@@ -585,10 +585,6 @@ const initialState = {
 
 export const ContextMenu = ({ pttchrome }) => {
   const [state, setState] = useState(initialState);
-  // Debug 模式（設定→關於）：獨立 useState、不進 initialState —— onMenuSelect 等
-  // 路徑會 update(initialState) 全量 reset，混進去會被誤關。runtime-only：不進
-  // pref_storage/pref_sync，重新整理即重設為關閉。
-  const [debugMode, setDebugMode] = useState(false);
   // 設定頁窄版在某個分類裡時登記：系統返回先回分類清單（App.dismissTopSheet）。
   const registerSettingsBack = useCallback(
     (fn) =>
@@ -1847,16 +1843,6 @@ export const ContextMenu = ({ pttchrome }) => {
     [runLiveAction],
   );
 
-  // 錄製鈕在「⋯」浮動工具裡（純 JS 渲染鏈），由 App 的 debugMode 決定出不出現；
-  // 關閉時若仍在錄製，App.setDebugMode 會先停止並下載（不丟資料）。
-  const onDebugModeChange = useCallback(
-    (enabled) => {
-      pttchrome.setDebugMode(enabled);
-      setDebugMode(enabled);
-    },
-    [pttchrome],
-  );
-
   const onPrefSave = useCallback(
     (values) => {
       update(onPrefSaveImpl(pttchrome, values));
@@ -2122,8 +2108,6 @@ export const ContextMenu = ({ pttchrome }) => {
           show={showsSettings}
           onSave={onPrefSave}
           onReset={onPrefReset}
-          debugMode={debugMode}
-          onDebugModeChange={onDebugModeChange}
           jumpTarget={showsSettings ? prefJump : null}
           registerBack={registerSettingsBack}
           mobile={mobile}

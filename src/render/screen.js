@@ -105,7 +105,7 @@ import { applyHangIndent, hangIndentOf } from "../js/hang_indent";
 import { applyArticleLineClasses } from "../js/line_spacing";
 import { imageSizeMode, stepImageZoom } from "../js/image_zoom";
 import { setFullResWanted } from "../js/image_fit";
-import { diag, diagActive } from "../js/diag";
+import { diag, diagActive, diagMeasuring } from "../js/diag";
 import {
   annotationsKey,
   sameKey,
@@ -1735,7 +1735,7 @@ export class ScreenController {
       kind,
       px: Math.round(px || 0),
       before: Math.round(before),
-      after: v ? Math.round(v.scrollTop) : null,
+      after: v && diagMeasuring() ? Math.round(v.scrollTop) : null,
       res: Math.round(this._listReservePx),
       busy: this._listScrollBusy(),
     });
@@ -1843,7 +1843,7 @@ export class ScreenController {
         Object.assign(info, {
           action: "applied",
           before: Math.round(top),
-          after: Math.round(v.scrollTop),
+          after: diagMeasuring() ? Math.round(v.scrollTop) : null,
         }),
       );
   }

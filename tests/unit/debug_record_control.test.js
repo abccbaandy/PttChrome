@@ -11,6 +11,7 @@ import {
   saveBackgroundRecording,
 } from "../../src/js/debug_record_control";
 import { RING_WINDOW_MS } from "../../src/js/debug_recorder_logic";
+import { DEFAULT_PREFS } from "../../src/js/pref_storage";
 
 class FakeRecorder {
   constructor(app, opts) {
@@ -93,6 +94,11 @@ test("start：已在錄 ⇒ 不重建錄製器", () => {
   const first = app.debugRecorder;
   startDebugRecording(app, deps([]));
   expect(app.debugRecorder).toBe(first);
+});
+
+test("錄製鈕與背景錄製出廠就開著（舊 key 不沿用：它存的是當時的預設值）", () => {
+  expect(DEFAULT_PREFS).toMatchObject({ enableRecordButton: true, enableBgRecord: true });
+  expect(DEFAULT_PREFS).not.toHaveProperty("bgDebugRecord");
 });
 
 // ── 背景錄製（環形緩衝）───────────────────────────────────────────────
