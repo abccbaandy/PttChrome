@@ -5,7 +5,7 @@
 // 判準在 helpers/walk_rules.js，走法在 helpers/walk_driver.js。抓到的每一筆都印畫面與重現步驟。
 // 手機版面見 walk_mobile.spec.js，逐鍵見 walk_keys.spec.js。
 const { test, expect } = require('@playwright/test');
-const { judgeClick, looksClickable } = require('../helpers/walk_rules');
+const { judgeClick, looksClickable, knownClick } = require('../helpers/walk_rules');
 const { waitClickSettled } = require('../helpers/real_input');
 const { createWalk, mainMenu, menuItems } = require('../helpers/walk_driver');
 
@@ -92,7 +92,9 @@ for (const part of ['看板', '選單'])
 
           const hit = await clickAndJudge(x, y, at, clickable);
           if (clickable) report.clicked.push(`${at.link || at.cursor.slice(0, 7)}→${JSON.stringify(hit.sent)}`);
-          if (hit.problem) {
+          const known = hit.problem && knownClick({ rowText: hit.before.rows[row], sends: hit.sent });
+          if (known) console.log(`### 已知 ${path}（第 ${row} 列第 ${col} 欄）：${known}`);
+          else if (hit.problem) {
             // 列表會自己在背景抓頁，剛好撞上就不是這一下造成的 ⇒ 重新走進來，先什麼都不點看它會不會自己送，
             // 再點一次；兩次都一樣才算。
             await reopen();

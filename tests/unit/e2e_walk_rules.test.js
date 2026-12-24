@@ -3,6 +3,7 @@ import rules from "../e2e/helpers/walk_rules";
 const {
   judgeClick,
   defaultYes,
+  knownClick,
   waitsAnyKey,
   tapTarget,
   judgeTap,
@@ -96,7 +97,11 @@ describe("手機輕點", () => {
   });
 });
 
-test("已知的問題只放過原樣列表邊緣送的單一移動鍵", () => {
+test("已知的問題只放過空看板列表的說明列、原樣列表邊緣送的單一移動鍵", () => {
+  const empty = "          --- 空目錄，請按 a 新增或用 y 列出全部看板後按 z 增刪 ---";
+  expect(knownClick({ rowText: empty, sends: [] })).toBeTruthy();
+  expect(knownClick({ rowText: empty, sends: ["\r"] })).toBeNull();
+  expect(knownClick({ rowText: ">     1   Test         測試 ◎測試專用看板", sends: [] })).toBeNull();
   const known = (o) => knownTap({ grid: true, question: null, sends: ["\x1b[D"], ...o });
   expect(known({})).toBeTruthy();
   expect(known({ sends: ["\x1b[4~"] })).toBeTruthy();

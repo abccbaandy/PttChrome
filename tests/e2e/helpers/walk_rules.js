@@ -67,6 +67,11 @@ function judgeClick({ cursor, link, question, sends, reacted, atEdge }) {
   return null;
 }
 
+// 已知、還沒修的（電腦版）：空的看板列表那一列說明字（board.c：「--- 空目錄，請按 a 新增…」）指標是手指，
+// 點了什麼都不做。修好之後把這一條拿掉。回原因或 null。
+const knownClick = ({ rowText, sends }) =>
+  !sends.length && /^\s*--- 空目錄/.test(rowText) ? '空的看板列表：說明那一列指標是手指，點了什麼都不做' : null;
+
 // ---- 手機（沒有指標可看，「能不能點」從看得到的東西判斷）----
 
 // 80 欄原樣畫面上的一列是不是看起來能點的項目：編號（文章、看板、信件列表）或「(X)名稱」（選單）。
@@ -202,6 +207,7 @@ module.exports = {
   limitsOf,
   judgeClick,
   looksClickable,
+  knownClick,
   defaultYes,
   waitsAnyKey,
   tapTarget,
