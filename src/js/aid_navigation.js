@@ -781,7 +781,8 @@ AidNavigation.prototype = {
   // agent 工具（agent_tools.js）的兩種跳法，與 AID 跳文共用逃生前導／板跳／進板畫面
   // 處理，只換中段：
   //   startBoard：停在目標板的文章列表；opts.end ⇒ 再送 End 停在板尾（最新文章＋置底）；
-  //               opts.num ⇒ 改送 `<編號>⏎` 停在那一篇所在的列表頁，不開文（列更舊的頁）。
+  //               opts.num ⇒ 改送 `<編號>⏎` 停在那一篇所在的列表頁，不開文（列更舊的頁）；
+  //               opts.aid ⇒ 游標停在 #AID 那一篇上，不開文（回文，compose_post.js）。
   //   startNum：  `<編號>⏎` 停到那一篇再 ⏎ 開文（同 list_session open-jump 的指紋）。
   // dir 'goto'：不碰返回堆疊（沒有 Q 問原文 AID、成功就 invalidate，同使用者自己換板）。
   // onEnd({ ok, error? }) 在 run 結束時呼叫一次（成功或 _fail）。
@@ -794,7 +795,9 @@ AidNavigation.prototype = {
     const run = makeRun(
       num != null
         ? { board: board, kind: 'board', aid: null, num: num, listOnly: true }
-        : { board: board, kind: 'board', aid: null, end: !!(opts && opts.end) },
+        : opts && opts.aid
+          ? { board: board, kind: 'board', aid: opts.aid, listOnly: true }
+          : { board: board, kind: 'board', aid: null, end: !!(opts && opts.end) },
       'goto'
     );
     run.external = true;
@@ -2053,7 +2056,8 @@ AidNavigation.prototype = {
       bail: activityAlertBail,
       onDone: function(result) {
         if (!result.digest) {
-          self._enqueueOpen(run);
+          if (run.target.listOnly) self._finishGoto(run);
+          else self._enqueueOpen(run);
           return;
         }
         // 途中沒有畫出精華區選單 ⇒ setPageState 看不出這是精華區文章，在這裡標：長推文／回文／
@@ -2062,6 +2066,10 @@ AidNavigation.prototype = {
         const shown = wholeArticleUrl(result.rowTexts, result.rows);
         if (shown && shown.aid !== aid && String(shown.board).toLowerCase() === run.boardLower) {
           self._fail('開出來的不是 #' + aid);
+          return;
+        }
+        if (run.target.listOnly) {
+          self._fail('這篇已不在看板上');
           return;
         }
         self._onArticleOpened(run);

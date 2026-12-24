@@ -114,6 +114,65 @@ describe('ComposePage', () => {
     expect(c.state.draft).toMatchObject({ title: '標題', board: 'Gossiping' });
   });
 
+  describe('回正在讀的那一篇', () => {
+    const rows = [
+      ' 作者  someone (小明)                                   看板  Test',
+      ' 標題  Re: [心得] 洗冷氣',
+      ' 時間  Thu Dec 24 12:00:00 2026',
+      '─'.repeat(39),
+      '內文第一行',
+      '--',
+      '※ 發信站: 批踢踢實業坊(ptt.cc)',
+    ];
+    const reading = (c, over) => {
+      Object.assign(c._core.buf, { pageState: 3, pageLines: rows.map(() => ({})), getRowText: (r) => rows[r] || '' });
+      c._core.view = { _articleTitle: 'Re: [心得] 洗冷氣' };
+      c._core.aidNavigation = { findLocalPostAid: () => ({ aid: '1abcDEFG', board: 'Test' }) };
+      Object.assign(c._core.buf, over);
+      return c;
+    };
+
+    test('開頁先給「回這一篇」；標題只有一個 Re:，內文先放引言；沒動過就不留草稿', () => {
+      const c = reading(make());
+      c.open();
+      expect(c.state).toMatchObject({ draft: null, replyTo: { board: 'Test', aid: '1abcDEFG', title: 'Re: [心得] 洗冷氣' } });
+      c.startReply();
+      const quote = '※ 引述《someone (小明)》之銘言：\n: 內文第一行';
+      expect(c.state.draft).toMatchObject({ board: 'Test', title: 'Re: [心得] 洗冷氣', body: quote + '\n\n', reply: { aid: '1abcDEFG', quote } });
+      c.close();
+      expect(readDrafts()).toEqual([]);
+    });
+
+    test('回哪一篇跟著草稿存下來；引言拿掉還放得回來', () => {
+      const c = reading(make());
+      c.open();
+      c.startReply();
+      const { quote } = c.state.draft.reply;
+      c.edit({ body: c.state.draft.body + '我的回應' });
+      c.toggleQuote();
+      expect(c.state.draft.body).toBe('我的回應');
+      c.close();
+      expect(readDrafts()[0]).toMatchObject({ title: 'Re: [心得] 洗冷氣', body: '我的回應', reply: { aid: '1abcDEFG', quote } });
+      c.open();
+      c.openDraft(readDrafts()[0].id);
+      c.toggleQuote();
+      expect(c.state.draft.body).toBe(quote + '\n\n我的回應');
+    });
+
+    test('不在文章裡、原生畫面沒有累積頁、認不出是哪一篇 ⇒ 沒有回文，直接開新的', () => {
+      for (const over of [{ pageState: 2 }, { pageLines: [] }]) {
+        const c = reading(make(), over);
+        c.open();
+        expect(c.state.replyTo).toBe(null);
+        expect(c.state.draft).not.toBe(null);
+      }
+      const c = reading(make());
+      c._core.aidNavigation.findLocalPostAid = () => null;
+      c.open();
+      expect(c.state.replyTo).toBe(null);
+    });
+  });
+
   test('認不出看板 ⇒ 留白', () => {
     const c = make('【主功能表】              批踢踢實業坊');
     c.open();

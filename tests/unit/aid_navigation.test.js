@@ -2292,6 +2292,28 @@ describe("agent 工具的跳法（startBoard／startNum）", () => {
     expect(makeHarness().nav.startPinned("Gossiping", 1.5)).toBe(false);
   });
 
+  test("startBoard aid（回文）：板跳 → #<aid>⏎ → 游標停在那一篇，不送 ⏎ 開文；找不到 ⇒ onEnd ok:false", () => {
+    const go = () => {
+      const h = makeHarness();
+      atMainMenu(h);
+      const ends = [];
+      expect(h.nav.startBoard("Gossiping", { aid: "1gIeu-3A" }, r => ends.push(r))).toBe(true);
+      settle(h.queue, facts("clean-list", { boardName: "gossiping" }));
+      expect(h.sent[1]).toBe("#1gIeu-3A\r\f");
+      return { h, ends };
+    };
+    const ok = go();
+    settle(ok.h.queue, facts("transient", { boardName: "gossiping", cursorRowNum: 780297, curY: 10 }));
+    expect(ok.h.sent).toHaveLength(2);
+    expect(ok.h.nav.active).toBe(false);
+    expect(ok.ends).toEqual([{ ok: true }]);
+
+    // 看板上沒有、開到文摘裡的副本：那裡回文會回到別的地方。
+    const digest = go();
+    settle(digest.h.queue, facts("article"));
+    expect(digest.ends).toEqual([expect.objectContaining({ ok: false })]);
+  });
+
   test("startBoard num（agent 列更舊的頁）：板跳 → <編號>⏎ → 停在列表，不送 ⏎ 開文", () => {
     const h = makeHarness();
     atMainMenu(h);

@@ -2,6 +2,7 @@
 //
 // 替使用者走一次 PTT 自己的發文流程，每一步都等畫面真的變成下一張才送下一個鍵：
 //   aid_navigation.startBoard（到看板） → ^P → 種類 → 標題 → 編輯器貼內文 → ^X → s → 簽名檔 → 「順利貼出佈告」
+// 回文（draft.reply）只有前半不同：startBoard 停在 #AID 那一篇 → y → 回應至看板 → 採用原標題 → 不引用（引言已經在內文裡）。
 // 畫面與字樣都出自 upstream mbbsd/bbs.c#do_post_article、edit.c#write_file／addsignature。
 //
 // 四條規則：
@@ -20,8 +21,10 @@ import { recordFor } from './reading_record';
 import { holdWireWhile, wireLeaseHint } from './wire_lease';
 import { disconnectedNow, promptPendingNow, PROMPT_PENDING_HINT } from './serialized_op_gate';
 import { BOARD_RE } from './aid_codec';
+import { hasOwnText, tooMuchQuote } from './compose_reply';
 import { i18n } from './i18n';
 
+const KEY_REPLY = 'y';
 const KEY_CTRL_P = '\x10';
 const KEY_CTRL_X = '\x18';
 const KEY_ANY = ' ';
@@ -70,6 +73,7 @@ export function preparePost(draft) {
     board: String(draft.board || '').trim(),
     kind: one(draft.kind).replace(/^\[|\]$/g, ''),
     title: one(draft.title),
+    replyAid: (draft.reply && draft.reply.aid) || '',
     lines: body ? body.split('\n').flatMap(splitLongLine) : []
   };
 }
@@ -79,6 +83,10 @@ export function postProblem(p) {
   if (!BOARD_RE.test(p.board)) return 'compose_needBoard';
   if (!p.title) return 'compose_needTitle';
   if (!p.lines.length) return 'compose_needBody';
+  if (!hasOwnText(p.lines)) return 'compose_needOwnText';
+  if (tooMuchQuote(p.lines)) return 'compose_tooMuchQuote';
+  // 回文的標題由 PTT 自己帶（太長也是它截）。
+  if (p.replyAid) return null;
   if (textCellWidth((p.kind ? '[' + p.kind + '] ' : '') + p.title) > POST_TITLE_COLS) return 'compose_titleTooLong';
   return null;
 }
@@ -125,6 +133,10 @@ export function classifyPostScreen(f) {
     const note = rows.find((t) => t.indexOf('保留給板主使用') >= 0);
     return { kind: 'types', types: types, note: note ? note.trim() : '' };
   }
+  // bbs.c#do_generalboardreply、do_reply_title；edit.c#edit_quote_into。
+  if (/^▲ 回應至 \(F\)看板 .*\[F\]$/.test(prompt)) return { kind: 'replyTo' };
+  if (prompt === '採用原標題[Y/n]?') return { kind: 'replyTitle' };
+  if (prompt === '請問要引用原文嗎(Y/N/All/Repost)？[Y]') return { kind: 'quote' };
   if (prompt === '標題：') return { kind: 'title', field: f.field };
   if (prompt === '確定要儲存檔案嗎？' && rows[0].indexOf('檔案處理') >= 0 && /^\s*[[(]S(?:\/V)?[\])]發文/.test(rows[1]))
     return { kind: 'save' };
@@ -157,7 +169,7 @@ ComposePost.prototype = {
     const run = { post: p, onProgress: onProgress, onEnd: onEnd, sent: false, bm: null };
     this._run = run;
     onProgress('compose_stepBoard');
-    const started = this._core.aidNavigation.startBoard(p.board, null, (r) => {
+    const started = this._core.aidNavigation.startBoard(p.board, p.replyAid ? { aid: p.replyAid } : null, (r) => {
       if (this._run !== run) return;
       if (!r.ok) return this._fail(r.error || i18n('compose_failBoard'));
       this._drive();
@@ -185,6 +197,13 @@ ComposePost.prototype = {
     // fromIdle：從主功能表過來時列表好讀還沒接管，落地這一幀不停泊的話它會接著排自己的預讀，插進發文的鍵中間。
     if (core.listSession) core.listSession.beginExternalNavigation({ fromIdle: true });
     if (core.boardListSession) core.boardListSession.beginExternalNavigation();
+    if (this._run.post.replyAid) {
+      this._run.onProgress('compose_stepReply');
+      this._step(KEY_REPLY, ['replyTo'], () =>
+        this._step('f\r', ['replyTitle'], () => this._step('\r', ['quote'], () => this._openEditor('n\r')))
+      );
+      return;
+    }
     this._run.onProgress('compose_stepForm');
     this._step(KEY_CTRL_P, ['types'], (s) => this._pickType(s));
   },
@@ -260,8 +279,8 @@ ComposePost.prototype = {
     });
   },
 
-  _openEditor: function() {
-    this._step('\r', ['editor'], (s) => {
+  _openEditor: function(keys) {
+    this._step(keys || '\r', ['editor'], (s) => {
       // 這個種類有範本（postsample）：不知道該填在哪裡，不猜。
       if (!s.blank) return this._fail(i18n('compose_failTemplate'), { takeover: true });
       this._typeBody();

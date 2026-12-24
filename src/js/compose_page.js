@@ -12,11 +12,13 @@ import { BOARD_RE } from './aid_codec';
 import { boardNameFromKey, parseBoardKey } from './screen_titles';
 import { newDraft, readDrafts, removeDraft, saveDraft, draftIsEmpty } from './compose_drafts';
 import { ComposePost, postProblem, preparePost } from './compose_post';
+import { buildReplyQuote, toggleQuote } from './compose_reply';
+import { PAGE_STATE } from './screen_model';
 import { i18n } from './i18n';
 
 export const SAVE_DELAY_MS = 400;
 
-const CLOSED = Object.freeze({ open: false, draft: null, drafts: [], save: null, removed: null, post: null });
+const CLOSED = Object.freeze({ open: false, draft: null, drafts: [], replyTo: null, save: null, removed: null, post: null });
 
 export function ComposePage(core, deps) {
   this._core = core;
@@ -25,6 +27,7 @@ export function ComposePage(core, deps) {
   // draft：正在寫的那一篇；null ＝停在草稿清單。
   // save：{ result, at }（compose_drafts.saveDraft 的結果）；null ＝這一篇還沒存過。
   // removed：剛刪掉的那一篇（復原用）。
+  // replyTo：開頁當下在讀的那一篇 { board, aid, title }（可以回它）；不在文章裡、認不出是哪一篇 ⇒ null。
   // post：發文走到哪。null ＝沒在發；{ phase: 'confirm' | 'running' | 'done' | 'failed', message, note }。
   this._state = CLOSED;
   this._timer = null;
@@ -67,16 +70,29 @@ ComposePage.prototype = {
     return name && BOARD_RE.test(name) ? name : '';
   },
 
+  // 正在讀、可以回的那一篇：要好讀的累積頁（引言從那裡來）、認得出 #AID（發的時候靠它回到同一篇）。
+  _replyTarget: function() {
+    const core = this._core;
+    const buf = core.buf;
+    const nav = core.aidNavigation;
+    const view = core.view;
+    if (!buf || buf.pageState !== PAGE_STATE.READING || !(buf.pageLines || []).length || !view || !view._articleTitle) return null;
+    const own = nav && typeof nav.findLocalPostAid === 'function' ? nav.findLocalPostAid() : null;
+    if (!own || !BOARD_RE.test(own.board)) return null;
+    return { board: own.board, aid: own.aid, title: view._articleTitle.trim() };
+  },
+
   get posting() {
     return !!this._state.post && this._state.post.phase === 'running';
   },
 
-  // 有草稿就先列出來（可能是要接著寫），沒有就直接開一篇新的。
+  // 有草稿、或正在讀一篇可以回的文章就先列出來（接著寫、回這篇、寫新的），都沒有就直接開一篇新的。
   open: function() {
     if (this._state.open || !this.available()) return false;
     const drafts = this._list();
-    this._set({ open: true, drafts: drafts, draft: null, save: null, removed: null });
-    if (!drafts.length) this.startNew();
+    const replyTo = this._replyTarget();
+    this._set({ open: true, drafts: drafts, draft: null, replyTo: replyTo, save: null, removed: null });
+    if (!drafts.length && !replyTo) this.startNew();
     return true;
   },
 
@@ -104,6 +120,32 @@ ComposePage.prototype = {
   startNew: function() {
     this._leave();
     this._set({ draft: newDraft(this._now(), { board: this._boardNow() }), save: null, removed: null, post: null });
+  },
+
+  // 回正在讀的那一篇：標題照 PTT 的「Re: 」，內文先放好引言（使用者自己刪改）。引言只有好讀已經讀到的部分。
+  startReply: function() {
+    const t = this._state.replyTo;
+    if (!t) return;
+    const same = this._replyTarget();
+    if (!same || same.aid !== t.aid) {
+      this._set({ replyTo: null });
+      return;
+    }
+    const buf = this._core.buf;
+    const rows = buf.pageLines.map((_, r) => buf.getRowText(r, 0, buf.cols, buf.pageLines));
+    const quote = buildReplyQuote(rows, buf.cols).join('\n');
+    this._leave();
+    const draft = Object.assign(newDraft(this._now(), { board: t.board }), {
+      title: 'Re: ' + t.title.replace(/^(Re:\s*)+/i, ''),
+      body: quote ? quote + '\n\n' : '',
+      reply: { aid: t.aid, quote: quote }
+    });
+    this._set({ draft: draft, save: null, removed: null, post: null });
+  },
+
+  toggleQuote: function() {
+    const d = this._state.draft;
+    if (d && d.reply && d.reply.quote) this.edit({ body: toggleQuote(d.body, d.reply.quote) });
   },
 
   openDraft: function(id) {
