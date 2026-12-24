@@ -13,7 +13,7 @@ const {
   offlineImageProfile,
   waitConnected,
 } = require('../helpers/replay');
-const { toDevicePoint, imeShowRequests } = require('./android_env');
+const { toDevicePoint, imeShowRequests, parseResumedActivity } = require('./android_env');
 
 const article = findCassette('article');
 
@@ -299,7 +299,27 @@ const backGuardDiag = (page) =>
     .evaluate(() => JSON.stringify({ ...window.__diag, state: history.state, length: history.length }))
     .catch((e) => String(e));
 
+const CHROME = 'com.android.chrome';
+const resumedActivity = (device) => device.shell('dumpsys activity activities').then((b) => parseResumedActivity(String(b)));
+
+// 等 Chrome 在**自己的 task** 開好分頁，才可以把 App 叫回來。只看套件名不夠：Chrome 的跳板 IntentDispatcher
+// 先疊在 App 的 task 裡（那一刻前景已是 Chrome），約 0.2s 後才開真分頁 ⇒ 太早叫回 App 會被它蓋掉（wm 事件實測）。
+// appTask：打開連結之前 App 所在的 task（resumedActivity(device).task）。
+async function waitChromeOpened(device, appTask) {
+  await expect
+    .poll(
+      async () => {
+        const r = await resumedActivity(device);
+        return !!r && r.pkg === CHROME && r.task !== appTask;
+      },
+      { timeout: 20000, message: '外部連結沒有在 Chrome 自己的 task 開起來' }
+    )
+    .toBe(true);
+}
+
 module.exports = {
+  resumedActivity,
+  waitChromeOpened,
   article,
   byKey,
   rectOf,

@@ -9,12 +9,22 @@
 const { test, expect, webviewOrigin, restoreScreenSize } = require('./fixtures');
 const { toDevicePoint, parseResumedPackage } = require('./android_env');
 const { loadCassette } = require('../helpers/replay');
-const { byKey, keyevent, openScreen, openListCards, recordTouches, checkLanding, collectSent, sentText } = require('./screen');
+const {
+  byKey,
+  keyevent,
+  openScreen,
+  openListCards,
+  recordTouches,
+  checkLanding,
+  collectSent,
+  sentText,
+  resumedActivity,
+  waitChromeOpened,
+} = require('./screen');
 
 const article = loadCassette('stock-huang');
 const list = loadCassette('cchat-list-nav');
 const CONTEXT_SHEET = '[data-sheet="context"]';
-const CHROME = 'com.android.chrome';
 const GOOGLE = 'Google 搜尋';
 const COMMENT = '這則推文';
 const PREFS = { enableEasyReading: true };
@@ -74,7 +84,7 @@ const openedUrl = async (device) => {
 };
 // 按了快速搜尋、外部瀏覽器到前景之後叫回 App（同一個 Activity，頁面還在）。
 async function backToApp({ device, activity, pkg }) {
-  await expect.poll(() => inFront(device), { timeout: 20000 }).toBe(CHROME);
+  await waitChromeOpened(device, appTask);
   await device.shell(`am start -n ${activity}`);
   await expect.poll(() => inFront(device), { timeout: 15000 }).toBe(pkg);
 }
@@ -137,6 +147,7 @@ async function charPoint(page, pattern, { within = '#mainContainer', region = 'b
 const norm = (t) => t.replace(/\s+/g, ' ').trim();
 
 let presses = 0;
+let appTask = null; // 這條測試的 App 在哪個 task（open 時記）
 // 真長按。drag（CSS px）：按住選到字之後手指不放、直接拖過去再放開。
 async function longPress({ device, page }, pt, drag) {
   await device.shell('logcat -c');
@@ -160,6 +171,7 @@ async function open(apk, prefs = {}) {
   const { page } = apk;
   await openScreen(page, { ...PREFS, ...prefs }, { reload: true, cassette: article });
   await expect.poll(() => page.evaluate(() => window.__app.view.reflow), { timeout: 20000 }).toBe(true);
+  appTask = (await resumedActivity(apk.device)).task;
   await watch(page);
 }
 // 開始記：觸控落點、送出去的鍵、下拉重整／下一篇有沒有被觸發。
