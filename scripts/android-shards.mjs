@@ -8,11 +8,11 @@
 
 // [檔名, 標題裡的一段字, 秒數]。CI 上量的中位數（含開 App／Chrome），差幾秒不必改。
 export const TEST_SECONDS = [
-  ["apk", "返回鍵：沒有 sentinel 也先問網頁", 13],
-  ["apk", "文章裡的網址：交給外部瀏覽器", 10],
-  ["apk", "⌨ 軟鍵盤：WebView 不縮", 14],
-  ["apk", "連做八次：鍵盤一次都不會出現", 64],
-  ["apk", "鍵盤不會自己跳出來", 31],
+  ["apk", "返回鍵：沒有 sentinel 也先問網頁", 16],
+  ["apk", "文章裡的網址：交給外部瀏覽器", 19],
+  ["apk", "⌨ 軟鍵盤：WebView 不縮", 16],
+  ["apk", "連做八次：鍵盤一次都不會出現", 69],
+  ["apk", "鍵盤不會自己跳出來", 42],
   ["apk", "App 收掉之後不會留下通知", 9],
   ["list_card_blacklist", "長按卡片的序號・日期／作者／標題", 23],
   ["mobile_chrome", "更多 sheet：真 tap 打開", 9],
@@ -20,17 +20,18 @@ export const TEST_SECONDS = [
   ["mobile_input", "工具列：真 tap 終端機與按鍵面板", 14],
   ["mobile_input", "⌨ 叫出軟鍵盤", 17],
   ["mobile_input", "系統返回鍵", 11],
-  ["native_select", "內文：長按不放直接拖出範圍", 36],
-  ["native_select", "推文：選字列多「這則推文」", 33],
-  ["native_select", "列表卡片長按 →「選取文字」", 18],
+  ["native_select", "內文：長按不放直接拖出範圍", 49],
+  ["native_select", "推文：選字列多「這則推文」", 40],
+  ["native_select", "列表卡片長按 →「選取文字」", 23],
   ["native_select", "開關關掉 ⇒", 24],
   ["select_mode", "選取模式開：拖結尾把手放手", 15],
   ["select_mode", "對照組：選取模式關", 9],
 ];
 export const DEFAULT_SECONDS = 20;
-// 整個檔案留在同一片：beforeAll 縮一次螢幕、afterAll 復原一次，拆開就每片各付一次（換螢幕尺寸越少越好，
-// docs/android-e2e.md 踩坑表的 issue #287）。
+// 同一個檔案盡量留在同一片：beforeAll 縮一次螢幕、afterAll 復原一次，拆開就每片各付一次（換螢幕尺寸越少越好，
+// docs/android-e2e.md 踩坑表的 issue #287）。整份超過 GROUP_SECONDS 才照順序切成幾段，不然它自己就是最慢的那片。
 export const KEEP_TOGETHER = ["native_select"];
+export const GROUP_SECONDS = 90;
 
 const baseName = (file) => file.split("/").pop().replace(/\.android\.spec\.js$/, "");
 
@@ -54,9 +55,18 @@ export function listedTests(report) {
 // 重的先放、放進目前最輕的那片；同樣的輸入每片算出來都一樣（各片在不同機器上各算一次）。
 export function assignShards(tests, total) {
   const units = new Map();
-  for (const t of tests) {
+  const part = new Map(); // KEEP_TOGETHER 的檔案 → 正在裝的是第幾段
+  const inOrder = [...tests].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line));
+  for (const t of inOrder) {
     const target = `${t.file}:${t.line}`;
-    const key = KEEP_TOGETHER.includes(baseName(t.file)) ? t.file : target;
+    let key = target;
+    if (KEEP_TOGETHER.includes(baseName(t.file))) {
+      const n = part.get(t.file) || 0;
+      const cur = units.get(`${t.file}#${n}`);
+      const full = cur && !cur.targets.has(target) && cur.seconds + secondsOf(t.file, t.title) > GROUP_SECONDS;
+      part.set(t.file, full ? n + 1 : n);
+      key = `${t.file}#${part.get(t.file)}`;
+    }
     const u = units.get(key) || { key, targets: new Set(), seconds: 0 };
     u.targets.add(target);
     u.seconds += secondsOf(t.file, t.title);
