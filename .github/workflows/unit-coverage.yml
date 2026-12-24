@@ -1,0 +1,73 @@
+name: Unit Coverage
+
+# 每天在 dev 上跑一次 unit＋unit-browser 的 coverage（v8），摘要寫進 run 的 Summary、完整報告進 artifact。
+# 只供觀察、不設門檻、不擋合併：插樁讓 unit 多花五成以上，所以不放在 test.yml 的 test-unit
+#（docs/ci-troubleshooting.md「unit coverage」）。要看某個分支的數字就在那個分支手動 dispatch。
+# `yarn ci:status` 不把它算進 push 的 CI（scripts/ci-status.mjs#isSideRun）。
+# 守護 tests/unit/coverage_summary.test.js。
+on:
+  schedule:
+    - cron: "23 20 * * *" # 台灣時間 04:23（非整點：整點是 GitHub schedule 尖峰）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 同 test.yml：image 版本＝yarn.lock 裡的 @playwright/test。
+  playwright-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            yarn.lock
+            scripts/playwright-version.mjs
+          sparse-checkout-cone-mode: false
+      - id: v
+        run: node scripts/playwright-version.mjs >> "$GITHUB_OUTPUT"
+
+  unit-coverage:
+    needs: playwright-version
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
+      options: --user 1001 --ipc=host
+    steps:
+      - uses: actions/checkout@v7
+      # Yarn v4/corepack：先 enable 再讓 setup-node 做 cache:yarn（詳見 test.yml 的 test-unit 註解）。
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: corepack enable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --immutable
+
+      - name: Unit tests with coverage
+        run: yarn test:unit:coverage
+
+      # 測試紅也照樣出摘要與報告（vitest.config.mjs 的 reportOnFailure）。
+      - name: Coverage summary
+        if: always()
+        continue-on-error: true
+        run: node scripts/coverage-summary.mjs coverage/coverage-summary.json
+
+      - name: Upload coverage report
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-coverage-attempt-${{ github.run_attempt }}
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 14

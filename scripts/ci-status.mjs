@@ -123,9 +123,10 @@ export function isProjectRun(run) {
 //   - upstream pttbbs 畫面檢查（ptt-src-screens.yml）的 schedule／dispatch 答「upstream 有沒有
 //     改到讓我們判錯」；只有 PR 觸發的那次（改了這套東西本身）算這次的 CI。
 //     測試站（ptt-test-site.yml）同理。
+//   - 每天的 unit coverage（unit-coverage.yml）只供觀察。
 export function isSideRun(run) {
   const p = String((run && run.path) || "");
-  if (/(^|\/)flaky-hunt\.yml$/.test(p)) return true;
+  if (/(^|\/)(flaky-hunt|unit-coverage)\.yml$/.test(p)) return true;
   if (/(^|\/)ptt-(src-screens|test-site)\.yml$/.test(p) && run.event !== "pull_request") return true;
   return false;
 }

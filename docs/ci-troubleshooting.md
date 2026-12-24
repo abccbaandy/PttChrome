@@ -29,12 +29,15 @@
 
 ## unit coverage
 
-- `test-unit` job 跑 `yarn test:unit:coverage`（`@vitest/coverage-v8`；v8 在 unit-browser 走 Chromium 的 CDP 收集，與 node 的 unit project 合併成一份），
+- **擋合併的 `test-unit` 不開 coverage**：插樁讓同一批測試多花五成以上（CI 實測 200–340s 對 120–160s），
+  而數字只供觀察。coverage 由 `unit-coverage.yml` 每天在 dev 跑一次 `yarn test:unit:coverage`，要看分支的數字就在該分支手動 dispatch；
+  `yarn ci:status` 不把它算進 push 的 CI（`isSideRun`）。
+- 工具是 `@vitest/coverage-v8`（v8 在 unit-browser 走 Chromium 的 CDP 收集，與 node 的 unit project 合併成一份），
   範圍 `src/**/*.{js,jsx}`（`src/` 裡的 Big5 表／圖片等二進位檔交給 v8 remap 會 PARSE_ERROR，所以限副檔名）。
 - 數字看 Actions run 頁的 **Summary**（`scripts/coverage-summary.mjs` 把 `coverage/coverage-summary.json` 寫成表附加到 `$GITHUB_STEP_SUMMARY`）；
   完整報告在 artifact `unit-coverage-attempt-*`（`lcov.info`＋`lcov-report/index.html`）。本機：`yarn test:unit:coverage` 後開 `coverage/lcov-report/index.html`。
 - **只供觀察，不設門檻**：摘要／上傳步驟 `if: always()`＋`continue-on-error`，腳本讀不到報告也 exit 0。不接 Codecov 這類要外部帳號／token 的服務。
-- 成本：本機（Apple Silicon）整輪 35s → 54s（+~19s，約 +55%）；所以平常的 `yarn test:unit` 不開 coverage。
+- 平常的 `yarn test:unit` 也不開（本機 Apple Silicon 整輪 35s → 54s）。
 - `@vitest/coverage-v8` 的 peer 是**精確**的 vitest 版本，已列進 dependabot 的 `vitest` group 一起升。
 - 守護 `tests/unit/coverage_summary.test.js`。
 
@@ -83,8 +86,11 @@
 - **誤判一律寫進 `.github/code-scanning-dismissals.json`，由 workflow `code-scanning-dismiss.yml` 自動 dismiss**（dev 的 CodeQL 跑完接著跑，也可手動 Run；用 GITHUB_TOKEN 的 `security-events: write`，不需 PAT）。以 rule＋path 比對、不比行號，所以同檔同規則的新 alert 也會被關：加列前先確認該檔沒有別的真問題。雲端 Claude session 打不到 code scanning API（agent proxy 把 api.github.com 的認證換成 Claude App token，env 放 PAT 也沒用），只能走這條。
 - **新增 CI job 時步驟順序必須是 `setup-node（取 node）→ corepack enable → setup-node（帶 cache:yarn）`**（照抄現有 job）：`cache: yarn` 會在 corepack 生效前跑 `yarn cache dir`，命中 runner 內建 yarn 1.22 → 遇 `packageManager: yarn@4.x` 直接掛在 setup-node 步（症狀 `current global version of Yarn is 1.22.22`）。**例外：`test-imgur-worker` 是 npm 子專案**（`proxy/imgur-worker` 自帶 package-lock），不走 corepack，用 `cache: npm` + `cache-dependency-path`。
 - **新增 CI job 後要同步分支保護的 required checks**（`dev` 分支，repo 設定、**repo 裡看不到** ⇒ 最容易漏）：目前七個 `test / *` job 全是必跑 gate。漏加的後果是 Dependabot 的 `--auto` 合併不等那個 job ⇒ 它紅著也會被併進去。用 append endpoint 加，**別用整份覆蓋的 PUT**（會把其他保護欄位清成預設）：`POST /repos/{o}/{r}/branches/dev/protection/required_status_checks/contexts`，body `{"contexts":["test / <job>"]}`。context 名是 `<workflow job 名稱前綴> / <job id>`，reusable workflow 下就是 `test / <job>`。
-- **`test-unit` 也跑在 Playwright image 裡**（unit-browser project 要真 Chromium，見 `docs/build-modernization.md`「Vitest Browser Mode」）：容器規則與 e2e job 相同。`Executable doesn't exist` ＝ `playwright` 與 `@playwright/test` 版本不一致（守護 `ci_playwright_container.test.js`）。
+- **`test-unit-project` 也跑在 Playwright image 裡**（unit-browser project 要真 Chromium，見 `docs/build-modernization.md`「Vitest Browser Mode」）：容器規則與 e2e job 相同。`Executable doesn't exist` ＝ `playwright` 與 `@playwright/test` 版本不一致（守護 `ci_playwright_container.test.js`）。
 - **unit 耗時看 runner 抽到的 CPU 型號，不是核心數**（CONFIRMED，14 輪：`nproc` 恆 4，AMD EPYC 7763 比較新的 EPYC 9V74／Xeon 8573C 等慢約 1.5 倍）：同一份 code 耗時差一倍屬正常，`Runner CPU` step 印了型號可對照。`--maxWorkers` 調參沒有意義。
+- **unit 變慢先看單檔秒數**（log 每個檔案後面的 ms），多半是少數幾檔：整個設定頁 render 一次要好幾百毫秒 ⇒ 同一組設定只 render 一次、
+  把該看的都看完；上萬次的迴圈裡先自己比、不同才叫 `expect`。`tests/unit/setup.js` 每個測試檔都重載一次，只放兩個 project 都要的，
+  DOM 才用得到的放 `setup_browser.js`。
 - **CI 耗時（shard 數怎麼定）**：整輪牆鐘＝最慢的測試 job＋build＋deploy。e2e job 每個固定付 ~50s
   （拉 image ~30s＋checkout／setup-node／`yarn install`），測試本體則隨條數線性長。2026-10-08 量 24 輪
   （GitHub API 的 job／step 時間＋Playwright log）：offline 從 2×184 條長到 2×215 條，單片測試本體
@@ -93,6 +99,8 @@
   （runner CPU 型號，見上一條；e2e job 的 `Runner resources` 也印機型），比較前先對機型、看多輪。
   **再慢時的判準**：最慢的 e2e job 測試本體 > ~3 分就加片；加到單片本體 < ~1.5 分就不划算
   （固定成本過半）。2026-11-07：4 片時單片 315–370s（本體 265–320s，超過 3 分）、比 android（348s）還慢、是關鍵路徑 ⇒ 加到 5 片。
+  **unit 拆成 `unit`／`unit-browser` 兩格**（`test-unit-project` matrix，收斂 job 仍叫 `test-unit`）：兩邊都吃滿 CPU，擠同一台時
+  看抽到的 CPU 型號要 170～230 秒，分開各約 110～165 秒。再慢先找單檔（見上一條），不要再加片：帳號同時跑的 job 約 20 個就排隊。
   不改 worker 數：4 vCPU 跑 4 workers 已吃滿 CPU（slow 桶例外，見 test.yml）。
 - **已判定不做**：關掉每條都錄的 video（失敗現場唯一的影像，見 `playwright.config.js`）；live e2e 並行（共用 session 是 worker-scoped，多 worker＝多登入）。
 - **runner 變慢（整個 job 慢數倍、開頭一批 `page.goto` 逾時）**：e2e job 都有 `Runner resources`（`scripts/ci-resource-monitor.mjs start`：機型＋記憶體，背景每 10s 取樣）與 `if: always()` 的 `Runner resources report`（摘要＋逐筆），失敗 artifact 另帶 `ci-diagnostics/resources.jsonl`。**綠 run 基準（2026-10-10，`5deea56`，4 vCPU）**：offline 分片／adverse 各桶 `user+sys` avg 77–97%（本來就設計成吃滿 4 核）、`steal` 0、`iowait` avg ≤1%、load1 max 9–24（slow 桶 8 workers 最高）；Android job `user` avg 53%、開跑前等系統穩定 21s（閒置 75%）。⇒ **`user+sys` 滿是常態，不能單獨當異常訊號**。判讀：`steal` 明顯 >0＝同主機其他 VM 搶 CPU，換台機器就好 ⇒ 重跑失敗 job；`iowait` 遠高於 ~1%＝卡磁碟；兩者都正常、job 卻慢數倍 ⇒ 看取樣時間軸是不是某段 CPU 反而閒下來（卡在等待而不是算不完）。實例：adverse slow 2/2 一次 17 分（平常 3 分）、重跑即綠，當時尚無取樣，根因 `unknown`。

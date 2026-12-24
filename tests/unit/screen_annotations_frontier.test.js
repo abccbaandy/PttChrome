@@ -179,6 +179,21 @@ const enhanceFor = (o) => ({
 // 序列化：函式（onClick 閉包、TermChar 方法）略過，其餘逐欄比。
 const ser = (v) =>
   JSON.stringify(v, (k, x) => (typeof x === "function" ? undefined : x));
+// 逐列比對的快路徑：回 true ⇒ ser(a) === ser(b)（同樣略過函式與 undefined、欄位順序也要一樣）；
+// 任何一點不同就回 false，由 ser 給定論與差異內容。每列都 ser 兩份會佔掉整支測試近一半時間。
+const plain = (v) => (typeof v === "function" ? undefined : v);
+const definedKeys = (o) => Object.keys(o).filter((k) => plain(o[k]) !== undefined);
+const sameSer = (x, y) => {
+  const a = plain(x);
+  const b = plain(y);
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameSer(v, b[i]));
+  if (Array.isArray(b) || a.toJSON || b.toJSON) return false;
+  const ka = definedKeys(a);
+  const kb = definedKeys(b);
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && sameSer(a[k], b[k]));
+};
 const extras = (a) => ({
   hasLitHidden: a.hasLitHidden,
   hasErasedHidden: a.hasErasedHidden,
@@ -279,6 +294,7 @@ describe("前沿快路徑：逐頁 append 與全量重算逐列相同", () => {
           const inc = computeAnnotations(lines, enhance, o.mergeCaption, false, {}, {}, {}, reuse, shape);
           const ref = computeAnnotations(lines, enhance, o.mergeCaption, false, {}, {}, {}, null, null);
           for (let row = 0; row < lines.length; ++row) {
+            if (sameSer(inc.annotations[row], ref.annotations[row])) continue;
             const a = ser(inc.annotations[row]);
             const b = ser(ref.annotations[row]);
             if (a !== b) expect({ end, row, a }).toEqual({ end, row, a: b });
@@ -287,8 +303,9 @@ describe("前沿快路徑：逐頁 append 與全量重算逐列相同", () => {
           if (inc.stablePrefix > 0) {
             ++fastFrames;
             maxTail = Math.max(maxTail, lines.length - inc.stablePrefix);
+            // 只在不同時才叫 expect：一條測試有上萬列，expect 本身就要好幾秒。
             for (let row = 0; row < inc.stablePrefix; ++row)
-              expect(inc.annotations[row]).toBe(prev.annotations[row]);
+              if (inc.annotations[row] !== prev.annotations[row]) expect(inc.annotations[row]).toBe(prev.annotations[row]);
           }
           ++frames;
           prev = { lines, cache: inc.cache, annotations: inc.annotations };

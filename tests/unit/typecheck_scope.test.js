@@ -21,9 +21,9 @@ describe("yarn typecheck 的範圍", () => {
     expect(cfg.compilerOptions).toMatchObject({ allowJs: true, checkJs: false, strict: true, noEmit: true });
   });
 
-  test("CI 的 test-unit job 有跑 yarn typecheck 與 yarn lint", () => {
+  test("CI 的 unit job 有跑 yarn typecheck 與 yarn lint", () => {
     const yml = fs.readFileSync(path.join(ROOT, ".github/workflows/test.yml"), "utf8");
-    const job = yml.slice(yml.indexOf("  test-unit:"), yml.indexOf("  test-integration:"));
+    const job = yml.slice(yml.indexOf("  test-unit-project:"), yml.indexOf("  test-unit:"));
     expect(job).toMatch(/^\s*run: yarn lint\s*$/m);
     expect(job).toMatch(/^\s*run: yarn typecheck\s*$/m);
   });

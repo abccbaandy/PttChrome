@@ -138,6 +138,7 @@ describe("test.yml：e2e job 跑在 Playwright 官方 image", () => {
   });
 
   test.each([
+    ["test-unit", "test-unit-project"],
     ["test-e2e-offline", "test-e2e-offline-shard"],
     ["test-e2e-offline-adverse", "test-e2e-offline-adverse-bucket"],
     ["test-e2e-android", "test-e2e-android-shard"],
@@ -150,10 +151,15 @@ describe("test.yml：e2e job 跑在 Playwright 官方 image", () => {
   });
 
   // unit-browser project 要真 Chromium；不在 image 裡就只能 playwright install（＝apt）。
-  test("跑 yarn test:unit 的 job 也在 Playwright image 裡", () => {
-    const unitJobs = jobs().filter((j) => /^\s*yarn test:unit(:coverage)?\s*$/m.test(j.body));
-    expect(unitJobs.map((j) => j.name)).toEqual(["test-unit"]);
+  test("跑 unit 的 job 也在 Playwright image 裡；matrix 剛好是 yarn test:unit 的每個 project", () => {
+    const unitJobs = jobs().filter((j) => /^\s*yarn (test:unit|vitest run)\b/m.test(j.body));
+    expect(unitJobs.map((j) => j.name)).toEqual(["test-unit-project"]);
     const [job] = unitJobs;
+    expect(job.body).toMatch(/^\s*yarn vitest run --project \$\{\{ matrix\.project \}\}\s*$/m);
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+    const projects = [...pkg.scripts["test:unit"].matchAll(/--project (\S+)/g)].map((m) => m[1]);
+    expect(projects.length).toBeGreaterThan(1);
+    expect(/^\s*project: \[([^\]]+)\]\s*$/m.exec(job.body)[1].split(",").map((s) => s.trim())).toEqual(projects);
     expect(job.body).toMatch(/^\s*needs: playwright-version\s*$/m);
     expect(job.body).toMatch(
       /^\s*image: mcr\.microsoft\.com\/playwright:v\$\{\{ needs\.playwright-version\.outputs\.version \}\}-noble\s*$/m,

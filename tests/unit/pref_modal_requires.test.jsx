@@ -92,7 +92,7 @@ const TABLE = [
 // 「關掉」：勾選類是 false；mouseWheel 是數字下拉（0＝關）。
 const OFF = { mouseWheel: 0 };
 
-const openTabOf = (key, prefs) => {
+const openModal = (prefs) => {
   window.localStorage.setItem(
     PREF_KEY,
     JSON.stringify({ values: { ...DEFAULT_PREFS, ...ALL_ON, ...prefs } }),
@@ -106,37 +106,52 @@ const openTabOf = (key, prefs) => {
       />
     </MantineProvider>,
   );
+};
+
+// 切到這一列所在的分頁，回傳那個欄位。
+const fieldOf = (key) => {
   const cat = PREF_CATEGORIES.find((c) => c.value === prefItem(key).tab);
   const tab = screen.getByRole("tab", { name: i18n(cat.labelKey) });
-  fireEvent.click(tab);
+  if (tab.getAttribute("aria-selected") !== "true") fireEvent.click(tab);
   const panel = document.getElementById(tab.getAttribute("aria-controls"));
   return panel.querySelector(`[name="${key}"]`);
+};
+
+// 整個設定頁 render 一次要好幾百毫秒 ⇒ 同一組設定只開一次，把該看的每一列都看完；
+// 哪幾列不對由回傳的清單說。
+const wrongRows = (prefs, rows) => {
+  openModal(prefs);
+  return rows
+    .map(([key, disabled]) => {
+      const el = fieldOf(key);
+      if (!el) return `${key}：找不到`;
+      return el.matches(":disabled") === disabled ? null : `${key}：應該${disabled ? "反灰" : "可以改"}`;
+    })
+    .filter(Boolean);
 };
 
 beforeAll(() => setupI18n());
 beforeEach(() => window.localStorage.clear());
 
 describe("設定頁勾選列的前置開關", () => {
-  test.each(TABLE)("%s：前置都開著可以改", (key) => {
-    expect(openTabOf(key, {})).toBeEnabled();
+  test("前置都開著 ⇒ 每一列都可以改", () => {
+    expect(wrongRows({}, TABLE.map(([key]) => [key, false]))).toEqual([]);
   });
 
-  test.each(TABLE)("%s：前置關掉任一個就反灰", (key, parents) => {
-    for (const p of parents) {
-      document.body.innerHTML = "";
-      const el = openTabOf(key, { [p]: p in OFF ? OFF[p] : false });
-      expect(el, `${key} 在 ${p} 關掉時`).toBeDisabled();
-    }
+  // 逐一關掉每個前置開關：掛在它底下的列全部反灰，其他列不受影響。
+  const PARENTS = [...new Set(TABLE.flatMap(([, parents]) => parents))];
+  test.each(PARENTS)("關掉 %s ⇒ 只有掛在它底下的列反灰", (p) => {
+    const rows = TABLE.map(([key, parents]) => [key, parents.includes(p)]);
+    expect(wrongRows({ [p]: p in OFF ? OFF[p] : false }, rows)).toEqual([]);
   });
 
-  test.each(TABLE)("%s：安全模式", (key, _parents, bySafeMode) => {
-    const el = openTabOf(key, { nativeSafeMode: true });
-    if (bySafeMode) expect(el).toBeDisabled();
-    else expect(el).toBeEnabled();
+  test("安全模式 ⇒ 該反灰的反灰，其他照舊可以改", () => {
+    expect(wrongRows({ nativeSafeMode: true }, TABLE.map(([key, , bySafeMode]) => [key, bySafeMode]))).toEqual([]);
   });
 
   test("上層在設定頁裡當場關掉，下層馬上反灰（不用重開設定頁）", () => {
-    const child = openTabOf("commentReplyMenu", {});
+    openModal({});
+    const child = fieldOf("commentReplyMenu");
     expect(child).toBeEnabled();
     const parent = document.querySelector('[name="enableCommentBar"]');
     fireEvent.click(parent);
