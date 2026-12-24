@@ -29,6 +29,7 @@ import {
   IconHistory,
   IconCommand,
   IconSettings,
+  IconPencil,
   IconSearch,
   IconShare,
 } from "@tabler/icons-react";
@@ -75,6 +76,7 @@ export const ACTION_ICONS = {
   copyArticleLink: IconLink,
   share: IconShare,
   longPush: IconMessages,
+  compose: IconPencil,
   inputHelper: IconForms,
   liveArticleHelper: IconBroadcast,
   uploadImage: IconPhotoUp,

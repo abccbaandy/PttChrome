@@ -34,6 +34,7 @@ import { SearchStatus } from './search_status';
 import { FollowOnly } from './follow_only';
 import { ListFastScroll } from './list_fast_scroll';
 import { EditorInput } from './editor_input';
+import { ComposePage } from './compose_page';
 import { NextArticle } from './next_article';
 import { MessageInbox } from './message_inbox';
 import { NewComments } from './new_comments';
@@ -115,6 +116,14 @@ export const PERIPHERAL_FEATURES = Object.freeze([
   { name: 'editorInput', pref: 'enableEditorInput', create: (app) => construct(EditorInput, app) },
   // 點留言裡的 >>12 跳到那一樓（只捲好讀的視口）。
   { name: 'floorJump', pref: 'enableFloorJump', create: (app) => construct(FloorJump, app) },
+  // 「寫文章」頁：在自己的頁面寫，草稿存這台，寫好發到看板。由選單、指令面板、斷線提示呼叫，沒有 settle。
+  {
+    name: 'composePage',
+    pref: 'enableComposePage',
+    create: (app) => construct(ComposePage, app),
+    settle: false,
+    onClose: (page) => page.onDisconnect(),
+  },
   // 讀完接著讀下一篇（好讀文末的下一篇標題卡）。
   { name: 'nextArticle', pref: 'enableNextArticleCard', create: (app) => construct(NextArticle, app) },
 ]);

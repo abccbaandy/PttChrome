@@ -1199,6 +1199,174 @@ export const en_US = {
   "editorInput_busy": {
     "message": "Another operation is in progress, nothing was sent (your text is kept). Try Insert again in a moment."
   },
+  "options_enableComposePage": {
+    "message": "\"Write a post\" page (write first, then post it to a board)"
+  },
+  "tooltip_enableComposePage": {
+    "message": "Adds \"Write a post\" to the right-click menu, the mobile More sheet and the command palette: fill in the board, category, title and text on a page of its own. It saves as you type, so drafts survive closing the page or losing the connection. When it is ready, press \"Post\" and confirm to publish it."
+  },
+  "compose_page": {
+    "message": "Write a post"
+  },
+  "mobileMoreShort_compose": {
+    "message": "Write"
+  },
+  "compose_close": {
+    "message": "Close (your draft is kept)"
+  },
+  "compose_localOnly": {
+    "message": "Drafts stay on this device"
+  },
+  "compose_saved": {
+    "message": "Draft saved on this device #time#"
+  },
+  "compose_saveFull": {
+    "message": "You already have #limit# drafts, so this one is not saved yet. Delete one you no longer need and it will save by itself."
+  },
+  "compose_saveFailed": {
+    "message": "This draft could not be saved (storage is full, or the browser blocks it). Copy the text before you close the page."
+  },
+  "compose_new": {
+    "message": "New post"
+  },
+  "compose_noDrafts": {
+    "message": "No drafts yet."
+  },
+  "compose_remove": {
+    "message": "Delete this draft"
+  },
+  "compose_removed": {
+    "message": "Draft deleted."
+  },
+  "compose_undo": {
+    "message": "Undo"
+  },
+  "compose_board": {
+    "message": "Board"
+  },
+  "compose_kind": {
+    "message": "Category"
+  },
+  "compose_kindHint": {
+    "message": "Optional"
+  },
+  "compose_title": {
+    "message": "Title"
+  },
+  "compose_body": {
+    "message": "Text"
+  },
+  "compose_bodyHint": {
+    "message": "Write here. Your draft saves as you type."
+  },
+  "compose_lines": {
+    "message": "#lines# lines, all within the PTT line width"
+  },
+  "compose_linesWide": {
+    "message": "#lines# lines; #count# wider than a PTT line will wrap (line #wide#)"
+  },
+  "compose_dropped": {
+    "message": "PTT cannot show: #chars#"
+  },
+  "compose_drafts": {
+    "message": "Drafts (#count#)"
+  },
+  "compose_copy": {
+    "message": "Copy text"
+  },
+  "compose_copied": {
+    "message": "Copied"
+  },
+  "compose_post": {
+    "message": "Post to #board#"
+  },
+  "compose_postNoBoard": {
+    "message": "Post"
+  },
+  "compose_confirm": {
+    "message": "Post \"#title#\" to #board# with your account?"
+  },
+  "compose_confirmYes": {
+    "message": "Post it"
+  },
+  "compose_confirmNo": {
+    "message": "Not yet"
+  },
+  "compose_postBusy": {
+    "message": "Posting, please wait…"
+  },
+  "compose_stepBoard": {
+    "message": "Opening the board…"
+  },
+  "compose_stepForm": {
+    "message": "Filling in the category and title…"
+  },
+  "compose_stepBody": {
+    "message": "Entering the text…"
+  },
+  "compose_stepSave": {
+    "message": "Waiting for PTT to save…"
+  },
+  "compose_posted": {
+    "message": "Posted to #board#."
+  },
+  "compose_postedTag": {
+    "message": "Posted"
+  },
+  "compose_failTakeover": {
+    "message": "PTT is still in the middle of posting. Close this page to take over. Your draft is kept."
+  },
+  "compose_failKept": {
+    "message": "Nothing was posted. Your draft is kept."
+  },
+  "compose_unsure": {
+    "message": "The save key was sent, but PTT never confirmed the post. Check the board for it before you post again."
+  },
+  "compose_needBoard": {
+    "message": "Enter the board name first."
+  },
+  "compose_needTitle": {
+    "message": "Enter a title first."
+  },
+  "compose_needBody": {
+    "message": "The text is still empty."
+  },
+  "compose_titleTooLong": {
+    "message": "The title is too long. PTT fits 45 columns, category included."
+  },
+  "compose_needLogin": {
+    "message": "Log in to PTT first."
+  },
+  "compose_inEditor": {
+    "message": "You are in the PTT editor. Save or leave it first."
+  },
+  "compose_failBoard": {
+    "message": "Could not open the board."
+  },
+  "compose_failBusy": {
+    "message": "PTT is busy with something else. Try again in a moment."
+  },
+  "compose_failStep": {
+    "message": "PTT showed something unexpected, so this stopped."
+  },
+  "compose_failTitle": {
+    "message": "The title did not fit in PTT, so this stopped."
+  },
+  "compose_failTemplate": {
+    "message": "This category has a template to fill in, so this stopped."
+  },
+  "compose_failBody": {
+    "message": "The text did not fully reach the editor, so this stopped."
+  },
+  "compose_failAsk": {
+    "message": "PTT asked something else: \"#prompt#\". Please answer it yourself."
+  },
+  "compose_failDisconnected": {
+    "message": "The connection was lost."
+  },
+  "alert_connectionCompose": {
+    "message": "Write a post meanwhile"
+  },
   "listFastScroll_label": {
     "message": "Fast scroll: drag to pick a number, release to jump"
   },

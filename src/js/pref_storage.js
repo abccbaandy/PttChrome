@@ -507,6 +507,9 @@ export const DEFAULT_PREFS = {
   // 送進編輯器游標處（走貼上漏斗）。會替使用者送字 ⇒ 在安全模式名單內。
   enableEditorInput: true,
 
+  // 「寫文章」頁（js/compose_page.js）：在自己的頁面寫，草稿只存這台裝置。
+  enableComposePage: true,
+
   // 在文章裡按推文鍵（X／%）時，改開長推文輸入框而不是 PTT 原生的單則推文 prompt。
   // 三條入口（鍵盤／底列功能鍵按鈕／IME）共用判準，見 long_push_gate.js。
   // **從屬於 enableLongPush**（那個關掉時這個必定失效）。預設開：長推文本來就能送

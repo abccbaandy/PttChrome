@@ -1,0 +1,322 @@
+// 從「寫文章」頁發到看板（js/compose_post.js、docs/compose-page.md「發到看板」）。
+//
+// 真的 TermBuf／AnsiParser／CommandQueue，對面是照 upstream 原始碼畫面寫的假 PTT
+// （mbbsd/bbs.c#do_post_article、edit.c#write_file／addsignature）。鎖的症狀：
+//   1. 每一步等畫面變了才送下一個鍵；整篇送完、只在「順利貼出佈告」之後才說發出去了。
+//   2. 標題被截掉、種類有範本、行號對不上、PTT 多問一題 ⇒ 停手，不替使用者回答、不存檔。
+//   3. 存檔的鍵送出之後斷線／沒回音 ⇒ 說不確定，不可以說沒發出去。
+import { TermBuf } from '../../src/js/term_buf';
+import { AnsiParser } from '../../src/js/ansi_parser';
+import { CommandQueue } from '../../src/js/command_queue';
+import { b2u, u2b } from '../../src/js/string_util';
+import {
+  ComposePost,
+  EDITOR_LINE_BYTES,
+  classifyPostScreen,
+  matchPostType,
+  postProblem,
+  preparePost,
+} from '../../src/js/compose_post';
+import { serializedOpHint } from '../../src/js/serialized_op_gate';
+import { setupI18n, i18n } from '../../src/js/i18n';
+import { loadBig5Tables } from './helpers/load_big5_tables';
+
+beforeAll(() => {
+  setupI18n();
+  loadBig5Tables();
+});
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+const at = (row, text) => `\x1b[${row + 1};1H\x1b[K${text}`;
+const CLEAR = '\x1b[m\x1b[2J';
+const PAUSE = at(23, '▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄');
+// getdata：提示＋反白輸入欄，游標停在已經打的字後面。
+const ask = (row, prompt, width, value = '') => {
+  const col = u2b(prompt).length + u2b(value).length + 1;
+  return `${at(row, prompt)}\x1b[30;47m${value.padEnd(width - u2b(value).length + value.length)}\x1b[m\x1b[${row + 1};${col}H`;
+};
+
+// 假 PTT：press(keys) 回這串鍵之後畫出來的東西（unicode ANSI）。opts 換掉某一步。
+function fakePtt(opts = {}) {
+  let state = 'list';
+  let title = '';
+  let body = [''];
+  const kinds = ['問題', '建議', '討論', '心得'];
+  const screens = {
+    list: () => CLEAR + at(0, '【板主：sysop】   測試   看板《Test》') + '\x1b[4;1H',
+    types: (note) =>
+      CLEAR + at(19, '發表文章於【 Test 】 測試 看板') + (note ? at(22, note) : '') +
+      ask(21, '種類：' + kinds.map((k, i) => `${i + 1}.${k} `).join('') + '(1-4或不選)', 3),
+    title: () => ask(22, '標題：', 46, title),
+    editor: () =>
+      CLEAR +
+      Array.from({ length: 23 }, (_, r) => at(r, r < body.length ? body[r] : '~')).join('') +
+      at(23, ` 編輯文章  (^Z/F1)說明 (^P/^G)插入符號/範本 (^X/^Q)離開  ║插入│aipr║${String(body.length).padStart(3)}:  1`) +
+      '\x1b[1;1H',
+    save: () => CLEAR + at(0, '【 檔案處理 】') + at(1, '[S/V]發文 (T)改標題 (A)放棄 (E)繼續 (R/W/D)讀寫刪暫存檔') + ask(2, '確定要儲存檔案嗎？ ', 2),
+    signature: () => CLEAR + ask(0, '請選擇簽名檔 (1-9, 0=不加 x=隨機)[0]: ', 4),
+    posted: () => CLEAR + at(2, '順利貼出佈告，這是您的第 5 篇有效文章') + PAUSE,
+    ...opts.screens,
+  };
+  const go = (s, arg) => {
+    state = s;
+    return screens[s](arg);
+  };
+  const log = [];
+  const press = (raw) => {
+    const keys = b2u(raw);
+    log.push(keys);
+    const o = opts.on && opts.on[state];
+    if (o) {
+      const r = o(keys, go);
+      if (r !== undefined) return r;
+    }
+    if (state === 'list' && keys === '\x10') return go('types');
+    if (state === 'types') {
+      const m = /^([1-4]?)\r$/.exec(keys);
+      title = m[1] ? `[${kinds[m[1] - 1]}] ` : '';
+      return go('title');
+    }
+    if (state === 'title' && keys !== '\r') {
+      title = b2u(u2b(title + keys).slice(0, 45));
+      return go('title');
+    }
+    if (state === 'title') {
+      body = opts.template || [''];
+      return go('editor');
+    }
+    if (state === 'editor' && keys === '\x18') return go('save');
+    if (state === 'editor') {
+      body = keys.split('\r');
+      return go('editor');
+    }
+    if (state === 'save' && keys === 's\r') return go(opts.noSignature ? 'posted' : 'signature');
+    if (state === 'signature' && keys === '\r') return go('posted');
+    if (state === 'posted') return go('list');
+    throw new Error(`假 PTT 在 ${state} 收到沒料到的鍵 ${JSON.stringify(keys)}`);
+  };
+  return { press, log, text: () => body, title: () => title, state: () => state };
+}
+
+function setup(ptt) {
+  const buf = new TermBuf(80, 24);
+  buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, applyCursorHighlight() {}, blinkOn: false });
+  buf.useMouseBrowsing = false;
+  const parser = new AnsiParser(buf);
+  const pending = [];
+  const show = (ansi) => {
+    parser.feed(u2b(ansi));
+    buf.notify(); // 全形字的前半格要這一步才認得
+    const rowTexts = Array.from({ length: buf.rows }, (_, r) => buf.getRowText(r, 0, buf.cols));
+    core.commandQueue.onSettle(null, {
+      rowTexts,
+      rows: buf.rows,
+      curY: buf.cur_y,
+      kind: rowTexts[0].includes('看板《') ? 'clean-list' : 'transient',
+    });
+  };
+  const core = {
+    buf,
+    connected: true,
+    isConnected: () => core.connected,
+    reconnectResume: { loggedInThisConnection: () => core.loggedIn !== false },
+    listSession: { beginExternalNavigation: vi.fn(), endExternalNavigation: vi.fn() },
+    aidNavigation: {
+      startBoard: vi.fn((board, opts, onEnd) => {
+        core.landBoard = onEnd;
+        return true;
+      }),
+    },
+    sendMachineBytes: vi.fn(),
+  };
+  core.commandQueue = new CommandQueue({ send: (keys) => pending.push(keys) });
+  const post = new ComposePost(core);
+  const run = (draft) => {
+    const steps = [];
+    const onEnd = vi.fn();
+    parser.feed(u2b(at(0, '【主功能表】')));
+    post.start({ board: 'Test', kind: '心得', title: '洗冷氣', body: '第一行\n\n第三行', ...draft }, (k) => steps.push(k), onEnd);
+    if (core.landBoard) {
+      parser.feed(u2b(at(0, '看板《Test》')));
+      core.landBoard({ ok: true });
+    }
+    // 一次只會有一條命令在飛：收鍵 → 假 PTT 畫面 → 判讀 → 下一條。
+    for (let i = 0; i < 40 && pending.length; ++i) {
+      expect(pending).toHaveLength(1);
+      const out = ptt.press(pending.shift());
+      if (out !== null) show(out);
+    }
+    return { onEnd, steps, result: () => onEnd.mock.calls[0] && onEnd.mock.calls[0][0] };
+  };
+  return { core, post, run, show };
+}
+
+describe('preparePost／postProblem', () => {
+  const draft = { board: ' Test ', kind: '[心得]', title: ' 標題😀 ', body: '一\t二\r\n三\n\n\n' };
+  test('濾掉畫不出來的字、Tab 換空白、去掉結尾空行', () => {
+    expect(preparePost(draft)).toEqual({ board: 'Test', kind: '心得', title: '標題', lines: ['一    二', '三'] });
+  });
+  test('超過編輯器一行上限的長行先斷開，字一個不少', () => {
+    const long = '字'.repeat(400);
+    const { lines } = preparePost({ ...draft, body: long });
+    expect(lines.join('')).toBe(long);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(EDITOR_LINE_BYTES);
+  });
+  test('缺看板、標題、內文、標題太長各有說法', () => {
+    const ok = preparePost(draft);
+    expect(postProblem(ok)).toBe(null);
+    expect(postProblem({ ...ok, board: '測試' })).toBe('compose_needBoard');
+    expect(postProblem({ ...ok, title: '' })).toBe('compose_needTitle');
+    expect(postProblem({ ...ok, lines: [] })).toBe('compose_needBody');
+    expect(postProblem({ ...ok, title: '長'.repeat(19) })).toBe(null);
+    expect(postProblem({ ...ok, title: '長'.repeat(20) })).toBe('compose_titleTooLong');
+  });
+  test('種類：整個名稱相同，或畫面上被截成 4 格', () => {
+    const types = [{ n: 1, label: '問題' }, { n: 2, label: 'Vtub' }];
+    expect(matchPostType(types, '問題').n).toBe(1);
+    expect(matchPostType(types, 'vtuber').n).toBe(2);
+    expect(matchPostType(types, '問')).toBe(null);
+    expect(matchPostType(types, '')).toBe(null);
+  });
+});
+
+test('走完整段：種類、標題、內文、存檔、簽名檔；看到「順利貼出佈告」才算成功', () => {
+  const ptt = fakePtt();
+  const { run, core, post } = setup(ptt);
+  const r = run();
+  expect(r.result()).toEqual({ ok: true });
+  expect(ptt.log).toEqual(['\x10', '4\r', '洗冷氣', '\r', '第一行\r\r第三行', '\x18', 's\r', '\r', ' ']);
+  expect(ptt.title()).toBe('[心得] 洗冷氣');
+  expect(r.steps).toEqual(['compose_stepBoard', 'compose_stepForm', 'compose_stepBody', 'compose_stepSave']);
+  expect(core.aidNavigation.startBoard.mock.calls[0][0]).toBe('Test');
+  expect(core.listSession.beginExternalNavigation).toHaveBeenCalledWith({ fromIdle: true });
+  expect(core.listSession.endExternalNavigation).toHaveBeenCalled();
+  expect(post.active).toBe(false);
+  expect(serializedOpHint(core)).toBe(null);
+});
+
+test('沒選種類、清單裡沒有的種類、沒設簽名檔都走得完', () => {
+  let ptt = fakePtt({ noSignature: true });
+  expect(setup(ptt).run({ kind: '' }).result()).toEqual({ ok: true });
+  expect(ptt.title()).toBe('洗冷氣');
+  ptt = fakePtt();
+  expect(setup(ptt).run({ kind: '開箱' }).result()).toEqual({ ok: true });
+  expect(ptt.log[1]).toBe('\r');
+  expect(ptt.title()).toBe('[開箱] 洗冷氣');
+});
+
+test('不能發：還沒登入、斷線、人在編輯器、填得不夠 ⇒ 一個鍵都不送', () => {
+  const cases = [
+    [(c) => (c.loggedIn = false), {}, 'compose_needLogin'],
+    [(c) => (c.connected = false), {}, 'compose_needLogin'],
+    [(c) => (c.buf.isEditorScreenNow = () => true), {}, 'compose_inEditor'],
+    [() => {}, { body: ' ' }, 'compose_needBody'],
+  ];
+  for (const [prep, draft, key] of cases) {
+    const ptt = fakePtt();
+    const s = setup(ptt);
+    prep(s.core);
+    const r = s.run(draft);
+    expect(r.result()).toEqual({ ok: false, message: i18n(key) });
+    expect(ptt.log).toEqual([]);
+    expect(s.core.aidNavigation.startBoard).not.toHaveBeenCalled();
+  }
+});
+
+test('沒有發文權限 ⇒ 把 PTT 的話給使用者，按掉訊息', () => {
+  const ptt = fakePtt({
+    on: { list: () => at(23, ' ◆ 無法發文: 未達看板發文限制                      [按任意鍵繼續]') },
+  });
+  const { run, core } = setup(ptt);
+  expect(run().result()).toEqual({ ok: false, message: '無法發文: 未達看板發文限制', unsure: false, takeover: false });
+  expect(core.sendMachineBytes).toHaveBeenCalledWith(' ');
+});
+
+test('種類保留給板主 ⇒ 停手，不替使用者改成別的', () => {
+  const ptt = fakePtt({ on: { types: (k, go) => go('types', '抱歉，[公告] 保留給板主使用。') } });
+  const r = setup(ptt).run().result();
+  expect(r).toMatchObject({ ok: false, takeover: true });
+  expect(r.message).toContain('保留給板主使用');
+  expect(ptt.log).toHaveLength(2);
+});
+
+test('標題被 PTT 截掉 ⇒ 不按 Enter', () => {
+  const ptt = fakePtt({ on: { title: (k) => ask(22, '標題：', 46, '[心得] 洗') } });
+  const s = setup(ptt);
+  const r = s.run();
+  expect(r.onEnd).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(60000);
+  expect(r.result()).toMatchObject({ ok: false, message: i18n('compose_failTitle'), takeover: true });
+  expect(ptt.log.at(-1)).toBe('洗冷氣');
+});
+
+test('這個種類有範本 ⇒ 不把內文塞進範本裡', () => {
+  const ptt = fakePtt({ template: ['1. 廠牌：', '2. 心得：'] });
+  expect(setup(ptt).run().result()).toMatchObject({ message: i18n('compose_failTemplate'), takeover: true, unsure: false });
+  expect(ptt.state()).toBe('editor');
+  expect(ptt.log.at(-1)).toBe('\r');
+});
+
+test('編輯器的行號對不上 ⇒ 不存檔', () => {
+  let ptt;
+  const o = { on: { editor: (k, go) => (k === '\x18' ? undefined : go('editor')) } };
+  ptt = fakePtt(o);
+  const r = setup(ptt).run();
+  vi.advanceTimersByTime(60000);
+  expect(r.result()).toMatchObject({ message: i18n('compose_failBody'), takeover: true, unsure: false });
+  expect(ptt.log).not.toContain('\x18');
+});
+
+test('匿名板存檔時問 ID ⇒ 停在那一題讓使用者自己答；確定還沒發出去', () => {
+  const prompt = '請輸入你想用的ID，也可直接按[Enter]或[r]或[R]使用原ID：';
+  const ptt = fakePtt({ on: { save: () => at(2, '') + ask(3, prompt, 13) } });
+  const r = setup(ptt).run().result();
+  expect(r).toMatchObject({ ok: false, unsure: false, takeover: true });
+  expect(r.message).toContain('使用原ID');
+});
+
+test('內容檢查擋下 ⇒ 給理由，內文留在 PTT 的編輯器裡', () => {
+  const ptt = fakePtt({
+    on: { signature: () => CLEAR + at(0, ' 內容檢查   未送出 ') + at(2, '  含有不允許的網址') + PAUSE },
+  });
+  const { run, core } = setup(ptt);
+  expect(run().result()).toEqual({
+    ok: false,
+    message: '內容檢查未送出：含有不允許的網址',
+    unsure: false,
+    takeover: true,
+  });
+  expect(core.sendMachineBytes).not.toHaveBeenCalled();
+});
+
+test('存檔的鍵送出之後沒回音或斷線 ⇒ 說不確定；之前斷線 ⇒ 說連線中斷', () => {
+  const silent = { on: { save: () => null } };
+  let s = setup(fakePtt(silent));
+  let r = s.run();
+  vi.advanceTimersByTime(100000);
+  expect(r.result()).toMatchObject({ ok: false, unsure: true, message: i18n('compose_unsure') });
+
+  s = setup(fakePtt(silent));
+  r = s.run();
+  s.core.connected = false;
+  s.post.onDisconnect();
+  expect(r.result()).toMatchObject({ unsure: true, takeover: false });
+  vi.advanceTimersByTime(100000);
+  expect(r.onEnd).toHaveBeenCalledTimes(1);
+
+  s = setup(fakePtt({ on: { title: () => null } }));
+  r = s.run();
+  expect(serializedOpHint(s.core)).toBe(i18n('compose_postBusy'));
+  s.core.connected = false;
+  s.post.onDisconnect();
+  expect(r.result()).toMatchObject({ unsure: false, message: i18n('compose_failDisconnected') });
+});
+
+test('文章列表裡剛好有「順利貼出佈告」的標題，不算發文成功', () => {
+  const rowTexts = Array.from({ length: 24 }, () => '');
+  rowTexts[5] = '   123 + 12/24 someone   □ 順利貼出佈告是什麼意思';
+  rowTexts[23] = ' 文章選讀  (y)回應(X)推文';
+  expect(classifyPostScreen({ rowTexts, rows: 24, prompt: '', field: null, typing: false }).kind).toBe('other');
+});

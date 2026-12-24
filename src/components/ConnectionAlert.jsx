@@ -29,6 +29,7 @@ const modalOpenNow = (isModalOpen) =>
 // onEnableProxy：使用者在「改用 Proxy？」選是 ⇒ App 開 useProxy 並重連。
 // onSwitchProtocol(protocol)：建議裡的「改用 SSH／改用 WebSocket」⇒ App 記住新協議並立即重連
 //（docs/ssh.md「失敗提示」）。只有使用者按了才切，不自動切。
+// onCompose：「寫文章」頁沒連線也能寫（js/compose_page.js）；功能關著就不給 ⇒ 沒有這顆鈕。
 // loggedOut：使用者自己按了登出（App.logout，server 正常關線）⇒ 不是連線失敗，
 // 換成藍色的「已登出」標題，只留重新連線。
 // loginBlocked：斷線前畫面是 PTT 的登入封鎖（js/login_block.js）⇒ 寫明封鎖規則與「本頁自動登入
@@ -72,6 +73,7 @@ export const ConnectionAlert = ({
   diagnose,
   onEnableProxy,
   onSwitchProtocol,
+  onCompose,
   loggedOut,
   loginBlocked,
   notices,
@@ -206,9 +208,16 @@ export const ConnectionAlert = ({
             <p key={text}>{text}</p>
           ))}
           <p>{i18n("alert_connectionText")}</p>
-          <Button color={loggedOut ? "blue" : "red"} onClick={onDismiss}>
-            {i18n("alert_connectionReconnect")}
-          </Button>
+          <Group gap="xs">
+            <Button color={loggedOut ? "blue" : "red"} onClick={onDismiss}>
+              {i18n("alert_connectionReconnect")}
+            </Button>
+            {onCompose && (
+              <Button color="gray" variant="subtle" onClick={onCompose}>
+                {i18n("alert_connectionCompose")}
+              </Button>
+            )}
+          </Group>
         </Alert>
       )}
     </Transition>

@@ -1103,6 +1103,12 @@ export const MobileToolbar = ({
       Icon: ACTION_ICONS.paste,
       onClick: () => runMoreTool("paste"),
     },
+    __compose: !context.readOnly &&
+      moreTools.compose && {
+        label: i18n("compose_page"),
+        Icon: ACTION_ICONS.compose,
+        onClick: () => runMoreTool("compose"),
+      },
     __commandPalette: moreTools.commandPalette && {
       label: i18n("cmenu_commandPalette"),
       Icon: ACTION_ICONS.commandPalette,

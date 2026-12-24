@@ -172,6 +172,8 @@ export const RESTORE_TABLE = {
   },
   // 寬螢幕雙欄閱讀（split_reader.js）：點左欄一篇＝aid_navigation.startNum 換文，目的地就是
   // 結果；失敗停在 PTT 給的畫面（原文已經離開，沒有入口回原列）；取消＝一個 byte 都沒送。
+  // 「寫文章」頁發文：發完停在那個看板的列表，失敗停在 PTT 給的畫面。
+  'compose-post': { done: NONE, cancel: NONE, fail: NONE },
   'split-open': { done: NONE, cancel: NONE, fail: NONE },
   // 讀完接著讀下一篇（next_article.js）：點文末的標題卡＝同一條 startNum 換文，理由同上。
   'next-article': { done: NONE, cancel: NONE, fail: NONE },

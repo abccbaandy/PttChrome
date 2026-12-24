@@ -114,6 +114,7 @@ export const PALETTE_ACTIONS = [
   { id: "safeModeOn", titleKey: "palette_safeModeOn", when: "safeModeOff", keywords: ["安全模式", "全部用原生", "原生", "safe mode", "native"] },
   { id: "safeModeOff", titleKey: "palette_safeModeOff", when: "safeModeOn", keywords: ["安全模式", "關閉安全模式", "safe mode", "native"] },
   { id: "saveArticle", titleKey: "saved_action", when: "saveArticle", keywords: ["離線文章", "存到本機", "本機收藏", "收藏", "離線", "save", "offline", "bookmark"] },
+  { id: "compose", titleKey: "compose_page", when: "compose", keywords: ["寫文章", "發文", "草稿", "compose", "write", "post", "draft"] },
   { id: "saveDebugRecord", titleKey: "palette_saveDebugRecord", when: "saveDebugRecord", keywords: ["存下最近 3 分鐘", "錄製", "錄製檔", "除錯", "回報", "bug", "debug", "record", "save recording"] },
 ];
 
@@ -160,6 +161,7 @@ function actionMatch(action, q, title) {
  *   recentArticles: { recent, later }（recent_articles 的 state）| null（可省）
  *   savedArticles: savedArticles.state（本機收藏清單）| null（可省）
  *   saveArticle: boolean（savedArticles.canSave）
+ *   compose: boolean（composePage.available）
  *   readHits: read_articles.search(query) 的結果（可省）
  *   mobile: boolean（手機版面：設定搜尋不列 desktopOnly 的格子，同設定頁搜尋框）
  * @returns {Array<{id, kind, ...}>} 依顯示順序。kind ∈ article｜board｜search｜action｜setting
@@ -203,6 +205,7 @@ export function buildPaletteItems(query, ctx) {
     saveDebugRecord: !!c.saveDebugRecord,
     // 好讀文章裡、讀得到文末網址列（savedArticles.canSave）。
     saveArticle: !!c.saveArticle,
+    compose: !!c.compose,
   };
   const title = typeof c.title === "function" ? c.title : () => "";
   const strong = [];
