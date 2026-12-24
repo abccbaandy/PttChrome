@@ -25,6 +25,7 @@ WebView  https://abccbaandy.github.io/PttChrome/
 | `.../WsProtocol.kt` | RFC 6455 握手／frame 純邏輯（JVM test 守護） |
 | `.../CredentialBridge.kt` | Credential Manager：get/create password、雲端同步 Google 登入（ID token）／登出 |
 | `.../UpdateCheck.kt`／`AppUpdater.kt` | App 內更新：查 GitHub Release、下載驗證、PackageInstaller 安裝（見「App 內更新」） |
+| `.../SelectionWebView.kt`／`SelectionMenu.kt` | 主 WebView（子類別）：系統選字列加上網頁給的項目（見「選字列」） |
 | `.../NetworkWatch.kt` | 預設網路是否行動數據／計費（見「行動網路點了才開圖」）；換網路（見「換網路」） |
 | `.../FileSave.kt` | bridge `saveFile` 的檔名清理（存檔流程本身在 `MainActivity`） |
 | `.../PageSource.kt` | 頁面來源（正式版／dev server）與 dev 網址白名單（JVM `PageSourceTest`） |
@@ -57,6 +58,20 @@ WebView  https://abccbaandy.github.io/PttChrome/
 - 網頁 `android_bridge.watchAndroidMeteredNetwork`：先綁 `pttandroid:network` 事件再問 `networkState`；事件比回覆新就以事件為準。舊 APK 沒宣告 `config.networkState` ⇒ 恆當非行動網路。
 - 閘門 `src/js/image_load_gate.js`（pref `tapToLoadImagesOnMobileData`，預設開）：成立時 `render/inline_preview_slot.js` 對 `ImagePreviewer.isPreviewableUrl` 為真的連結不掛載預覽（連 `requestPreview` 都不呼叫），放 `.previewTapLoad` 按鈕。點＝`unlockImage(href)`；長按＝contextmenu（不自己計時）＝`unlockAllImages`，其餘照一般延遲載入；ContextMenu 看到 `[data-own-contextmenu]` 回 `'own'` 讓開。解鎖以 href 存 module 級、掛載過的自動記下（重建／切網路不收回），換文章 `screen.js` 呼叫 `resetImageUnlocks`。閘門期間不套佔位高度與替身盒。
 - 守護：unit `image_tap_load.test.js`、`android_network_state.test.js`、`context_menu_disposition.test.js`；offline e2e `image_tap_load.offline.spec.js`（假 APK 殼＋真右鍵）。真機 `unknown`（真長按在 Android 發 contextmenu 為 Chromium 既有行為，見 `docs/mobile.md`）。
+
+## 選字列
+- 長按選字後系統跳出的那一條（複製、分享…）。`SelectionWebView` 覆寫 `startActionMode(callback, type)`，把 WebView 的 callback 包一層，
+  加上快速搜尋的項目（網頁 `native_select.js`，設定頁啟用的內建＋自訂，照設定順序）。其他項目與行為照系統。
+- 清單由網頁**事先**經 bridge `selectMenu` 推過來（開站、選取變動、設定變動，內容有變才推），選字列打開時直接用。打開之後才問會晚一步跳出來。
+  按下去才問網頁 `pttSelectAction(id)` 要開哪個網址，只收 http(s)，用外部瀏覽器開。能力旗標 `config.selectMenu`。
+- 寫法上的限制：
+  - `onPrepareActionMode` 先 `menu.clear()` 再呼叫原本的：WebView 每次整份重加、不清舊的，重整一次就多一份。
+  - 我們的項目 order 跟「複製」一樣、`SHOW_AS_ACTION_ALWAYS` 才會排在它後面；放不下的系統自己收進「⋮」。
+  - 只加在有「複製」、沒有「剪下」的那種（一般文字）；輸入框裡不加，免得把「貼上」擠進「⋮」。
+  - 有任何一個我們的項目時，關掉系統自己的「網頁搜尋」（`setDisabledActionModeMenuItems`）：有裝 Google App 的手機才有，跟我們的重複。
+- 子類別 ⇒ UIAutomator 用 `android.webkit.WebView` 找不到它，e2e 改讀 View 樹（`fixtures.js#webviewOrigin`）。選字列在另一個視窗也讀不到，
+  debug 版把項目與位置寫進 logcat（tag `PttSelect`）。
+- 守護：JVM `SelectionMenuTest`、unit `native_select.test.js`、模擬器 e2e `native_select.android.spec.js`。真機 `unknown`：三星等品牌會自己重排選字列。
 
 ## 換網路
 - 手機從 Wi-Fi 換到行動網路（或反過來）時，綁在舊網路上的連線會死掉，但網頁不一定馬上知道（一般連線靠 OkHttp ping 約 20～40 秒，SSH 沒有 ping）。

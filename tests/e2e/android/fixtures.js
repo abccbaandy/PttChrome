@@ -24,6 +24,7 @@ const {
   anrExcerpt,
   vanishedDeviceError,
   screenSizeRestored,
+  webViewBounds,
 } = require('./android_env');
 const { startBundleServer, useDevServer } = require('./bundle_server');
 
@@ -251,7 +252,10 @@ const test = base.extend({
   // http://localhost:8080/（adb reverse → host 的 dev server，跟 Chrome 那組同一條）。
   // 回傳 WebView 的 page；測試自己裝 stub／init script 後 reload（不 goto：goto 會多一筆
   // history，返回鍵「退到底」就測不到了）。
-  apk: async ({ android, apkInstalled }, use, testInfo) => {
+  // App 自己的語系（Android 13+ 的 per-app language；系統語系不動）。選字列的「複製」、網頁介面都跟著它。
+  // 空字串＝跟系統（模擬器 en-US）。用法：test.use({ apkLocale: 'zh-TW' })。
+  apkLocale: ['', { option: true }],
+  apk: async ({ android, apkInstalled, apkLocale }, use, testInfo) => {
     testInfo.skip(!apkInstalled, '沒有 debug APK：先 `cd android && ./gradlew assembleDebug`（或設 ANDROID_E2E_APK）');
     const { device } = android;
     await device.shell(`am force-stop ${APK_PKG}; pm clear ${APK_PKG}`);
@@ -260,6 +264,7 @@ const test = base.extend({
     );
     // pm clear 會收回執行期權限 ⇒ 重新授權，否則 MainActivity 開頭跳通知權限對話框蓋住畫面。
     await device.shell(`pm grant ${APK_PKG} android.permission.POST_NOTIFICATIONS`);
+    if (apkLocale) await device.shell(`cmd locale set-app-locales ${APK_PKG} --user 0 --locales ${apkLocale}`);
     // 外部連結那條由 App 用 intent 叫起 Chrome（不經 launchBrowser）。Chrome 是 pm clear 過的
     // ⇒ IntentDispatcher 之後**非同步**再開一個 FirstRunActivity，晚於「叫回 App」就把 App 蓋掉
     // （wm 事件實測；真手機的 Chrome 早就走完首次啟動，不會有這一步）。比照 launchBrowser 的做法
@@ -282,6 +287,7 @@ const test = base.extend({
       .toMatch(new RegExp(`^http://localhost:${PORT}/`));
     await use({ device, page, pkg: APK_PKG, activity: APK_ACTIVITY });
     await device.shell(`am force-stop ${APK_PKG}`).catch(() => {});
+    if (apkLocale) await device.shell(`cmd locale set-app-locales ${APK_PKG} --user 0`).catch(() => {});
     // 外部連結那條會用 intent 叫起 Chrome（不經 launchBrowser，首次啟動狀態留在 Chrome 裡）
     // ⇒ 還原成 worker 開頭的乾淨狀態，後面 Chrome 那組才不受影響。
     await device
@@ -316,6 +322,14 @@ const test = base.extend({
   ],
 });
 
+// APK 的 WebView 是子類別（SelectionWebView），UIAutomator 用類別名稱找不到它 ⇒ 改讀 View 樹：
+// `…SelectionWebView{… 左,上-右,下 …}`，座標相對於佔滿整個視窗的父層。前景不是 App ⇒ null。
+const webviewFromViewTree = (device) =>
+  device.shell('dumpsys activity top').then(
+    (b) => webViewBounds(String(b)),
+    () => null
+  );
+
 // WebView 在螢幕上的 bounds；連續兩次讀到相同值才算數（系統列可能正在插入）。
 async function webviewOrigin(device) {
   let last = null;
@@ -323,7 +337,9 @@ async function webviewOrigin(device) {
   await expect
     .poll(async () => {
       // 節點還沒進 UIAutomator 樹時，driver 回的是 NullPointerException 而不是「找不到」。
-      const b = await device.info({ clazz: 'android.webkit.WebView' }).then((i) => i.bounds, () => null);
+      const b = await device
+        .info({ clazz: 'android.webkit.WebView' })
+        .then((i) => i.bounds, () => webviewFromViewTree(device));
       if (!b) return false;
       const same = last && last.x === b.x && last.y === b.y;
       last = b;

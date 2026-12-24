@@ -619,6 +619,15 @@ export const PREF_SEARCH_ITEMS = [
       titleKey: "options_mobileSelectTextPage",
       tooltipKey: "tooltip_mobileSelectTextPage",
     },
+    // 只有 Android App 的選字列放得進快速搜尋（android_bridge 'selectMenu'）⇒ appOnly。
+    {
+      key: "appLongPressSelect",
+      type: "check",
+      appOnly: true,
+      shownIf: "mobileLayoutOn",
+      titleKey: "options_appLongPressSelect",
+      tooltipKey: "tooltip_appLongPressSelect",
+    },
     {
       key: "mobileFindInArticle",
       type: "check",

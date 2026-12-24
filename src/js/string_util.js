@@ -231,6 +231,12 @@ export function normalizeCopyText(it) {
     .replace(/ +\r/g, '\r');
 };
 
+// 系統自己的複製（copy 事件）用：終端機一列補滿 80 格 ⇒ 跨行選取每行後面都帶一串空白，畫面上的空白
+// 又是 &nbsp;。收乾淨成一般文字；跟 normalizeCopyText 不同，換行維持 \n（要貼到別的 App，不是貼回 BBS）。
+export function cleanSelectionText(it) {
+  return it.replace(/\u00a0/g, ' ').replace(/[^\S\n]+$/gm, '');
+}
+
 // Trailing PTT comment timestamp " MM/DD HH:MM" (right-aligned at the end of the
 // row, always preceded by whitespace). A finished comment row ends with it; body
 // text written in comment shape, the "→ id:" input prompt, and "※ 編輯: … ,

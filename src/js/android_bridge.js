@@ -40,6 +40,9 @@
 //     網頁連結預覽卡（P110）的 APK 版：原生直接抓網頁的分享資訊，不經圖片代理 Worker（OgFetch.kt，解析規則同
 //     Worker 的 og.js）。只收 https、解析到內網位址的不連。error：'url'／'address'／'http'／'network'／'failed'。
 //     只在 config.fetchOg 為 true 時才問（androidCanFetchOg）。
+//   → { id, op: 'selectMenu', items: [{ id, title }] }  ← { id, ok }
+//     原生選字列（複製、分享…那一條）要多放的項目，照順序排在「複製」後面（SelectionWebView.kt）。整份取代，
+//     空陣列＝不加。只在 config.selectMenu 為 true 時才送（androidCanSelectMenu）。消費端 native_select.js。
 // ok:false ＝使用者取消／沒有存任何密碼／原生出錯，一律當「沒有」處理。
 // googleSignIn（雲端同步登入，google_sign_in.js）：原生 Credential Manager
 //   GetSignInWithGoogleOption 取 Google ID token；serverClientId ＝ Firebase Google provider
@@ -65,6 +68,8 @@
 //   window.pttHostBack()  系統返回鍵且 WebView 不能 goBack（history sentinel 還沒疊）時呼叫；
 //                         回 true＝網頁吃下（送 ←／收 sheet／提示），否則 App 退到背景。
 //                         定義在 history_back_guard.js；舊版網頁沒有它 ⇒ 原生照舊退到背景。
+//   window.pttSelectAction(id)  選字列上我們的項目被按：回要用外部瀏覽器開的網址，或 null（網頁自己處理掉了）。
+//                         定義在 native_select.js。
 //   location.replace('#…') 外部連結 deep link（App 已開著）：replace 不新增 history entry，
 //                         仍會派發 hashchange（deep_link_entry.js）。見 docs/deep-link.md「Android APK」。
 //
@@ -307,6 +312,22 @@ export async function androidFetchOg(url) {
   } catch (e) {
     return null;
   }
+}
+
+// 這個 APK 認得 'selectMenu'（見檔頭）。舊 APK／瀏覽器 ⇒ 選字列照系統原樣、長按內文照舊開我們的選單。
+export function androidCanSelectMenu() {
+  const c = config();
+  return !!(c && c.selectMenu === true) && androidBridgeAvailable();
+}
+
+/**
+ * 告訴原生選字列要多放哪些項目（見檔頭 'selectMenu'）。
+ * @param {Array<{ id: string, title: string }>} items
+ */
+export function androidSetSelectMenu(items) {
+  if (!androidCanSelectMenu()) return false;
+  requestAndroid('selectMenu', { items }).catch(() => null);
+  return true;
 }
 
 export const _REQUEST_TIMEOUT_MS = REQUEST_TIMEOUT_MS;

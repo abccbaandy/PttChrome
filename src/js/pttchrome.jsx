@@ -20,6 +20,7 @@ import { MarkAllRead } from './mark_all_read';
 import { BoardMarkRead } from './board_mark_read';
 import { BoardFavToggle } from './board_fav_toggle';
 import { installPullRefresh } from './pull_refresh';
+import { installNativeSelectMenu } from './native_select';
 import { installPullNextArticle, installWheelNextArticle } from './pull_next_article';
 import { LongPushSession } from './long_push_session';
 import { LogoutSession } from './logout_session';
@@ -263,6 +264,8 @@ export const App = function() {
   this.boardFavToggle = new BoardFavToggle(this);
   // 手機下拉重整（只在 mobile 版面起作用，被動監聽）。
   this._uninstallPullRefresh = installPullRefresh(this);
+  // Android App：系統選字列上放快速搜尋（只有認得 bridge 'selectMenu' 的 App 有作用）。
+  this.nativeSelectMenu = installNativeSelectMenu({ readText: readSelectionText });
   this.longPush = new LongPushSession(this, this.view, this.buf, this.commandQueue);
   // 一鍵登出（手機按鍵列）：走 Goodbye → y → 任意鍵，由 server 自己關線。同一條
   // CommandQueue、同樣以 `active` 擋使用者輸入（serialized_op_gate）。
@@ -2295,6 +2298,8 @@ App.prototype.onValuesPrefChange = function(values, opts) {
   }
   // 自己的開關之外，項目還看上傳圖片、指令面板等好幾個設定 ⇒ 整份套完重算一次。
   if (this.desktopToolbar) this.desktopToolbar.refresh();
+  // 快速搜尋的清單變了 ⇒ 告訴 App 的選字列。
+  if (this.nativeSelectMenu) this.nativeSelectMenu.refresh();
 
   // Enhanced Add-on: cache the credentials for this session's reconnects, but
   // ONLY when they come from the user editing the settings dialog

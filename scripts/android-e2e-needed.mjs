@@ -11,6 +11,9 @@ export const ANDROID_E2E_GLOBS = [
   // 被測行為：長按的去留（contextMenuDisposition 等）與選單本身
   "src/js/context_menu_items.js",
   "src/components/ContextMenu/**",
+  // App 長按選字、系統複製的文字
+  "src/js/native_select.js",
+  "src/render/quote_fold.js",
   // 手機版面判斷／底部工具列（選取模式開關在工具列的「更多」裡）
   "src/js/mobile_layout.js",
   "src/components/MobileToolbar/**",

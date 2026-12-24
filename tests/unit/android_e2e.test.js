@@ -362,6 +362,17 @@ describe("android spec：縮螢幕收尾", () => {
   }
 });
 
+// APK 的 WebView 是子類別，UIAutomator 用類別名稱找不到 ⇒ 位置從 View 樹讀（fixtures.js#webviewOrigin）。
+describe("webViewBounds", () => {
+  test("讀得到 SelectionWebView 的位置；沒有（前景是 Chrome）⇒ null", () => {
+    const tree =
+      "      android.widget.FrameLayout{1a2b3c V.E...... ........ 0,0-1080,1400}\n" +
+      "        io.github.abccbaandy.pttchrome.SelectionWebView{d4e5f6 VFEDHVCL. ........ 0,136-1080,1337}\n";
+    expect(androidEnv.webViewBounds(tree)).toEqual({ x: 0, y: 136, width: 1080, height: 1201 });
+    expect(androidEnv.webViewBounds("  ContentView{1 V.E...... ........ 0,0-1080,1400}")).toBeNull();
+  });
+});
+
 // UIAutomator 的 device.wait 等的是「UI 變化」：目標在 wait 開始前就已經出現、之後畫面
 // 不再變時，畫面上明明有它也會等滿逾時（實測 Copy 工具列）。一律 expect.poll(device.info)。
 describe("android spec：不准用 device.wait", () => {

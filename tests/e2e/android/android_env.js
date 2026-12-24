@@ -28,6 +28,14 @@ function toDevicePoint(origin, dpr, { x, y }) {
   return { x: Math.round(origin.x + x * dpr), y: Math.round(origin.y + y * dpr) };
 }
 
+// `dumpsys activity top` 的 View 樹裡 APK 的 WebView（SelectionWebView）；沒有 ⇒ null。
+function webViewBounds(text) {
+  const m = /SelectionWebView\{\S+ \S+ \S+ (\d+),(\d+)-(\d+),(\d+)/.exec(text);
+  if (!m) return null;
+  const [x, y, r, b] = m.slice(1).map(Number);
+  return { x, y, width: r - x, height: b - y };
+}
+
 // `adb devices` 輸出 → 已就緒（state=device）的 serial。
 function parseAdbDevices(text) {
   return String(text || '')
@@ -194,6 +202,7 @@ module.exports = {
   parseHomePackage,
   anrExcerpt,
   screenSizeRestored,
+  webViewBounds,
   APK_PKG,
   APK_ACTIVITY,
   APK_DEV_PREFS_XML,

@@ -362,6 +362,21 @@ Chromium 長按**先選字、後發 contextmenu** ⇒ 事件到時選取必不�
   - 真長按序列＋拖把手＋原生 Copy 工具列：Android 模擬器 e2e `tests/e2e/android/select_mode.android.spec.js`
     （`yarn test:e2e:android`，`docs/android-e2e.md`）。補發事件形狀在真 Android Chrome 上 CONFIRMED，替身前提成立。
 
+### App 長按選字（`native_select.js`，pref `appLongPressSelect`，預設開）
+
+Android App 裡長按**好讀文章的內文**直接是系統選字，不用先開選取模式；快速搜尋放在系統的選字列上（`docs/android-app.md`「選字列」）。
+選取、把手、複製、分享都是系統的，我們只決定放不放行，不模擬。
+- **有沒有作用看 App**：`androidCanSelectMenu()`（App 宣告 `selectMenu`）。舊版 App、手機瀏覽器維持上一節的樣子；開關關掉也是。
+- 哪裡放行：`articleTextRegion` 看手指下是內文（`body`）還是推文（`comment`），連結、按鈕、圖片、列表、選單都不是文章文字；
+  `SELECT_REGIONS` 列出長按直接選字的區塊，目前只有 `body`，推文要改成選字就加在這裡。空白處沒選到字 ⇒ 照舊。
+- 拖完把手補發的那次 contextmenu（不是觸控）只要還有選取就放行，不看落在哪裡（把手可以拖進推文）。我們自己開選單會先清掉選取，
+  所以那時還在的選取一定是系統選字留下的。代價同選取模式：App 接滑鼠時，有選取的右鍵走系統的。
+- 長按選到字之後手指不放直接拖＝一口氣選範圍。那一刻起觸控歸系統，網頁收到 `touchcancel` ⇒ 不會變成下拉重整／上拉下一篇。
+- 複製：系統選字列的「複製」會發 `copy` 事件，手機版面在那裡改寫剪貼簿（`quote_fold.systemCopyText`），去掉每行後面補滿 80 欄的空白；
+  選取模式一樣受惠。系統的「分享」拿不到事件，分享出去的字還帶著那些空白。
+- 選到的字的顏色在 `main.css` `::selection`（Android 預設是藍底配深灰字，看不清楚）。
+- 守護：unit `native_select.test.js`；Android 模擬器 e2e `native_select.android.spec.js`。
+
 ### 選取文字頁（P81，`select_text_page.js`、`components/SelectTextPage`）
 
 終端機 80 欄塞滿螢幕寬，每行第一個字貼著左緣：選取模式下把手只剩半個在畫面上、往左拉會觸發系統返回。

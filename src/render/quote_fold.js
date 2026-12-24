@@ -13,6 +13,7 @@
 // 選取複製、閱讀紀錄、版面量測這些找 bbsrow 的消費端直接略過它，同推文篩選的細線）。
 import { el } from "./dom";
 import { i18n } from "../js/i18n";
+import { cleanSelectionText } from "../js/string_util";
 
 export const QUOTE_FOLD_SELECTOR = '.quoteFold[hidden="until-found"]';
 
@@ -51,7 +52,11 @@ export function buildQuoteSkipHead(inner, row, count, key, onExpand) {
       onExpand(key, btn);
     });
   }
-  const wrap = el("div", { class: "quoteSkipHead" }, inner ? [inner, btn] : [btn]);
+  const wrap = el(
+    "div",
+    { class: "quoteSkipHead" },
+    inner ? [inner, btn] : [btn],
+  );
   wrap.__quoteRow = row;
   return wrap;
 }
@@ -68,7 +73,14 @@ export function revealQuoteFold(node) {
 // 讀選取文字前：選取碰到的收起列暫時打開。回傳放回去的函式（一定要在同一個 task 裡呼叫）。
 export function unfoldSelection(sel, root) {
   const opened = [];
-  if (!sel || !sel.rangeCount || sel.isCollapsed || !root || !root.querySelectorAll) return () => {};
+  if (
+    !sel ||
+    !sel.rangeCount ||
+    sel.isCollapsed ||
+    !root ||
+    !root.querySelectorAll
+  )
+    return () => {};
   const folds = root.querySelectorAll(QUOTE_FOLD_SELECTOR);
   for (let i = 0; i < folds.length; ++i) {
     if (sel.containsNode(folds[i], true)) {
@@ -88,7 +100,8 @@ export function quoteCopyText(sel, root) {
   if (!sel || sel.isCollapsed || !root || !root.querySelectorAll) return null;
   const folds = root.querySelectorAll(QUOTE_FOLD_SELECTOR);
   let touched = false;
-  for (let i = 0; i < folds.length && !touched; ++i) touched = sel.containsNode(folds[i], true);
+  for (let i = 0; i < folds.length && !touched; ++i)
+    touched = sel.containsNode(folds[i], true);
   if (!touched) return null;
   const restore = unfoldSelection(sel, root);
   try {
@@ -98,15 +111,33 @@ export function quoteCopyText(sel, root) {
   }
 }
 
+// 系統的複製要改寫成什麼；null ＝照原生。手機一律改寫（系統選字列的「複製」是主要的複製方式，
+// 原文每行後面都補滿空白）；桌機只有碰到收起段才改寫，其餘保留原生的格式。
+export function systemCopyText(sel, root, mobile) {
+  if (!sel || sel.isCollapsed || !sel.rangeCount || !root) return null;
+  const quoted = quoteCopyText(sel, root);
+  if (!mobile) return quoted == null ? null : quoted.replace(/\u00a0/g, " ");
+  if (!sel.getRangeAt(0).intersectsNode(root)) return null;
+  return cleanSelectionText(quoted == null ? sel.toString() : quoted);
+}
+
 let copyInstalled = false;
 export function installQuoteCopy(doc) {
-  if (copyInstalled || !doc || typeof doc.addEventListener !== "function") return;
+  if (copyInstalled || !doc || typeof doc.addEventListener !== "function")
+    return;
   copyInstalled = true;
   doc.addEventListener("copy", (e) => {
     if (e.defaultPrevented || !e.clipboardData) return;
-    const text = quoteCopyText(doc.getSelection && doc.getSelection(), doc.getElementById("mainContainer"));
+    // 輸入框裡的複製（推文列…）不是終端機的選取。
+    if (e.target && e.target.closest && e.target.closest("input, textarea"))
+      return;
+    const text = systemCopyText(
+      doc.getSelection && doc.getSelection(),
+      doc.getElementById("mainContainer"),
+      doc.body.classList.contains("mobile-layout"),
+    );
     if (text == null) return;
-    e.clipboardData.setData("text/plain", text.replace(/\u00a0/g, " "));
+    e.clipboardData.setData("text/plain", text);
     e.preventDefault();
   });
 }

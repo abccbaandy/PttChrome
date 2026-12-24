@@ -60,7 +60,11 @@ import FloorBackButton from "../FloorBackButton";
 import MessageInbox from "../MessageInbox";
 import HelpMenu from "../HelpMenu";
 import { onPrefSaveImpl } from "./pref_save";
-import { readValuesWithDefault, writeValues } from "../../js/pref_storage";
+import {
+  readEffectivePrefs,
+  readValuesWithDefault,
+  writeValues,
+} from "../../js/pref_storage";
 import * as prefSync from "../../js/pref_sync";
 import { savePrefValues } from "../../js/blacklist_undo";
 import {
@@ -81,6 +85,11 @@ import {
   visibleQuickSearchItems,
   buildQuickSearchUrl,
 } from "../../js/quick_search";
+import {
+  articleTextRegion,
+  longPressSelects,
+  nativeSelectEnabled,
+} from "../../js/native_select";
 import {
   isAidLinkAnchor,
   articleTargetFromAnchor,
@@ -730,6 +739,15 @@ export const ContextMenu = ({ pttchrome }) => {
         // 不帶 touch：拖選取把手後補發的 contextmenu 沒有觸控標記（見該函式註解）。
         mobile: pttchrome.mobile,
         selectMode: pttchrome.mobileSelectMode,
+        // App：長按內文＝系統選字（docs/mobile.md「App 長按選字」）。
+        nativeSelect: longPressSelects({
+          enabled: nativeSelectEnabled(readEffectivePrefs()),
+          touch,
+          hasSelection: !window.getSelection().isCollapsed,
+          region: articleTextRegion(event.target, {
+            reflow: !!pttchrome.view.reflow,
+          }),
+        }),
       });
       if (disposition === "swallow") {
         // 「按住右鍵滾輪翻頁」放開右鍵時補發的那一次，照舊吞掉。

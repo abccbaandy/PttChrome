@@ -3588,6 +3588,12 @@
   "tooltip_mobileSelectTextPage": {
     "message": "手機好讀文章的「更多」與長按選單多一項「選取文字」：把這篇文字開成留邊、自動換行的一頁，用系統的選取把手選字、複製。不會送任何按鍵。"
   },
+  "options_appLongPressSelect": {
+    "message": "App 長按文章內文直接選字"
+  },
+  "tooltip_appLongPressSelect": {
+    "message": "長按好讀文章的內文就選字，手指不放可以直接拖出範圍；系統的選字列上有複製、分享和你開啟的快速搜尋。推文、文章列表與連結的長按不變。關掉後長按內文改回開選單，要選字就用「更多」的選取模式。"
+  },
   "saved_section": {
     "message": "離線文章"
   },

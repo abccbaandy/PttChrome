@@ -296,6 +296,13 @@ a:link,a:visited,a:active,a:hover {
 body.mobile-layout:not(.mobileSelectMode) #mainContainer {
   -webkit-touch-callout: none;
 }
+/* 手機選到的字：Android 預設是藍底配深灰字，看不清楚。99%：完全不透明的底色瀏覽器會自己混成半透明，
+   在黑底上就變暗、對比跟著掉。 */
+body.mobile-layout #mainContainer ::selection,
+.selectTextPage ::selection {
+  background-color: rgb(25 113 194 / 99%);
+  color: #fff;
+}
 /* 手機好讀文章左右留白（pref mobileArticleSidePadding → body.mobileArticleSidePad）。
    內容區兩側各 --articleSidePad；padding 不是文字，選取／複製不受影響。
    推文卡片例外（承重條件：原本一行的推文不可以因為留白變成兩行）：卡片用負 margin 把
