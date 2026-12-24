@@ -7,6 +7,11 @@ import org.junit.Test
 
 /** 原生選字列上由網頁給的項目：清單解析、要不要加、排在哪。 */
 class SelectionMenuTest {
+    @Test
+    fun `分享的文字每行後面的空白去掉，行首縮排、字中間的空白與空行留著`() {
+        assertEquals("甲\n\n 乙 丙", SelectionMenu.cleanText("甲\u00a0\u00a0\n\u00a0\n\u00a0乙\u00a0丙\u3000 "))
+    }
+
     @Test fun parseKeepsOrderAndDropsBadEntries() {
         val json = """[{"id":"google","title":"Google"},{"id":"","title":"x"},{"id":"a"},3,
             {"id":"c1","title":"維基百科"},{"id":"google","title":"重複"}]"""

@@ -36,6 +36,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.IntentCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
@@ -621,6 +622,20 @@ class MainActivity : ComponentActivity() {
         webView?.evaluateJavascript(
             "window.dispatchEvent(new CustomEvent('pttandroid:networkchange'))", null,
         )
+    }
+
+    /** 選字列的「分享」由 WebView 直接開分享面板、不經過網頁（「複製」有 copy 事件）⇒ 在送出前把文字收乾淨。 */
+    override fun startActivity(intent: Intent, options: Bundle?) {
+        val send = if (intent.action == Intent.ACTION_CHOOSER) {
+            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
+        } else null
+        val text = send?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)
+        if (text != null) {
+            val clean = SelectionMenu.cleanText(text)
+            if (BuildConfig.DEBUG) Log.i("PttSelect", "share ${JSONObject.quote(clean)}")
+            intent.putExtra(Intent.EXTRA_INTENT, send.putExtra(Intent.EXTRA_TEXT, clean))
+        }
+        super.startActivity(intent, options)
     }
 
     private fun openInExternalBrowser(url: Uri) {

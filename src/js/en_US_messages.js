@@ -3505,6 +3505,9 @@ export const en_US = {
   "saved_action": {
     "message": "Save as offline article"
   },
+  "selectMenu_comment": {
+    "message": "This comment"
+  },
   "selectText_title": {
     "message": "Select text"
   },
@@ -3590,10 +3593,10 @@ export const en_US = {
     "message": "Adds \"Select text\" to the More sheet and long-press menu of mobile easy-reading articles: opens the article text as a padded, wrapped page where the system selection handles work for selecting and copying. No keys are sent."
   },
   "options_appLongPressSelect": {
-    "message": "Long-press article text to select it (App)"
+    "message": "Long-press text in an article to select it (App)"
   },
   "tooltip_appLongPressSelect": {
-    "message": "Long-press the body of an easy-reading article to select text; keep holding and drag to pick a range. The system selection bar has Copy, Share and your enabled quick searches. Long-pressing comments, lists and links is unchanged. When off, long-pressing the body opens our menu again; use Select mode in the More sheet to select text."
+    "message": "Long-press the body or a comment of an easy-reading article to select text; keep holding and drag to pick a range. The system selection bar has Copy, Share and your enabled quick searches. On a comment it also has \"This comment\", which opens the comment menu; long-pressing the line with the user ID opens it directly. Lists and links still open our menu. When off, every long-press opens our menu again; use Selection mode in the More sheet to select text."
   },
   "saved_section": {
     "message": "Offline articles"

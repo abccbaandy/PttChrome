@@ -31,6 +31,14 @@ async function forceMobileLayout(page, prefs = {}) {
   );
 }
 
+// opts.reload 用的開站：頁面已經開著，裝好 stub 後重載。
+async function reloadOffline(page) {
+  await installReplay(page);
+  await installOfflineNetwork(page, { profile: offlineImageProfile() });
+  await page.reload();
+  await waitConnected(page);
+}
+
 // 一般終端機畫面（預設不開好讀）。不開好讀 ⇒ 不需要「一屏 24 列」，模擬器用原生 Pixel 6
 // 尺寸（49 列，cassette 的 24 列畫在上半部）——跟真手機同一個長條比例。
 // 注意：49 列時 cassette 的狀態列不在底列 ⇒ pageState 0（不是「文章頁」），依畫面判讀的
@@ -42,10 +50,7 @@ async function openScreen(page, prefs = {}, opts = {}) {
   const t0 = Date.now();
   await forceMobileLayout(page, prefs);
   if (opts.reload) {
-    await installReplay(page);
-    await installOfflineNetwork(page, { profile: offlineImageProfile() });
-    await page.reload();
-    await waitConnected(page);
+    await reloadOffline(page);
   } else {
     await bootOffline(page, ptt);
   }
@@ -61,10 +66,12 @@ async function openScreen(page, prefs = {}, opts = {}) {
 // 列表好讀的卡片畫面（view.listCards）。cassette 是 24 列，模擬器原生 49 列 ⇒ 呼叫端要先
 // 用 `wm size` 縮螢幕高，讓手機版面的 rows 落到下限 24（mobile_layout.mobileTermGeometry）。
 // 不用 setDeviceMetricsOverride 湊列數：觸控 y 會偏（見 docs/android-e2e.md）。
-async function openListCards(page, cassette) {
+// opts.reload：同 openScreen（APK）。
+async function openListCards(page, cassette, opts = {}) {
   const t0 = Date.now();
   await forceMobileLayout(page);
-  await bootOffline(page, ptt);
+  if (opts.reload) await reloadOffline(page);
+  else await bootOffline(page, ptt);
   console.log(`[android] openListCards bootOffline：${((Date.now() - t0) / 1000).toFixed(1)}s`);
   if (!(await page.evaluate(() => window.__app.mobile))) {
     throw envError('沒有進手機版面（mobileLayout pref 沒套上）');

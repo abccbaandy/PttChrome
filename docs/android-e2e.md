@@ -11,8 +11,8 @@
 - `mobile_chrome`：真 tap 開「更多」sheet，OS 返回鍵（焦點在 Drawer 的 focus trap 裡）只收 sheet、不送 ←、
   不出逃生提示、sentinel 補回；好讀文章換行版面（同樣 `wm size 1080x1400` 湊 24 列）在真 viewport 下不橫向溢出、
   長列折行、終端機與第一列在 App Bar 之下、App Bar 標題＝文章標題、80 欄狀態列與檔頭分隔線收起（`docs/mobile.md` Phase 3／6／8／9）。
-- `native_select`：App 長按內文直接選字（按住直接拖、拖把手、系統複製的文字）、選字列上的快速搜尋（多個、「⋮」、按了開外部瀏覽器）、
-  推文／連結／開關關掉時照舊、不誤觸下拉重整、不送鍵。App 語系用 `test.use({ apkLocale: 'zh-TW' })` 設成中文（系統語系不動）。
+- `native_select`：App 長按內文與推文直接選字（按住直接拖、拖把手、系統複製與分享的文字）、選字列上的快速搜尋（多個、「⋮」、按了開外部瀏覽器）
+  與「這則推文」、列表卡片的「選取文字」、「更多」有沒有選取模式、連結與開關關掉時照舊、不誤觸下拉重整、不送鍵。App 語系用 `test.use({ apkLocale: 'zh-TW' })` 設成中文（系統語系不動）。
 - 試過但沒收：「下拉不觸發 Chrome 重新整理」——拿掉 overscroll-behavior 的對照組在模擬器上也拉不出重整
   （body `overflow:hidden`），否定斷言證明不了什麼。
 - `apk`：debug APK（WebView 殼）——沒有 sentinel 時返回鍵問網頁 `pttHostBack`（擋下先提示、800ms 內連兩下才丟背景，不斷線）、疊了 sentinel 交給網頁 guard；文章網址交給
