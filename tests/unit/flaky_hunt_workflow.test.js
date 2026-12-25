@@ -118,7 +118,7 @@ describe("android-repeat（每週一次的模擬器重複輪）", () => {
     const job = all["android-repeat"];
     expect(job).toBeDefined();
     expect(job).toContain("needs.gate.outputs.android == 'true'");
-    expect(job).toContain("node scripts/run-android-e2e.mjs --no-boot");
+    expect(job).toContain("run: node scripts/run-android-e2e.mjs --headless");
     expect(job).toContain('--repeat-each="$ANDROID_REPEAT"');
     // 同 test.yml：沒開 KVM 的模擬器開機 13–20 分鐘、adb 動不動 offline。
     expect(job).toContain("Enable KVM");

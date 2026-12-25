@@ -52,7 +52,7 @@ describe("Android e2e job 失敗時收模擬器現場、且在上傳之前", () 
   ])("%s %s", (file, name) => {
     const body = jobBody(file, name);
     const pm = body.search(/if: failure\(\)\s*\n\s*run: node scripts\/ci-emulator-postmortem\.mjs/);
-    expect(pm).toBeGreaterThan(body.indexOf("android-emulator-runner@"));
+    expect(pm).toBeGreaterThan(body.indexOf("run: node scripts/run-android-e2e.mjs"));
     expect(body.indexOf("actions/upload-artifact@")).toBeGreaterThan(pm);
   });
 });

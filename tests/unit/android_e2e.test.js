@@ -10,6 +10,7 @@ import path from "path";
 import config from "../../playwright.config.js";
 import androidEnv from "../e2e/android/android_env.js";
 import { ANDROID_E2E_GLOBS, globToRegExp, matchAndroidE2e } from "../../scripts/android-e2e-needed.mjs";
+import { ARCHIVE_NAME, emulatorArgs, snapshotUsable } from "../../scripts/android-avd.mjs";
 import { apkBuildPlan, classifyReport, parseArgs } from "../../scripts/run-android-e2e.mjs";
 import { assignShards, GROUP_SECONDS, KEEP_TOGETHER, listedTests, secondsOf, TEST_SECONDS } from "../../scripts/android-shards.mjs";
 
@@ -244,9 +245,46 @@ describe("parseArgs", () => {
     });
     expect(parseArgs([]).shard).toBeNull();
   });
+  test("--headless 自己處理，不透傳；預設關", () => {
+    expect(parseArgs(["--headless", "--repeat-each=5"])).toMatchObject({ headless: true, boot: true, passthrough: ["--repeat-each=5"] });
+    expect(parseArgs([]).headless).toBe(false);
+  });
   test("--no-build；預設要建", () => {
     expect(parseArgs([]).build).toBe(true);
     expect(parseArgs(["--no-build"])).toMatchObject({ build: false, passthrough: [] });
+  });
+});
+
+// CI 的穩定度（docs/android-e2e.md 的 spike、每週 flaky-hunt）是在這組參數上量的，少一個就是另一台機器：
+// 沒有 -no-window 在 runner 上開不起來。
+describe("emulatorArgs", () => {
+  const args = (start) => emulatorArgs({ headless: true, start }).join(" ");
+  const around = (from) =>
+    `-port 5554 -avd pttchrome_e2e -no-window ${from} -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none`;
+  test("--headless（CI）從頭開機；快照壞掉的退路要清資料，不然是接著快照那份磁碟開", () => {
+    expect(args("cold")).toBe(around("-no-snapshot"));
+    expect(args("wipe")).toBe(around("-no-snapshot -wipe-data"));
+  });
+  // 少了 -no-snapshot-save：關機時把測試弄髒的狀態存回去。少了 -force-snapshot-load：載不起來時模擬器
+  // 自己悄悄重開，log 看起來像是用了快照。其餘參數要跟存快照那次一樣，不然載不起來。
+  test("從快照開：載不起來就結束、關機不回存", () => {
+    expect(args("snapshot")).toBe(around("-snapshot ready -force-snapshot-load -no-snapshot-save"));
+  });
+  test("本機：有視窗、不佔固定 port", () => {
+    const args = emulatorArgs({ headless: false });
+    expect(args).not.toContain("-no-window");
+    expect(args).not.toContain("-port");
+    expect(args).toContain("-no-snapshot");
+  });
+});
+
+describe("快照能不能用", () => {
+  test("系統映像要跟建快照時同一版（磁碟是疊在它上面的差異檔）；讀不到就不用", () => {
+    expect(snapshotUsable({ imageRevision: "14" }, "14")).toBe(true);
+    expect(snapshotUsable({ imageRevision: "14" }, "15")).toBe(false);
+    expect(snapshotUsable({ imageRevision: "14" }, null)).toBe(false);
+    expect(snapshotUsable(null, "14")).toBe(false);
+    expect(snapshotUsable({}, undefined)).toBe(false);
   });
 });
 
@@ -444,29 +482,64 @@ describe("test.yml：test-e2e-android-shard job", () => {
   const yaml = fs.readFileSync(path.join(ROOT, ".github/workflows/test.yml"), "utf8");
   const m = /\n {2}test-e2e-android-shard:\n([\s\S]*?)(?=\n {2}[A-Za-z][\w-]*:\n)/.exec(yaml);
   const body = m ? m[1] : "";
-  test("存在，script 直接跑 run-android-e2e --no-boot，不吞 exit code", () => {
-    expect(body).toMatch(/script: node scripts\/run-android-e2e\.mjs --no-boot --shard=\$\{\{ matrix\.shard \}\}\/(\d+)\s*$/m);
+  test("存在，step 直接跑 run-android-e2e --headless，不吞 exit code", () => {
+    expect(body).toMatch(/run: node scripts\/run-android-e2e\.mjs --headless --shard=\$\{\{ matrix\.shard \}\}\/(\d+)\s*$/m);
     expect(body).not.toMatch(/continue-on-error/);
     expect(body).not.toMatch(/e2e\.exit|\|\| true/);
   });
   test("開模擬器前先開 KVM 權限", () => {
     const kvm = body.indexOf("udevadm trigger --name-match=kvm");
-    const emu = body.indexOf("android-emulator-runner@");
+    const emu = body.indexOf("run: node scripts/run-android-e2e.mjs");
     expect(kvm).toBeGreaterThan(-1);
     expect(emu).toBeGreaterThan(kvm);
   });
   // 系統映像每輪現抓偶爾拿到壞 zip（模擬器沒開機就紅）⇒ 開模擬器前先從 cache 還原，
-  // 且 cache 的路徑／key 要跟 emulator-runner 實際裝的映像一致，不然還原了也白還原。
+  // 且 cache 的路徑／key 要跟腳本開機用的映像（SYSTEM_IMAGE）一致，不然還原了也白還原。
   test("開模擬器前先從 cache 還原同一個系統映像", () => {
     const cache = body.indexOf("name: Cache Android system image");
-    const emu = body.indexOf("android-emulator-runner@");
+    const emu = body.indexOf("run: node scripts/run-android-e2e.mjs");
     expect(cache).toBeGreaterThan(-1);
     expect(emu).toBeGreaterThan(cache);
-    const api = /api-level: (\d+)/.exec(body)[1];
-    const target = /target: (\S+)/.exec(body)[1];
-    const arch = /arch: (\S+)/.exec(body)[1];
-    expect(body).toContain(`system-images/android-${api}/${target}/${arch}`);
+    const [, api, target, arch] = /^system-images;android-(\d+);([^;]+);([^;]+)$/.exec(androidEnv.SYSTEM_IMAGE);
+    expect(body).toContain(`path: /usr/local/lib/android/sdk/system-images/android-${api}/${target}/${arch}\n`);
     expect(body).toMatch(new RegExp(`key: android-sysimg-${api}-${target}-${arch}-`));
+  });
+  // cache 沒中（清掉、過期）時腳本自己不下載 ⇒ 少了這步就是每片「建不起 AVD」。
+  test("cache 沒中才另外裝同一個映像，且驗過真的裝好", () => {
+    const at = body.indexOf("name: Install Android system image (cache miss)");
+    expect(at).toBeGreaterThan(body.indexOf("name: Cache Android system image"));
+    expect(body.indexOf("run: node scripts/run-android-e2e.mjs")).toBeGreaterThan(at);
+    const step = body.slice(at, body.indexOf("\n\n", at));
+    expect(body).toMatch(/name: Cache Android system image\n\s*id: sysimg\n/);
+    expect(step).toContain("if: steps.sysimg.outputs.cache-hit != 'true'");
+    expect(step).toContain(`--install '${androidEnv.SYSTEM_IMAGE}'`);
+    expect(step).toMatch(/test -f .*package\.xml/);
+  });
+  // key 沒跟著腳本變：改了開機參數，CI 還在用舊快照。加 restore-keys 也一樣。
+  // 測試要接在 prepare 後面：模擬器本體只有它會準備。
+  test("快照：還原與存的是同一個檔、key 是腳本的雜湊；還原 → prepare → 測試", () => {
+    const at = (name) => {
+      const i = body.indexOf(`- name: ${name}\n`);
+      expect(i, name).toBeGreaterThan(-1);
+      return i;
+    };
+    const step = (name) => body.slice(at(name), body.indexOf("\n\n", at(name)));
+    const restore = step("Restore ready emulator");
+    const save = step("Save ready emulator");
+    expect(restore).toContain("uses: actions/cache/restore@");
+    expect(restore).toMatch(/key: android-avd-\S+-\$\{\{ hashFiles\('scripts\/android-avd\.mjs'\) \}\}-v\d+$/m);
+    expect(save).toContain("uses: actions/cache/save@");
+    expect(save).toContain("key: ${{ steps.avd.outputs.cache-primary-key }}");
+    expect(save).toContain("if: steps.prepare.outputs.built == 'true'");
+    for (const s of [restore, save]) expect(s).toContain(`path: ~/${ARCHIVE_NAME}\n`);
+    const unpack = step("Unpack ready emulator (background)");
+    expect(unpack).toContain(`"$HOME/${ARCHIVE_NAME}"`);
+    expect(unpack).toContain("if: steps.avd.outputs.cache-hit == 'true'");
+    expect(at("Unpack ready emulator (background)")).toBeGreaterThan(at("Restore ready emulator"));
+    expect(at("Prepare emulator")).toBeGreaterThan(at("Install Android system image (cache miss)"));
+    expect(at("Prepare emulator")).toBeGreaterThan(at("Wait for dependencies"));
+    expect(at("Save ready emulator")).toBeGreaterThan(at("Prepare emulator"));
+    expect(at("Android e2e (emulator)")).toBeGreaterThan(at("Save ready emulator"));
   });
   // 漏一片＝那片的測試靜默不跑、CI 照樣全綠。
   test("分片：matrix 恰好是 1..N 各一格，--shard 的分母就是 N，失敗產物名帶片號", () => {
@@ -479,7 +552,7 @@ describe("test.yml：test-e2e-android-shard job", () => {
   // 少了這步，apk.android.spec.js 在 CI 會以「找不到 debug APK」整輪 exit 2。
   test("開模擬器前先建 debug APK，並把路徑交給 e2e", () => {
     const build = body.indexOf("assembleDebug");
-    const emu = body.indexOf("android-emulator-runner@");
+    const emu = body.indexOf("run: node scripts/run-android-e2e.mjs");
     expect(build).toBeGreaterThan(-1);
     expect(emu).toBeGreaterThan(build);
     expect(body).toMatch(/ANDROID_E2E_APK: .*app-debug\.apk/);
@@ -490,7 +563,7 @@ describe("test.yml：test-e2e-android-shard job", () => {
     const bg = body.indexOf('echo $? > "$RUNNER_TEMP/apk/exit"');
     const wait = body.indexOf("name: Wait for debug APK");
     const cache = body.indexOf("name: Cache Android system image");
-    const emu = body.indexOf("android-emulator-runner@");
+    const emu = body.indexOf("run: node scripts/run-android-e2e.mjs");
     expect(bg).toBeGreaterThan(-1);
     expect(cache).toBeGreaterThan(bg);
     expect(wait).toBeGreaterThan(cache);
@@ -513,6 +586,6 @@ describe("test.yml：test-e2e-android-shard job", () => {
     const wait = body.indexOf('exit "$(cat "$RUNNER_TEMP/deps/exit")"');
     expect(bg).toBeGreaterThan(-1);
     expect(wait).toBeGreaterThan(bg);
-    expect(body.indexOf("android-emulator-runner@")).toBeGreaterThan(wait);
+    expect(body.indexOf("run: node scripts/run-android-e2e.mjs")).toBeGreaterThan(wait);
   });
 });

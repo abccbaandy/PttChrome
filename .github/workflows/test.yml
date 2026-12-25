@@ -381,15 +381,38 @@ jobs:
       - name: Runner resources
         run: node scripts/ci-resource-monitor.mjs start
 
-      # 系統映像（~1 GB）每輪都由 emulator-runner 的 sdkmanager 現抓，下載回來的 zip 偶爾是壞的
-      # （`Error on ZipFile unknown archive`，模擬器根本沒開機就紅）。先從 cache 還原：sdkmanager
-      # 看到目錄裡的 package.xml 就當已安裝、不再下載。key 跟著下面的 api-level／target／arch。
-      # 路徑是 ubuntu runner 的 ANDROID_HOME（with 裡讀不到機器環境變數）。
+      # 開完機、已經閒下來的模擬器（快照＋模擬器本體，scripts/android-avd.mjs），省掉冷開機與等系統閒。
+      # key 是那支腳本的雜湊：改了開機參數就重建。沒中時由「Prepare emulator」現建。
+      - name: Restore ready emulator
+        id: avd
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/android-avd.tar.zst
+          key: android-avd-34-google_apis-x86_64-${{ hashFiles('scripts/android-avd.mjs') }}-v1
+
+      # 背景解，跟下面的系統映像還原重疊；結果由「Prepare emulator」收，解壞了就重建。
+      - name: Unpack ready emulator (background)
+        if: steps.avd.outputs.cache-hit == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/avd"
+          nohup sh -c 'tar --sparse -C / -I "zstd -T0" -xf "$HOME/android-avd.tar.zst" > "$RUNNER_TEMP/avd/log" 2>&1; echo $? > "$RUNNER_TEMP/avd/exit"' > /dev/null 2>&1 &
+
+      # 系統映像（~1 GB）從 cache 還原：每輪現抓的話又慢，下載回來的 zip 偶爾還是壞的
+      # （`Error on ZipFile unknown archive`，模擬器根本沒開機就紅）。映像要跟 android_env.js 的
+      # SYSTEM_IMAGE 同一個。路徑是 ubuntu runner 的 ANDROID_HOME（with 裡讀不到機器環境變數）。
       - name: Cache Android system image
+        id: sysimg
         uses: actions/cache@v6
         with:
           path: /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
           key: android-sysimg-34-google_apis-x86_64-v1
+
+      # cache 沒中才下載。另外驗檔案在不在：sdkmanager 下載到壞檔時只印 Warning，不保證 exit 非 0。
+      - name: Install Android system image (cache miss)
+        if: steps.sysimg.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-34;google_apis;x86_64' > /dev/null
+          test -f "$ANDROID_HOME/system-images/android-34/google_apis/x86_64/package.xml"
 
       # 等背景的 yarn install 與 debug APK 建完（模擬器開機吃 CPU，不跟它們搶）；誰紅就照誰的 exit code 紅。
       - name: Wait for dependencies
@@ -407,21 +430,28 @@ jobs:
           cat "$RUNNER_TEMP/apk/build.log"
           exit "$(cat "$RUNNER_TEMP/apk/exit")"
 
-      # --no-boot：模擬器由 emulator-runner 開（序號 emulator-5554，pickEmulatorSerial 自己挑到）。
+      # 快照能用就幾乎不花時間；沒中（或映像換版）就裝模擬器、開一次機、存快照（約 2 分鐘）。
+      # 建不成只印警告，下面的測試會自己從頭開機。
+      - name: Prepare emulator
+        id: prepare
+        timeout-minutes: 12
+        run: node scripts/android-avd.mjs prepare
+
+      # 只由一片存：四片都存的話，搶輸的三片白白壓縮上傳一次。
+      - name: Save ready emulator
+        if: steps.prepare.outputs.built == 'true' && matrix.shard == 1
+        uses: actions/cache/save@v6
+        with:
+          path: ~/android-avd.tar.zst
+          key: ${{ steps.avd.outputs.cache-primary-key }}
+
+      # 建 AVD、開機、關機都在腳本裡（--headless；開機參數見 emulatorArgs）。
       - name: Android e2e (emulator)
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           ANDROID_E2E_APK: ${{ github.workspace }}/android/app/build/outputs/apk/debug/app-debug.apk
           # 每個 test.step 花幾秒也印出來：時間花在哪、紅在哪一段，log 直接看得到。
           PLAYWRIGHT_LIST_PRINT_STEPS: "1"
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          avd-name: pttchrome_e2e
-          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node scripts/run-android-e2e.mjs --no-boot --shard=${{ matrix.shard }}/4
+        run: node scripts/run-android-e2e.mjs --headless --shard=${{ matrix.shard }}/4
 
       - name: Runner resources report
         if: always()
@@ -429,7 +459,7 @@ jobs:
 
       # 模擬器整台消失（issue #287：Device is closed、emu kill 連不上、emulator log 沒有退出訊息）時，
       # job log 分不出是 kernel 砍的還是模擬器自己崩：dmesg 尾段（OOM／segfault 直接印在 log）＋
-      # emulator-runner 的 emu-crash-* 一起放進 ci-diagnostics/ 上傳。
+      # 模擬器的 emu-crash-* 跟它的輸出（emulator.log）一起放進 ci-diagnostics/ 上傳。
       - name: Emulator post-mortem
         if: failure()
         run: node scripts/ci-emulator-postmortem.mjs

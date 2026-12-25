@@ -27,6 +27,7 @@ export const ANDROID_E2E_GLOBS = [
   "src/js/android_bridge.js",
   // 這套測試自己的設施
   "tests/e2e/android/**",
+  "scripts/android-avd.mjs",
   "scripts/run-android-e2e.mjs",
   "scripts/android-e2e-needed.mjs",
   "scripts/android-shards.mjs",

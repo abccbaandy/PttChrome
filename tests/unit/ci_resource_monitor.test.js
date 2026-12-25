@@ -4,6 +4,7 @@
 // 分不出是被同主機 VM 搶 CPU（steal）、自己吃滿、還是卡磁碟，只能猜。
 import fs from "fs";
 import path from "path";
+import androidEnv from "../e2e/android/android_env.js";
 import {
   parseProcStat,
   cpuPercent,
@@ -79,19 +80,38 @@ describe("flaky-hunt.yml android-repeat：跟 test.yml 的 Android job 同一套
     expect(start).toBeGreaterThan(-1);
     const mon = body.indexOf("node scripts/ci-resource-monitor.mjs start");
     expect(mon).toBeGreaterThan(-1);
-    expect(body.indexOf("android-emulator-runner@")).toBeGreaterThan(mon);
+    expect(body.indexOf("run: node scripts/run-android-e2e.mjs")).toBeGreaterThan(mon);
     expect(body).toMatch(/if: always\(\)\s*\n\s*run: node scripts\/ci-resource-monitor\.mjs report/);
     expect(body).toMatch(/path: \|\s*\n\s*test-results\/\s*\n\s*ci-diagnostics\//);
   });
-  test("系統映像從 cache 還原，路徑／key 與 emulator-runner 裝的映像一致", () => {
+  test("系統映像從 cache 還原，路徑／key 與腳本開機用的映像一致", () => {
     const cache = body.indexOf("actions/cache@");
     expect(cache).toBeGreaterThan(-1);
-    expect(body.indexOf("android-emulator-runner@")).toBeGreaterThan(cache);
-    const api = /api-level: (\d+)/.exec(body)[1];
-    const target = /target: (\S+)/.exec(body)[1];
-    const arch = /arch: (\S+)/.exec(body)[1];
-    expect(body).toContain(`system-images/android-${api}/${target}/${arch}`);
+    expect(body.indexOf("run: node scripts/run-android-e2e.mjs")).toBeGreaterThan(cache);
+    const [, api, target, arch] = /^system-images;android-(\d+);([^;]+);([^;]+)$/.exec(androidEnv.SYSTEM_IMAGE);
+    expect(body).toContain(`system-images/android-${api}/${target}/${arch}\n`);
     expect(body).toMatch(new RegExp(`key: android-sysimg-${api}-${target}-${arch}-`));
+  });
+  // 兩套裝法會各自壞：每週才跑一次的那套壞了，要等到那天才知道。
+  test("裝模擬器與映像的 step 跟 test.yml 逐字相同", () => {
+    const test = fs.readFileSync(path.join(ROOT, ".github/workflows/test.yml"), "utf8");
+    const step = (text, name) => {
+      const at = text.indexOf(`      - name: ${name}\n`);
+      expect(at, name).toBeGreaterThan(-1);
+      const lines = text.slice(at).split("\n");
+      const end = lines.findIndex((l, i) => i > 0 && !l.startsWith("        "));
+      return lines.slice(0, end).join("\n");
+    };
+    for (const name of [
+      "Restore ready emulator",
+      "Unpack ready emulator (background)",
+      "Cache Android system image",
+      "Install Android system image (cache miss)",
+      "Prepare emulator",
+    ]) {
+      expect(step(body, name), name).toBe(step(test, name));
+      expect(body.indexOf("run: node scripts/run-android-e2e.mjs"), name).toBeGreaterThan(body.indexOf(`name: ${name}`));
+    }
   });
 });
 
