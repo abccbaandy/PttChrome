@@ -31,6 +31,7 @@
 1. **停掉正在接管這一幀的功能**（`takeoverOf`，條件跟 `term_view.redraw` 的分支一致：文章好讀、列表好讀、看板列表平滑捲動），用原生 24 列再畫一次。立刻停、不等連續次數（`pauseAfterError` → `reportListenerError(…, now)`），停用方式、提示、恢復時機都跟上面登記的同一套。
 2. **還是丟 ⇒ 素色**：`ScreenController.renderPlain` 把 24 列字元照顏色畫出來（`render/plain_row.js`），不跑任何標註、卡片、預覽。它仍是 `#mainContainer` 的唯一寫入者。素色期間三種接管一起停（它們的座標對不上這張畫面），提示一次 `renderFallbackPlain`。
 
+- 游標底色（`applyCursorHighlight`）的慢路徑也會重畫整頁，而且 `notify` 在 `view.update()` 之前就會走到（`clearHighlight`）⇒ 各自用 `runIsolated` 包住，讓 `update` 有機會接手。
 - 維持到重新連線：`App.onConnect` 的 `view.resetRenderFallback`。
 - **不遞迴**：停用會自己觸發 `notify` 再進來一次，那一次只畫、不再往下退，由外層決定下一步。
 - **不多送鍵**：停用發生在別人的函式中途（例：接手列表的第一次重畫），回到呼叫端後不准接著送鍵。兩個列表 session 的 `_dispatch` 看到自己被停用就不做剩下的動作（補頁）；好讀的 `reenterFromTop` 看到 `_enabled` 已關就不送倒帶的 Home。新增「重畫完接著送鍵」的路徑時要同樣擋。

@@ -1812,11 +1812,10 @@ TermView.prototype = {
     cls = opened.cls;
     if (TRACE)
       console.log(`applyCursorHighlight: mode=${mode} row=${row} col=${col} cls=${cls}`);
-    this.componentScreen.setCursorHighlight(
-      row < 0 || !cls
-        ? NO_CURSOR_HIGHLIGHT
-        : { row: row, cls: cls, col: col }
-    );
+    // 慢路徑會重畫整頁。TermBuf.notify 在 view.update 前後都會走到這裡 ⇒ 底色畫不出來
+    // 不能讓那一幀中斷（update 才接得住，render_fallback.js）；strict 照樣丟。
+    var next = row < 0 || !cls ? NO_CURSOR_HIGHLIGHT : { row: row, cls: cls, col: col };
+    runIsolated('render:highlight', () => this.componentScreen.setCursorHighlight(next));
   },
 
   onInput: function(e) {
