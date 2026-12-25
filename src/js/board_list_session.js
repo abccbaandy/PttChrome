@@ -327,7 +327,11 @@ export function BoardListSession(core, view, termBuf, queue) {
 
   defineOwnedRenderMode(this, termBuf, OWNER_BOARD_LIST);
   holdWireWhile(core, 'boardListSession', () => boardListWireHint(this));
-  termBuf.addEventListener('screenSettled', this._onScreenSettled.bind(this), { owner: 'boardListSession' });
+  this._settleListener = this._onScreenSettled.bind(this);
+  termBuf.addEventListener('screenSettled', this._settleListener, {
+    owner: 'boardListSession', failures: 2,
+    feature: 'enableBoardListSmoothScroll', disable: () => this._stopAfterError()
+  });
 }
 
 BoardListSession.prototype = {
@@ -442,6 +446,7 @@ BoardListSession.prototype = {
   _engageEligible: function() {
     return (
       !!readEffectivePrefs().enableBoardListSmoothScroll &&
+      !this._pausedByError() &&
       this._termBuf.rows >= 24 &&
       !this._termBuf.startedEasyReading
     );
@@ -479,7 +484,11 @@ BoardListSession.prototype = {
         to: r.next
       });
     this.state = r.next;
-    for (let i = 0; i < r.actions.length; ++i) this._runAction(r.actions[i], facts);
+    for (let i = 0; i < r.actions.length; ++i) {
+      // 同 list_session：重畫出錯停用了 ⇒ 剩下的動作（補頁會送鍵）不做。
+      if (this._pausedByError() && event.type !== 'pref-off') return;
+      this._runAction(r.actions[i], facts);
+    }
   },
 
   _runAction: function(action, facts) {

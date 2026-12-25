@@ -534,16 +534,40 @@ export function EasyReading(core, view, termBuf) {
   // startedEasyReading above). Setting this._functionMode writes buf.easyReadingFunctionMode.
   bindProperty(this._termBuf, 'easyReadingFunctionMode', this, '_functionMode');
 
-  this._termBuf.addEventListener('change', this._onChanged.bind(this));
-  this._termBuf.addEventListener('viewUpdate', this._onViewUpdated.bind(this));
+  // 四條監聽者是同一個功能：任何一條連續 2 次丟例外 ⇒ 一起停用、退回原生，直到重新連線
+  // （docs/feature-isolation.md；停用中 pausedByError 擋住每一條再開啟的路）。
+  const isolation = (owner) => ({
+    owner: owner, failures: 2, group: this,
+    feature: 'enableEasyReading', disable: () => this._stopAfterError()
+  });
+  this._changeListener = this._onChanged.bind(this);
+  this._termBuf.addEventListener('change', this._changeListener, isolation());
+  this._termBuf.addEventListener('viewUpdate', this._onViewUpdated.bind(this), isolation());
   // Auto re-enable is driven by the debounced pageState (see nextEasyReadingState),
   // fired once per settle edge — not by every per-frame 'change'.
-  this._termBuf.addEventListener('pageStateSettled', this._onPageStateSettled.bind(this));
+  this._termBuf.addEventListener('pageStateSettled', this._onPageStateSettled.bind(this), isolation());
   // Settle-driven page-down recovery: 'screenSettled' fires every quiet window (even
   // while pageState stays 3), catching the case where the per-frame loop stalled
   // because the cursor parked on the status row in a content-less (changed=false)
   // frame _onChanged never sees. See _onScreenSettled and docs/easy-reading.md.
-  this._termBuf.addEventListener('screenSettled', this._onScreenSettled.bind(this), { owner: 'easyReading' });
+  this._termBuf.addEventListener('screenSettled', this._onScreenSettled.bind(this), isolation('easyReading'));
+};
+
+// 這條連線因為出錯停用中（event.js 的故障隔離）。
+function pausedByError(er) {
+  const buf = er._termBuf;
+  return !!(buf.isListenerDisabled && buf.isListenerDisabled(er._changeListener));
+}
+
+// 畫面畫不出來（render_fallback.js）⇒ 立刻停用，不等連續次數。
+EasyReading.prototype.pauseAfterError = function(err) {
+  if (!pausedByError(this)) this._termBuf.reportListenerError('render', this._changeListener, err, true);
+};
+
+// 跟使用者在設定裡關掉同一條出口。沒開著就沒有東西要收（也不必請 PTT 重畫）。
+EasyReading.prototype._stopAfterError = function() {
+  this._pendingEnableOnArticle = false;
+  if (this._enabled) this.exitEasyReading();
 };
 
 // 只在 pageState 0 時才讀畫面：其餘狀態這個判定不會被用到（settledFromListOrMenu
@@ -1935,6 +1959,8 @@ EasyReading.prototype.onWireIdle = function(opts) {
 // (mf_goBottom), and their meaning is "jump to the end", not "switch modes".
 EasyReading.prototype.tryReenterFromNative = function(e) {
   const prefs = readEffectivePrefs();
+  if (pausedByError(this))
+    return false;
   if (!prefs.easyReadingEndSwitchNative || e.key !== prefs.easyReadingEndSwitchKey)
     return false;
   if (!prefs.enableEasyReading || !this._core.connectedUrl.easyReadingSupported)
@@ -1958,6 +1984,9 @@ EasyReading.prototype.tryReenterFromNative = function(e) {
 EasyReading.prototype.reenterFromTop = function(status) {
   const sig = statusSignature(status);
   this.enterEasyReading();
+  // 第一頁就畫不出來 ⇒ 已經退回原生（render_fallback），不再替使用者送倒帶的 Home。
+  if (!this._enabled)
+    return;
   // pfterm diffs the screen and parks the cursor with fterm_rawmove_opt, so a Home that
   // changes nothing is answered with ZERO bytes — an unanswerable transaction. Only
   // rewind when there is something to rewind.
@@ -1987,6 +2016,8 @@ EasyReading.prototype.switchToNativeAtBottom = function() {
 // we must replay one render+viewUpdate cycle ourselves to (a) repaint the
 // already-drawn page in easy-reading mode and (b) kick off the auto page-down loop.
 EasyReading.prototype.enterEasyReading = function() {
+  if (pausedByError(this))
+    return;
   console.log('enter easy reading');
   this._core.debugRecorder?.log('easyReading.enter');
   this._enabled = true;
@@ -2230,6 +2261,8 @@ export function nextScrollRestoreStep({
 // _enabled 早已是 true，nextEasyReadingExternalLanding 第一個條件就直接擋掉。
 EasyReading.prototype.ensureEnabledOnArticle = function(allowRetry, reason) {
   this._pendingEnableOnArticle = false;
+  if (pausedByError(this))
+    return false;
   const values = readEffectivePrefs();
   const status = this._currentPageStatus();
   const ok = nextEasyReadingExternalLanding({
@@ -2249,7 +2282,7 @@ EasyReading.prototype.ensureEnabledOnArticle = function(allowRetry, reason) {
   }
   this._core.debugRecorder?.log('easyReading.enter', { reason: reason || 'externalLanding' });
   this.enterEasyReading();
-  return true;
+  return this._enabled;
 };
 
 // Ask for the reading position to be restored once the article has grown enough.

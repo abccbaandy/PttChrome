@@ -20,6 +20,33 @@ const STALL_WATCHDOG_SLACK_MS = 200;
 const SCROLL_ANIM_MAX_MS = 1000;
 
 export const LIST_ENGINE_SHARED = {
+  // ---- 出錯停用（event.js 的故障隔離，docs/feature-isolation.md）----
+  // 各自的建構子把 settle 監聽者存在 _settleListener、登記時的 disable 就是 _stopAfterError。
+
+  // 這條連線因為出錯停用中：_engageEligible 靠它擋住每一條再接手的路。
+  _pausedByError: function() {
+    const buf = this._termBuf;
+    return !!(buf.isListenerDisabled && buf.isListenerDisabled(this._settleListener));
+  },
+
+  // 畫面畫不出來（render_fallback.js）⇒ 立刻停用，不等連續次數。
+  pauseAfterError: function(err) {
+    if (!this._pausedByError()) this._termBuf.reportListenerError('render', this._settleListener, err, true);
+  },
+
+  // 跟使用者在設定裡關掉同一條出口。收攤中途又丟例外時，畫面所有權仍要還給原生。
+  _stopAfterError: function() {
+    try {
+      this.disable();
+    } finally {
+      if (this._renderMode !== 'native') {
+        this._renderMode = 'native';
+        this._view.showCursor();
+        this._forceRedraw();
+      }
+    }
+  },
+
   // pref 開著＝本功能（L1 凍結交易 ＋ L2 自動回復）生效；關掉＝**逐位元回到
   // 2026-09-03 之前**：A 類鍵一律走 passthrough、探針一次都不排。
   // 這是使用者拍板的逃生門（三階梯見 docs/easy-reading-list.md）：判定類功能的

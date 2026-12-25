@@ -199,7 +199,11 @@ export function HelpMenuController(core, termBuf, opts) {
   this.onChange = null;
   this._reset();
   if (termBuf && termBuf.addEventListener)
-    termBuf.addEventListener('screenSettled', this._onScreenSettled.bind(this), { owner: 'helpMenu' });
+    // 彈窗只有這條監聽者會打開 ⇒ 停用後不必另外擋入口。
+    termBuf.addEventListener('screenSettled', this._onScreenSettled.bind(this), {
+      owner: 'helpMenu', failures: 2,
+      feature: 'enableHelpMenuPopup', disable: () => this._stopAfterError()
+    });
 }
 
 HelpMenuController.prototype = {
@@ -410,6 +414,14 @@ HelpMenuController.prototype = {
     if (moved) this._sendMachine(KEY_HOME);
     this._emit();
     return true;
+  },
+
+  // 出錯停用：收起彈窗、露出 PTT 自己的說明選單，不送鍵。之後看不到「離開說明選單」了，
+  // 書籤現在就交回（從列表按 h 進來的，回到列表時照樣回原處）。
+  _stopAfterError: function() {
+    const bm = this._bookmark;
+    this.reset();
+    recordFor(this._core).end(bm, 'cancel');
   },
 
   // 斷線：什麼都不留。

@@ -38,6 +38,22 @@ export function renderOverlayRow(chars, forceWidth, cont, fnKeys) {
   cont.replaceChildren(built.node);
 }
 
+function controllerFor(cont) {
+  let controller = controllers.get(cont);
+  if (!controller) {
+    controller = new ScreenController(cont);
+    controllers.set(cont, controller);
+  }
+  return controller;
+}
+
+// 素色畫法（render_fallback.js）：同一個 controller 畫，不另開寫入路徑。
+export function renderPlainScreen(lines, forceWidth, cont) {
+  const controller = controllerFor(cont);
+  controller.renderPlain(lines, forceWidth);
+  return controller;
+}
+
 export function renderScreen(
   lines,
   forceWidth,
@@ -46,11 +62,7 @@ export function renderScreen(
   cont,
   enhance,
 ) {
-  let controller = controllers.get(cont);
-  if (!controller) {
-    controller = new ScreenController(cont);
-    controllers.set(cont, controller);
-  }
+  const controller = controllerFor(cont);
   controller.update({
     lines,
     forceWidth,
