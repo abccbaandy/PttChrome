@@ -112,12 +112,12 @@ API 35 google_apis（Chrome 124，GPU 不當）試過、**棄用**：
 拆四片、各開一台模擬器。這個 job 是整輪 CI 的牆鐘，每片平均約 3 分 20 秒：前置 ~10s、還原快照與系統映像 40～70s（看那台 runner 的
 網路與磁碟）、開機 5～8s、裝 driver 與等系統穩定 ~10s，其餘是測試本身。
 - **從「開完機、已經閒下來」的快照開跑**（`scripts/android-avd.mjs`）：冷開機（~33s）與等系統閒（~23s）每片都要付、跟測什麼無關
-  ⇒ 開一次、等閒、`emu avd snapshot save`，連同模擬器本體、AVD、adb 金鑰打包進 cache（約 2 GB）。每片平均 241s（改前 48 片）→ MEASURED。
+  ⇒ 開一次、等閒、`emu avd snapshot save`，連同模擬器本體、AVD、adb 金鑰打包進 cache（約 2 GB）。每片平均 241s（改前 48 片）→ 204s（命中時 12 片）。
   - 模擬器本體要一起放：sdkmanager 每次抓最新版，版本一變快照就載不起來。adb 金鑰也是：快照裡的手機只認當時那把。
   - key 是 `scripts/android-avd.mjs` 的雜湊 ⇒ 改了開機參數或建快照的步驟會自動重建，不必手動加版本號。
   - 沒中的那一輪每片多花約 1 分（各自現建，第 1 片存）。cache 以分支為範圍：dev 上有了，PR 才讀得到；**改到這支腳本**時
     PR 與合併後的第一輪都會各沒中一次。每份約 2 GB，整個 repo 上限 10 GB，超過會先踢掉最久沒用的。
-  - 載不起來一律退回從頭開機（`-force-snapshot-load` 讓模擬器直接結束，再用 `-wipe-data` 開）；建不起來、映像換版也一樣。
+  - 載不起來一律退回從頭開機（`-force-snapshot-load` 讓模擬器直接結束，再用 `-wipe-data` 開）；建不起來、映像換版也一樣（故意截斷 `ram.bin` 驗過：模擬器 SIGABRT、10 秒內改從頭開、測試全綠）。
     log 找「模擬器起點：快照／從頭開機」，退回時另有 `::warning::`。
   - CONFIRMED：Intel 上建的快照在 AMD（EPYC 7763／9V74）與別代 Intel 上都載得起來；還原後手機時鐘會自己對回來（差 1～2 秒）；
     關機不回存（`-no-snapshot-save`），每輪起點相同。
