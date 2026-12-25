@@ -1124,6 +1124,12 @@ export const en_US = {
   "options_enableXMentionLink": {
     "message": "Auto-link @handle to X/Twitter"
   },
+  "options_enableSteamgiftsLink": {
+    "message": "Auto-link Steamgifts giveaway codes"
+  },
+  "tooltip_enableSteamgiftsLink": {
+    "message": "In articles that mention Steamgifts, a 5-character code on its own line (e.g. jQtf0) links to the giveaway page. Display only; no keys are sent."
+  },
   "options_enableBareDomainLink": {
     "message": "Auto-link domains written without https:// (e.g. indiegametw.com)"
   },
@@ -1693,6 +1699,12 @@ export const en_US = {
   },
   "tooltip_queueListClickWhenBusy": {
     "message": "Clicking a post while the list is jumping, paging or refreshing remembers the last one clicked and opens it when the list is done, if it is still in the same place. Pressing another key meanwhile, or the post having moved, cancels it."
+  },
+  "options_reconnectOnNetworkChange": {
+    "message": "Reconnect automatically when the network changes"
+  },
+  "tooltip_reconnectOnNetworkChange": {
+    "message": "When switching between Wi-Fi and mobile data drops the connection, reconnect once automatically. Off = show the usual disconnect notice and let you reconnect yourself."
   },
   "options_reconnectResume": {
     "message": "Return to where you were after reconnecting"
@@ -2473,6 +2485,12 @@ export const en_US = {
   },
   "tooltip_mobileCardHideTitleBox": {
     "message": "Mobile article list cards drop the empty box PTT draws before original posts, so titles show two more cells. \"R:\" and \"轉\" stay. Display only; no keys are sent."
+  },
+  "options_mobilePullRefresh": {
+    "message": "Pull down to refresh on mobile"
+  },
+  "tooltip_mobilePullRefresh": {
+    "message": "At the top of a list or article, pull down and release to refresh the PTT screen. Turn it off if you trigger it by accident; the toolbar's refresh button still works."
   },
   "options_mobileListEndHint": {
     "message": "Show \"No more\" at the end of mobile lists"

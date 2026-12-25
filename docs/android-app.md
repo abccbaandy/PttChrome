@@ -79,7 +79,7 @@ WebView  https://abccbaandy.github.io/PttChrome/
 - 手機從 Wi-Fi 換到行動網路（或反過來）時，綁在舊網路上的連線會死掉，但網頁不一定馬上知道（一般連線靠 OkHttp ping 約 20～40 秒，SSH 沒有 ping）。
 - 原生 `NetworkSwitch`（`NetworkWatch.kt`，JVM `NetworkWatchTest`）：預設網路換成另一個 `Network` 就發 `pttandroid:networkchange`。註冊當下的第一次回報不算；onLost 不清記錄 ⇒「斷網又連上」也算。舊 APK 不發 ⇒ 網頁沒有這個行為。
 - 網頁 `App.onNetworkChange`：還連著 ⇒ 立刻送檢查封包、6 秒沒回應就收掉；35 秒後再查一次（系統會讓舊網路多活約 30 秒，第一次可能還通）。見 `docs/pttbbs-screen-protocol.md` 1.3。
-- 自動重連 `src/js/network_reconnect.js`：斷線與換網路相隔 60 秒內（哪個先都算）⇒ 不跳斷線提示、直接重連一次，之後由自動登入與 `reconnect_resume.js` 帶回原處。不自動的情況：自己登出、那條連線還沒登入過、被 PTT 擋登入或因搜尋太頻繁被踢、斷線提示有話要說（例：打到一半的推文存成草稿）、60 秒內已經自動過一次。App 在背景 ⇒ 等回到前景才連（不在口袋裡一直重新登入）。
+- 自動重連 `src/js/network_reconnect.js`（pref `reconnectOnNetworkChange` 預設開，關掉＝一般斷線提示）：斷線與換網路相隔 60 秒內（哪個先都算）⇒ 不跳斷線提示、直接重連一次，之後由自動登入與 `reconnect_resume.js` 帶回原處。不自動的情況：自己登出、那條連線還沒登入過、被 PTT 擋登入或因搜尋太頻繁被踢、斷線提示有話要說（例：打到一半的推文存成草稿）、60 秒內已經自動過一次。App 在背景 ⇒ 等回到前景才連（不在口袋裡一直重新登入）。
 - 守護：unit `network_reconnect.test.js`、`network_reconnect_wiring.test.js`、`android_network_state.test.js`。真機 `unknown`。
 
 ## 登出並關閉 App

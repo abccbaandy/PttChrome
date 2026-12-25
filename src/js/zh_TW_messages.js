@@ -1123,6 +1123,12 @@
   "options_enableXMentionLink": {
     "message": "自動連結 @帳號 到 X/Twitter"
   },
+  "options_enableSteamgiftsLink": {
+    "message": "自動連結 Steamgifts 抽獎代碼"
+  },
+  "tooltip_enableSteamgiftsLink": {
+    "message": "文章提到 Steamgifts 時，單獨一行的 5 碼代碼（例如 jQtf0）可以直接點開抽獎頁。只改畫法，不會送任何按鍵。"
+  },
   "options_enableBareDomainLink": {
     "message": "自動連結沒寫 https:// 的網址 (如 indiegametw.com)"
   },
@@ -1692,6 +1698,12 @@
   },
   "tooltip_queueListClickWhenBusy": {
     "message": "列表正在到底、跳號、補頁或重新整理時點文章，會記住最後點的那一篇，處理完、那篇還在原處就自動開啟。期間按了別的鍵、或那篇已經不在原處就不開。"
+  },
+  "options_reconnectOnNetworkChange": {
+    "message": "換網路斷線時自動重新連線"
+  },
+  "tooltip_reconnectOnNetworkChange": {
+    "message": "Wi-Fi 和行動網路切換造成斷線時，自動重新連線一次。關掉＝跟一般斷線一樣跳出提示，由你自己按重新連線。"
   },
   "options_reconnectResume": {
     "message": "斷線重連後回到原處"
@@ -2472,6 +2484,12 @@
   },
   "tooltip_mobileCardHideTitleBox": {
     "message": "手機的文章列表卡片不畫原文標題前的空框，標題多顯示兩格。「R:」「轉」照留。只改畫法，不會送任何按鍵。"
+  },
+  "options_mobilePullRefresh": {
+    "message": "手機下拉重新整理"
+  },
+  "tooltip_mobilePullRefresh": {
+    "message": "列表或文章在最上面時，往下拉再放開就重新整理 PTT 畫面。容易不小心拉到的話可以關掉，工具列的「重整」照樣能用。"
   },
   "options_mobileListEndHint": {
     "message": "手機列表到底時寫「沒有更多了」"

@@ -2676,6 +2676,10 @@ App.prototype.onPrefChange = function(name, value) {
       this.view.enableBareDomainLink = value;
       this.view.redraw(true);
       break;
+    case 'enableSteamgiftsLink':
+      this.view.enableSteamgiftsLink = value;
+      this.view.redraw(true);
+      break;
     case 'enableUrlAi':
       this.view.enableUrlAi = value;
       this.view.redraw(true);

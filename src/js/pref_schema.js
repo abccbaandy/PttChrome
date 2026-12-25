@@ -402,6 +402,14 @@ export const PREF_SEARCH_ITEMS = [
       titleKey: "options_reconnectResume",
       tooltipKey: "tooltip_reconnectResume",
     },
+    // 換網路只有 Android App 會回報（network_reconnect.js）⇒ appOnly。
+    {
+      key: "reconnectOnNetworkChange",
+      type: "check",
+      appOnly: true,
+      titleKey: "options_reconnectOnNetworkChange",
+      tooltipKey: "tooltip_reconnectOnNetworkChange",
+    },
     {
       key: "resumeLastPlace",
       type: "check",
@@ -662,6 +670,13 @@ export const PREF_SEARCH_ITEMS = [
       shownIf: "mobileLayoutOn",
       titleKey: "options_mobileListEndHint",
       tooltipKey: "tooltip_mobileListEndHint",
+    },
+    {
+      key: "mobilePullRefresh",
+      type: "check",
+      shownIf: "mobileLayoutOn",
+      titleKey: "options_mobilePullRefresh",
+      tooltipKey: "tooltip_mobilePullRefresh",
     },
     {
       key: "mobileDigestStatus",
@@ -1019,6 +1034,12 @@ export const PREF_SEARCH_ITEMS = [
     { key: "enableFloorJump", type: "check", titleKey: "options_enableFloorJump", tooltipKey: "tooltip_enableFloorJump" },
     { key: "enableXMentionLink", type: "check", titleKey: "options_enableXMentionLink" },
     { key: "enableBareDomainLink", type: "check", titleKey: "options_enableBareDomainLink" },
+    {
+      key: "enableSteamgiftsLink",
+      type: "check",
+      titleKey: "options_enableSteamgiftsLink",
+      tooltipKey: "tooltip_enableSteamgiftsLink",
+    },
     { key: "enableImageUpload", type: "check", titleKey: "options_enableImageUpload" },
     {
       key: "blacklist",

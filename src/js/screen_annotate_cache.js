@@ -135,6 +135,7 @@ export function annotationsKey(input) {
     stable(e.pageState),
     stable(e.autoFixUrl),
     stable(e.bareDomainLink),
+    stable(e.steamgiftsLink),
     stable(e.easyReading),
     stable(e.enableXMention),
     stable(e.mergeSameAuthorComments),

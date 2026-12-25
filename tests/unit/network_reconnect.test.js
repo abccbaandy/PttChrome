@@ -28,6 +28,20 @@ describe("NetworkReconnect", () => {
   });
   const close = (eligible = true) => nr.noteClose({ eligible, reconnect });
 
+  test("設定關掉 ⇒ 不自動重連（照一般斷線提示）；斷線之後才關掉也算", () => {
+    let enabled = false;
+    nr = new NetworkReconnect({ now: () => now, visible: () => visible, enabled: () => enabled });
+    nr.noteNetworkChange();
+    expect(close()).toBe(false);
+    enabled = true;
+    nr.noteConnect();
+    now += WINDOW_MS + 1;
+    close();
+    enabled = false;
+    expect(nr.noteNetworkChange()).toBe(false);
+    expect(reconnect).not.toHaveBeenCalled();
+  });
+
   test("先換網路、後斷線 ⇒ 斷線當下就重連", () => {
     nr.noteNetworkChange();
     now += 7000;
