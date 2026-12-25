@@ -26,16 +26,18 @@
 
 ## 核心畫面出錯（`render_fallback.js`）
 
-`TermBuf.notify` 每一幀的 `view.update()` 在正式版不往外丟。畫面加工（標註、合併、卡片、好讀累積）丟例外時，**同一幀**就退一級重畫，`changed`／`viewUpdate`／游標照常走完：
+所有重畫都經過 `TermView.redraw`（`TermBuf.notify` 每一幀的 `view.update()`，以及改設定、改視窗大小、點推文篩選這些直接呼叫），真正的畫法在 `_paint`（只有 `render_fallback.js` 可以直接叫）。正式版的 `redraw` 不往外丟：畫面加工（標註、合併、卡片、好讀累積）丟例外時，**同一次**就退一級重畫：
 
 1. **停掉正在接管這一幀的功能**（`takeoverOf`，條件跟 `term_view.redraw` 的分支一致：文章好讀、列表好讀、看板列表平滑捲動），用原生 24 列再畫一次。立刻停、不等連續次數（`pauseAfterError` → `reportListenerError(…, now)`），停用方式、提示、恢復時機都跟上面登記的同一套。
-2. **還是丟 ⇒ 素色**：`ScreenController.renderPlain` 把 24 列字元照顏色畫出來（`render/plain_row.js`），不跑任何標註、卡片、預覽。它仍是 `#mainContainer` 的唯一寫入者。素色期間三種接管一起停（它們的座標對不上這張畫面），提示一次 `renderFallbackPlain`。
+2. **還是丟 ⇒ 素色**：`ScreenController.renderPlain` 把 24 列字元照顏色畫出來（`render/plain_row.js`），不跑任何標註、卡片、預覽。它仍是 `#mainContainer` 的唯一寫入者。素色期間三種接管都不接手（它們的座標對不上這張畫面），提示一次 `renderFallbackPlain`。沒出錯的只是暫停（`pauseForPlain`／`resumeFromPlain` → `event.js` 的 `pauseListener`／`resumeListener`），不算出錯停用、不提示。唯讀頁（存到本機的文章）畫的是存檔的每一列。
 
 - 游標底色（`applyCursorHighlight`）的慢路徑也會重畫整頁，而且 `notify` 在 `view.update()` 之前就會走到（`clearHighlight`）⇒ 各自用 `runIsolated` 包住，讓 `update` 有機會接手。
-- 維持到重新連線：`App.onConnect` 的 `view.resetRenderFallback`。
+- **恢復**：第 1 級停掉的功能到重新連線（跟其他出錯停用一樣）。素色在**換到別的畫面**時自己恢復（或重新連線，`App.onConnect` 的 `view.resetRenderFallback`）：畫面靜止（settle）時比對 `screenKey`，不同就用一般畫法再試一次，成功就把暫停的接管還回去；還是壞就同一次退回素色、記住這個畫面、不再提示。同一個畫面不重試。同一篇文章翻頁、同一個列表移游標都算同一個畫面；文章看作者＋看板＋標題，列表與選單看標題列，其他只看 `pageState`。要排在 `pageStateSettled` 派發之前：恢復的好讀／列表才接得到這一次。
+- **`notify` 的其他步驟也各自包起來**：一步壞掉，字照畫、`changed`／`posChanged` 照樣歸零、settle 照樣到（指令佇列與按鍵靠它往下走）。`updateCharAttr` 壞 ⇒ 還沒處理的列只認全形字、不認網址（`_basicCharAttr`，旗標照樣消費，下一幀不會整頁重畫）；`setPageState` 壞 ⇒ 停掉正在接管的功能、`pageState` 當 0（上一個畫面的值不能拿來繼續接管）；`refreshMouseAction` 壞 ⇒ 點下去不做事；其餘只是少了那一步。新增步驟時照樣包。
+- 每一幀都丟的同一個錯，`App._onFeatureError` 10 秒記一次（停用的那次一定記）。
 - **不遞迴**：停用會自己觸發 `notify` 再進來一次，那一次只畫、不再往下退，由外層決定下一步。
 - **不多送鍵**：停用發生在別人的函式中途（例：接手列表的第一次重畫），回到呼叫端後不准接著送鍵。兩個列表 session 的 `_dispatch` 看到自己被停用就不做剩下的動作（補頁）；好讀的 `reenterFromTop` 看到 `_enabled` 已關就不送倒帶的 Home。新增「重畫完接著送鍵」的路徑時要同樣擋。
-- **直接呼叫 `view.redraw(true)` 的本地重畫**（改設定、改視窗大小、點推文篩選…）不經這裡，例外照舊回到呼叫端；下一幀 `notify` 會接住。
+- **沒包到的**：render 層自己的重畫（`ScreenController._rerender`／`_render`：浮動工具切合併圖文、AI 結果回填）不經 `redraw`，例外回到那個點擊或 Promise；下一次 `redraw` 會接住。
 - strict 照樣往外丟。守護 `tests/unit/core_isolation.test.js`（邏輯）、`render_fallback.test.js`（真 DOM）。
 
 ## 不走事件派發的入口

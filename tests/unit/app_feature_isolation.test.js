@@ -1,6 +1,7 @@
 // @unit-env browser
 // App 層的故障隔離（架構 review A1 步驟 b，docs/feature-isolation.md）：
 //   - onClose 逐功能收攤：正式版某一個丟例外 ⇒ 其餘照收、斷線狀態與提示照走；dev／測試照樣丟出。
+//   - _onFeatureError：同一個錯每一幀都來 ⇒ 不洗版。
 //   - onPrefChange 逐 key：正式版交給 onError（以前默默吞掉）；dev／測試照樣丟出。
 //
 // **檔案層級 import**：載入 App 會拖進整條主程式（見 tests/unit/module_load_cost.test.js）。
@@ -118,4 +119,28 @@ describe("onPrefChange 逐 key", () => {
   test("dev／測試（strict）：照樣丟出，不再默默吞掉", () => {
     expect(() => App.prototype.onPrefChange.call({}, "mobileLayout", 1)).toThrow(TypeError);
   });
+});
+
+test("_onFeatureError：同一個錯 10 秒記一次；別的錯與停用照記", () => {
+  vi.useFakeTimers();
+  const print = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    const log = vi.fn();
+    const app = { debugRecorder: { log }, view: inert() };
+    const report = (type, message, disabled = false) =>
+      App.prototype._onFeatureError.call(app, { type, feature: null, disabled, error: new Error(message) });
+    for (let i = 0; i < 50; ++i) report("frame:cursor", "boom");
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(print).toHaveBeenCalledTimes(1);
+    report("frame:mouse", "boom");
+    report("frame:cursor", "other");
+    report("frame:cursor", "boom", true);
+    expect(log).toHaveBeenCalledTimes(4);
+    vi.advanceTimersByTime(10000);
+    report("frame:cursor", "boom");
+    expect(log).toHaveBeenCalledTimes(5);
+  } finally {
+    print.mockRestore();
+    vi.useRealTimers();
+  }
 });

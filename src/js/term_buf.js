@@ -1,6 +1,6 @@
 // Terminal Screen Buffer, displayed by TermView
 
-import { Event } from './event';
+import { Event, reportIsolatedError, runIsolated } from './event';
 import { ColorState } from './term_ui';
 import { b2u, textCellWidth, parseStatusRow, parseListRow, parsePagerFooterContext } from './string_util';
 import { isWideCellCode, cellText } from './unicode_cells';
@@ -757,6 +757,24 @@ TermBuf.prototype = {
     }
   },
 
+  // updateCharAttr 丟例外的那一幀：還沒處理到的列只認全形字、標成要重畫，網址不認（含上一次留下的，
+  // 位置已經對不上）。旗標照樣消費掉，下一幀才不會又整批重畫。
+  _basicCharAttr: function() {
+    for (var row = 0; row < this.rows; ++row) {
+      var line = this.lines[row];
+      if (!line.some(function(ch) { return ch.needUpdate; })) continue;
+      var lead = false;
+      line.forEach((ch, col) => {
+        ch.isLeadByte = lead = !lead && col + 1 < this.cols && this.isFullWidth(ch.ch);
+        ch.startOfURL = ch.endOfURL = ch.partOfURL = false;
+        ch.fullurl = '';
+        ch.needUpdate = false;
+      });
+      line.uris = null;
+      this.lineChangeds[row] = true;
+    }
+  },
+
   clear: function(param) {
     var rows = this.rows;
     var cols = this.cols;
@@ -1151,15 +1169,29 @@ TermBuf.prototype = {
       this.timerUpdate = setTimeout(func, 30);
   },
 
+  // 每一步各自包起來（docs/feature-isolation.md「核心畫面出錯」）：正式版某一步壞了，字照樣畫出來、
+  // changed／posChanged 照樣歸零、settle 照樣到（指令佇列與按鍵靠它往下走）。dev／測試照樣往外丟。
   notify: function(timer) {
     clearTimeout(this.timerUpdate);
     this.timerUpdate = null;
     if (this.changed || this.posChanged) ++this.frameSeq;
 
     if (this.changed) { // content changed
-      this.updateCharAttr();
+      try {
+        this.updateCharAttr();
+      } catch (err) {
+        reportIsolatedError('frame:charAttr', err);
+        runIsolated('frame:charAttr', () => this._basicCharAttr());
+      }
 
-      this.setPageState();
+      try {
+        this.setPageState();
+      } catch (err) {
+        reportIsolatedError('frame:pageState', err);
+        // 認不出 ⇒ 原生：上一幀的 pageState 不能拿來讓好讀／列表繼續接管（收到的字會看不到）。
+        runIsolated('frame:pageState', () => this.view.releaseTakeover(err));
+        this.pageState = PAGE_STATE.NORMAL;
+      }
       // Re-arm the settle timer only when the SERVER wrote in this window. A
       // purely local repaint (list easy reading _forceRedraw: lineChangeds.fill
       // + changed=true, no _touchRows / no cursor escape) must not postpone a
@@ -1174,13 +1206,13 @@ TermBuf.prototype = {
       if (this.useMouseBrowsing) {
         // clear highlight and reset cursor on page change
         // without the redraw being called here
-        this.clearHighlight();
+        runIsolated('frame:highlight', () => this.clearHighlight());
       }
 
       this.dispatchEvent(new CustomEvent('change'));
 
       if (this.view) {
-        this.view.update();
+        runIsolated('render', () => this.view.update());
       }
       this.changed = false;
 
@@ -1189,7 +1221,7 @@ TermBuf.prototype = {
 
     if (this.posChanged) { // cursor pos changed
       if (this.view) {
-        this.view.updateCursorPos();
+        runIsolated('frame:cursor', () => this.view.updateCursorPos());
       }
       this.posChanged=false;
       this._settleCursorMoved = true;
@@ -1204,17 +1236,24 @@ TermBuf.prototype = {
 
     // 閃爍游標抑制（autoHideBlinkCursor）：changed / posChanged 兩個分支各有 early
     // return，notify 是兩者唯一的共同匯流點，所以在這裡每幀無條件重算一次。
-    if (this.view) this.view.refreshCursorVisibility();
+    if (this.view) runIsolated('frame:cursorVisibility', () => this.view.refreshCursorVisibility());
 
     // 同一個理由掛在同一個位置：畫面（或只有游標）變了之後，用快取的滑鼠座標把
     // 「點下去做什麼」重算一次 —— 上面的 clearHighlight() 才剛把它清成 none，而
     // 滑鼠可能整段時間都沒有物理移動。**必須排在 setPageState() 之後**（讀本幀的
     // 新 pageState），也涵蓋只有游標 park escape 的幀（inputPrompt／dismiss 都看游標）。
-    this.refreshMouseAction();
+    try {
+      this.refreshMouseAction();
+    } catch (err) {
+      reportIsolatedError('frame:mouse', err);
+      // 上一個畫面的動作不能留著：點下去會送錯鍵。
+      this.mouseAction = ACT_NONE;
+      this.mouseActionRow = -1;
+    }
 
     if (this.view.blinkOn) {
       this.view.blinkOn = false;
-      this.view.toggleBlinkPhase();
+      runIsolated('frame:blink', () => this.view.toggleBlinkPhase());
     }
   },
 
@@ -1270,6 +1309,8 @@ TermBuf.prototype = {
       };
       this._settleChangedRows = new Set();
       this._settleCursorMoved = false;
+      // 素色畫面靜止在另一個畫面 ⇒ 換回一般畫法。要在派發之前：恢復的功能才接得到這一次。
+      if (this.view && this.view._plainRender) this.view.retryNormalRender();
       if (this.pageState !== this.settledPageState) {
         this.prevSettledPageState = this.settledPageState;
         this.settledPageState = this.pageState;

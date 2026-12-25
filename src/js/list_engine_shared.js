@@ -34,6 +34,17 @@ export const LIST_ENGINE_SHARED = {
     if (!this._pausedByError()) this._termBuf.reportListenerError('render', this._settleListener, err, true);
   },
 
+  // 素色畫面期間不接手（沒出錯，不算停用、不提示）。回傳這次有沒有真的停；離開素色時 resumeFromPlain。
+  pauseForPlain: function() {
+    if (this._pausedByError()) return false;
+    this._termBuf.pauseListener(this._settleListener);
+    return true;
+  },
+
+  resumeFromPlain: function() {
+    this._termBuf.resumeListener(this._settleListener);
+  },
+
   // 跟使用者在設定裡關掉同一條出口。收攤中途又丟例外時，畫面所有權仍要還給原生。
   _stopAfterError: function() {
     try {

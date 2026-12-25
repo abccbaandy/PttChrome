@@ -564,6 +564,17 @@ EasyReading.prototype.pauseAfterError = function(err) {
   if (!pausedByError(this)) this._termBuf.reportListenerError('render', this._changeListener, err, true);
 };
 
+// 素色畫面期間不接手：同 list_engine_shared.js 的那一對。
+EasyReading.prototype.pauseForPlain = function() {
+  if (pausedByError(this)) return false;
+  this._termBuf.pauseListener(this._changeListener);
+  return true;
+};
+
+EasyReading.prototype.resumeFromPlain = function() {
+  this._termBuf.resumeListener(this._changeListener);
+};
+
 // 跟使用者在設定裡關掉同一條出口。沒開著就沒有東西要收（也不必請 PTT 重畫）。
 EasyReading.prototype._stopAfterError = function() {
   this._pendingEnableOnArticle = false;

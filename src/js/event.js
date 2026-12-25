@@ -107,24 +107,43 @@ Event.prototype.dispatchEvent = function(e) {
   }
 };
 
+// 停用一條登記了 disable 的監聽者（同組一起停）並收乾淨。出錯停用走這裡；直接呼叫的是「沒出錯、
+// 但現在不能讓它接手」的情形（render_fallback.js 的素色畫面），之後用 resumeListener 恢復。
+Event.prototype.pauseListener = function(fn) {
+  this._disabledListeners = this._disabledListeners || new Set();
+  this._listenerGroup(fn).forEach((other) => this._disabledListeners.add(other));
+  try {
+    this._listenerMeta.get(fn).disable();
+  } catch (e) {
+    // 收不乾淨也已經不再派發給它；不能讓收尾的例外再打斷這一幀。
+  }
+};
+
+Event.prototype.resumeListener = function(fn) {
+  if (!this._disabledListeners) return;
+  this._listenerGroup(fn).forEach((other) => {
+    this._disabledListeners.delete(other);
+    this._listenerMeta.get(other).failed = 0;
+  });
+};
+
+// fn 自己＋同一個 group 的其他監聽者。
+Event.prototype._listenerGroup = function(fn) {
+  var group = this._listenerMeta.get(fn).group;
+  var fns = [fn];
+  if (group) this._listenerMeta.forEach(function(m, other) {
+    if (m.group === group && other !== fn) fns.push(other);
+  });
+  return fns;
+};
+
 Event.prototype._onListenerError = function(type, fn, err, now) {
   if (errorPolicy.strict) throw err;
   var meta = (this._listenerMeta && this._listenerMeta.get(fn)) || null;
   var disabled = false;
   if (meta && meta.disable && (++meta.failed >= meta.failures || now)) {
-    this._disabledListeners = this._disabledListeners || new Set();
-    this._disabledListeners.add(fn);
-    if (meta.group) {
-      this._listenerMeta.forEach((m, other) => {
-        if (m.group === meta.group) this._disabledListeners.add(other);
-      });
-    }
+    this.pauseListener(fn);
     disabled = true;
-    try {
-      meta.disable();
-    } catch (e2) {
-      // 收不乾淨也已經不再派發給它；不能讓收尾的例外再打斷這一幀。
-    }
   }
   if (typeof errorPolicy.onError === 'function') {
     try {
