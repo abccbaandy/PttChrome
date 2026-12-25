@@ -81,7 +81,7 @@ export function pickFailures(jobs) {
 // 其他失敗一律當真錯，不可自動重跑。測試內的 `waitForCloud timeout` 不算：暖機已在
 // 測試前付掉（run-integration.mjs#warmUp），再逾時就是真問題（docs/ci-troubleshooting.md）。
 //
-// android e2e：sdkmanager 現抓的套件（test.yml 的模擬器本體；系統映像只在 cache 沒中時抓）偶爾是壞檔，
+// android e2e：sdkmanager 現抓的套件（模擬器本體、系統映像，cache 沒中時才抓）偶爾是壞檔，
 // 模擬器根本沒開機（一條測試都沒跑）就紅。log 裡有跑過測試的結論（N passed／failed）就不算。
 export function isKnownFlaky(jobName, log) {
   const name = String(jobName);

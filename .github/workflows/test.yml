@@ -395,7 +395,7 @@ jobs:
         if: steps.avd.outputs.cache-hit == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/avd"
-          nohup sh -c 'tar --sparse -C / -I "zstd -T0" -xf "$HOME/android-avd.tar.zst" > "$RUNNER_TEMP/avd/log" 2>&1; echo $? > "$RUNNER_TEMP/avd/exit"' > /dev/null 2>&1 &
+          nohup sh -c 'tar --sparse -C / -I zstd -xf "$HOME/android-avd.tar.zst" > "$RUNNER_TEMP/avd/log" 2>&1; echo $? > "$RUNNER_TEMP/avd/exit"' > /dev/null 2>&1 &
 
       # 系統映像（~1 GB）從 cache 還原：每輪現抓的話又慢，下載回來的 zip 偶爾還是壞的
       # （`Error on ZipFile unknown archive`，模擬器根本沒開機就紅）。映像要跟 android_env.js 的

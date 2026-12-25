@@ -310,7 +310,7 @@ jobs:
         if: steps.avd.outputs.cache-hit == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/avd"
-          nohup sh -c 'tar --sparse -C / -I "zstd -T0" -xf "$HOME/android-avd.tar.zst" > "$RUNNER_TEMP/avd/log" 2>&1; echo $? > "$RUNNER_TEMP/avd/exit"' > /dev/null 2>&1 &
+          nohup sh -c 'tar --sparse -C / -I zstd -xf "$HOME/android-avd.tar.zst" > "$RUNNER_TEMP/avd/log" 2>&1; echo $? > "$RUNNER_TEMP/avd/exit"' > /dev/null 2>&1 &
 
       - name: Cache Android system image
         id: sysimg

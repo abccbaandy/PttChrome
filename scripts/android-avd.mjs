@@ -335,7 +335,6 @@ function pack() {
     // .pub 有時候沒寫出來（量到過）；adb 會自己從私鑰算，少了它不影響。
     .filter((p) => fs.existsSync(p))
     .map((p) => path.relative("/", p));
-  spawnSync("du", ["-ah", "--threshold=20M", "--max-depth=3", ...rel], { cwd: "/", stdio: "inherit" });
   const r = spawnSync("tar", ["--sparse", "-C", "/", "-I", "zstd -T0 -3", "-cf", archive(), ...rel], { stdio: "inherit" });
   if (r.status !== 0) {
     fs.rmSync(archive(), { force: true });
