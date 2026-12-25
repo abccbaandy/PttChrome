@@ -339,10 +339,6 @@ jobs:
           path: ~/android-avd.tar.zst
           key: ${{ steps.avd.outputs.cache-primary-key }}
 
-      - name: TEMP break snapshot
-        run: |
-          f="$HOME/.android/avd/pttchrome_e2e.avd/snapshots/ready/ram.bin"
-          ls -l "$f"; truncate -s 200M "$f"
       # grep 經 env 傳（不內插進 shell）；空 grep 就不帶。
       - name: Android e2e × ${{ env.ANDROID_REPEAT }} (emulator)
         env:
