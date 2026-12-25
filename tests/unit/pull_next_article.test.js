@@ -61,6 +61,7 @@ function setup({ mcHeight = 100, mobile = true } = {}) {
     view: { mainDisplay: main, screenRoot, chh: 20, _articleBoard: null, currentLineIndex: () => 40 },
     commandQueue: { idle: true },
     aidNavigation: {
+      canBackToList: () => false,
       startNum(board, num, onEnd) {
         starts.push({ board, num, onEnd });
         return true;

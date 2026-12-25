@@ -2982,6 +2982,114 @@ describe("AidNavigation.startSubNum：搜尋結果裡的第 N 篇", () => {
   });
 });
 
+// startListNum（next_article 的完整列表換文）：同一條路，身後是完整列表。s<板>⏎ 就算換到同一個板，
+// PTT 也記一次「進看板」；← 是 pager 結束回 FULLUPDATE，不記。
+describe("AidNavigation.startListNum：身後完整列表的第 N 篇", () => {
+  const list = (rows, cursorRow, { board = "C_Chat", tail = "看板", caption = "文章列表" } = {}) => {
+    const rowTexts = new Array(24).fill("");
+    rowTexts[0] = "【板主:someone】[希洽] 這裡是希洽版                      " + tail + "《" + board + "》";
+    rowTexts[2] = "   編號    日 期 作  者       文  章  標  題                    人氣:2";
+    rows.forEach((t, i) => (rowTexts[3 + i] = i === cursorRow ? ">" + t.slice(1) : t));
+    rowTexts[23] = " " + caption + "  (^P)發表 (y)回應 (X)推文 (d)刪除 (→)閱讀 (b)進板  (←)離開 (h)說明 ";
+    return rowTexts;
+  };
+  const ROWS = [
+    "    317   3 10/20 hanx5566     □ [閒聊] 第一篇",
+    "    318  12 10/20 someone      □ [問題] 第二篇"
+  ];
+  const at = (rowTexts, curY, cursorRowNum, boardName = "C_Chat") =>
+    facts("clean-list", { boardName, rowTexts, curY, cursorRowNum });
+  const go = (h, ends, verify = () => true) => h.nav.startListNum("C_Chat", 318, verify, (r) => ends.push(r));
+
+  test("← 回列表 → 318⏎ → 認得出 → ⏎；整趟只多一次開文章（沒有 s<板>、#AID、搜尋）", () => {
+    const h = makeHarness();
+    const ends = [];
+    const seen = [];
+    expect(go(h, ends, (text) => seen.push(text))).toBe(true);
+    // 還在線上的文章幀（好讀自動翻頁的遲到回應）不算回到列表。
+    settle(h.queue, facts("article"));
+    expect(h.sent).toEqual(["\x1b[D\f"]);
+    settle(h.queue, at(list(ROWS, 0), 3, 317));
+    settle(h.queue, at(list(ROWS, 1), 4, 318));
+    expect(seen).toEqual([list(ROWS, 1)[4]]);
+    settle(h.queue, facts("article"));
+    expect(h.sent).toEqual(["\x1b[D\f", "318\r\f", "\r\f"]);
+    expect(h.nav.active).toBe(false);
+    expect(ends).toEqual([{ ok: true }]);
+  });
+
+  test("游標那列不是要的那篇（前面有人刪文，編號移位）⇒ 不 ⏎，停在列表", () => {
+    const h = makeHarness();
+    const ends = [];
+    go(h, ends, () => false);
+    settle(h.queue, at(list(ROWS, 0), 3, 317));
+    settle(h.queue, at(list(ROWS, 1), 4, 318));
+    expect(h.sent).toEqual(["\x1b[D\f", "318\r\f"]);
+    expect(ends).toEqual([expect.objectContaining({ ok: false })]);
+    expect(h.hints.at(-1)).toContain("已不是原本那篇");
+  });
+
+  // 編號超過最後一篇：read_move_cursor 停在最後一列（可能是置底文，沒有編號）。
+  test("編號跳不到（列表變短，游標停在置底文）⇒ 不 ⏎，可見失敗", () => {
+    const h = makeHarness();
+    const ends = [];
+    go(h, ends);
+    settle(h.queue, at(list(ROWS, 0), 3, 317));
+    settle(h.queue, at(list([ROWS[0], "    ★      9/01 sysop        □ [公告] 置底"], 1), 4, null));
+    vi.advanceTimersByTime(60000);
+    expect(h.sent).toEqual(["\x1b[D\f", "318\r\f", "\f"]);
+    expect(ends).toEqual([expect.objectContaining({ ok: false })]);
+  });
+
+  test.each([
+    ["搜尋結果", at(list(ROWS, 0, { tail: "系列", caption: "系列文章" }), 3, 317)],
+    ["別的板", at(list(ROWS, 0, { board: "Test" }), 3, 317, "Test")],
+    ["主功能表", facts("menu", { rowTexts: MAIN_MENU_SCREEN })],
+    ["按任意鍵", facts("transient", { rowTexts: screen({ last: PRESS_ANY_KEY_ROW }) })]
+  ])("← 落在%s ⇒ 不再送鍵、停在 PTT 給的畫面、可見失敗", (_, landed) => {
+    const h = makeHarness();
+    const ends = [];
+    go(h, ends);
+    settle(h.queue, landed);
+    vi.advanceTimersByTime(60000);
+    // 只有 CommandQueue 逾時的探路重畫（\f），沒有編號、⏎、第二個 ←。
+    expect(h.sent).toEqual(["\x1b[D\f", "\f"]);
+    expect(h.nav.active).toBe(false);
+    expect(ends).toEqual([expect.objectContaining({ ok: false })]);
+    expect(h.hints.at(-1)).toContain("回到文章列表失敗");
+  });
+
+  test("途中佇列被清掉（斷線、畫面切換）⇒ 解鎖、失敗、不再送鍵", () => {
+    const h = makeHarness();
+    const ends = [];
+    go(h, ends);
+    h.queue.flush();
+    expect(h.sent).toEqual(["\x1b[D\f"]);
+    expect(h.nav.active).toBe(false);
+    expect(ends).toEqual([expect.objectContaining({ ok: false })]);
+  });
+
+  test("不確定是看板文章（站內信、footer 被擠掉、精華區）、進行中、參數不合法 ⇒ 拒絕、什麼都不送", () => {
+    for (const footer of [MAIL_STATUS_ROW, FOOTERLESS_STATUS_ROW]) {
+      const h = makeHarness({ footer });
+      expect(h.nav.canBackToList()).toBe(false);
+      expect(go(h, [])).toBe(false);
+      expect(h.sent).toEqual([]);
+    }
+    const essence = makeHarness();
+    essence.termBuf.pagerContext = () => "essence";
+    expect(essence.nav.canBackToList()).toBe(false);
+    expect(go(essence, [])).toBe(false);
+    const h = makeHarness();
+    expect(h.nav.canBackToList()).toBe(true);
+    expect(h.nav.startListNum("C_Chat", 318)).toBe(false); // 沒有 verify 就不開
+    expect(h.nav.startListNum("C_Chat", 0, () => true)).toBe(false);
+    expect(go(h, [])).toBe(true);
+    expect(go(h, [])).toBe(false);
+    expect(h.sent).toEqual(["\x1b[D\f"]);
+  });
+});
+
 describe("isJumpingTo（連點的第二下認得出是同一篇）", () => {
   test("跳轉中：同一篇（板名不分大小寫）才算；別篇、別板、已經結束都不算", () => {
     const { nav, queue } = makeHarness();

@@ -67,6 +67,7 @@ function setup({ mcHeight = 100, author = "alice", title = "[閒聊] 第一篇" 
     commandQueue: { idle: true },
     aidNavigation: {
       active: false,
+      canBackToList: () => false,
       startNum(board, num, onEnd) {
         starts.push({ board, num, onEnd });
         return true;

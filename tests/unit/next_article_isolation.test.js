@@ -81,6 +81,7 @@ function setup() {
     commandQueue: { idle: true },
     readingRecord: { begin: (f) => ({ f }), end: (bm, outcome) => ends.push(outcome) },
     aidNavigation: {
+      canBackToList: () => false,
       startNum(board, num, onEnd) {
         starts.push({ board, num, onEnd });
         return true;

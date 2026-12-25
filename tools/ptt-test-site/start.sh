@@ -126,6 +126,18 @@ for i in 1 2 3; do
   } | iconv -f UTF-8 -t BIG5 >"post.$i"
   run bin/post Test "$title" e2ebob "post.$i"
 done
+# 連續閱讀用的板（next_article.spec.js）：都是沒人開過的短文，第 2、3 篇作者與標題完全一樣。
+# 第 6 篇只準備檔案，由 spec 讀到一半時發。
+run bin/ptt_test_seed board NextRead "測試" "連續閱讀"
+i=0
+for title in "[測試] 連載" "Re: [測試] 連載" "Re: [測試] 連載" "[測試] 第四篇" "[測試] 第五篇" "[test] post 6"; do
+  i=$((i + 1))
+  {
+    printf '作者: e2ebob (鮑伯) 看板: NextRead\n標題: %s\n時間: %s\n\n' "$title" "$(LC_ALL=C date '+%a %b %e %T %Y')"
+    printf 'next-read body %s\n\n--\n' "$i"
+  } | iconv -f UTF-8 -t BIG5 >"next.$i"
+  [ "$i" = 6 ] || run bin/post NextRead "$title" e2ebob "next.$i"
+done
 
 step "開站"
 run bin/mbbsd -d -p "$PORT"

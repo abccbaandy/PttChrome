@@ -120,7 +120,7 @@ export function cursorRowIs(entry, rowText) {
   return row;
 }
 
-// startNum／startSubNum 的 verify(cursorRowText, facts)：游標那列要是快照上那篇（cursorRowIs）。
+// startNum／startSubNum／startListNum 的 verify(cursorRowText, facts)：游標那列要是快照上那篇（cursorRowIs）。
 // 同一人同一串的原文／回文身分一樣（主題剝掉 Re:）：前面刪掉一篇、編號整段移一格時，要開的
 // 編號會落到同身分的另一篇。落地那頁有兩列以上同身分 ⇒ 再看編號 ±1 的鄰居跟快照對不對得上
 // （long_push_anchor.neighborsAgree，list_session 送 ^X 前的同一套），對不上或讀不出 ⇒ 不開。

@@ -1,5 +1,5 @@
 // 讀完接著讀下一篇（src/js/next_article.js、docs/next-article.md）：下一篇＝列表快照裡編號接在
-// 這篇後面的那一列（read.c 的 crs_ln + 1），只在好讀讀到文末時出現，點了才走 startNum 換文。
+// 這篇後面的那一列（read.c 的 crs_ln + 1），只在好讀讀到文末時出現，點了才換文（← 回身後的列表；身後不確定才 startNum）。
 // 列表列照 bbs.c#readdoent 的欄位手寫（同 split_reader.test.js）。
 const prefOverride = vi.hoisted(() => ({}));
 vi.mock("../../src/js/pref_storage", async (importOriginal) => {
@@ -174,6 +174,7 @@ function makeCore() {
   const hints = [];
   const starts = [];
   const subStarts = [];
+  const boardStarts = [];
   let queueIdle = true;
   const easyReading = { _enabled: true, _functionMode: false, _reverse: null, easyReadingReachedPageEnd: true };
   const core = {
@@ -190,6 +191,9 @@ function makeCore() {
       getRowText: (r, c0, c1, lines) => (lines ? lines[r] : frame.rowTexts[r]),
       // 真 TermBuf 的判定；假 buf 沒有實況畫面（要測實況的那條自己換掉）。
       isLiveScreenNow: () => false,
+      isMailListScreen: () => false,
+      isBoardListScreen: () => false,
+      isMenuScreen: () => true,
       addEventListener: (name, fn) => (listeners[name] = fn),
     },
     view: {
@@ -204,8 +208,13 @@ function makeCore() {
       },
     },
     aidNavigation: {
-      startNum(board, num, onEnd, verify) {
+      canBackToList: () => true,
+      startListNum(board, num, verify, onEnd) {
         starts.push({ board, num, onEnd, verify });
+        return true;
+      },
+      startNum(board, num, onEnd, verify) {
+        boardStarts.push({ board, num, onEnd, verify });
         return true;
       },
       startSubNum(board, num, verify, onEnd) {
@@ -233,7 +242,7 @@ function makeCore() {
     core.buf.pageLines = lines;
     show(articleScreen());
   };
-  return { core, easyReading, next, hints, starts, subStarts, show, read, busyQueue: (v) => (queueIdle = !v) };
+  return { core, easyReading, next, hints, starts, subStarts, boardStarts, show, read, busyQueue: (v) => (queueIdle = !v) };
 }
 
 describe("NextArticle：何時出現", () => {
@@ -565,12 +574,13 @@ describe("NextArticle：點卡片換文", () => {
     expect(verify(same.rowTexts[4], same)).toBe(true);
   });
 
-  test("走 startNum(板, 下一篇的編號)；落地是那一篇 ⇒ 沒有提示", () => {
-    const { next, show, read, starts, hints } = makeCore();
+  test("走 startListNum(板, 下一篇的編號)；落地是那一篇 ⇒ 沒有提示", () => {
+    const { next, show, read, starts, boardStarts, hints } = makeCore();
     show(PAGE());
     read("C_Chat", "alice", "[閒聊] 第一篇");
     expect(next.open()).toBe(true);
     expect(starts).toEqual([expect.objectContaining({ board: "C_Chat", num: 102 })]);
+    expect(boardStarts).toEqual([]);
     expect(next.state.pending).toBe(true);
     // 途中經過列表（游標停在 102）。
     show(PAGE());
@@ -647,9 +657,9 @@ describe("NextArticle：點卡片換文", () => {
     expect(t.next.open()).toBe(false);
     expect(t.starts).toHaveLength(1);
   });
-  test("startNum 拒絕 ⇒ 不留開啟中", () => {
+  test("startListNum 拒絕 ⇒ 不留開啟中", () => {
     const t = makeCore();
-    t.core.aidNavigation.startNum = () => false;
+    t.core.aidNavigation.startListNum = () => false;
     t.show(PAGE());
     t.read("C_Chat", "alice", "[閒聊] 第一篇");
     expect(t.next.open()).toBe(false);
@@ -667,6 +677,71 @@ describe("NextArticle：點卡片換文", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// PTT 把「進看板」記進使用者的動作（activity_nav_track），← 回列表不記 ⇒ 身後確定是這個板的列表
+// 就不重新進看板；少一個根據就照舊 s<板>（startNum），也一樣帶 verify。
+describe("NextArticle：身後是不是這個板的列表", () => {
+  const MENU = () => {
+    const rowTexts = Array.from({ length: ROWS }, () => "");
+    rowTexts[0] = "【主功能表】";
+    return { rowTexts, pageState: 1 };
+  };
+  const BOARD_LIST = () => {
+    const rowTexts = Array.from({ length: ROWS }, () => "");
+    rowTexts[0] = "【看板列表】                  批踢踢實業坊";
+    return { rowTexts, pageState: 2 };
+  };
+  const HALF_ARTICLE = () => ({ rowTexts: [" 作者  alice (a)", ...Array(ROWS - 1).fill("x")], pageState: 2 });
+  const openAfter = (t, frames) => {
+    t.show(PAGE());
+    frames.forEach((f) => t.show(f));
+    t.read("C_Chat", "alice", "[閒聊] 第一篇");
+    return t.next.open();
+  };
+  const expectReenter = (t) => {
+    expect(t.starts).toEqual([]);
+    expect(t.boardStarts).toEqual([expect.objectContaining({ board: "C_Chat", num: 102 })]);
+    expect(t.boardStarts[0].verify(listRow(102, "bob", "[問題] 第二篇", { cursor: true }))).toBe(true);
+    expect(t.boardStarts[0].verify(listRow(102, "eve", "[問題] 第二篇", { cursor: true }))).toBe(false);
+  };
+
+  test.each([
+    ["選單", MENU],
+    ["看板列表", BOARD_LIST],
+  ])("看過列表之後到過%s ⇒ 重新進看板", (_, frame) => {
+    const t = makeCore();
+    expect(openAfter(t, [frame()])).toBe(true);
+    expectReenter(t);
+  });
+  test("到過選單又看到這個板的列表 ⇒ 回列表就好", () => {
+    const t = makeCore();
+    expect(openAfter(t, [MENU(), PAGE()])).toBe(true);
+    expect(t.boardStarts).toEqual([]);
+    expect(t.starts).toHaveLength(1);
+  });
+  test("開文途中只畫了一半的文章（pageState 還黏在列表）不算離開列表", () => {
+    const t = makeCore();
+    expect(openAfter(t, [HALF_ARTICLE()])).toBe(true);
+    expect(t.starts).toHaveLength(1);
+  });
+  test("看不出是從列表開的文章（canBackToList false：精華區、footer 被行號擠掉）⇒ 重新進看板", () => {
+    const t = makeCore();
+    t.core.aidNavigation.canBackToList = () => false;
+    expect(openAfter(t, [])).toBe(true);
+    expectReenter(t);
+  });
+  test("連讀：換過去之後再換下一篇，仍然回列表", () => {
+    const t = makeCore();
+    openAfter(t, []);
+    t.show(PAGE());
+    t.read("C_Chat", "bob", "[問題] 第二篇");
+    t.starts[0].onEnd({ ok: true });
+    t.read("C_Chat", "bob", "[問題] 第二篇");
+    expect(t.next.open()).toBe(true);
+    expect(t.starts.map((s) => s.num)).toEqual([102, 104]);
+    expect(t.boardStarts).toEqual([]);
   });
 });
 
@@ -695,7 +770,7 @@ describe("NextArticle：搜尋結果裡的下一篇", () => {
     expect(t.next.state.entry).toMatchObject({ num: 318, author: "defenser", title: "[26秋] 轉生史萊姆 五期 03" });
   });
 
-  test("點卡片走 startSubNum（不是 startNum）；verify 只認游標那列是卡片上那篇", () => {
+  test("點卡片走 startSubNum（不是 startListNum）；verify 只認游標那列是卡片上那篇", () => {
     const t = makeCore();
     t.show(SEARCH());
     READ_317(t);
@@ -847,7 +922,7 @@ describe("NextArticle：同主題上一篇／下一篇", () => {
     expect(next.state.entry.num).toBe(102);
     expect(next.state.threadNext).toBeNull();
   });
-  test("點同主題下一篇 ⇒ startNum(板, 那篇的編號)，落地比對也比那篇", () => {
+  test("點同主題下一篇 ⇒ startListNum(板, 那篇的編號)，落地比對也比那篇", () => {
     const { next, show, read, starts, hints } = makeCore();
     show(PAGE());
     read("C_Chat", "alice", "[閒聊] 第一篇");

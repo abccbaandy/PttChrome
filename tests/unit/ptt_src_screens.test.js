@@ -2418,11 +2418,12 @@ describe("upstream pttbbs 產的文章 prompt 開著時，AID 跳文不出發", 
   });
 
   // 其他從 UI 出發的 AID 序列：F9／「← 返回」（back）、雙欄閱讀左欄（startNum）、讀完接著讀
-  // 搜尋結果（startSubNum）、agent 的開板／置底文（startBoard／startPinned）。
+  // （startListNum、搜尋結果 startSubNum）、agent 的開板／置底文（startBoard／startPinned）。
   const ENTRIES = [
     ["back", (nav) => nav.back()],
     ["startNum", (nav) => nav.startNum("Test", 3, null, () => true)],
     ["startSubNum", (nav) => nav.startSubNum("Test", 3, () => true)],
+    ["startListNum", (nav) => nav.startListNum("Test", 3, () => true)],
     ["startBoard", (nav) => nav.startBoard("Test", {})],
     ["startPinned", (nav) => nav.startPinned("Test", 0)],
   ];

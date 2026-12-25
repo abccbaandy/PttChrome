@@ -160,7 +160,7 @@ reset()       ← App.onClose：清 pending 與 _loggedIn
   輪詢更早離開主功能表。
 - **使用者自己按出的 prompt 開著也收著**（`serialized_op_gate.promptPendingNow`：文章的「:」「/」、X 型別選單、列表的「跳至第幾項」）：
   出發的第一個鍵會被打進輸入欄或當成答案。從 UI 出發的其他 AID 序列同一條（`aid_navigation._cannotStart`，別的序列佔著線路時也擋、提示在等誰）：文章裡點 #AID（`start`）、
-  F9／「← 返回」（`back`）、雙欄閱讀左欄與讀完接著讀（`startNum`／`startSubNum`）、agent 開板／置底文
+  F9／「← 返回」（`back`）、雙欄閱讀左欄與讀完接著讀（`startNum`／`startListNum`／`startSubNum`）、agent 開板／置底文
   （`startBoard`／`startPinned`），直接提示「請先完成或取消目前的輸入」不出發。
 - **別的鍵序列在線上就收著**（`serializedOpHint`：長推文、登出、找未讀、設為已讀、搜尋、重新整理…）。
   交接／hashchange／launchQueue 跟這個分頁在做什麼無關、隨時會到；AID 跳文一出發就 flush 掉對方
