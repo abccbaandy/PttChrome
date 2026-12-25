@@ -25,6 +25,12 @@ import { detectIpLogged, detectAlignedComments } from "../../src/js/push_screen"
 beforeAll(() => loadBig5Tables());
 
 describe("stripNonBig5", () => {
+  test("貼上夾帶的不換行空白換成一般空白，字不會黏在一起、也不算濾掉；行分隔字元算換行", () => {
+    const r = stripNonBig5("hello\u00a0world\u2009好\u2028下一行");
+    expect(r.text).toBe("hello world 好\n下一行");
+    expect(r.dropped).toEqual([]);
+  });
+
   test("Big5 表內的中英文原樣保留", () => {
     const r = stripNonBig5("測試 abc 123");
     expect(r.text).toBe("測試 abc 123");
