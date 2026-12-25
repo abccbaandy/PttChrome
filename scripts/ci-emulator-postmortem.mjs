@@ -6,8 +6,8 @@
 // 為什麼要它：模擬器程序曾在跑到一半整台消失（issue #287：`launchBrowser: Device is closed` →
 // adb 看不到 → 收尾 `emu kill` 連不上 5554），emulator 的 stdout 最後一行停在幾十秒前、沒有任何
 // 退出訊息；同時段的資源取樣 memAvail 還有 9 GB ⇒ 光看 job log 分不出是 kernel 砍的（OOM killer、
-// segfault）還是模擬器自己崩（它會把 crash dump 寫進 emulator-runner 的 `/tmp/android-runner/
-// emu-crash-*.db`，log 開頭那行「Storing crashdata in: …」）。這支把兩邊都帶走：
+// segfault）還是模擬器自己崩（它會把 crash dump 寫進 `/tmp/android-<使用者名稱>/emu-crash-*.db`，
+// GitHub runner 的使用者就叫 runner；run-android-e2e.mjs 開機後會印那行「Storing crashdata in: …」）。這支把兩邊都帶走：
 //   - `dmesg` 尾段 → ci-diagnostics/dmesg.txt，並把跟程序被砍有關的行直接印在 log（不用下載 artifact）；
 //   - emu-crash-* → ci-diagnostics/emulator-crash/（跟 ci-diagnostics/ 一起上傳）。
 // 任何錯誤都不准讓 job 紅：這是診斷，不是測試。

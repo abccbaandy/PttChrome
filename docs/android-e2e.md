@@ -35,13 +35,13 @@
 | `scripts/android-shards.mjs` | `--shard=N/M` 照時間分片（每條估幾秒的表） |
 | `scripts/run-android-e2e.mjs` | `yarn test:e2e:android`：找／建 AVD、開機、跑、分類 exit 0/1/2、自己開的自己關 |
 | `scripts/android-e2e-needed.mjs` | `--if-changed[=base]` 的檔案名單（預設 base `origin/dev`） |
-| `.github/workflows/test.yml` job `test-e2e-android-shard`（四片）＋收斂 job `test-e2e-android` | CI：每次都跑，emulator-runner 開機＋`--no-boot --shard=N/4` |
+| `.github/workflows/test.yml` job `test-e2e-android-shard`（四片）＋收斂 job `test-e2e-android` | CI：每次都跑，`--headless --shard=N/4` |
 | 守護 | `tests/unit/android_e2e.test.js`、`tests/unit/e2e_offline_no_network.test.js`「android e2e：OS 層斷網」 |
 
 ## 跑法
 
 - `yarn test:e2e:android`：手動或有改動才跑。`--if-changed` 沒命中名單⇒印「略過」exit 0。
-  `--keep-emulator` 留著模擬器（下一輪省開機）；`--no-boot` 只用已在跑的（CI）；`--no-build` 跳過建 APK。其餘參數透傳 playwright。
+  `--keep-emulator` 留著模擬器（下一輪省開機）；`--no-boot` 只用已在跑的；`--headless` 是 CI 用的開機方式（沒有視窗、固定 port 5554、關系統動畫）；`--no-build` 跳過建 APK。其餘參數透傳 playwright。
 - exit：0 綠／1 真失敗／2 環境（沒 adb、沒 AVD、開機逾時、失敗全帶 `[android-env]`）。**2 不可當綠**；
   環境錯混到任何一條真斷言紅 ⇒ 1。
 - 已有在跑的模擬器就用它；沒有就用 AVD `pttchrome_e2e`（`pixel_6`＋`system-images;android-34;google_apis;x86_64`），沒 AVD 就建。
@@ -99,7 +99,7 @@ API 35 google_apis（Chrome 124，GPU 不當）試過、**棄用**：
 | 「Pixel Launcher isn't responding」蓋住畫面（CI 冷開機） | launcher 在 fixture 設 `hide_error_dialogs` **之前**就 ANR；該設定即時生效（ATMS `SettingObserver`）但只擋之後的對話框，已顯示的不收 | 設定後再 `am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS`（`BaseErrorDialog` 收到即關；shell 有 `BROADCAST_CLOSE_SYSTEM_DIALOGS`）。AOSP android14-release 原始碼 CONFIRMED |
 | 測試卡在 setting up "context" 直到 timeout | Chrome 起不來時 `launchBrowser` 不會自己逾時 ⇒ 被算成真失敗 | 自帶 60s 逾時，丟 `[android-env]` |
 | APK 外部連結後 `am start` 叫不回 App（`delivered to currently running top-most instance`，前景仍是 Chrome） | Chrome 的跳板 `IntentDispatcher` 先疊在 **App 的 task** 裡（前景套件已是 Chrome），~0.2s 後才在自己的 task 開分頁；太早叫回 App 會被蓋掉。pm clear 過的 Chrome 還會再非同步開 `FirstRunActivity` | 等「Chrome 且 task ≠ App 的 task」（`parseResumedActivity`）；apk fixture 寫 `/data/local/tmp/chrome-command-line`（`--disable-fre`，同 launchBrowser）、收尾刪掉。失敗訊息附 task 堆疊與 `wm_*` 事件 |
-| 跑到一半 `androidDevice.launchBrowser: Device is closed`，之後整批「找不到唯一的模擬器（adb 看到：無）」、收尾 `emu kill` 連不上 5554 | 模擬器程序本身整台消失（flaky-hunt ×5 跑到第 17 條；emulator log 一行都沒留），原因 `unknown` | `classifyReport` 把 `Device is closed` 也算環境 ⇒ exit 2，不叫人往被測 code 查；flaky-hunt 的 android job 補上資源取樣。dev CI 也發生過（issue #287，停在 `mobile_input` 第 7 條）：那次 memAvail 最低仍有 9 GB（10 秒取樣）、消失前後 iowait 跳到 40% 以上。再發生先看 `Emulator post-mortem` step 的「結論」（`scripts/ci-emulator-postmortem.mjs`：dmesg 有沒有 OOM killer／segfault、emulator-runner 的 `emu-crash-*` 有沒有 crash 檔，兩者都放進 artifact 的 `ci-diagnostics/`）。post-mortem 第一次抓到時（flaky-hunt 手動 ×5，第 4 輪第 51 條）：dmesg **沒有**砍程序的紀錄、`emu-crash-*.db` 裡只有 `settings.dat`（沒有 crash dump）⇒ 不是 kernel OOM／segfault，模擬器自己安靜退出。消失點都在 `mobile_chrome` 最後一條（`wm size` 縮螢幕、finally `wm size reset`）之後、下一條 `launchBrowser` 之前；但只跑那兩條 ×12（24 條、12 次 `wm size`）全綠，單靠 `wm size` 重現不出來。這種死法 Playwright 拋的是 `launchBrowser: FAIL`（不是 Device is closed）：fixture 失敗當下問一次 `adb devices`，裝置不在了就改拋環境錯誤（`android_env.vanishedDeviceError`）。對照實驗（flaky-hunt android ×5，用 `grep` 排除）：只排除 `mobile_chrome` 換行版面那條 ⇒ 第 1 輪就在 `mobile_input:45` 開 Chrome 時消失，前一條是同樣做 `wm size` 的 `list_card_blacklist`；兩條 `wm size` 測試都排除 ⇒ 35 條全綠。消失現場三次都在「上一條 `wm size`／`wm size reset`」之後的 `launchBrowser`。縮螢幕的收尾一律走 `fixtures.restoreScreenSize`（reset 後等 `wm size` 沒有 Override、`dumpsys window` 沒在凍結，再等 CPU 閒；android-34 映像有的 run 整個沒有 `mDisplayFrozen` 欄位、只有 `mLastDisplayFreezeDuration`，只認 `mDisplayFrozen=false` 會每次空等滿 15s，所以只有 `mDisplayFrozen=true` 才算還在換），靜態守護在 `tests/unit/android_e2e.test.js`。post-mortem 的 `settings.dat` 是 crashpad 一啟動就寫的設定檔，不算 crash 報告 |
+| 跑到一半 `androidDevice.launchBrowser: Device is closed`，之後整批「找不到唯一的模擬器（adb 看到：無）」、收尾 `emu kill` 連不上 5554 | 模擬器程序本身整台消失（flaky-hunt ×5 跑到第 17 條；emulator log 一行都沒留），原因 `unknown` | `classifyReport` 把 `Device is closed` 也算環境 ⇒ exit 2，不叫人往被測 code 查；flaky-hunt 的 android job 補上資源取樣。dev CI 也發生過（issue #287，停在 `mobile_input` 第 7 條）：那次 memAvail 最低仍有 9 GB（10 秒取樣）、消失前後 iowait 跳到 40% 以上。再發生先看 `Emulator post-mortem` step 的「結論」（`scripts/ci-emulator-postmortem.mjs`：dmesg 有沒有 OOM killer／segfault、模擬器的 `emu-crash-*` 有沒有 crash 檔，兩者都放進 artifact 的 `ci-diagnostics/`）。post-mortem 第一次抓到時（flaky-hunt 手動 ×5，第 4 輪第 51 條）：dmesg **沒有**砍程序的紀錄、`emu-crash-*.db` 裡只有 `settings.dat`（沒有 crash dump）⇒ 不是 kernel OOM／segfault，模擬器自己安靜退出。消失點都在 `mobile_chrome` 最後一條（`wm size` 縮螢幕、finally `wm size reset`）之後、下一條 `launchBrowser` 之前；但只跑那兩條 ×12（24 條、12 次 `wm size`）全綠，單靠 `wm size` 重現不出來。這種死法 Playwright 拋的是 `launchBrowser: FAIL`（不是 Device is closed）：fixture 失敗當下問一次 `adb devices`，裝置不在了就改拋環境錯誤（`android_env.vanishedDeviceError`）。對照實驗（flaky-hunt android ×5，用 `grep` 排除）：只排除 `mobile_chrome` 換行版面那條 ⇒ 第 1 輪就在 `mobile_input:45` 開 Chrome 時消失，前一條是同樣做 `wm size` 的 `list_card_blacklist`；兩條 `wm size` 測試都排除 ⇒ 35 條全綠。消失現場三次都在「上一條 `wm size`／`wm size reset`」之後的 `launchBrowser`。縮螢幕的收尾一律走 `fixtures.restoreScreenSize`（reset 後等 `wm size` 沒有 Override、`dumpsys window` 沒在凍結，再等 CPU 閒；android-34 映像有的 run 整個沒有 `mDisplayFrozen` 欄位、只有 `mLastDisplayFreezeDuration`，只認 `mDisplayFrozen=false` 會每次空等滿 15s，所以只有 `mDisplayFrozen=true` 才算還在換），靜態守護在 `tests/unit/android_e2e.test.js`。post-mortem 的 `settings.dat` 是 crashpad 一啟動就寫的設定檔，不算 crash 報告 |
 | 實機也在 adb 上 | 開發機常連著無線 adb 的手機 | `pickEmulatorSerial` 只收 `emulator-N`；多台要 `ANDROID_SERIAL` |
 
 - 螢幕用原生 Pixel 6（1080x2400，412 CSS px、DPR 2.625）。spec 用一般終端機畫面（不開好讀），所以
@@ -121,7 +121,12 @@ API 35 google_apis（Chrome 124，GPU 不當）試過、**棄用**：
   ⇒ `restoreScreenSize` 常常等滿 60 秒才「逾時照跑」。`afterAll` 在 `apk` fixture 收掉 Chrome 之後才跑，沒有這個問題；`afterEach` 會。
 required check 綁的是收斂 job `test-e2e-android`（always()，同 `test-e2e-offline`）。flaky-hunt 的 android-repeat 仍是單片。
 
-ubuntu-latest＋KVM、`ReactiveCircus/android-emulator-runner`（API 34 google_apis x86_64、`pixel_6`、`-gpu swiftshader_indirect`）。
+ubuntu-latest＋KVM，開機、關機都由 `run-android-e2e.mjs --headless` 做（API 34 google_apis x86_64、`pixel_6`、2 核、參數見 `emulatorArgs`）。
+不用現成的 emulator-runner action：它把裝 SDK（~22s）→ 開機 → 測試排成一條，這裡能重疊的都重疊——
+- 模擬器本體在背景裝（`Install Android emulator (background)`，跟映像還原同時跑），系統映像 cache 沒中才另外下載；
+- 等開機的同時跑 `playwright install android` 與分片用的 `playwright test --list`。
+模擬器的輸出寫進 `ci-diagnostics/emulator.log`；沒開成機或測試沒全綠時尾段直接印在 log，途中程序結束也會印一行時間與 exit code。
+flaky-hunt 的 android-repeat 走同一條路（裝模擬器與映像的 step 逐字相同，守護 `ci_resource_monitor.test.js`）。
 開機前先 `./gradlew assembleDebug`（setup-java 21＋setup-gradle 快取），路徑經 env `ANDROID_E2E_APK` 交給 fixture。
 不重試；exit 1／2 都是紅，判讀見 `docs/ci-troubleshooting.md`。
 
