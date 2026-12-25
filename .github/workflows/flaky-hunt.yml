@@ -296,24 +296,54 @@ jobs:
       # 系統映像從 cache 還原（守護 tests/unit/ci_resource_monitor.test.js）。
       - name: Runner resources
         run: node scripts/ci-resource-monitor.mjs start
+      # 開完機、已經閒下來的模擬器（快照＋模擬器本體，scripts/android-avd.mjs），省掉冷開機與等系統閒。
+      # key 是那支腳本的雜湊：改了開機參數就重建。沒中時由「Prepare emulator」現建。
+      - name: Restore ready emulator
+        id: avd
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/android-avd.tar.zst
+          key: android-avd-34-google_apis-x86_64-${{ hashFiles('scripts/android-avd.mjs') }}-v1
+
+      # 背景解，跟下面的系統映像還原重疊；結果由「Prepare emulator」收，解壞了就重建。
+      - name: Unpack ready emulator (background)
+        if: steps.avd.outputs.cache-hit == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/avd"
+          nohup sh -c 'tar --sparse -C / -I zstd -xf "$HOME/android-avd.tar.zst" > "$RUNNER_TEMP/avd/log" 2>&1; echo $? > "$RUNNER_TEMP/avd/exit"' > /dev/null 2>&1 &
+
       - name: Cache Android system image
+        id: sysimg
         uses: actions/cache@v6
         with:
           path: /usr/local/lib/android/sdk/system-images/android-34/google_apis/x86_64
           key: android-sysimg-34-google_apis-x86_64-v1
+      # cache 沒中才下載。另外驗檔案在不在：sdkmanager 下載到壞檔時只印 Warning，不保證 exit 非 0。
+      - name: Install Android system image (cache miss)
+        if: steps.sysimg.outputs.cache-hit != 'true'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-34;google_apis;x86_64' > /dev/null
+          test -f "$ANDROID_HOME/system-images/android-34/google_apis/x86_64/package.xml"
+
+      # 快照能用就幾乎不花時間；沒中（或映像換版）就裝模擬器、開一次機、存快照（約 2 分鐘）。
+      # 建不成只印警告，下面的測試會自己從頭開機。
+      - name: Prepare emulator
+        id: prepare
+        timeout-minutes: 12
+        run: node scripts/android-avd.mjs prepare
+
+      - name: Save ready emulator
+        if: steps.prepare.outputs.built == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/android-avd.tar.zst
+          key: ${{ steps.avd.outputs.cache-primary-key }}
+
       # grep 經 env 傳（不內插進 shell）；空 grep 就不帶。
       - name: Android e2e × ${{ env.ANDROID_REPEAT }} (emulator)
-        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           ANDROID_E2E_APK: ${{ github.workspace }}/android/app/build/outputs/apk/debug/app-debug.apk
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_6
-          avd-name: pttchrome_e2e
-          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: node scripts/run-android-e2e.mjs --no-boot --repeat-each="$ANDROID_REPEAT" ${GREP:+--grep "$GREP" --pass-with-no-tests}
+        run: node scripts/run-android-e2e.mjs --headless --repeat-each="$ANDROID_REPEAT" ${GREP:+--grep "$GREP" --pass-with-no-tests}
       - name: Runner resources report
         if: always()
         run: node scripts/ci-resource-monitor.mjs report
