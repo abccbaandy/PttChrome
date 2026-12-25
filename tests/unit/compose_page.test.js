@@ -230,6 +230,23 @@ describe('ComposePage', () => {
     expect(readDrafts()[0].body).toBe('很長的文章');
   });
 
+  test('存不進去時接連寫了兩篇 ⇒ 兩篇都還在', () => {
+    const c = make();
+    storage.blocked = true;
+    c.open();
+    c.edit({ body: '第一篇' });
+    c.showList();
+    c.startNew();
+    c.edit({ body: '第二篇' });
+    c.close();
+    c.open();
+    expect(c.state.drafts.map((d) => d.body)).toEqual(['第二篇', '第一篇']);
+    storage.blocked = false;
+    c.openDraft(c.state.drafts[1].id);
+    c.openDraft(c.state.drafts.find((d) => d.body === '第二篇').id);
+    expect(readDrafts().map((d) => d.body)).toEqual(['第二篇', '第一篇']);
+  });
+
   test('發文：填得不夠當場說、不送；確認才送；成功標成已發出，再改就不算', () => {
     const c = make('看板《Test》');
     const start = (c._poster.start = vi.fn());
@@ -305,5 +322,21 @@ describe('ComposePage', () => {
     c.undoRemove();
     expect(readDrafts().map((d) => d.title)).toContain('第 31 篇');
     expect(c.state.removed).toBe(null);
+  });
+
+  test('刪一篇騰出的位子被還沒存的那篇補走 ⇒ 按復原，刪掉的那篇還是回得來', () => {
+    seed(COMPOSE_DRAFTS_LIMIT);
+    const c = make();
+    c.open();
+    c.startNew();
+    c.edit({ title: '第 31 篇' });
+    c.showList();
+    const gone = c.state.drafts.at(-1);
+    c.remove(gone.id);
+    c.undoRemove();
+    expect(c.state.removed).toBe(null);
+    expect(c.state.drafts.map((d) => d.id)).toContain(gone.id);
+    c.remove(c.state.drafts.at(-1).id);
+    expect(readDrafts().map((d) => d.id)).toContain(gone.id);
   });
 });
