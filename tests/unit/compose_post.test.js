@@ -165,6 +165,10 @@ describe('preparePost／postProblem', () => {
     expect(lines.length).toBeGreaterThan(1);
     for (const l of lines) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(EDITOR_LINE_BYTES);
   });
+  test('不換行空白這類別的空白變成一般空白，字不會黏在一起；行分隔字元算換行', () => {
+    const body = 'hello\u00a0world\n\u2003縮排\u202f1\u2009000\u2028下一行\ufeff';
+    expect(preparePost({ ...draft, body }).lines).toEqual(['hello world', ' 縮排 1 000', '下一行']);
+  });
   test('缺看板、標題、內文、標題太長各有說法', () => {
     const ok = preparePost(draft);
     expect(postProblem(ok)).toBe(null);

@@ -65,10 +65,15 @@ function splitLongLine(line) {
   return out;
 }
 
+// 從別的程式貼進來的空白（不換行空白、全形以外的各種寬度）與行分隔字元：PTT 畫不出來，直接濾掉的話
+// 前後的字會黏在一起，而且畫面上列「顯示不出來的字」時看不到空白 ⇒ 換成一般空白與換行。
+const plainSpaces = (s) => s.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f]/g, ' ').replace(/[\u2028\u2029]/g, '\n');
+
 // 草稿 → 真的要送的字（純函式）。PTT 畫不出來的字先濾掉（畫面上已經列給使用者看）。
 export function preparePost(draft) {
   const one = (s) => stripNonBig5(String(s || '').replace(/\s+/g, ' ')).text.trim();
-  const body = stripNonBig5(String(draft.body || '').replace(/\r\n/g, '\n').replace(/\t/g, TAB_SPACES)).text.replace(/\s+$/, '');
+  const text = plainSpaces(String(draft.body || '').replace(/\r\n/g, '\n').replace(/\t/g, TAB_SPACES));
+  const body = stripNonBig5(text).text.replace(/\s+$/, '');
   return {
     board: String(draft.board || '').trim(),
     kind: one(draft.kind).replace(/^\[|\]$/g, ''),
