@@ -32,6 +32,7 @@ export function ComposePage(core, deps) {
   this._state = CLOSED;
   this._timer = null;
   this._unsaved = new Map(); // id → 草稿
+  this._knownAt = new Map(); // id → 這一頁上次讀到或寫進去的那一版（saveDraft 的 knownAt）
   this._poster = new ComposePost(core);
   const flush = () => this.flush();
   if (typeof window !== 'undefined' && window.addEventListener) {
@@ -107,6 +108,12 @@ ComposePage.prototype = {
     return [...kept.values()].reverse().concat(readDrafts().filter((d) => !kept.has(d.id)));
   },
 
+  _save: function(d) {
+    const result = saveDraft(d, this._knownAt.get(d.id));
+    if (result === 'ok') this._knownAt.set(d.id, d.at);
+    return result;
+  },
+
   // 離開正在寫的這一篇（換一篇、回清單、關頁）之前。
   _leave: function() {
     this.flush();
@@ -153,7 +160,8 @@ ComposePage.prototype = {
     const d = this._list().find((x) => x.id === id);
     if (!d) this.showList();
     else {
-      const result = this._unsaved.has(id) ? saveDraft(d) : 'ok';
+      const result = this._unsaved.has(id) ? this._save(d) : 'ok';
+      if (result === 'ok') this._knownAt.set(id, d.at);
       this._set({ draft: d, save: { result: result, at: d.at }, removed: null, post: null });
     }
   },
@@ -180,7 +188,7 @@ ComposePage.prototype = {
     this._timer = null;
     const d = this._state.draft;
     if (!d) return;
-    const result = saveDraft(d);
+    const result = this._save(d);
     this._set({ save: result === 'removed' ? null : { result: result, at: d.at }, drafts: this._list() });
   },
 
@@ -207,7 +215,7 @@ ComposePage.prototype = {
       (r) => {
         if (r.ok) {
           const posted = Object.assign({}, d, { postedAt: this._now() });
-          saveDraft(posted);
+          this._save(posted);
           const message = i18n('compose_posted').replace('#board#', () => d.board.trim());
           this._set({ draft: posted, drafts: this._list(), post: { phase: 'done', message: message, note: '' } });
           return;
@@ -227,7 +235,7 @@ ComposePage.prototype = {
     this._unsaved.delete(id);
     removeDraft(id);
     // 剛騰出位子：之前存不進去的再試一次。
-    for (const u of this._unsaved.values()) if (saveDraft(u) === 'ok') this._unsaved.delete(u.id);
+    for (const u of this._unsaved.values()) if (this._save(u) === 'ok') this._unsaved.delete(u.id);
     this._set({ drafts: this._list(), removed: d || null });
   },
 

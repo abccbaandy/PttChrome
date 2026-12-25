@@ -247,6 +247,56 @@ describe('ComposePage', () => {
     expect(readDrafts().map((d) => d.body)).toEqual(['第二篇', '第一篇']);
   });
 
+  describe('兩個分頁開著同一篇', () => {
+    const both = () => {
+      const [a, b] = [make(), make()];
+      a.open();
+      a.edit({ body: '開頭' });
+      a.flush();
+      b.open();
+      b.openDraft(a.state.draft.id);
+      return [a, b];
+    };
+    const bodies = () => readDrafts().map((d) => d.body).sort();
+
+    test('另一頁改過之後這一頁再打字 ⇒ 另一頁的字留成另一份，不被蓋掉', () => {
+      const [a, b] = both();
+      b.edit({ body: '開頭，另一頁寫的一大段' });
+      b.flush();
+      a.edit({ body: '開頭。' });
+      a.edit({ body: '開頭。這一頁寫的' });
+      a.flush();
+      expect(bodies()).toEqual(['開頭，另一頁寫的一大段', '開頭。這一頁寫的'].sort());
+      expect(a.state.draft.id).toBe(readDrafts().find((d) => d.body === '開頭。這一頁寫的').id);
+      // 接著寫不會一直長出新的。
+      a.edit({ body: '開頭。這一頁寫的，接著寫' });
+      a.flush();
+      expect(readDrafts()).toHaveLength(2);
+    });
+
+    test('這一頁把字清空 ⇒ 不會把另一頁剛寫的一起刪掉', () => {
+      const [a, b] = both();
+      b.edit({ body: '另一頁寫的' });
+      b.flush();
+      a.edit({ body: '' });
+      a.flush();
+      expect(bodies()).toEqual(['另一頁寫的']);
+    });
+
+    test('放不下第二份 ⇒ 不蓋掉另一頁的，說還沒存', () => {
+      const [a, b] = both();
+      seed(COMPOSE_DRAFTS_LIMIT - 1);
+      b.edit({ body: '另一頁寫的' });
+      b.flush();
+      a.edit({ body: '這一頁寫的' });
+      a.flush();
+      expect(a.state.save.result).toBe('full');
+      expect(bodies()).toContain('另一頁寫的');
+      a.showList();
+      expect(a.state.drafts[0].body).toBe('這一頁寫的');
+    });
+  });
+
   test('發文：填得不夠當場說、不送；確認才送；成功標成已發出，再改就不算', () => {
     const c = make('看板《Test》');
     const start = (c._poster.start = vi.fn());
