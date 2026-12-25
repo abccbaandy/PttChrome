@@ -171,7 +171,7 @@ ComposePost.prototype = {
       onEnd({ ok: false, message: refused });
       return;
     }
-    const run = { post: p, onProgress: onProgress, onEnd: onEnd, sent: false, bm: null };
+    const run = { post: p, onProgress: onProgress, onEnd: onEnd, inEditor: false, sent: false, bm: null };
     this._run = run;
     onProgress('compose_stepBoard');
     const started = this._core.aidNavigation.startBoard(p.board, p.replyAid ? { aid: p.replyAid } : null, (r) => {
@@ -286,6 +286,7 @@ ComposePost.prototype = {
 
   _openEditor: function(keys) {
     this._step(keys || '\r', ['editor'], (s) => {
+      this._run.inEditor = true;
       // 這個種類有範本（postsample）：不知道該填在哪裡，不猜。
       if (!s.blank) return this._fail(i18n('compose_failTemplate'), { takeover: true });
       this._typeBody();
@@ -333,10 +334,10 @@ ComposePost.prototype = {
     });
   },
 
-  // PTT 明講不行。存檔前擋下來的（沒有發文權限、未達發文限制…）按掉訊息就回到列表；
-  // 存檔後擋下來的（內容檢查）按掉會回到編輯器，內文還在 ⇒ 留給使用者。
+  // PTT 明講不行。進編輯器之前擋下來的（沒有發文權限、未達發文限制…）按掉訊息就回到列表；
+  // 之後的（edit.c#edit_cmd_enter 的行數上限、存檔時的內容檢查）按掉還在編輯器，內文也在 ⇒ 留給使用者。
   _denied: function(s) {
-    const stay = this._run.sent || !!s.keep;
+    const stay = this._run.inEditor || !!s.keep;
     this._run.sent = false;
     if (!stay) this._core.sendMachineBytes(KEY_ANY);
     this._fail(s.message, { takeover: stay });

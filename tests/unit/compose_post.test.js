@@ -274,6 +274,14 @@ test('編輯器的行號對不上 ⇒ 不存檔', () => {
   expect(ptt.log).not.toContain('\x18');
 });
 
+test('放內文時 PTT 跳出訊息（行數到上限）⇒ 人還在編輯器裡：不替他按掉，說要自己接手', () => {
+  const ptt = fakePtt({ on: { editor: () => at(23, ' ◆ 已到達最大行數限制。                      [按任意鍵繼續]') } });
+  const { run, core } = setup(ptt);
+  expect(run().result()).toEqual({ ok: false, message: '已到達最大行數限制。', unsure: false, takeover: true });
+  expect(core.sendMachineBytes).not.toHaveBeenCalled();
+  expect(ptt.log).not.toContain('\x18');
+});
+
 test('匿名板存檔時問 ID ⇒ 停在那一題讓使用者自己答；確定還沒發出去', () => {
   const prompt = '請輸入你想用的ID，也可直接按[Enter]或[r]或[R]使用原ID：';
   const ptt = fakePtt({ on: { save: () => at(2, '') + ask(3, prompt, 13) } });
