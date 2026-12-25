@@ -24,6 +24,25 @@ test.describe('离线重放 harness', () => {
     expect(screen).toContain('HELLO OFFLINE REPLAY');
   });
 
+  // REGRESSION（#699）：stub 以前不回連線檢查，按過鍵的 spec 只要跑超過一分鐘，app 就判定斷線、
+  // 斷線提示蓋住畫面上緣 ⇒ 後面的滑鼠操作一路等到逾時，只有慢機器會紅。
+  test('按鍵後過了兩分鐘，stub 有回連線檢查 ⇒ 不會被判成斷線', async ({ page }) => {
+    await page.clock.install();
+    await installReplay(page);
+    await page.goto('/');
+    await waitConnected(page);
+    await feedRaw(page, '\x1b[2J\x1b[H  HELLO OFFLINE REPLAY  ');
+    await waitScreenSettled(page);
+
+    await page.keyboard.press('ArrowDown');
+    await page.clock.runFor(120000);
+
+    // 前提：真的檢查過（沒檢查就談不上被判斷線）。
+    expect(await page.evaluate(() => window.__stubWSProbes || 0)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.__app.isConnected())).toBe(true);
+    await expect(page.locator('.PageTopAlert')).toHaveCount(0);
+  });
+
   // REGRESSION：stub 覆写的是**全域** window.WebSocket，一度连 Vite dev server 的
   // HMR socket 也接管 ⇒ HMR client 送出的 `vite:forward-console` JSON 被记进
   // __stubWSSent，混进「app 送给 PTT 的 bytes」。症状是偶发红：

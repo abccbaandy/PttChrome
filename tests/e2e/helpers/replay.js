@@ -224,6 +224,18 @@ async function installReplay(page, opts = {}) {
           (window.__stubWSReplies = window.__stubWSReplies || []).push(s);
           return;
         }
+        // 連線檢查（keep_alive.js 的 IAC DO TIMING-MARK）不是按鍵，真 PTT 在 telnet 層就回 IAC WONT TM。
+        // 不回的話 app 會判定半開斷線：按鍵後 30 秒沒收到東西 → 檢查 → 再 30 秒 → 收掉連線、蓋上斷線提示
+        // ⇒ 跑超過一分鐘的 spec 在慢機器上偶發紅（#699）。素材多半直接餵 App.onData、不經過這條連線，
+        // 所以 app 看來一直「沒收到東西」。
+        if (s === '\xff\xfd\x06') {
+          window.__stubWSProbes = (window.__stubWSProbes || 0) + 1;
+          setTimeout(() => {
+            if (this.readyState !== 1) return;
+            this._emit('message', { data: new Uint8Array([0xff, 0xfc, 0x06]).buffer });
+          }, 5);
+          return;
+        }
         if (window.__stubWSSent) window.__stubWSSent(s);
       }
       close() {
