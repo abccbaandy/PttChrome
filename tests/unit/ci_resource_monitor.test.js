@@ -104,6 +104,7 @@ describe("flaky-hunt.yml android-repeat：跟 test.yml 的 Android job 同一套
     };
     for (const name of [
       "Install Android emulator (background)",
+      "Keep the system image in RAM",
       "Cache Android system image",
       "Wait for Android emulator",
       "Install Android system image (cache miss)",

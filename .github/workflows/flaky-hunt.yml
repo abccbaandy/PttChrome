@@ -301,6 +301,11 @@ jobs:
       # 系統映像從 cache 還原（守護 tests/unit/ci_resource_monitor.test.js）。
       - name: Runner resources
         run: node scripts/ci-resource-monitor.mjs start
+      - name: Keep the system image in RAM
+        run: |
+          dir="$ANDROID_HOME/system-images/android-34/google_apis/x86_64"
+          mkdir -p "$dir"
+          sudo mount -t tmpfs -o "size=8g,uid=$(id -u),gid=$(id -g)" tmpfs "$dir"
       - name: Cache Android system image
         id: sysimg
         uses: actions/cache@v6
@@ -317,6 +322,7 @@ jobs:
       - name: Install Android system image (cache miss)
         if: steps.sysimg.outputs.cache-hit != 'true'
         run: |
+          sudo umount "$ANDROID_HOME/system-images/android-34/google_apis/x86_64"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-34;google_apis;x86_64' > /dev/null
           test -f "$ANDROID_HOME/system-images/android-34/google_apis/x86_64/package.xml"
       # grep 經 env 傳（不內插進 shell）；空 grep 就不帶。

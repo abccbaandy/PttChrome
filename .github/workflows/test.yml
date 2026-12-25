@@ -388,6 +388,14 @@ jobs:
       - name: Runner resources
         run: node scripts/ci-resource-monitor.mjs start
 
+      # 映像解開好幾 GB，多數 runner 卡在磁碟寫入（跟上面背景裝的東西互搶）⇒ 解到記憶體裡，開機也從記憶體讀。
+      # 掛在同一個路徑上 ⇒ cache 的 path／key 不必跟著變。
+      - name: Keep the system image in RAM
+        run: |
+          dir="$ANDROID_HOME/system-images/android-34/google_apis/x86_64"
+          mkdir -p "$dir"
+          sudo mount -t tmpfs -o "size=8g,uid=$(id -u),gid=$(id -g)" tmpfs "$dir"
+
       # 系統映像（~1 GB）從 cache 還原：每輪現抓的話又慢，下載回來的 zip 偶爾還是壞的
       # （`Error on ZipFile unknown archive`，模擬器根本沒開機就紅）。映像要跟 android_env.js 的
       # SYSTEM_IMAGE 同一個。路徑是 ubuntu runner 的 ANDROID_HOME（with 裡讀不到機器環境變數）。
@@ -411,6 +419,7 @@ jobs:
       - name: Install Android system image (cache miss)
         if: steps.sysimg.outputs.cache-hit != 'true'
         run: |
+          sudo umount "$ANDROID_HOME/system-images/android-34/google_apis/x86_64"
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'system-images;android-34;google_apis;x86_64' > /dev/null
           test -f "$ANDROID_HOME/system-images/android-34/google_apis/x86_64/package.xml"
 
