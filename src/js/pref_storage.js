@@ -66,6 +66,9 @@ export const DEFAULT_PREFS = {
   // enableEasyReading 關著時一律原生（沿用原本的行為）。預設開。
   enableHelpMenuPopup: true,
   reconnectResume: true,
+  // Android App 換網路造成的斷線自動重連一次（js/network_reconnect.js）。關掉＝照一般斷線提示，
+  // 由使用者自己按重新連線。不改寫畫面、不送鍵 ⇒ 不在安全模式名單內。
+  reconnectOnNetworkChange: true,
   // 開站回到上次的地方（js/reconnect_resume.js）：分頁切到背景／關掉時存書籤（本機、不上雲），
   // 下次開站登入後倒數、可取消，再替使用者送鍵回去 ⇒ 在安全模式名單內。預設開。
   resumeLastPlace: true,
@@ -375,6 +378,9 @@ export const DEFAULT_PREFS = {
   // 手機列表這頁不滿時，空白卡片不畫分隔線、第一張寫「沒有更多了」（P85，list_card.isBlankListRow）。
   // 只改畫法、不送鍵 ⇒ 不在安全模式清單。
   mobileListEndHint: true,
+  // 手機下拉重新整理（js/pull_refresh.js）。使用者自己拉的手勢 ⇒ 不在安全模式清單；工具列的
+  // 「重整」不受影響。
+  mobilePullRefresh: true,
   // 手機列表卡片停在文摘時浮一顆「☆ 文摘」膠囊＋「完整列表」鈕（P97，search_status.js）。
   // 鈕＝使用者自己按的 Tab（走鍵盤同一條分派），認不出文摘就不出現 ⇒ 不在安全模式清單（同搜尋狀態列）。
   mobileDigestStatus: true,
@@ -482,6 +488,8 @@ export const DEFAULT_PREFS = {
   enableAutoFixUrl: true, // detect & show a repaired link below a broken URL
   // 裸網域（無 scheme、無路徑，如 indiegametw.com）原位變成可點連結。
   enableBareDomainLink: true,
+  // Steamgifts 抽獎文裡獨立一行的 5 碼代碼連到抽獎頁（js/steamgifts_parse.js）。
+  enableSteamgiftsLink: true,
   // 新留言系統：留言開頭的 >>12 可以點，捲到那一樓（js/floor_jump.js，docs/comment-floor-jump.md）。
   enableFloorJump: true,
   enableXMentionLink: true, // auto-link @handle to x.com when the X account exists

@@ -483,6 +483,7 @@ export function TermView() {
   // Bare-domain auto-link: linkify a domain written without scheme AND without a
   // path ("indiegametw.com") in place (src/js/bare_domain.js). Both modes.
   this.enableBareDomainLink = true;
+  this.enableSteamgiftsLink = true;
   // 裸網域的裝置端 AI 複核（Chrome Prompt API）：只能**撤掉**規則已允許的連結
   // （單向收縮），關閉／不支援時結果恆等於純規則結果。Set via App.onPrefChange.
   this.enableUrlAi = false;
@@ -1611,6 +1612,7 @@ TermView.prototype = {
           selectedPusher: this._selectedPusher,
           autoFixUrl: this.enableAutoFixUrl,
           bareDomainLink: this.enableBareDomainLink,
+          steamgiftsLink: this.enableSteamgiftsLink,
           urlAiEnabled:
             this.enableAi && this.enableBareDomainLink && this.enableUrlAi,
           // 同一個 enableUrlAi 子開關也管 URL 修復的 gray 候選複核（方向相反：

@@ -4,11 +4,51 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  installPullRefresh,
   pullState,
   PULL_RESISTANCE,
   PULL_THRESHOLD_PX,
   PULL_MAX_PX,
 } from "../../src/js/pull_refresh";
+
+let prefs;
+vi.mock("../../src/js/pref_storage", async (load) => ({
+  ...(await load()),
+  readEffectivePrefs: () => prefs,
+}));
+
+// 純邏輯替身：只夠 installPullRefresh 掛監聽、畫指示器；真觸控在上面那支 e2e。
+test.each([
+  [true, ["pull"], 1],
+  [false, [], 0],
+])("設定 mobilePullRefresh=%s：在頂端往下拉過門檻再放開", (on, refreshed, indicators) => {
+  prefs = { mobilePullRefresh: on };
+  vi.stubGlobal("window", {});
+  const handlers = {};
+  const body = [];
+  const doc = {
+    addEventListener: (type, fn) => (handlers[type] = fn),
+    createElement: () => ({ style: {}, setAttribute() {}, classList: { add() {}, remove() {}, toggle() {} } }),
+    body: { appendChild: (n) => body.push(n) },
+    getElementById: () => null,
+  };
+  const calls = [];
+  installPullRefresh(
+    { mobile: true, screenRefresh: { target: () => "list", refresh: (why) => calls.push(why) } },
+    doc,
+  );
+  const target = { closest: () => null, isConnected: true };
+  const fire = (type, y, down = true) => {
+    const t = { identifier: 1, clientX: 50, clientY: y, target };
+    handlers[type]({ type, target, touches: down ? [t] : [], changedTouches: [t] });
+  };
+  fire("touchstart", 100);
+  fire("touchmove", 100 + PULL_THRESHOLD_PX / PULL_RESISTANCE + 10);
+  fire("touchend", 300, false);
+  expect(calls).toEqual(refreshed);
+  expect(body).toHaveLength(indicators);
+  vi.unstubAllGlobals();
+});
 
 describe("pullState", () => {
   test("slop 內 ⇒ idle（還不決定方向）", () => {

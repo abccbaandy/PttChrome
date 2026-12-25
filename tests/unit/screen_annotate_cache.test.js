@@ -114,6 +114,7 @@ describe("annotationsKey / sameKey", () => {
     ["pageState", e => (e.pageState = 2)],
     ["autoFixUrl", e => (e.autoFixUrl = false)],
     ["bareDomainLink", e => (e.bareDomainLink = false)],
+    ["steamgiftsLink", e => (e.steamgiftsLink = false)],
     ["easyReading", e => (e.easyReading = false)],
     ["enableXMention", e => (e.enableXMention = false)],
     ["mergeSameAuthorComments", e => (e.mergeSameAuthorComments = false)],

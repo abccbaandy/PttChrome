@@ -6,6 +6,8 @@ import {
   articleHasSteamgifts,
   detectGiveawayCodes,
 } from "../../src/js/steamgifts_parse";
+import { computeAnnotations } from "../../src/js/screen_annotations";
+import { row, seg } from "./helpers/screen_fixtures";
 
 // 使用者提供的實際 [抽獎] 文（Steam 板）
 const giveawayArticle = [
@@ -29,6 +31,20 @@ const giveawayArticle = [
   "Mega Man 11",
   "PgVRr",
 ];
+
+// 開關 enableSteamgiftsLink（term_view 帶成 enhance.steamgiftsLink）。
+test.each([
+  [true, ["jQtf0", "zA4jJ", "6dCgN", "PgVRr"]],
+  [false, []],
+])("enhance.steamgiftsLink=%s ⇒ 整篇連結的代碼", (steamgiftsLink, codes) => {
+  const { annotations } = computeAnnotations(
+    giveawayArticle.map((t) => row(seg(t))),
+    { pageState: 3, easyReading: true, steamgiftsLink },
+    null, false, {}, {}, {}, null, null,
+  );
+  const found = Array.from(annotations).flatMap((a) => ((a && a.giveaways) || []).map((g) => g.code));
+  expect(found).toEqual(codes);
+});
 
 describe("articleHasSteamgifts（文章層 gate）", () => {
   it("標題/內文含 Steamgifts（不分大小寫）→ 啟用", () => {

@@ -5,6 +5,7 @@
 // **檔案層級 import**：載入 App 會拖進整條主程式（見 tests/unit/module_load_cost.test.js）。
 import { App } from "../../src/js/pttchrome";
 import { NetworkReconnect } from "../../src/js/network_reconnect";
+import { DEFAULT_PREFS, writeValues } from "../../src/js/pref_storage";
 
 const inert = () => new Proxy({}, { get: () => () => {} });
 let alert;
@@ -13,7 +14,10 @@ beforeEach(() => {
   alert.id = "reactAlert";
   document.body.appendChild(alert);
 });
-afterEach(() => alert.remove());
+afterEach(() => {
+  alert.remove();
+  writeValues({ ...DEFAULT_PREFS });
+});
 
 function closedApp({ loggedIn = true, loggedOut = false, opened = true, messageInbox } = {}) {
   const app = Object.create(App.prototype);
@@ -48,6 +52,16 @@ test("換網路後斷線 ⇒ 直接重連、跟使用者說，不跳斷線提示
   expect(app.connect).toHaveBeenCalledWith("wstelnet://x/bbs");
   expect(app.view.flashListHint).toHaveBeenCalledTimes(1);
   expect(alert.childElementCount).toBe(0);
+});
+
+test("設定 reconnectOnNetworkChange 關掉 ⇒ 換網路斷線也不自動重連", () => {
+  writeValues({ ...DEFAULT_PREFS, reconnectOnNetworkChange: false });
+  const app = closedApp();
+  app.networkReconnect.noteNetworkChange();
+  app.onClose();
+  app.onNetworkChange();
+  expect(app.connect).not.toHaveBeenCalled();
+  expect(app.view.flashListHint).not.toHaveBeenCalled();
 });
 
 test("先斷線（提示已經跳出來）、新網路後到 ⇒ 重連", () => {

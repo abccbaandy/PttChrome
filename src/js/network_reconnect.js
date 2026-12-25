@@ -9,7 +9,10 @@
 //   - 斷線的那條沒登入過、自己登出、被 PTT 擋登入／踢掉、或斷線提示有話要給使用者看
 //     （App.onClose 判斷，eligible=false）⇒ 照舊只給斷線提示。
 //   - App 在背景：等回到前景才連（口袋裡進出基地台不該一直重新登入 PTT）。
+//   - 設定 reconnectOnNetworkChange 關掉 ⇒ 一律照一般斷線提示。
 //   - 離上一次自動重連不到 MIN_GAP_MS：訊號不穩時不連續登入，留給使用者按。
+import { readEffectivePrefs } from './pref_storage';
+
 export const WINDOW_MS = 60000;
 export const MIN_GAP_MS = 60000;
 
@@ -17,6 +20,7 @@ export class NetworkReconnect {
   constructor(opts = {}) {
     this._now = opts.now || (() => Date.now());
     this._visible = opts.visible || (() => document.visibilityState !== 'hidden');
+    this._enabled = opts.enabled || (() => !!readEffectivePrefs().reconnectOnNetworkChange);
     this._changedAt = null;
     this._lastAutoAt = null;
     this._pending = null; // { at, reconnect }
@@ -47,7 +51,7 @@ export class NetworkReconnect {
     const p = this._pending;
     if (!p || this._changedAt == null) return false;
     if (Math.abs(p.at - this._changedAt) > WINDOW_MS) return false;
-    if (!this._visible()) return false;
+    if (!this._visible() || !this._enabled()) return false;
     const now = this._now();
     if (this._lastAutoAt != null && now - this._lastAutoAt < MIN_GAP_MS) return false;
     this._pending = null;

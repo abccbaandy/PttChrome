@@ -446,6 +446,7 @@ export function computeAnnotations(
     commentFilter,
     commentFilterExpanded,
     listFollowOnly,
+    steamgiftsLink,
   } = enhance;
   const hasBlacklist = blacklist && blacklist.size > 0;
   const hasTitleBlacklist = titleBlacklist && titleBlacklist.length > 0;
@@ -488,11 +489,12 @@ export function computeAnnotations(
       }
     }
     // Steamgifts giveaway 代碼連結的文章層 gate（整篇提到 steamgifts 才啟用，
-    // 見 steamgifts_parse.js）。偵測本體抽在 detectRowExtras（合併塊共用）。
+    // 見 steamgifts_parse.js；pref enableSteamgiftsLink 關掉就不啟用）。偵測本體抽在
+    // detectRowExtras（合併塊共用）。
     // 它是**逐列偵測的輸入**：一旦某一頁首次把它翻成 true，前面每一列的偵測條件
     // 都變了 ⇒ 這一幀退回全量重算（一篇文章最多發生一次）。
     let hasSteamgifts = reuse ? reuse.hasSteamgifts : false;
-    if (!hasSteamgifts)
+    if (!hasSteamgifts && steamgiftsLink !== false)
       hasSteamgifts = articleHasSteamgifts(
         reuse ? texts.slice(insFrom, insTo) : texts,
       );

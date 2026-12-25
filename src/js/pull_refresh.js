@@ -12,10 +12,11 @@
 // 原生那條仍要關掉（否則兩個一起跑＝重新整理＋整頁重載）：main.css 在手機版面給
 // html/body `overscroll-behavior-y: contain`（**只動 y 軸**，x 軸的返回導航照舊放行）。
 //
-// 只在手機版面、畫面重整得了（screenRefresh.target()）、捲動視口已在頂端時才開始追蹤；
+// 只在手機版面、設定 mobilePullRefresh 開著、畫面重整得了（screenRefresh.target()）、捲動視口已在頂端時才開始追蹤；
 // 被動監聽、從不 preventDefault ⇒ 捲動與點擊完全不受影響。
 
 import { HOME_DASHBOARD_ID } from './home_dashboard';
+import { readEffectivePrefs } from './pref_storage';
 import { installSingleTouch } from './single_touch';
 
 // 拉動阻尼（指示器位移 = 手指位移 × RESISTANCE），門檻與上限都以指示器位移計。
@@ -104,7 +105,7 @@ export function installPullRefresh(core, doc) {
   const uninstallTouch = installSingleTouch(d, {
     start(t, e) {
       if (!core.mobile || core.mobileSelectMode || core.modalShown) return false;
-      if (ignoredTarget(e.target)) return false;
+      if (ignoredTarget(e.target) || !readEffectivePrefs().mobilePullRefresh) return false;
       const refresh = core.screenRefresh;
       if (!refresh || !refresh.target()) return false;
       const sp = scrollParentOf(e.target);
