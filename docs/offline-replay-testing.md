@@ -574,6 +574,8 @@ project 名，同 `image_load_conditions.offline.spec.js`）。這樣兩個 job 
   **不要改用 Playwright 的 `page.routeWebSocket()`** —— 它會把 mock 的 WebSocket 在頁面裡
   **開起來**（官方 types：「Playwright assumes that WebSocket will be mocked, and opens the
   WebSocket inside the page」），`onConnect` 照跑，測不到這條路徑。
+- **stub WebSocket 會回連線檢查**（`IAC DO TIMING-MARK` → `IAC WONT TM`，跟真 PTT 一樣），兩者都不進 `__stubWSSent`：
+  不回的話，按過鍵的 spec 跑超過一分鐘就被 app 判成斷線，斷線提示蓋住畫面上緣（#699）。守護 `harness.offline.spec.js`。
 - **stub WebSocket 只准接管 `/bbs` 那一條**（`replay.js#isBbsSocketUrl`，pathname 結尾 `/bbs`），
   其餘交還原生 `WebSocket`。覆寫的是**全域** `window.WebSocket`，一度連 Vite dev server 的
   HMR socket 也被接管 ⇒ HMR client 送出的 `vite:forward-console` JSON 被記進
