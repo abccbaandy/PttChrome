@@ -707,6 +707,7 @@ App.prototype.onConnect = function() {
   // 上一條連線因出錯暫停的功能恢復（event.js 的故障隔離只停一條連線）。
   this.buf.enableAllListeners?.();
   this._pausedFeatures = null;
+  this.view.resetRenderFallback?.();
   this.view.setConn(this.conn);
   // 終端機模式（DEC 2026 同步輸出…）是 per-connection 的。TermBuf 一個頁面只建
   // 一次，所以新連線一定要從乾淨狀態開始，否則上一條連線若斷在一幀中間

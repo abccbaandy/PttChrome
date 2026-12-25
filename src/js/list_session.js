@@ -1004,6 +1004,8 @@ export function ListSession(core, view, termBuf, queue) {
   this._seqCache = null;
   // 列表忙時點的那一下（P47，js/list_pending_click.js）：{ num, identity, board, at }；null＝沒有。
   this._pendingClick = null;
+  // 最近一次已經交給指令佇列的 settle（停用當下那一幀不可以推兩次，見 _driveQueue）。
+  this._queuedSnap = null;
 
   // listRenderMode 是**共用**旗標（看板列表平滑捲動走同一個），所以透過所有權層
   // 存取：寫 buffer/frozen ＝宣告所有權，寫 native ＝只釋放自己持有的，讀 ＝別人
@@ -1012,12 +1014,21 @@ export function ListSession(core, view, termBuf, queue) {
   defineOwnedRenderMode(this, termBuf, OWNER_ARTICLE_LIST);
   holdWireWhile(core, 'listSession', () => listWireHint(this));
   const self = this;
-  termBuf.addEventListener('screenSettled', function() {
+  this._settleListener = function() {
     self._onScreenSettled();
     // 忙時點的那一下（P47）：settle 是交易落地的地方；_onScreenSettled 中途 return 的分支很多，
     // 統一在它跑完之後判。
     if (self._pendingClick) self._flushPendingClick();
-  }, { owner: 'listSession' });
+  };
+  termBuf.addEventListener('screenSettled', this._settleListener, {
+    owner: 'listSession', failures: 2,
+    feature: 'enableEasyReadingList', disable: () => self._stopAfterError()
+  });
+  // 出錯停用之後，指令佇列照樣要有人推（AID 跳文、長推文…也在同一條佇列上，見 _driveQueue）。
+  // 緊接在本體後面註冊 ⇒ 派發順序跟本體一樣。
+  termBuf.addEventListener('screenSettled', function() {
+    if (self._pausedByError()) self._driveQueue();
+  });
 }
 
 ListSession.prototype = {
@@ -1068,9 +1079,7 @@ ListSession.prototype = {
     // 佇列所有權（js/list_render_owner.js）：in-flight 是看板列表 session 的命令
     // 時，判定權在它手上——這裡若照樣 onSettle，就是拿**文章列表的 facts**（沒有
     // `brd` 欄位）去跑對方的 expect，靜默判錯。反向的守門在 BoardListSession。
-    const consumed = isBoardListCommandKind(this._queue.inFlightKind)
-      ? null
-      : this._queue.onSettle(snap, facts);
+    const consumed = this._settleQueue(snap, facts);
     // A completed leg IS progress: re-arm the frozen backstop so it measures
     // "nothing advanced for FROZEN_WATCHDOG_MS" rather than capping a whole
     // multi-leg transaction (_beginOpenPinned's per-row steps would otherwise
@@ -1079,6 +1088,22 @@ ListSession.prototype = {
       this._armFrozenWatchdog();
     this._dispatch(this._settleEvent(facts, consumed), facts);
     this._scheduleResumeProbe();
+  },
+
+  _settleQueue: function(snap, facts) {
+    this._queuedSnap = snap;
+    return isBoardListCommandKind(this._queue.inFlightKind) ? null : this._queue.onSettle(snap, facts);
+  },
+
+  // 出錯停用期間的 settle：只做「不屬於接管畫面」的那兩件（跳文返回堆疊的通知、推佇列），
+  // 不碰狀態機。
+  _driveQueue: function() {
+    const snap = this._termBuf.settleSnapshot;
+    if (!snap || snap === this._queuedSnap) return;
+    if (snap.changedRows && snap.changedRows.size === 0 && !snap.cursorMoved) return;
+    const facts = this._collectFacts(snap);
+    if (this._core.aidNavigation) this._core.aidNavigation.noteSettle(facts);
+    this._settleQueue(snap, facts);
   },
 
   // One facts object per settle: everything the classifier, the queue expects
@@ -1148,6 +1173,7 @@ ListSession.prototype = {
   _engageEligible: function() {
     return (
       !!readEffectivePrefs().enableEasyReadingList &&
+      !this._pausedByError() &&
       this._termBuf.rows >= 24 &&
       !this._termBuf.startedEasyReading
     );
@@ -1188,7 +1214,11 @@ ListSession.prototype = {
         from: this.state, event, to: r.next,
       });
     this.state = r.next;
-    for (let i = 0; i < r.actions.length; ++i) this._runAction(r.actions[i], facts);
+    for (let i = 0; i < r.actions.length; ++i) {
+      // 前一個動作的重畫出錯、已經停用（render_fallback）⇒ 剩下的不做，尤其是會送鍵的補頁。
+      if (this._pausedByError() && event.type !== 'pref-off') return;
+      this._runAction(r.actions[i], facts);
+    }
   },
 
   _runAction: function(action, facts) {

@@ -962,6 +962,9 @@
   "lightsOn_switchedPlain": {
     "message": "已切換為「純文字」顯示模式並重新讀取——PTT 伺服器不會把隱藏的英數字送給瀏覽器，只能請它重送一次。畫面顏色會暫時消失，按「關燈」即可還原。"
   },
+  "renderFallbackPlain": {
+    "message": "這個畫面排版時出了問題，先只顯示文字，重新連線就會恢復。"
+  },
   "featurePaused": {
     "message": "「{name}」出了問題，先暫停到重新連線。"
   },

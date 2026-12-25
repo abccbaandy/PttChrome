@@ -55,7 +55,7 @@
 - [`recent-articles.md`](recent-articles.md)：最近讀過＋稍後閱讀：只讀文末網址列記、開回去走 deep link、儀表板／指令面板／右鍵三個入口、稍後閱讀跨裝置同步；動 recent_articles.js、read_later_sync.js 前先讀
 - [`comment-floor-jump.md`](comment-floor-jump.md)：點留言裡的 >>12 跳到那一樓：哪些可以點、怎麼回到剛才的位置；動 floor_jump.js、floor_refs.js 前先讀
 - [`comment-filter.md`](comment-filter.md)：推文篩選：只看這個人／只看原 PO、「略過 N 則」的跨列標註與前沿；動 comment_filter.js 或篩選相關標註前先讀
-- [`feature-isolation.md`](feature-isolation.md)：功能故障隔離：TermBuf settle 監聽者各自 try/catch、正式版停用登記過的功能／dev 與測試照樣丟出；動 event.js 或在 TermBuf 掛新的監聽者前先讀
+- [`feature-isolation.md`](feature-isolation.md)：功能故障隔離：TermBuf settle 監聽者各自 try/catch、正式版停用登記過的功能／dev 與測試照樣丟出；核心畫面畫不出來時退回原生／素色；動 event.js、render_fallback.js 或在 TermBuf 掛新的監聽者前先讀
 - [`whats-new.md`](whats-new.md)：更新後的新功能介紹：清單取自 README 功能列表／第一次用默默記下／按「知道了」才記／功能→設定對應表；動 whats_new.js 或 README 功能列表格式前先讀
 - [`editor-input.md`](editor-input.md)：編輯器輸入框：送法＝貼上漏斗、stripNonBig5、只在 pageState 6；動 editor_input.js 前先讀
 - [`compose-page.md`](compose-page.md)：「寫文章」頁：草稿怎麼存、發到看板的每一步等什麼畫面、什麼時候停手；動 compose_page.js、compose_drafts.js、compose_post.js、components/ComposePage 前先讀

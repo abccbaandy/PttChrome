@@ -8,9 +8,11 @@ import { clickableColStart, DEFAULT_LIST_CLICK_START, DEFAULT_PUSH_CLICK_START, 
 import { functionKeyOnly, functionKeyRows, parseFunctionKeys } from './footer_keys';
 import { edgeBandRect, exitBandRect } from './mouse_geometry';
 import { calcTermSize, termLayoutOffsets, listViewportCut } from './term_size';
-import { renderOverlayRow, renderScreen } from './term_ui';
+import { renderOverlayRow, renderPlainScreen, renderScreen } from './term_ui';
+import { updateWithFallback } from './render_fallback';
 import { footerLeftSpan, footerPhase, footerProgressCells, footerProgressTexts, scrollPercent } from './reading_footer';
 import { trailingPx } from './reading_record';
+import { runIsolated } from './event';
 import { i18n } from './i18n';
 import { setTimer, TRACE } from './util';
 import { textCellWidth, parseStatusRow, statusSignature, normalizePasteText, parseStatusUserid } from './string_util';
@@ -544,6 +546,9 @@ export function TermView() {
   // 官方推文實況的累積狀態（見 _accumulateLive）。null＝沒在接實況。
   this._live = null;
 
+  // 素色畫法／正在退一級重畫（render_fallback.js）。
+  this._plainRender = false;
+  this._renderRecovering = false;
 
   this.lineWrap = 78;
 
@@ -827,8 +832,30 @@ TermView.prototype = {
     document.getElementById('cursor').style.setProperty('font-family', this.fontFace, 'important');
   },
 
+  // TermBuf.notify 每一幀的入口。正式版畫不出來就退一級重畫（render_fallback.js）。
   update: function() {
-    this.redraw(false);
+    updateWithFallback(this);
+  },
+
+  // 新連線：恢復一般畫法（素色只撐到重新連線）。
+  resetRenderFallback: function() {
+    if (!this._plainRender) return;
+    this._plainRender = false;
+    this.buf.lineChangeds.fill(true);
+  },
+
+  // 素色：server 的 24 列照顏色畫，不跑任何加工（render_fallback.js 的最後一級）。
+  _redrawPlain: function() {
+    var buf = this.buf;
+    runIsolated('render:overlays', () => this.hideEasyReadingOverlays());
+    this._gridRender = true;
+    runIsolated('render:surface', () => this._syncMobileSurface('grid'));
+    var lines = buf.lines.slice();
+    this._renderedLines = lines;
+    this._srowIsBufRow = true;
+    this.componentScreen = renderPlainScreen(lines, this.chh, this.screenRoot);
+    buf.lineChangeds.fill(false);
+    buf.prevPageState = buf.pageState;
   },
 
   // 「目前這篇」的作者／看板／標題只准成組寫入（作者與看板同一列檔頭，見 redraw）。
@@ -873,6 +900,10 @@ TermView.prototype = {
   redraw: function(force) {
     if (this._staticRows) {
       this._redrawStatic();
+      return;
+    }
+    if (this._plainRender) {
+      this._redrawPlain();
       return;
     }
 

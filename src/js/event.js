@@ -6,7 +6,8 @@
 //   - 正式版：例外交給 setListenerErrorPolicy 的 onError（App 記進 debug 錄製）。註冊時帶了
 //     `{ feature, disable }` 的監聽者，這次連線停用（呼叫它自己的 disable 收乾淨，之後派發
 //     跳過它），enableAllListeners（新連線）恢復；沒帶的照舊每幀再試（不知道怎麼收的功能，
-//     半套停用只會更糟）。
+//     半套停用只會更糟）。接管整個畫面的核心功能再帶 `failures: 2`：同一條監聽者連續 2 次派發
+//     都丟才停（中間成功一次就歸零）；掛好幾條監聽者的用同一個 `group`，停一條＝整組一起停。
 //   - dev build、e2e 打包版（DEVELOPER_MODE）與測試（strict）：照樣往外丟 —— 測試不能因為隔離而變鈍。
 //   - 範圍是 TermBuf 的所有事件：settle 之外，change／viewUpdate（好讀的重畫）也包在內。
 // 連線層（telnet／websocket／ssh）不隔離：那裡的例外要照原樣冒出去。
@@ -53,7 +54,8 @@ Event.mixin = function(obj, opts) {
 };
 
 // opts（只對 isolate 的物件有意義）：{ feature: 設定鍵（提示用名稱）, disable: 出錯時把功能收乾淨,
-//   owner: 誰掛的（App 上的屬性名，例 'listSession'） }。
+//   owner: 誰掛的（App 上的屬性名，例 'listSession'）、
+//   failures: 連續丟幾次才停用（預設 1）、group: 一起停用的那一組（同一個物件或字串） }。
 // owner 只是標籤：給 listenerOwners 讀派發順序（App 建構子裡「順序有意義」的那幾段由
 // tests/e2e/offline/listener_order.offline.spec.js 守，架構 review A6）、出錯時一起記進 onError。
 Event.prototype.addEventListener = function(type, listener, opts) {
@@ -64,7 +66,10 @@ Event.prototype.addEventListener = function(type, listener, opts) {
     this._listenerMeta.set(listener, {
       feature: opts.feature || null,
       disable: opts.disable || null,
-      owner: opts.owner || null
+      owner: opts.owner || null,
+      failures: opts.failures || 1,
+      group: opts.group || null,
+      failed: 0
     });
   }
 };
@@ -94,18 +99,26 @@ Event.prototype.dispatchEvent = function(e) {
         fns[i](e);
       } catch (err) {
         this._onListenerError(e.type, fns[i], err);
+        continue;
       }
+      var meta = this._listenerMeta && this._listenerMeta.get(fns[i]);
+      if (meta) meta.failed = 0;
     }
   }
 };
 
-Event.prototype._onListenerError = function(type, fn, err) {
+Event.prototype._onListenerError = function(type, fn, err, now) {
   if (errorPolicy.strict) throw err;
   var meta = (this._listenerMeta && this._listenerMeta.get(fn)) || null;
   var disabled = false;
-  if (meta && meta.disable) {
+  if (meta && meta.disable && (++meta.failed >= meta.failures || now)) {
     this._disabledListeners = this._disabledListeners || new Set();
     this._disabledListeners.add(fn);
+    if (meta.group) {
+      this._listenerMeta.forEach((m, other) => {
+        if (m.group === meta.group) this._disabledListeners.add(other);
+      });
+    }
     disabled = true;
     try {
       meta.disable();
@@ -127,14 +140,16 @@ Event.prototype.isListenerDisabled = function(listener) {
 
 // 同一個功能不走事件派發的入口（例：收件匣在 App.onData 每包解析）出錯時，交給同一套政策：
 // 當作那條監聽者出錯 ⇒ 登記了的功能一起停用、提示一次。沒隔離的物件照樣往外丟。
-Event.prototype.reportListenerError = function(type, listener, err) {
+// now：不等 failures 的次數，這一次就停（核心畫面畫不出來，render_fallback.js）。
+Event.prototype.reportListenerError = function(type, listener, err, now) {
   if (!this._isolateListeners) throw err;
-  this._onListenerError(type, listener, err);
+  this._onListenerError(type, listener, err, now);
 };
 
 // 新連線：出錯停用的功能恢復（下一次派發照常收到）。
 Event.prototype.enableAllListeners = function() {
   this._disabledListeners = null;
+  if (this._listenerMeta) this._listenerMeta.forEach(function(m) { m.failed = 0; });
 };
 
 Event.prototype.removeEventListener = function(type, listener) {

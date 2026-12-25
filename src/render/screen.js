@@ -20,6 +20,7 @@
 import { el } from "./dom";
 import { i18n } from "../js/i18n";
 import { buildRow } from "./row";
+import { buildPlainRow } from "./plain_row";
 import { buildListCard } from "./list_card";
 import {
   buildMenuCard,
@@ -225,6 +226,8 @@ export class ScreenController {
     // DOM 上實際套著的那個值。兩者不同 ⇒ 有沿用的節點還帶著舊 class，_render
     // 收尾補一次對帳（正常翻頁兩者相等 ⇒ 零成本）。
     this._appliedPusher = null;
+    // 目前畫的是素色（renderPlain）：_render 一律不動，直到下一次 update()。
+    this._plain = false;
     this._hoverPreview = undefined;
     this._hoverPos = { left: undefined, top: undefined };
     // 好讀自動開圖「一鍵放大全部圖片至視窗寬度」；點任一張內嵌預覽圖切換。
@@ -396,6 +399,7 @@ export class ScreenController {
 
   // ------------------------------------------------------------------- 入口
   update(props) {
+    this._plain = false;
     const prev = this.props;
     // lines 參考改變（換頁／重渲染）即關掉開啟中的 hover 圖片預覽。
     if (
@@ -456,6 +460,43 @@ export class ScreenController {
     this._render();
   }
 
+  // 素色：只把這幾列字元照顏色畫出來（js/render_fallback.js：一般畫法丟例外時的最後一級）。
+  // 上一次可能停在畫到一半的地方 ⇒ 不沿用它的任何快取，所有列換新；浮動工具（除錯錄製等）留著。
+  renderPlain(lines, forceWidth) {
+    const prev = this._plain ? this._nodes : null;
+    if (!prev) {
+      this._cache = null;
+      this._prevFrame = null;
+      this._staleNodes = [];
+      this._pendingShift.clear();
+      this._annotations = [];
+      this.highlight = NO_HIGHLIGHT;
+      this._hoverPreview = undefined;
+      // 收拾舊畫面的附屬物：一般畫法的程式，收不乾淨也不能擋住素色。
+      try {
+        for (const slot of this._liveSlots) slot.destroy();
+        this._chunkLayer.release();
+        if (this.props) this._syncOverlays([], this.props.enhance);
+      } catch {}
+    }
+    this._plain = true;
+    const nodes = lines.map((chars, row) => {
+      const node = buildPlainRow(chars, row, forceWidth);
+      // 沒變的列留在原處：選取中的文字才不會每一幀被清掉。
+      return prev && prev[row] && prev[row].isEqualNode(node)
+        ? prev[row]
+        : node;
+    });
+    if (prev && prev.length === nodes.length) {
+      nodes.forEach((n, i) => {
+        if (n !== prev[i]) prev[i].replaceWith(n);
+      });
+    } else {
+      this.container.replaceChildren(...nodes, ...this._overlayNodes);
+    }
+    this._nodes = nodes;
+  }
+
   // 把反向讀取累積下來的列號位移寫進 DOM（srow／data-row）。
   //
   // 反向讀取每插入一頁，接合點之後的每個沿用節點都位移同一段。舊版當幀就對整段
@@ -493,6 +534,7 @@ export class ScreenController {
   // （gesture_manager.cc：click 發給 mousedown／mouseup 目標的共同祖先）。症狀：底色移到
   // 那張卡片、文章沒開，再點一次才開。
   setCursorHighlight(next) {
+    if (this._plain) return;
     const prev = this.highlight;
     const state = next || NO_HIGHLIGHT;
     if (
@@ -815,6 +857,7 @@ export class ScreenController {
   }
 
   _render() {
+    if (this._plain) return;
     const { lines, enhance, forceWidth, enableLinkInlinePreview } = this.props;
 
     // ---- 增量重算快取（好讀文章累積頁專用）----
