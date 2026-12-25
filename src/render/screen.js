@@ -467,6 +467,7 @@ export class ScreenController {
     if (!prev) {
       this._cache = null;
       this._prevFrame = null;
+      this._nodes = []; // 這次也畫到一半才丟的話，下一次不能把舊畫面的節點當成素色的列來換
       this._staleNodes = [];
       this._pendingShift.clear();
       this._annotations = [];

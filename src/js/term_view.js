@@ -9,7 +9,7 @@ import { functionKeyOnly, functionKeyRows, parseFunctionKeys } from './footer_ke
 import { edgeBandRect, exitBandRect } from './mouse_geometry';
 import { calcTermSize, termLayoutOffsets, listViewportCut } from './term_size';
 import { renderOverlayRow, renderPlainScreen, renderScreen } from './term_ui';
-import { updateWithFallback } from './render_fallback';
+import { leavePlain, redrawWithFallback, releaseTakeover, retryOnNewScreen } from './render_fallback';
 import { footerLeftSpan, footerPhase, footerProgressCells, footerProgressTexts, scrollPercent } from './reading_footer';
 import { trailingPx } from './reading_record';
 import { runIsolated } from './event';
@@ -549,6 +549,9 @@ export function TermView() {
 
   // 素色畫法／正在退一級重畫（render_fallback.js）。
   this._plainRender = false;
+  this._plainScreen = null; // 素色是在哪個畫面開始的（換到別的才再試一般畫法）
+  this._plainPaused = null; // 素色期間暫停的接管功能
+  this._plainHinted = false;
   this._renderRecovering = false;
 
   this.lineWrap = 78;
@@ -833,27 +836,46 @@ TermView.prototype = {
     document.getElementById('cursor').style.setProperty('font-family', this.fontFace, 'important');
   },
 
-  // TermBuf.notify 每一幀的入口。正式版畫不出來就退一級重畫（render_fallback.js）。
+  // TermBuf.notify 每一幀的入口。
   update: function() {
-    updateWithFallback(this);
+    this.redraw(false);
   },
 
-  // 新連線：恢復一般畫法（素色只撐到重新連線）。
+  // 所有重畫的共同入口（notify 的每一幀，以及改設定、改視窗大小這些直接呼叫）。
+  // 正式版畫不出來就退一級重畫（render_fallback.js）；真正的畫法在 _paint。
+  redraw: function(force) {
+    redrawWithFallback(this, force);
+  },
+
+  // 新連線：恢復一般畫法。
   resetRenderFallback: function() {
-    if (!this._plainRender) return;
-    this._plainRender = false;
-    this.buf.lineChangeds.fill(true);
+    this._plainHinted = false;
+    if (this._plainRender) leavePlain(this);
   },
 
-  // 素色：server 的 24 列照顏色畫，不跑任何加工（render_fallback.js 的最後一級）。
+  // 素色中畫面靜止下來（TermBuf 的 settle）：換到別的畫面了就再試一次一般畫法。
+  retryNormalRender: function() {
+    retryOnNewScreen(this);
+  },
+
+  // 這一幀認不出是什麼畫面：停掉正在接管畫面的功能，回原生。
+  releaseTakeover: function(err) {
+    releaseTakeover(this, err);
+  },
+
+  // 素色：server 的 24 列（唯讀頁是存檔的每一列）照顏色畫，不跑任何加工（render_fallback.js 的最後一級）。
   _redrawPlain: function() {
     var buf = this.buf;
-    runIsolated('render:overlays', () => this.hideEasyReadingOverlays());
-    this._gridRender = true;
+    var saved = this._staticRows;
+    if (!saved) {
+      runIsolated('render:overlays', () => this.hideEasyReadingOverlays());
+      runIsolated('render:context', () => this._noteArticleHeader());
+    }
+    this._gridRender = !saved;
     runIsolated('render:surface', () => this._syncMobileSurface('grid'));
-    var lines = buf.lines.slice();
+    var lines = (saved || buf.lines).slice();
     this._renderedLines = lines;
-    this._srowIsBufRow = true;
+    this._srowIsBufRow = !saved;
     this.componentScreen = renderPlainScreen(lines, this.chh, this.screenRoot);
     buf.lineChangeds.fill(false);
     buf.prevPageState = buf.pageState;
@@ -898,13 +920,39 @@ TermView.prototype = {
       /* hoverPreview */ false, STATIC_ARTICLE_OVERRIDES);
   },
 
-  redraw: function(force) {
-    if (this._staticRows) {
-      this._redrawStatic();
-      return;
+  // Track the 原PO id for same-author comment highlighting. The "作者" header
+  // only appears on the first page of an article, so keep the last parsed value
+  // across page-downs; a new article's first page overwrites it.
+  _noteArticleHeader: function() {
+    if (this.buf.pageState !== PAGE_STATE.READING) return;
+    var lines = this.buf.lines, rows = this.buf.rows;
+    // Author AND board come from the SAME header line ("作者 x (y) 看板 Z"), so
+    // they are adopted as one event: a 站內信 header has no 看板 field and must
+    // therefore CLEAR the board, not inherit the previous post's (a boardless
+    // #AID in a mail would otherwise jump to an unrelated board). null = not a
+    // header row (a later page) → keep both across page-downs.
+    // 標題（第二列）是手機 App Bar 用的（mobile_app_bar.js）。沒有檔頭的文章首頁
+    // （系統公告）⇒ 清空，見 comment_parse.articleContextFromScreen。
+    // 檔頭不一定在第 0 列：編輯過的文章前面可能多了空行（comment_parse.articleHeaderRow）。
+    var status = parseStatusRow(rowToText(lines[rows - 1]));
+    var textAt = (r) => (lines[r] ? rowToText(lines[r]) : '');
+    var head = articleHeaderRow(textAt, rows - 1, status);
+    var ctx = articleContextFromScreen(textAt(head), textAt(head + 1), status);
+    if (ctx) {
+      this._setArticleContext(ctx);
+      // 檔頭列 ⇒ 作者＋時間；沒有檔頭的首頁（ctx 是清空）⇒ null。
+      this._articleByline = articleBylineFromScreen(textAt(head), textAt(head + 2));
     }
+  },
+
+  // 真正的畫法。**只有 render_fallback.js 可以直接呼叫**，其他人一律走 redraw。
+  _paint: function(force) {
     if (this._plainRender) {
       this._redrawPlain();
+      return;
+    }
+    if (this._staticRows) {
+      this._redrawStatic();
       return;
     }
 
@@ -918,28 +966,8 @@ TermView.prototype = {
     var changedRows = [];
 
     var lines = this.buf.lines;
-    // Track the 原PO id for same-author comment highlighting. The "作者" header
-    // only appears on the first page of an article, so keep the last parsed value
-    // across page-downs; a new article's first page overwrites it.
-    if (this.buf.pageState === PAGE_STATE.READING) {
-      // Author AND board come from the SAME header line ("作者 x (y) 看板 Z"), so
-      // they are adopted as one event: a 站內信 header has no 看板 field and must
-      // therefore CLEAR the board, not inherit the previous post's (a boardless
-      // #AID in a mail would otherwise jump to an unrelated board). null = not a
-      // header row (a later page) → keep both across page-downs.
-      // 標題（第二列）是手機 App Bar 用的（mobile_app_bar.js）。沒有檔頭的文章首頁
-      // （系統公告）⇒ 清空，見 comment_parse.articleContextFromScreen。
-      // 檔頭不一定在第 0 列：編輯過的文章前面可能多了空行（comment_parse.articleHeaderRow）。
-      var status = parseStatusRow(rowToText(lines[rows - 1]));
-      var textAt = (r) => (lines[r] ? rowToText(lines[r]) : '');
-      var head = articleHeaderRow(textAt, rows - 1, status);
-      var ctx = articleContextFromScreen(textAt(head), textAt(head + 1), status);
-      if (ctx) {
-        this._setArticleContext(ctx);
-        // 檔頭列 ⇒ 作者＋時間；沒有檔頭的首頁（ctx 是清空）⇒ null。
-        this._articleByline = articleBylineFromScreen(textAt(head), textAt(head + 2));
-      }
-    } else {
+    this._noteArticleHeader();
+    if (this.buf.pageState !== PAGE_STATE.READING) {
       // Leaving the article clears any pusher highlight selection. 只設欄位就好：
       // 這裡跑在 _renderScreenLines **之前**，下面那次 render 會把新值同步進
       // ScreenController（update ⇒ _selectedPusher ⇒ 收尾 _appliedPusher 對帳）。

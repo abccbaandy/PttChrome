@@ -684,6 +684,13 @@ App.prototype._attachConn = function(conn) {
 // 功能監聽者出錯（event.js 的故障隔離）。只記本機（console＋debug 錄製），不上傳。
 App.prototype._onFeatureError = function(info) {
   var err = info.error || {};
+  // 同一個錯每一幀都丟（核心畫面的步驟不停用，event.js）⇒ 10 秒記一次就好；停用的那一次一定記。
+  var seen = this._errorSeenAt = this._errorSeenAt || new Map();
+  var errKey = info.type + '|' + String(err && err.message ? err.message : err);
+  var now = Date.now();
+  if (!info.disabled && now - (seen.get(errKey) ?? -Infinity) < 10000) return;
+  if (seen.size > 100) seen.clear();
+  seen.set(errKey, now);
   console.error('pttchrome feature error', info.type, info.feature || '', err);
   this.debugRecorder?.log('featureError', {
     type: info.type,

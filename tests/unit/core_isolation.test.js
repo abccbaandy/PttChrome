@@ -6,7 +6,9 @@
 //   1. failures／group：連續 2 次才停、中間成功歸零、同組一起停、新連線恢復。
 //   2. 停用走既有的退出路徑、不多送鍵；停用中每一條再接手的入口都擋住；新連線恢復。
 //   3. 列表好讀停用後，共用的指令佇列照樣有人推。
-//   4. 重畫退級：先停接管者、再素色；重入不遞迴；strict 照樣丟。
+//   4. 重畫退級：先停接管者、再素色；重入不遞迴；strict 照樣丟。直接重畫（redraw(true)）同一套。
+//   5. notify 的其他步驟壞掉 ⇒ 字照畫、旗標歸零、settle 照到。
+//   6. 素色換到別的畫面就恢復；同一個畫面不重試。
 // 真 DOM 上的畫面（素色的字、游標、恢復後的一般畫法）在 render_fallback.test.js。
 import listCassette from "../e2e/cassettes/cchat-list.json";
 import articleCassette from "../e2e/cassettes/test-xmen.json";
@@ -20,7 +22,9 @@ import { HelpMenuController } from "../../src/js/help_menu";
 import { i18n } from "../../src/js/i18n";
 import { CommandQueue } from "../../src/js/command_queue";
 import { OWNER_ARTICLE_LIST, OWNER_BOARD_LIST } from "../../src/js/list_render_owner";
-import { takeoverOf, updateWithFallback } from "../../src/js/render_fallback";
+import { takeoverOf } from "../../src/js/render_fallback";
+import { TermView } from "../../src/js/term_view";
+import { PAGE_STATE } from "../../src/js/screen_model";
 import { HELP_FAV_PAGE1 } from "./fixtures/help_menu_rows";
 import { loadBig5Tables, decodeRecv } from "./helpers/load_big5_tables";
 
@@ -110,7 +114,7 @@ function setup() {
   const sent = [];
   const draws = []; // 每次真的畫出來時：誰在畫
   const hints = [];
-  const ctl = { breakDraw: null };
+  const ctl = { breakDraw: null, paints: 0 };
   const queue = new CommandQueue({ send: (b) => sent.push(b) });
   const view = {
     buf,
@@ -131,15 +135,20 @@ function setup() {
     },
     _scheduleFooterRefresh() {},
     flashListHint: (m) => hints.push(m),
-    // term_view.redraw 的替身：決定誰在畫，然後（測試要的話）丟例外。
-    redraw: () => {
+    // term_view._paint 的替身：決定誰在畫，然後（測試要的話）丟例外。入口（redraw…）是真的。
+    _paint: () => {
+      ++ctl.paints;
       const who = view._plainRender ? "plain" : (takeoverOf(view) || { name: "native" }).name;
       buf.lineChangeds.fill(false);
       if (ctl.breakDraw && ctl.breakDraw(who)) boom();
       draws.push(who);
       buf.prevPageState = buf.pageState;
     },
-    update: () => updateWithFallback(view),
+    redraw: TermView.prototype.redraw,
+    update: TermView.prototype.update,
+    resetRenderFallback: TermView.prototype.resetRenderFallback,
+    retryNormalRender: TermView.prototype.retryNormalRender,
+    releaseTakeover: TermView.prototype.releaseTakeover,
   };
   buf.setView(view);
   const core = {
@@ -432,7 +441,7 @@ describe("這一幀畫不出來（render_fallback.js）", () => {
     expect(h.hints).toEqual([]);
   });
 
-  test("原生也畫不出來 ⇒ 素色；三種接管都停；提示一次；下一幀直接素色；新連線恢復", () => {
+  test("原生也畫不出來 ⇒ 素色；三種接管都不接手、只有出錯的那個算停用；提示一次；下一幀直接素色；新連線恢復", () => {
     production();
     const h = setup();
     h.openArticle();
@@ -440,11 +449,9 @@ describe("這一幀畫不出來（render_fallback.js）", () => {
     h.frame();
     expect(h.draws.at(-1)).toBe("plain");
     expect(h.sent).toEqual(["\x0c"]);
-    expect(pausedFeatures().sort()).toEqual([
-      "enableBoardListSmoothScroll",
-      "enableEasyReading",
-      "enableEasyReadingList",
-    ]);
+    expect(pausedFeatures()).toEqual(["enableEasyReading"]);
+    expect(h.ls._engageEligible()).toBe(false);
+    expect(h.core.boardListSession._engageEligible()).toBe(false);
     h.draws.length = 0;
     h.frame();
     h.show(listCassette);
@@ -452,7 +459,8 @@ describe("這一幀畫不出來（render_fallback.js）", () => {
     expect(h.ls.state).toBe("idle");
     expect(h.hints).toEqual([i18n("renderFallbackPlain")]);
     h.buf.enableAllListeners();
-    h.view._plainRender = false; // TermView.resetRenderFallback（App.onConnect）
+    h.view.resetRenderFallback();
+    expect(h.view._plainRender).toBe(false);
     h.ctl.breakDraw = null;
     h.show(listCassette);
     expect(h.ls.state).toBe("active");
@@ -491,5 +499,192 @@ describe("這一幀畫不出來（render_fallback.js）", () => {
     expect(() => h.frame()).toThrow("boom");
     expect(h.er._enabled).toBe(true);
     expect(h.view._plainRender).toBe(false);
+  });
+});
+
+describe("直接呼叫 view.redraw（改設定、改視窗大小…）", () => {
+  test("好讀的加工壞了 ⇒ 不往外丟，停掉好讀、畫出原生", () => {
+    production();
+    const h = setup();
+    h.openArticle();
+    h.ctl.breakDraw = (who) => who === "easyReading";
+    expect(() => h.view.redraw(true)).not.toThrow();
+    expect(h.er._enabled).toBe(false);
+    expect(h.draws.at(-1)).toBe("native");
+    expect(h.view._plainRender).toBe(false);
+  });
+
+  test("原生也壞 ⇒ 素色", () => {
+    production();
+    const h = setup();
+    h.show(listCassette);
+    h.ctl.breakDraw = (who) => who !== "plain";
+    h.view.redraw(true);
+    expect(h.draws.at(-1)).toBe("plain");
+  });
+
+  test("dev／測試（strict）：照樣丟回呼叫端", () => {
+    const h = setup();
+    h.show(listCassette);
+    h.ctl.breakDraw = () => true;
+    expect(() => h.view.redraw(true)).toThrow("boom");
+    expect(h.view._plainRender).toBe(false);
+  });
+});
+
+describe("notify 的其他步驟壞了", () => {
+  const screen = (h) => Array.from({ length: 24 }, (_, r) => h.buf.getRowText(r, 0, 80));
+  const good = (cassette) => {
+    const h = setup();
+    h.feed(cassette);
+    h.buf.notify();
+    return screen(h);
+  };
+  // [步驟, 弄壞它, 之後怎麼檢查]
+  test.each([
+    ["updateCharAttr", (h) => (h.buf.uriRegEx = { exec: boom })],
+    ["setPageState", (h) => (h.buf.setPageState = boom)],
+    ["clearHighlight", (h) => (h.buf.clearHighlight = boom)],
+    ["updateCursorPos", (h) => (h.view.updateCursorPos = boom)],
+    ["refreshCursorVisibility", (h) => (h.view.refreshCursorVisibility = boom)],
+    ["refreshMouseAction", (h) => (h.buf.refreshMouseAction = boom)],
+    ["toggleBlinkPhase", (h) => ((h.view.toggleBlinkPhase = boom), (h.view.blinkOn = true))],
+  ])("%s ⇒ 字照畫、旗標歸零、settle 與指令佇列照走、下一幀不整頁重畫", (_name, breakIt) => {
+    const expected = good(listCassette);
+    production();
+    const h = setup();
+    h.buf.useMouseBrowsing = true;
+    h.view.setExitAffordance = () => {};
+    breakIt(h);
+    const done = vi.fn();
+    h.queue.enqueue({
+      keys: "x", kind: "t", expect: () => "done", onDone: done, onFail: () => {},
+      timeoutMs: 5000, hardTimeoutMs: 9000,
+    });
+    const painted = [];
+    const paint = h.view._paint;
+    h.view._paint = (f) => (painted.push(h.buf.lineChangeds.filter(Boolean).length), paint(f));
+    h.feed(listCassette);
+    h.buf.notify();
+    expect(painted[0]).toBeGreaterThan(20);
+    expect(screen(h)).toEqual(expected);
+    expect(h.buf.changed).toBe(false);
+    expect(h.buf.posChanged).toBe(false);
+    expect(h.buf.lineChangeds.some(Boolean)).toBe(false);
+    vi.advanceTimersByTime(60);
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(h.view._plainRender).toBe(false);
+
+    h.ls.disable();
+    painted.length = 0;
+    h.buf.lines[5][0].needUpdate = true;
+    h.buf.changed = true;
+    h.buf.notify();
+    expect(painted).toEqual([1]);
+    expect(errors.length).toBeGreaterThan(0);
+  });
+
+  test.each(["updateCharAttr", "setPageState"])("dev／測試（strict）：%s 照樣丟出", (name) => {
+    const h = setup();
+    h.feed(listCassette);
+    h.buf[name] = boom;
+    expect(() => h.buf.notify()).toThrow("boom");
+  });
+
+  test("認網址的步驟壞了 ⇒ 上一個畫面的連結不留在新的字上", () => {
+    production();
+    const h = setup();
+    h.buf.gotoPos(0, 3);
+    h.buf.puts("http://example.com/a");
+    h.buf.notify();
+    expect(h.buf.lines[3][0].fullurl).toBe("http://example.com/a");
+    h.buf.uriRegEx = { exec: boom };
+    h.buf.gotoPos(0, 3);
+    h.buf.puts("not a link any more");
+    h.buf.notify();
+    expect(h.buf.lines[3].some((c) => c.partOfURL || c.startOfURL || c.fullurl)).toBe(false);
+    expect(h.buf.lines[3].uris).toBe(null);
+  });
+
+  test("認畫面的步驟壞了 ⇒ 不沿用上一個畫面的接管，看得到收到的字", () => {
+    production();
+    const h = setup();
+    h.openArticle();
+    h.buf.setPageState = boom;
+    h.show(listCassette);
+    expect(h.buf.pageState).toBe(PAGE_STATE.NORMAL);
+    expect(h.er._enabled).toBe(false);
+    expect(h.draws.at(-1)).toBe("native");
+    expect(h.sent).toEqual(["\x0c"]);
+  });
+
+  test("滑鼠動作算不出來 ⇒ 不留上一個畫面的動作", () => {
+    production();
+    const h = setup();
+    h.buf.useMouseBrowsing = true;
+    h.buf.clearHighlight = boom;
+    h.buf._resolveMouseRegionAt = boom;
+    h.buf.mouseAction = "enter";
+    h.frame();
+    expect(h.buf.mouseAction).not.toBe("enter");
+    expect(h.buf.mouseActionRow).toBe(-1);
+  });
+});
+
+describe("素色畫面的恢復", () => {
+  const brokenArticle = (h) => (h.ctl.breakDraw = (who) => who !== "plain" && h.buf.pageState === PAGE_STATE.READING);
+
+  test("離開壞掉的那篇 ⇒ 一般畫法回來、列表好讀照常接手；出錯的好讀仍暫停到重新連線", () => {
+    production();
+    const h = setup();
+    h.openArticle();
+    brokenArticle(h);
+    h.frame();
+    expect(h.view._plainRender).toBe(true);
+    h.show(listCassette);
+    expect(h.view._plainRender).toBe(false);
+    expect(h.ls.state).toBe("active");
+    expect(h.draws.at(-1)).toBe("listSession");
+    expect(h.er.ensureEnabledOnArticle(true)).toBe(false);
+  });
+
+  test("同一個畫面一直壞 ⇒ 靜止再多次也不重試", () => {
+    production();
+    const h = setup();
+    h.openArticle();
+    brokenArticle(h);
+    h.show(articleCassette);
+    const failed = errors.length;
+    h.draws.length = 0;
+    for (let i = 0; i < 5; ++i) h.show(articleCassette);
+    expect(errors).toHaveLength(failed);
+    expect(new Set(h.draws)).toEqual(new Set(["plain"]));
+  });
+
+  test("換到的畫面也壞 ⇒ 只試一次、同一次退回素色、不再提示", () => {
+    production();
+    const h = setup();
+    h.openArticle();
+    h.ctl.breakDraw = (who) => who !== "plain";
+    h.frame();
+    const failed = errors.length;
+    h.show(listCassette);
+    h.show(listCassette);
+    expect(errors).toHaveLength(failed + 1);
+    expect(h.draws.at(-1)).toBe("plain");
+    expect(h.hints).toHaveLength(1);
+    expect(h.ls.state).toBe("idle");
+  });
+
+  test("在列表壞掉 ⇒ 開文章時恢復，好讀照樣開得起來", () => {
+    production();
+    const h = setup();
+    h.ctl.breakDraw = (who) => who !== "plain" && h.buf.pageState === PAGE_STATE.LIST;
+    h.show(listCassette);
+    expect(h.view._plainRender).toBe(true);
+    h.show(articleCassette);
+    expect(h.view._plainRender).toBe(false);
+    h.er.enterEasyReading();
+    expect(h.er._enabled).toBe(true);
   });
 });

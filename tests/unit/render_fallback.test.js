@@ -7,7 +7,8 @@
 //   1. 標註丟例外 ⇒ 同一幀就看得到那一頁的字（24 列、內容逐列相同），之後照常更新、沒變的列不動。
 //   2. 畫到一半才丟 ⇒ 一樣換成完整的一頁。
 //   3. 好讀／列表好讀的加工壞了 ⇒ 回原生 24 列（一般畫法），不是素色。
-//   4. 重新連線（App.onConnect）⇒ 恢復一般畫法。
+//   4. 重新連線（App.onConnect）或換到別的畫面 ⇒ 恢復一般畫法。
+//   5. 唯讀頁（存檔的文章）、畫到一半的素色、配不成對的全形字。
 import listCassette from "../e2e/cassettes/cchat-list.json";
 import articleCassette from "../e2e/cassettes/test-xmen.json";
 import { App } from "../../src/js/pttchrome";
@@ -19,6 +20,7 @@ import { ListSession } from "../../src/js/list_session";
 import { BoardListSession } from "../../src/js/board_list_session";
 import { CommandQueue } from "../../src/js/command_queue";
 import { setListenerErrorPolicy } from "../../src/js/event";
+import { buildPlainRow } from "../../src/render/plain_row";
 import { loadBig5Tables, decodeRecv } from "./helpers/load_big5_tables";
 
 loadBig5Tables();
@@ -109,7 +111,7 @@ test("標註丟例外 ⇒ 同一幀看得到那一頁的字；之後照常更新
   expect(texts()).toEqual(screenTexts());
   expect(texts().join("")).toContain("C_Chat");
   expect(rows().map((r) => r.getAttribute("srow"))).toEqual(rows().map((_, i) => String(i)));
-  expect(hint()).toContain("重新連線");
+  expect(hint()).toContain("別的畫面");
 
   const before = rows();
   h.parser.feed("\x1b[6;1H\x1b[mPLAIN-UPDATE");
@@ -193,4 +195,67 @@ test("dev／測試（strict）：照樣丟出", () => {
   expect(() => h.buf.notify()).toThrow("boom");
   expect(h.view._plainRender).toBe(false);
   h.view.titleBlacklist = null;
+});
+
+test("素色的那篇文章：同一篇再靜止不重試；離開後一般畫法自己回來", () => {
+  production();
+  h.view.titleBlacklist = [badKeyword];
+  h.feed(articleCassette);
+  h.buf.notify();
+  expect(h.view._plainRender).toBe(true);
+  h.view.titleBlacklist = null;
+  vi.advanceTimersByTime(60);
+  h.feed(articleCassette);
+  h.buf.notify();
+  vi.advanceTimersByTime(60);
+  expect(h.view._plainRender).toBe(true);
+
+  h.feed(listCassette);
+  h.buf.notify();
+  expect(texts()).toEqual(screenTexts()); // 靜止之前先看得到字
+  vi.advanceTimersByTime(60);
+  expect(h.view._plainRender).toBe(false);
+  expect(h.core.listSession.state).toBe("active");
+  expect(document.querySelectorAll("#mainContainer [data-list-author]").length).toBeGreaterThan(0);
+});
+
+test("唯讀頁（存檔的文章）畫不出來 ⇒ 素色畫存檔的每一列，不是空白的活畫面", () => {
+  h.feed(articleCassette);
+  h.buf.notify();
+  const saved = [...h.buf.lines, ...h.buf.lines];
+  const expected = [...screenTexts(), ...screenTexts()];
+  const other = setup();
+  h.view.componentScreen.destroy?.();
+  h = other;
+  production();
+  h.view._renderScreenLines = boom;
+  h.view.showStaticArticle(saved);
+  expect(texts()).toEqual(expected);
+});
+
+test("素色第一次也畫到一半才丟 ⇒ 下一幀換成完整的一頁", () => {
+  production();
+  h.feed(listCassette);
+  h.buf.notify();
+  vi.advanceTimersByTime(60);
+  expect(document.querySelector("#mainContainer .listBodyView")).not.toBeNull();
+  h.view.titleBlacklist = [badKeyword];
+  const cell = h.buf.lines[3][0];
+  cell.getFg = boom;
+  repaint();
+  delete cell.getFg;
+  repaint();
+  expect(h.view._plainRender).toBe(true);
+  expect(document.querySelector("#mainContainer .listBodyView")).toBeNull();
+  expect(texts()).toEqual(screenTexts());
+});
+
+test("素色的配對看格子本身：旗標沒算到照樣是中文；右半被蓋掉的全形字不吃掉下一格", () => {
+  const line = h.buf.lines[3];
+  line[0].ch = "\xa4";
+  line[1].ch = "\xa4"; // 「中」，isLeadByte 還沒算
+  line[2].ch = "\uac00"; // UTF-8 線路的全形 Unicode 格，右半已經被 a 蓋掉
+  line[2].isLeadByte = true;
+  line[3].ch = "a";
+  expect(buildPlainRow(line, 3, 20).textContent.trimEnd()).toBe("中\uac00a");
 });
