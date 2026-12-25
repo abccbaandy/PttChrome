@@ -4,7 +4,7 @@
 // 這支只管「開著哪一篇、存了沒」：
 //   1. **寫的時候一個 byte 都不送**：開頁、寫、存、複製都不碰連線；只有確認「發出去」之後才由 compose_post.js 送鍵。
 //   2. **關掉不會丟字**：停手 SAVE_DELAY_MS 就存；關頁、換一篇、分頁切走或關掉的當下先把還沒存的存起來。
-//      存不進去的那一篇（容量滿、草稿滿了）離開時留在記憶體（_unsaved），清單照樣列出、重開還在。
+//      存不進去的（容量滿、草稿滿了）離開時留在記憶體（_unsaved，可以不只一篇），清單照樣列出、重開還在。
 //   3. 看板名稱只在文章列表開頁時帶入（畫面第一列認得出看板名），認不出就留白給使用者填。
 
 import { readEffectivePrefs } from './pref_storage';
@@ -31,7 +31,8 @@ export function ComposePage(core, deps) {
   // post：發文走到哪。null ＝沒在發；{ phase: 'confirm' | 'running' | 'done' | 'failed', message, note }。
   this._state = CLOSED;
   this._timer = null;
-  this._unsaved = null;
+  this._unsaved = new Map(); // id → 草稿
+  this._knownAt = new Map(); // id → 這一頁上次讀到或寫進去的那一版（saveDraft 的 knownAt）
   this._poster = new ComposePost(core);
   const flush = () => this.flush();
   if (typeof window !== 'undefined' && window.addEventListener) {
@@ -103,8 +104,14 @@ ComposePage.prototype = {
   },
 
   _list: function() {
-    const u = this._unsaved;
-    return u ? [u].concat(readDrafts().filter((d) => d.id !== u.id)) : readDrafts();
+    const kept = this._unsaved;
+    return [...kept.values()].reverse().concat(readDrafts().filter((d) => !kept.has(d.id)));
+  },
+
+  _save: function(d) {
+    const result = saveDraft(d, this._knownAt.get(d.id));
+    if (result === 'ok') this._knownAt.set(d.id, d.at);
+    return result;
   },
 
   // 離開正在寫的這一篇（換一篇、回清單、關頁）之前。
@@ -113,8 +120,8 @@ ComposePage.prototype = {
     const d = this._state.draft;
     if (!d) return;
     const save = this._state.save;
-    if (!draftIsEmpty(d) && save && save.result !== 'ok') this._unsaved = d;
-    else if (this._unsaved && this._unsaved.id === d.id) this._unsaved = null;
+    this._unsaved.delete(d.id);
+    if (!draftIsEmpty(d) && save && save.result !== 'ok') this._unsaved.set(d.id, d);
   },
 
   startNew: function() {
@@ -153,7 +160,8 @@ ComposePage.prototype = {
     const d = this._list().find((x) => x.id === id);
     if (!d) this.showList();
     else {
-      const result = d === this._unsaved ? saveDraft(d) : 'ok';
+      const result = this._unsaved.has(id) ? this._save(d) : 'ok';
+      if (result === 'ok') this._knownAt.set(id, d.at);
       this._set({ draft: d, save: { result: result, at: d.at }, removed: null, post: null });
     }
   },
@@ -180,7 +188,7 @@ ComposePage.prototype = {
     this._timer = null;
     const d = this._state.draft;
     if (!d) return;
-    const result = saveDraft(d);
+    const result = this._save(d);
     this._set({ save: result === 'removed' ? null : { result: result, at: d.at }, drafts: this._list() });
   },
 
@@ -207,7 +215,7 @@ ComposePage.prototype = {
       (r) => {
         if (r.ok) {
           const posted = Object.assign({}, d, { postedAt: this._now() });
-          saveDraft(posted);
+          this._save(posted);
           const message = i18n('compose_posted').replace('#board#', () => d.board.trim());
           this._set({ draft: posted, drafts: this._list(), post: { phase: 'done', message: message, note: '' } });
           return;
@@ -224,17 +232,18 @@ ComposePage.prototype = {
 
   remove: function(id) {
     const d = this._list().find((x) => x.id === id);
-    if (this._unsaved && this._unsaved.id === id) this._unsaved = null;
+    this._unsaved.delete(id);
     removeDraft(id);
-    // 剛騰出位子：之前存不進去的那一篇再試一次。
-    if (this._unsaved && saveDraft(this._unsaved) === 'ok') this._unsaved = null;
+    // 剛騰出位子：之前存不進去的再試一次。
+    for (const u of this._unsaved.values()) if (this._save(u) === 'ok') this._unsaved.delete(u.id);
     this._set({ drafts: this._list(), removed: d || null });
   },
 
   undoRemove: function() {
     const d = this._state.removed;
     if (!d || draftIsEmpty(d)) return;
-    if (saveDraft(d) !== 'ok') return;
+    // 位子可能已經被別篇補走：存不進去就跟其他還沒存的一樣留在清單上，不可以按了沒反應。
+    if (saveDraft(d) !== 'ok') this._unsaved.set(d.id, d);
     this._set({ drafts: this._list(), removed: null });
   }
 };

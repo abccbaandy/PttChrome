@@ -165,6 +165,10 @@ describe('preparePost／postProblem', () => {
     expect(lines.length).toBeGreaterThan(1);
     for (const l of lines) expect(new TextEncoder().encode(l).length).toBeLessThanOrEqual(EDITOR_LINE_BYTES);
   });
+  test('不換行空白這類別的空白變成一般空白，字不會黏在一起；行分隔字元算換行', () => {
+    const body = 'hello\u00a0world\n\u2003縮排\u202f1\u2009000\u2028下一行\ufeff';
+    expect(preparePost({ ...draft, body }).lines).toEqual(['hello world', ' 縮排 1 000', '下一行']);
+  });
   test('缺看板、標題、內文、標題太長各有說法', () => {
     const ok = preparePost(draft);
     expect(postProblem(ok)).toBe(null);
@@ -270,6 +274,14 @@ test('編輯器的行號對不上 ⇒ 不存檔', () => {
   expect(ptt.log).not.toContain('\x18');
 });
 
+test('放內文時 PTT 跳出訊息（行數到上限）⇒ 人還在編輯器裡：不替他按掉，說要自己接手', () => {
+  const ptt = fakePtt({ on: { editor: () => at(23, ' ◆ 已到達最大行數限制。                      [按任意鍵繼續]') } });
+  const { run, core } = setup(ptt);
+  expect(run().result()).toEqual({ ok: false, message: '已到達最大行數限制。', unsure: false, takeover: true });
+  expect(core.sendMachineBytes).not.toHaveBeenCalled();
+  expect(ptt.log).not.toContain('\x18');
+});
+
 test('匿名板存檔時問 ID ⇒ 停在那一題讓使用者自己答；確定還沒發出去', () => {
   const prompt = '請輸入你想用的ID，也可直接按[Enter]或[r]或[R]使用原ID：';
   const ptt = fakePtt({ on: { save: () => at(2, '') + ask(3, prompt, 13) } });
@@ -371,6 +383,15 @@ test('存檔的鍵送出之後沒回音或斷線 ⇒ 說不確定；之前斷線
   s.core.connected = false;
   s.post.onDisconnect();
   expect(r.result()).toMatchObject({ unsure: false, message: i18n('compose_failDisconnected') });
+});
+
+test('PTT 已經說「順利貼出佈告」之後才斷線 ⇒ 還是發出去了，不說不確定', () => {
+  const { run, core, post } = setup(fakePtt({ on: { posted: () => null } }));
+  const r = run();
+  expect(r.onEnd).not.toHaveBeenCalled();
+  core.connected = false;
+  post.onDisconnect();
+  expect(r.result()).toEqual({ ok: true });
 });
 
 test('文章列表裡剛好有「順利貼出佈告」的標題，不算發文成功', () => {

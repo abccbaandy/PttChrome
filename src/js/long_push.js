@@ -47,8 +47,13 @@ export const PUSH_TYPE_COLOR = {
 // 資料路徑加倍，守護 tests/unit/telnet_iac.test.js），所以這裡過濾的理由只剩
 // 顯示：那些字 PTT 畫不出來，而使用者不會知道自己打的字被吃了 ⇒ 送出前先濾掉，
 // 並把濾掉了什麼告訴使用者。
+//
+// 從別的程式貼進來的空白（不換行空白、全形以外的各種寬度）與行分隔字元也轉不出 Big5，直接濾掉的話前後
+// 的字會黏在一起，列「顯示不出來的字」時又看不到空白 ⇒ 換成一般空白與換行，不算濾掉。
+const plainSpaces = (s) => s.replace(/[\u00a0\u1680\u2000-\u200a\u202f\u205f]/g, ' ').replace(/[\u2028\u2029]/g, '\n');
+
 export function stripNonBig5(text) {
-  const src = String(text == null ? '' : text);
+  const src = plainSpaces(String(text == null ? '' : text));
   let out = '';
   const dropped = [];
   for (let i = 0; i < src.length; ++i) {

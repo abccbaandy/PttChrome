@@ -63,7 +63,8 @@ test('寫文章頁發得出去：從主功能表、從看板裡各發一篇，�
     await writeAndPost(page, {
       kind: '心得',
       title: '寫文章頁第一篇',
-      body: '第一行：從主功能表發的\n\n第三行：中間空一行\n結尾 END',
+      // 結尾那行夾的是不換行空白：PTT 收到的要是一般空白，不可以黏成「結尾END」。
+      body: '第一行：從主功能表發的\n\n第三行：中間空一行\n結尾\u00a0END',
       tag: 'compose-menu',
     });
     let text = await reopenLatest(page);

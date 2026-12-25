@@ -5,7 +5,7 @@
 //   1. **滿了不丟還沒發的**：草稿是使用者打的字，不是可以重抓的快取 ⇒ 滿了就不能再開新的，讓使用者自己刪。
 //      已經發出去的（postedAt）留著當底稿，滿了先丟最舊的那幾篇。
 //   2. **寫不進去要說**：畫面上寫著「已存在這台裝置」，存不進去（容量滿、隱私模式）就不能再那樣寫。
-//   3. 每次寫之前重讀、只動自己那一篇：別的分頁同時在寫另一篇不會被蓋掉。
+//   3. 每次寫之前重讀、只動自己那一篇：別的分頁同時在寫另一篇不會被蓋掉。寫的是同一篇 ⇒ 那一頁存的留成另一份。
 
 import { readJson, writeJson, removeData } from './user_data';
 import { textCellWidth } from './string_util';
@@ -52,15 +52,20 @@ export function draftIsEmpty(d) {
 }
 
 let seq = 0;
+/** @param {number} now */
+const newId = (now) => {
+  seq += 1;
+  return now.toString(36) + '-' + seq + '-' + Math.random().toString(36).slice(2, 8);
+};
+
 /**
  * @param {number} now
  * @param {{ board?: string }} [seed]
  * @returns {ComposeDraft}
  */
 export function newDraft(now, seed) {
-  seq += 1;
   return {
-    id: now.toString(36) + '-' + seq + '-' + Math.random().toString(36).slice(2, 8),
+    id: newId(now),
     board: str(seed && seed.board),
     kind: '',
     title: '',
@@ -95,15 +100,20 @@ function writeAll(list) {
 /**
  * 存一篇（同 id 覆寫）。字全部刪光 ⇒ 從清單拿掉。
  * @param {ComposeDraft} draft
+ * @param {number} [knownAt] 這一頁上次讀到或寫進去的那一版（at）。存著的不是它 ⇒ 別的分頁改過同一篇，
+ *   那一版換個 id 留著，不蓋掉也不刪。
  * @returns {SaveResult}
  */
-export function saveDraft(draft) {
+export function saveDraft(draft, knownAt) {
   const list = readDrafts();
   const rest = list.filter((d) => d.id !== draft.id);
+  const stored = list.find((d) => d.id === draft.id);
+  const theirs = stored && knownAt && stored.at !== knownAt ? stored : null;
   if (draftIsEmpty(draft)) {
-    if (rest.length !== list.length) writeAll(rest);
+    if (stored && !theirs) writeAll(rest);
     return 'removed';
   }
+  if (theirs) rest.push({ ...theirs, id: newId(theirs.at) });
   while (rest.length >= COMPOSE_DRAFTS_LIMIT) {
     const i = rest.findLastIndex((d) => d.postedAt);
     if (i < 0) return 'full';

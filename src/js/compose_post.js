@@ -68,7 +68,8 @@ function splitLongLine(line) {
 // 草稿 → 真的要送的字（純函式）。PTT 畫不出來的字先濾掉（畫面上已經列給使用者看）。
 export function preparePost(draft) {
   const one = (s) => stripNonBig5(String(s || '').replace(/\s+/g, ' ')).text.trim();
-  const body = stripNonBig5(String(draft.body || '').replace(/\r\n/g, '\n').replace(/\t/g, TAB_SPACES)).text.replace(/\s+$/, '');
+  const text = String(draft.body || '').replace(/\r\n/g, '\n').replace(/\t/g, TAB_SPACES);
+  const body = stripNonBig5(text).text.replace(/\s+$/, '');
   return {
     board: String(draft.board || '').trim(),
     kind: one(draft.kind).replace(/^\[|\]$/g, ''),
@@ -166,7 +167,7 @@ ComposePost.prototype = {
       onEnd({ ok: false, message: refused });
       return;
     }
-    const run = { post: p, onProgress: onProgress, onEnd: onEnd, sent: false, bm: null };
+    const run = { post: p, onProgress: onProgress, onEnd: onEnd, inEditor: false, sent: false, bm: null };
     this._run = run;
     onProgress('compose_stepBoard');
     const started = this._core.aidNavigation.startBoard(p.board, p.replyAid ? { aid: p.replyAid } : null, (r) => {
@@ -281,6 +282,7 @@ ComposePost.prototype = {
 
   _openEditor: function(keys) {
     this._step(keys || '\r', ['editor'], (s) => {
+      this._run.inEditor = true;
       // 這個種類有範本（postsample）：不知道該填在哪裡，不猜。
       if (!s.blank) return this._fail(i18n('compose_failTemplate'), { takeover: true });
       this._typeBody();
@@ -314,6 +316,7 @@ ComposePost.prototype = {
   // 已經發出去了：收掉「請按任意鍵繼續」回到列表。這一步失敗也不影響結果。
   _posted: function() {
     const run = this._run;
+    run.posted = true;
     const end = () => this._run === run && this._end({ ok: true });
     this._core.commandQueue.enqueue({
       kind: 'compose-post',
@@ -328,10 +331,10 @@ ComposePost.prototype = {
     });
   },
 
-  // PTT 明講不行。存檔前擋下來的（沒有發文權限、未達發文限制…）按掉訊息就回到列表；
-  // 存檔後擋下來的（內容檢查）按掉會回到編輯器，內文還在 ⇒ 留給使用者。
+  // PTT 明講不行。進編輯器之前擋下來的（沒有發文權限、未達發文限制…）按掉訊息就回到列表；
+  // 之後的（edit.c#edit_cmd_enter 的行數上限、存檔時的內容檢查）按掉還在編輯器，內文也在 ⇒ 留給使用者。
   _denied: function(s) {
-    const stay = this._run.sent || !!s.keep;
+    const stay = this._run.inEditor || !!s.keep;
     this._run.sent = false;
     if (!stay) this._core.sendMachineBytes(KEY_ANY);
     this._fail(s.message, { takeover: stay });
@@ -361,7 +364,9 @@ ComposePost.prototype = {
 
   // 斷線（features.js 的 onClose）：佇列會通知在飛的那一步，這裡只收沒有步驟在飛的情況。
   onDisconnect: function() {
-    if (this._run) this._fail(i18n('compose_failDisconnected'));
+    if (!this._run) return;
+    if (this._run.posted) this._end({ ok: true });
+    else this._fail(i18n('compose_failDisconnected'));
   }
 };
 
