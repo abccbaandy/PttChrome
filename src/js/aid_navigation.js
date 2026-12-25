@@ -820,7 +820,7 @@ AidNavigation.prototype = {
   },
 
   // verify（可省）：`<編號>⏎` 之後游標那一列認得出才 ⏎ 開文，認不出就停在列表（同
-  // startSubNum）。編號取自列表快照的呼叫端（雙欄閱讀、讀完接著讀）一定要帶：完整列表的
+  // startListNum）。編號取自列表快照的呼叫端（雙欄閱讀、讀完接著讀）一定要帶：完整列表的
   // 編號是位置，快照之後有人刪文／搬文，同一個編號就是別篇，開下去會把別篇記成讀過。
   startNum: function(board, num, onEnd, verify) {
     if (this.active || !board || !(num > 0)) return false;
@@ -841,13 +841,32 @@ AidNavigation.prototype = {
   // 列表的 last_line），verify(cursorRowText) 認得游標那一列才 ⏎ 開文；認不出就停在列表，
   // 不猜。只從已證明是 READING 的 pager 出發（← 在別的畫面意思不同）。
   startSubNum: function(board, num, verify, onEnd) {
+    return this._startBehind('select', board, num, verify, onEnd, '開啟搜尋結果第 ' + num + ' 篇…');
+  },
+
+  // 同一條路，身後是完整列表（next_article）：文章內 ← 回到這個板的列表，不送 s<板> ⇒ PTT 只多記
+  // 一次「開文章」。s<板>⏎ 就算換到同一個板，也是關掉列表再重進一次（bbs.c#ReadBoard 的
+  // read_next → enter_board），每次都記一次「進看板」（activity_nav_track）。
+  // ← 是 pager 結束回 FULLUPDATE：列表留在原來的模式、游標不動，篇數與每一列從 .DIR 重讀。
+  // 呼叫端要先確定身後就是這個板的完整列表（canBackToList＋自己看過的列表），不確定就走 startNum。
+  startListNum: function(board, num, verify, onEnd) {
+    return this._startBehind('plain', board, num, verify, onEnd, '開啟 ' + board + ' 第 ' + num + ' 篇…');
+  },
+
+  // 這張文章畫面按 ← 會回到看板的文章列表嗎：footer 證明是 READING，也不是精華區開的。
+  // 讀看板文章只有文章列表一個入口（bbs.c#read_post 只掛在 i_read(READING) 的指令表）。
+  canBackToList: function() {
+    return this._pagerContext() === 'reading';
+  },
+
+  _startBehind: function(behind, board, num, verify, onEnd, hint) {
     if (this.active || !board || !(num > 0) || typeof verify !== 'function') return false;
     if (this._cannotStart()) return false;
-    if (this._pagerContext() !== 'reading') return false;
+    if (!this.canBackToList()) return false;
     this._onRunEnd = onEnd || null;
-    const run = makeRun({ board: board, kind: 'num', aid: null, num: num, subList: true, verify: verify }, 'goto');
+    const run = makeRun({ board: board, kind: 'num', aid: null, num: num, behind: behind, verify: verify }, 'goto');
     run.external = true;
-    this._hint('開啟搜尋結果第 ' + num + ' 篇…', PROGRESS_HINT_MS);
+    this._hint(hint, PROGRESS_HINT_MS);
     this._begin(run);
     return true;
   },
@@ -1194,9 +1213,9 @@ AidNavigation.prototype = {
       this._enqueuePickedLanding(run);
       return;
     }
-    // 子列表的編號（startSubNum 已驗過人在 pager）：← 回到同一份搜尋結果。
-    if (run.target.subList) {
-      this._enqueueBackToSubList(run);
+    // 身後那份列表的編號（startSubNum／startListNum 已驗過人在 pager）：← 回去。
+    if (run.target.behind) {
+      this._enqueueBackToList(run);
       return;
     }
     if (this._atMainMenu()) {
@@ -1761,8 +1780,8 @@ AidNavigation.prototype = {
         return { cursorRowText: (facts.rowTexts || [])[facts.curY] || '', facts: facts };
       },
       onDone: function(result) {
-        // 子列表（startSubNum）：游標那一列要是呼叫端要的那篇才開（搜尋結果可能已經不是
-        // 快照裡那一份）。認不出 ⇒ 停在列表。facts 給呼叫端看同頁的鄰居（同身分好幾列時）。
+        // 游標那一列要是呼叫端要的那篇才開（搜尋結果可能已經不是快照裡那一份，完整列表的
+        // 編號會因刪文移位）。認不出 ⇒ 停在列表。facts 給呼叫端看同頁的鄰居（同身分好幾列時）。
         if (run.target.verify && !run.target.verify(result.cursorRowText, result.facts)) {
           self._fail('第 ' + num + ' 篇已不是原本那篇');
           return;
@@ -1994,14 +2013,15 @@ AidNavigation.prototype = {
     });
   },
 
-  // startSubNum 的第一步：文章內 ← 回到同一板的子列表（搜尋結果／文摘）。落在完整列表
-  // （認不出的版本差異）不算：那裡的編號是另一個空間，等到逾時、停在 PTT 給的畫面。
-  _enqueueBackToSubList: function(run) {
+  // startSubNum／startListNum 的第一步：文章內 ← 回到同一板的子列表（搜尋結果／文摘）或完整
+  // 列表。落在另一種不算：編號是另一個空間，等到逾時、停在 PTT 給的畫面。
+  _enqueueBackToList: function(run) {
     const self = this;
     const boardLower = run.boardLower;
+    const wantSub = run.target.behind === 'select';
     this._queue.enqueue({
       keys: KEY_LEFT,
-      kind: 'aid-back-sublist',
+      kind: 'aid-back-list',
       fullRepaint: true,
       onFlushed: function() {
         self._fail('畫面已變更');
@@ -2013,13 +2033,13 @@ AidNavigation.prototype = {
         // 文章幀＝好讀自動翻頁還在線上的遲到回應（同 _enqueueEscape），繼續等。
         if (facts.kind === 'article') return false;
         const landed = landedOnBoardList(facts, boardLower);
-        return landed && landed.sub ? landed : false;
+        return landed && !!landed.sub === wantSub ? landed : false;
       },
       onDone: function() {
         self._enqueueNumJump(run);
       },
       onFail: function(reason) {
-        self._fail('回到搜尋結果失敗（' + reason + '）');
+        self._fail((wantSub ? '回到搜尋結果' : '回到文章列表') + '失敗（' + reason + '）');
       }
     });
   },

@@ -42,7 +42,7 @@
 - [`split-reader.md`](split-reader.md)：寬螢幕雙欄閱讀：左欄＝列表快照／換文走 startNum／搜尋結果不出現／只用終端機左邊的空白；動 split_reader.js 或 components/SplitReader 前先讀
 - [`list-row-filter.md`](list-row-filter.md)：文章列表黑名單的唯一判準：從列表挑文章／列文章的功能一律經 `list_row_filter.js`，各功能對被擋列的處理表＋靜態守護；新增這類功能前先讀
 - [`overlay-layout.md`](overlay-layout.md)：浮層版位（A8）：可見內容下緣只量一處（bottom_stack.js）、各底部浮層怎麼讓位；動推文列／下一篇卡片／導覽軸的位置前先讀
-- [`next-article.md`](next-article.md)：讀完接著讀下一篇：下一篇＝列表快照的下一列／好讀文末的標題卡住在 .main 不寫 #mainContainer／atBottom 要扣卡片高度／手機往上拉；動 next_article.js、pull_next_article.js 前先讀
+- [`next-article.md`](next-article.md)：讀完接著讀下一篇：下一篇＝列表快照的下一列／好讀文末的標題卡住在 .main 不寫 #mainContainer／atBottom 要扣卡片高度／換文是 ← 回列表、不重新進看板／手機往上拉；動 next_article.js、pull_next_article.js 前先讀
 - [`new-comments.md`](new-comments.md)：新推文標記：推文數法＝樓層數法／讀完才記、localStorage 不上雲／標註層 newCommentsRow 與 applyNewCommentsMark；動 new_comments.js 前先讀
 - [`article-tools.md`](article-tools.md)：文章工具側欄：資料全取自好讀累積頁、一個 byte 都不送／只在好讀文章／只用終端機右邊的空白；動 article_tools.js 或 components/ArticleTools 前先讀
 - [`desktop-toolbar.md`](desktop-toolbar.md)：電腦版工具列：終端機右邊空白的一欄按鈕、項目判定與右鍵選單同一份、依空白寬度分級、放不下收進「⋯」、側欄展開時併進側欄；動 desktop_toolbar.js、components/DesktopToolbar 或右鍵選單的出現條件前先讀

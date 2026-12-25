@@ -83,7 +83,7 @@ async function setup(page) {
 }
 
 test.describe('手機：讀到文末往上拉開下一篇', () => {
-  test('往上拉沒過門檻 ⇒ 不送鍵；拉過門檻放手 ⇒ 走 s<板>⏎ 開下一篇', async ({ page }) => {
+  test('往上拉沒過門檻 ⇒ 不送鍵；拉過門檻放手 ⇒ 走 ← 回列表開下一篇', async ({ page }) => {
     const at = await setup(page);
     await startCapture(page);
     // 60px × 阻尼 0.5 ＝ 30px，不到門檻 64px。
@@ -92,7 +92,7 @@ test.describe('手機：讀到文末往上拉開下一篇', () => {
     expect(await peekCapture(page)).toBe('');
 
     await touchDrag(page, { x: at.x, y: at.y + 230 }, { x: at.x, y: at.y - 30 });
-    await expect.poll(() => peekCapture(page)).toContain('sTest\r');
+    await expect.poll(() => peekCapture(page)).toContain('\x1b[D');
     await expect(card(page)).toHaveAttribute('data-pending', '');
   });
 
@@ -103,7 +103,7 @@ test.describe('手機：讀到文末往上拉開下一篇', () => {
     const at = await setup(page);
     await startCapture(page);
     await touchDrag(page, { x: at.x, y: at.y + 230 }, { x: at.x, y: at.y - 30 });
-    await expect.poll(() => peekCapture(page)).toContain('sTest\r');
+    await expect.poll(() => peekCapture(page)).toContain('\x1b[D');
     const veil = page.locator('#nextArticleVeil');
     await expect(veil).toBeVisible();
     const scrollTop = () => page.evaluate(() => document.querySelector('.main').scrollTop);

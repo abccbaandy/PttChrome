@@ -9,9 +9,11 @@
 //      列（還沒載入的頁）、或這篇是最後一篇（下一列是沒有編號的置底文）⇒ 不出現。搜尋結果／
 //      文摘是另一個編號空間（read.c MODE_SELECT 重新編號）⇒ 另留一份快照，下一篇是結果的
 //      下一筆（同原生）。
-//   2. **換文＝原生鍵**：完整列表走 aid_navigation.startNum（與雙欄閱讀同一條：s<板>⏎ →
-//      <編號>⏎ → ⏎），搜尋結果走 startSubNum（← 回同一份結果 → <編號>⏎ → 游標那列認得出
-//      才 ⏎），每步依畫面驗證；落地後再比一次作者＋主題，不符就提示，人留在 PTT 給的畫面。
+//   2. **換文＝原生鍵**：文章內 ← 回身後的列表 → <編號>⏎ → 游標那列認得出才 ⏎
+//      （aid_navigation.startListNum；搜尋結果是 startSubNum，同一條路），不重新進看板。
+//      身後是不是這份列表不確定（_listBehind）⇒ 走 startNum（與雙欄閱讀同一條：s<板>⏎ →
+//      <編號>⏎ → ⏎）。每步依畫面驗證；落地後再比一次作者＋主題，不符就提示，人留在 PTT
+//      給的畫面。
 //   3. **不寫 #mainContainer**：卡片是 `.main`（好讀的捲動容器）裡、#screenRoot 後面的獨立
 //      節點，跟著文末一起捲；核心渲染鏈不知道它存在。換文途中蓋住原生鏡像的遮罩
 //      （#nextArticleVeil）也一樣：body 底下 fixed 對齊 `.main`，不碰終端機的任何節點。
@@ -41,7 +43,7 @@ import { i18n } from './i18n';
 import { commentBarHeight } from './comment_bar';
 import { measureContentEdge, stackFloorOf } from './bottom_stack';
 import { CHUNK_CLASS } from '../render/screen_chunk';
-import { screenOf } from './screen_model';
+import { screenOf, PAGE_STATE } from './screen_model';
 import { easyArticleReadToEnd } from './toolbar_end_to_top';
 import { parseOwnArticleUrlLine } from './aid_parse';
 
@@ -228,7 +230,8 @@ export function NextArticle(core) {
   this._core = core;
   this._snapshot = null; // { board, entries }：完整列表
   this._subSnapshot = null; // { board, entries }：搜尋結果／文摘（mergeSubSnapshot）
-  this._lastList = null; // { board, mode, cursorNum, articleKey }（articleKey 見 split_reader.cursorHintFresh）
+  // { board, mode, cursorNum, articleKey, left }（articleKey 見 split_reader.cursorHintFresh；left 見 _listBehind）
+  this._lastList = null;
   this._nav = null; // { entry, timer, seen }：seen＝換文途中列表上游標停在 entry.num 的那一列
   this._pickMode = null; // 卡片上那篇取自哪份快照：'plain' | 'select'
   this._el = null;
@@ -366,6 +369,11 @@ NextArticle.prototype = {
       this._hide();
       return;
     }
+    // 看到選單、看板列表、精華區…＝已經離開那份列表（_listBehind）。pageState 2 會黏到下一張畫面
+    // 認出來為止（開文時只畫了一半的文章），所以要標題列真的是別的「【…】」才算。
+    const ps = screenOf(buf).pageState;
+    if (this._lastList && (ps === PAGE_STATE.MENU || (ps === PAGE_STATE.LIST && /^【/.test(row0) && !isArticleListTitleRow(row0))))
+      this._lastList.left = true;
     const view = core.view || {};
     let board = view._articleBoard;
     const article = { board: board, author: view._articleAuthor, title: view._articleTitle };
@@ -412,6 +420,16 @@ NextArticle.prototype = {
     this._set({ visible: true, entry: entry, end: null, pending: false, threadNext: threadNext, threadPrev: threadPrev });
   },
 
+  // 這篇文章的身後是不是 board 的完整列表（按 ← 就回得去）。三個根據都要有：
+  //   - 上一次看到的列表是同一板的完整列表，之後沒看到別的地方（選單、看板列表、精華區）；
+  //     在文章裡換篇（空白、[ ]、#AID）都留在同一份列表（read.c#read_exec_item）；
+  //   - 這張文章是從看板的列表開的（aid_navigation.canBackToList）。
+  // 少一個就是不確定 ⇒ 重新進一次看板（startNum）。
+  _listBehind: function(board) {
+    const list = this._lastList;
+    return !!(list && list.mode === 'plain' && !list.left && sameBoard(list.board, board) && this._core.aidNavigation.canBackToList());
+  },
+
   // target：要開的那篇（同主題按鈕傳 threadNext／threadPrev）；不給＝卡片上的下一篇。
   open: function(target) {
     const core = this._core;
@@ -425,7 +443,7 @@ NextArticle.prototype = {
     if (!st.visible || !entry || this._nav || !snap) return false;
     const nav = core.aidNavigation;
     const busy = serializedOpHint(core);
-    if (busy || this._wireBusy() || !nav || typeof (sub ? nav.startSubNum : nav.startNum) !== 'function') {
+    if (busy || this._wireBusy() || !nav) {
       if (busy) this._hint(busy, 2500, HINT_ERROR);
       return false;
     }
@@ -479,7 +497,10 @@ NextArticle.prototype = {
       if (self._nav && self._nav.entry === entry) self._nav.seen = row;
       return true;
     };
-    const started = sub ? nav.startSubNum(board, entry.num, verify, done) : nav.startNum(board, entry.num, done, verify);
+    let started;
+    if (sub) started = nav.startSubNum(board, entry.num, verify, done);
+    else if (this._listBehind(board)) started = nav.startListNum(board, entry.num, verify, done);
+    else started = nav.startNum(board, entry.num, done, verify);
     if (!started) {
       clearTimeout(this._nav.timer);
       this._nav = null;
@@ -492,7 +513,7 @@ NextArticle.prototype = {
   },
 
   // ── 換文遮罩 ────────────────────────────────────────────────────────────
-  // 換文是真的走一趟原生鍵（s<板>⏎ → 列表 → <編號>⏎ → ⏎），aid_navigation 途中讓好讀進
+  // 換文是真的走一趟原生鍵（回列表 → <編號>⏎ → ⏎），aid_navigation 途中讓好讀進
   // functionMode 鏡像原生畫面 ⇒ 不蓋住的話會閃過原生的文章頁與列表。遮罩是 body 底下
   // fixed、對齊 `.main` 的不透明層，上面放下一篇的標題（從卡片目前的位置滑到頂端，像把
   // 下一篇捲上來），新文章由好讀畫好後淡出。不碰 #mainContainer、不攔任何渲染。

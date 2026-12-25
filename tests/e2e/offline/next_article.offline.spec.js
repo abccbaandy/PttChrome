@@ -1,6 +1,6 @@
 // 讀完接著讀下一篇（src/js/next_article.js、docs/next-article.md）：好讀文章讀到文末 ⇒ 最後一列
-// 下面出現列表上下一篇的標題卡；點它走 aid_navigation.startNum（第一步文章內 s<板>⏎）；
-// 從搜尋結果進的走 startSubNum（第一步文章內 ← 回同一份結果）；沒有下一篇 ⇒ 終點卡（不能點）；
+// 下面出現列表上下一篇的標題卡；點它走 aid_navigation.startListNum（第一步文章內 ← 回身後的列表，
+// 不重新進看板）；從搜尋結果進的走 startSubNum（← 回同一份結果）；沒有下一篇 ⇒ 終點卡（不能點）；
 // pref 關不出現。只有真瀏覽器驗得出來：卡片真的排在文末之後（不蓋字、跟著捲）、
 // 真的滑鼠點卡片不變成點終端機（滑鼠瀏覽開著也不送 ←／Enter）、不搶 #t 焦點、換文途中遮罩
 // 真的蓋在原生鏡像上面、真滾輪（page.mouse.wheel）停一下再捲過門檻才開。
@@ -214,15 +214,15 @@ test.describe('讀完接著讀下一篇', () => {
     ).toBe('nextArticleCard');
   });
 
-  test('點卡片 ⇒ 走 s<板>⏎（startNum 的第一步），不變成點終端機、不搶焦點', async ({ page }) => {
+  test('點卡片 ⇒ 走 ← 回列表（startListNum 的第一步），不重新進看板；不變成點終端機、不搶焦點', async ({ page }) => {
     await boot(page, { useMouseBrowsing: true, mouseLeftClick: true });
     await openFromList(page, 4);
     await expect(card(page)).toBeVisible();
     await startCapture(page);
     await card(page).click();
-    await expect.poll(() => peekCapture(page)).toContain('sTest\r');
-    // 只有板跳那一步（＋CommandQueue 的 fullRepaint \f）：沒有滑鼠瀏覽在終端機上送的 ←／Enter。
-    expect(await takeCapture(page)).toBe('sTest\r\f');
+    await expect.poll(() => peekCapture(page)).toContain('\x1b[D');
+    // 只有一個 ←（＋CommandQueue 的 fullRepaint \f）：沒有滑鼠瀏覽在終端機上另外送的 ←／Enter。
+    expect(await takeCapture(page)).toBe('\x1b[D\f');
     await expect(card(page)).toHaveAttribute('data-pending', '');
     await expect(page.locator('#t')).toBeFocused();
   });
@@ -288,9 +288,9 @@ test.describe('讀完接著讀下一篇', () => {
     await card(page).click();
     await expect(veil).toBeVisible();
     await expect(veil).toContainText(ENTRIES[5].title);
-    await expect.poll(() => peekCapture(page)).toContain('sTest\r');
-    expect(await takeCapture(page)).toBe('sTest\r\f');
-    // 板跳落地：原生列表進了 #mainContainer（鏡像），但被蓋著。
+    await expect.poll(() => peekCapture(page)).toContain('\x1b[D');
+    expect(await takeCapture(page)).toBe('\x1b[D\f');
+    // 回到列表：原生列表進了 #mainContainer（鏡像），但被蓋著。
     await startCapture(page);
     await drawList(page, 4);
     await expect.poll(() => page.evaluate(() => document.getElementById('mainContainer').innerText)).toContain('編號');
@@ -307,6 +307,21 @@ test.describe('讀完接著讀下一篇', () => {
     await expect(page.locator('#mainContainer')).toContainText(ENTRIES[5].title);
     // 新文章也讀到文末了：卡片換成再下一篇。
     await expect(card(page)).toContainText(ENTRIES[6].title);
+  });
+
+  test('退回去的不是這個板的完整列表 ⇒ 停在那裡、拿掉遮罩、有錯誤提示，不再送鍵', async ({ page }) => {
+    await boot(page);
+    await openFromList(page, 4);
+    await expect(card(page)).toBeVisible();
+    await startCapture(page);
+    await card(page).click();
+    await expect.poll(() => peekCapture(page)).toContain('\x1b[D');
+    await drawList(page, 4, { sub: true });
+    await expect(page.locator('#nextArticleVeil')).toBeHidden();
+    await expect(page.locator('body')).toContainText('回到文章列表失敗');
+    await expect(page.locator('#mainContainer')).toContainText('系列');
+    // 只有逾時探路的重畫（\f），沒有編號、⏎、第二個 ←。
+    expect((await takeCapture(page)).replace(/\f/g, '')).toBe('\x1b[D');
   });
 
   test('桌機：讀到文末停住後再往下捲過門檻 ⇒ 開下一篇；只捲一格不開', async ({ page }) => {
@@ -326,14 +341,14 @@ test.describe('讀完接著讀下一篇', () => {
     expect(await peekCapture(page)).toBe('');
     // 一口氣捲過門檻（WHEEL_THRESHOLD_PX 480）。
     for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 100);
-    await expect.poll(() => peekCapture(page)).toContain('sTest\r');
-    expect(await takeCapture(page)).toBe('sTest\r\f');
+    await expect.poll(() => peekCapture(page)).toContain('\x1b[D');
+    expect(await takeCapture(page)).toBe('\x1b[D\f');
     await expect(page.locator('#nextArticleVeil')).toBeVisible();
   });
 
   // P28：列表上同主題的下一篇（不是緊接的下一篇）⇒ 卡片下面多一顆「同主題下一篇」，真滑鼠點它
-  // 走同一條 startNum（第一步 s<板>⏎），不變成點終端機、不搶焦點。
-  test('同主題下一篇：卡片下面多一顆按鈕，點它走 s<板>⏎', async ({ page }) => {
+  // 走同一條 startListNum（第一步 ←），不變成點終端機、不搶焦點。
+  test('同主題下一篇：卡片下面多一顆按鈕，點它走 ← 回列表', async ({ page }) => {
     const entries = ENTRIES.map((e, i) => (i === 8 ? Object.assign({}, e, { title: 'Re: ' + ENTRIES[4].title }) : e));
     await boot(page, { useMouseBrowsing: true, mouseLeftClick: true });
     await drawList(page, 4, { entries });
@@ -349,8 +364,8 @@ test.describe('讀完接著讀下一篇', () => {
     expect(box.top).toBeGreaterThanOrEqual(cardBox.top + cardBox.height);
     await startCapture(page);
     await btn.click();
-    await expect.poll(() => peekCapture(page)).toContain('sTest\r');
-    expect(await takeCapture(page)).toBe('sTest\r\f');
+    await expect.poll(() => peekCapture(page)).toContain('\x1b[D');
+    expect(await takeCapture(page)).toBe('\x1b[D\f');
     await expect(btn).toHaveAttribute('data-pending', '');
     await expect(page.locator('#t')).toBeFocused();
   });
