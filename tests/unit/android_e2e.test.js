@@ -496,6 +496,9 @@ describe("test.yml：test-e2e-android-shard job", () => {
     expect(step).toContain("if: steps.sysimg.outputs.cache-hit != 'true'");
     expect(step).toContain(`--install '${androidEnv.SYSTEM_IMAGE}'`);
     expect(step).toMatch(/test -f .*package\.xml/);
+    // 映像目錄是 tmpfs 掛載點時 sdkmanager 換不掉它。
+    expect(step.indexOf("sudo umount")).toBeGreaterThan(-1);
+    expect(step.indexOf("--install")).toBeGreaterThan(step.indexOf("sudo umount"));
   });
   // 背景裝的模擬器：開機前一定要等完；sdkmanager 的錯誤訊息要進 log（ci-status 靠它認「下載到壞檔」）。
   test("背景裝的模擬器在開機前等完：驗 exit code 與執行檔，stderr 印出來", () => {

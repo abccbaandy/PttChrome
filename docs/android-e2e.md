@@ -108,8 +108,8 @@ API 35 google_apis（Chrome 124，GPU 不當）試過、**棄用**：
 
 ## CI（`test.yml` job `test-e2e-android-shard`）
 
-拆四片、各開一台模擬器。這個 job 是整輪 CI 的牆鐘，每片約 4 分：固定成本約 2 分（系統映像還原 20～38s、
-開機 33～45s、等系統穩定 20～30s），其餘是測試本身。開機後提早開跑省不到什麼：等系統穩定那段會跟著變長，因為等的是 Android 自己忙完。
+拆四片、各開一台模擬器。這個 job 是整輪 CI 的牆鐘，每片約 4 分：固定成本約 2 分（系統映像還原 14～30s、
+開機 25～40s、等系統穩定 20～35s），其餘是測試本身。開機後提早開跑省不到什麼：等系統穩定那段會跟著變長，因為等的是 Android 自己忙完。
 - **分片照時間、不照檔案**（`scripts/android-shards.mjs`）：一條從 9 秒到一分多都有，照檔案或條數切會有一片特別久，而 CI 等的是最慢那片。
   要跑哪些由 `playwright --list` 決定，表只給秒數 ⇒ 新測試沒填也不會漏跑，只是不平均；最慢與最快的片差超過一分鐘就更新表。
 - **debug APK 快取**：key＝`android/**` 的雜湊，沒動就不裝 JDK、不跑 gradle；不准加 `restore-keys`（會裝到舊 APK、測舊 code 還是綠的）。
@@ -124,6 +124,8 @@ required check 綁的是收斂 job `test-e2e-android`（always()，同 `test-e2e
 ubuntu-latest＋KVM，開機、關機都由 `run-android-e2e.mjs --headless` 做（API 34 google_apis x86_64、`pixel_6`、2 核、參數見 `emulatorArgs`）。
 不用現成的 emulator-runner action：它把裝 SDK（~22s）→ 開機 → 測試排成一條，這裡能重疊的都重疊——
 - 模擬器本體在背景裝（`Install Android emulator (background)`，跟映像還原同時跑），系統映像 cache 沒中才另外下載；
+- 系統映像（解開 4.2 GB）放在記憶體（tmpfs，`Keep the system image in RAM`）：多數 runner 卡在磁碟寫入，放磁碟時背景裝的東西會把還原拖慢，
+  重疊省下來的時間被吃回去。跑測試時可用記憶體最低約 5.4 GB（原本約 10 GB）；cache 沒中要先卸載，sdkmanager 要自己換掉那個目錄；
 - 等開機的同時跑 `playwright install android` 與分片用的 `playwright test --list`。
 模擬器的輸出寫進 `ci-diagnostics/emulator.log`；沒開成機或測試沒全綠時尾段直接印在 log，途中程序結束也會印一行時間與 exit code。
 flaky-hunt 的 android-repeat 走同一條路（裝模擬器與映像的 step 逐字相同，守護 `ci_resource_monitor.test.js`）。
