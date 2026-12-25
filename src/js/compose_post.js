@@ -320,6 +320,7 @@ ComposePost.prototype = {
   // 已經發出去了：收掉「請按任意鍵繼續」回到列表。這一步失敗也不影響結果。
   _posted: function() {
     const run = this._run;
+    run.posted = true;
     const end = () => this._run === run && this._end({ ok: true });
     this._core.commandQueue.enqueue({
       kind: 'compose-post',
@@ -367,7 +368,9 @@ ComposePost.prototype = {
 
   // 斷線（features.js 的 onClose）：佇列會通知在飛的那一步，這裡只收沒有步驟在飛的情況。
   onDisconnect: function() {
-    if (this._run) this._fail(i18n('compose_failDisconnected'));
+    if (!this._run) return;
+    if (this._run.posted) this._end({ ok: true });
+    else this._fail(i18n('compose_failDisconnected'));
   }
 };
 

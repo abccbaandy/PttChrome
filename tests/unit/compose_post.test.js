@@ -385,6 +385,15 @@ test('存檔的鍵送出之後沒回音或斷線 ⇒ 說不確定；之前斷線
   expect(r.result()).toMatchObject({ unsure: false, message: i18n('compose_failDisconnected') });
 });
 
+test('PTT 已經說「順利貼出佈告」之後才斷線 ⇒ 還是發出去了，不說不確定', () => {
+  const { run, core, post } = setup(fakePtt({ on: { posted: () => null } }));
+  const r = run();
+  expect(r.onEnd).not.toHaveBeenCalled();
+  core.connected = false;
+  post.onDisconnect();
+  expect(r.result()).toEqual({ ok: true });
+});
+
 test('文章列表裡剛好有「順利貼出佈告」的標題，不算發文成功', () => {
   const rowTexts = Array.from({ length: 24 }, () => '');
   rowTexts[5] = '   123 + 12/24 someone   □ 順利貼出佈告是什麼意思';
