@@ -3,7 +3,6 @@
 // PTT 把「進看板」記進帳號的動作，換一篇只可以多一次「開文章」⇒ 數的是真的送上線路的位元組。
 // offline spec 的列表是測試餵的；這裡守的是真的 mbbsd 按 ← 之後停在哪、列表有沒有重讀、開的是哪一篇。
 const { execFileSync } = require('node:child_process');
-const fs = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { autoLoginBoot, gotoBoard, pressAndSettle, readScreen, attachConsole } = require('../helpers/ptt');
@@ -38,12 +37,9 @@ async function expectReading(page, n) {
   await expect(page.locator('#nextArticleVeil:visible')).toHaveCount(0);
 }
 
-// 種子之後才有人發的文章：同一支 upstream 工具。
-function postOneMore(n) {
-  const file = path.join(SITE, `next.${n}`);
-  fs.writeFileSync(file, `next-read body ${n}\n\n--\n`);
-  execFileSync(path.join(SITE, 'bin/post'), [BOARD, `[test] post ${n}`, 'e2ebob', file], { cwd: SITE, timeout: 30000 });
-}
+// 讀到一半有人發了第 6 篇（內文檔 start.sh 先寫好了）：同一支 upstream 工具。
+const postSixth = () =>
+  execFileSync(path.join(SITE, 'bin/post'), [BOARD, '[test] post 6', 'e2ebob', 'next.6'], { cwd: SITE, timeout: 30000 });
 
 test('連讀下一篇：每一篇只送 ←、編號、⏎，不重新進看板；開的是對的那篇，讀過的變已讀', async ({ page }) => {
   test.setTimeout(120000);
@@ -63,7 +59,7 @@ test('連讀下一篇：每一篇只送 ←、編號、⏎，不重新進看板�
     const started = Date.now();
     for (let n = 2; n <= 6; n++) {
       // 讀到一半有人發了新文章：回列表時 PTT 重讀，第 5 篇的下一篇就是它。
-      if (n === 5) postOneMore(6);
+      if (n === 5) postSixth();
       sent = '';
       await card(page).click();
       await expectReading(page, n);
