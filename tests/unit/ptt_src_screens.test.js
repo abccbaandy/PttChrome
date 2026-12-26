@@ -2417,8 +2417,8 @@ describe("upstream pttbbs 產的文章 prompt 開著時，AID 跳文不出發", 
     expect(hints).toEqual([PROMPT_PENDING_HINT]);
   });
 
-  // 其他從 UI 出發的 AID 序列：F9／「← 返回」（back）、雙欄閱讀左欄（startNum）、讀完接著讀
-  // （startListNum、搜尋結果 startSubNum）、agent 的開板／置底文（startBoard／startPinned）。
+  // 其他從 UI 出發的 AID 序列：F9／「← 返回」（back）、雙欄閱讀左欄與讀完接著讀（startListNum，
+  // 身後不確定時 startNum；搜尋結果 startSubNum）、agent 的開板／置底文（startBoard／startPinned）。
   const ENTRIES = [
     ["back", (nav) => nav.back()],
     ["startNum", (nav) => nav.startNum("Test", 3, null, () => true)],

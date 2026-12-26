@@ -1,6 +1,6 @@
 // 寬螢幕雙欄閱讀（src/js/split_reader.js、docs/split-reader.md）：從文章列表進文章 ⇒ 終端機
-// 左邊的空白列出剛才那份列表、標出正在讀的那篇；點另一篇走 aid_navigation.startNum（第一步
-// 文章內 s<板>⏎）；滾輪捲左欄不翻文章；放不下、pref 關就不出現。
+// 左邊的空白列出剛才那份列表、標出正在讀的那篇；點另一篇走 aid_navigation.startListNum（第一步
+// 文章內 ← 回列表，不重新進看板）；滾輪捲左欄不翻文章；放不下、pref 關就不出現。
 // 只有真瀏覽器驗得出來：左欄真的落在終端機左邊的空白（不蓋字）、點左欄不搶 #t 焦點也不
 // 變成點終端機、滾輪被左欄吃下而不是變成文章翻頁。畫面照 pttbbs 版面手寫（列表＝
 // bbs.c#readdoent，文章＝pmore 標頭＋狀態列），同 long_push.offline.spec.js。
@@ -120,15 +120,15 @@ test.describe('寬螢幕雙欄閱讀', () => {
     await expect(pane(page)).toHaveCount(0);
   });
 
-  test('點另一篇 ⇒ 走 s<板>⏎（startNum 的第一步），不變成點終端機、不搶焦點', async ({ page }) => {
+  test('點另一篇 ⇒ 走 ← 回列表（startListNum 的第一步），不重新進看板；不變成點終端機、不搶焦點', async ({ page }) => {
     await boot(page, WIDE, { useMouseBrowsing: true, mouseLeftClick: true });
     await openFromList(page, 4);
     await expect(pane(page)).toBeVisible();
     await startCapture(page);
     await page.locator('[data-split-num="110"]').click();
-    await expect.poll(() => peekCapture(page)).toContain('sTest\r');
-    // 只有板跳那一步（＋CommandQueue 的 fullRepaint \f）：沒有滑鼠瀏覽在終端機上送的 ←／Enter。
-    expect(await takeCapture(page)).toBe('sTest\r\f');
+    await expect.poll(() => peekCapture(page)).toContain('\x1b[D');
+    // 只有一個 ←（＋CommandQueue 的 fullRepaint \f）：沒有滑鼠瀏覽在終端機上另外送的 ←／Enter。
+    expect(await takeCapture(page)).toBe('\x1b[D\f');
     await expect(page.locator('[data-split-num="110"]')).toHaveAttribute('data-pending', '');
     await expect(page.locator('#t')).toBeFocused();
   });

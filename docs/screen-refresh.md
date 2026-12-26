@@ -19,13 +19,13 @@
 |---|---|---|
 | 文章列表 | `s` → 等 CompleteBoard prompt → `<本板>⏎` | `bbs.c#do_select` → `enter_board` → 回 `NEWDIRECT` ⇒ `read_apply_mode` reload；`read_exec_noitem` 先存 `crs_ln/top_ln`，`getkeep(currdirect)` 還原 ⇒ 游標原地；這條**不經 `Read()`** ⇒ 不出進板畫面（upstream adc87d0 起改成關掉列表、`Read()` 重新進**同一板**：`bnote_lastbid` 相同 ⇒ 一樣不出進板畫面，游標由同一份 `getkeep` 還原） |
 | 看板列表 | `/` → 等「請輸入看板中文關鍵字」→ `⏎` | `board.c#board_cmd_search_keyword`：`getdata_buf` 以原關鍵字為預設值，⏎ 原樣送出 ⇒ `brdnum = -1; reload` ⇒ 未讀旗標與人氣重算；`ctx->curr` 保留（newflag 模式下 loader 會跳到第一個未讀，與原生一致） |
-| 文章 | `aid_navigation.refresh()`：（免費網址列或 `Q` 取 AID）→ `s<本板>⏎` → `#<AID>⏎` → `⏎` | 與 AID 跳文同一條、每步依畫面內容驗證的序列；落地後還原閱讀位置（見下） |
+| 文章 | `aid_navigation.refresh()`：（免費網址列或 `Q` 取 AID）→ `#<AID>⏎` → `⏎` | 文章內的 `#`：pager 收掉後直接在身後的列表上找（`bbs.c#read_post` → `RET_READ_AID` → `read.c#read_select_by_aid`），**不重新進看板**（進看板會被記成使用者的動作，見 `docs/next-article.md`）。落地要是同板的完整列表才 `⏎`；身後是搜尋結果（`#` 被拒）或別的板（ALLPOST）⇒ 補 `s<本板>⏎` 再找一次。落地後還原閱讀位置（見下） |
 | 首頁儀表板（主功能表上的面板畫著） | `home_dashboard.fetchFavorites`：`Ctrl+Z f` → 讀頁 →（跳號翻頁）→ 回游標 → `q` | 面板本來就靠這條抓我的最愛；面板的「更新」鈕也改走這個入口（同一道冷卻），見 `docs/home-dashboard.md` |
 | 文章（從搜尋結果／文摘開的） | 列表好讀記錄的身後列表 `mode:'select'` ⇒ `←`（pager FULLUPDATE，游標不動）→ `⏎`；`Q` 把我們丟回子列表（標題列 `系列《`／`文摘《`）⇒ 關框＋`⏎` | 子列表裡 `#` 被拒、`s<板>` 回來仍是子列表（協定 §8.1）；這兩條保住身後的搜尋結果。都不中時走上一列，`#` 前先 ← 離開子列表 |
 
 **為什麼文章不用 `←→`（舊版 live 文小幫手的做法）**：← 回列表後游標停在原本的 `crs_ln`，但列表
 重讀之後同一個序號可能已經是別篇——置底文在有新文時整排往後挪一號、上方有文被刪時所有
-序號往前縮——→ 會**靜默開錯篇**。AID 是唯一跨重讀不變的身分（`docs/deep-link.md`、`nav_history.js`）。
+序號往前縮——→ 會**靜默開錯篇**。AID 是唯一跨重讀不變的身分（`docs/deep-link.md`、`nav_history.js`）。所以搜尋文章代碼那一次省不掉。
 
 本篇沒有 AID（極舊文章）時：`Q` 的資訊框已經把我們丟回列表、且那個 `FULLUPDATE` 本身就 reload
 了列表 ⇒ 關框＋⏎ 重開游標下那篇（`reopenAfterPostInfo`），提示「依列表位置重開」講明。
@@ -71,7 +71,7 @@
 ## 頻率限制
 
 **同一篇連續開 10 次後 PTT 會先問要不要進實況**（upstream f1a32e2，`more.c#live_check_repeat`；真 PTT 是否上線未知）：
-重新整理本篇（AID 重開）每次都算一次開文 ⇒ 第 11 次的 ⏎ 換來底列「要直接進入實況模式看新推文嗎？ [Y/n]: 」。
+次數只算用 `←` 離開的（`livepost.c#live_check_repeat`）；`#`、`Q`、`s` 離開會歸零（`live_reset_repeat`），所以重新整理本篇（AID 重開）自己不會累積，只有從搜尋結果重開（`←⏎`）會 ⇒ 第 11 次的 ⏎ 換來底列「要直接進入實況模式看新推文嗎？ [Y/n]: 」。
 開文那一步認出底列輸入欄就停手（`open_prompt.js`），停在原生畫面提示使用者自己回答，不替他答（預設 Y）。
 
 pttbbs 開源碼查無「同文章／同看板讀取頻率」限制（2026-10-13 master，以 Big5 搜「太快」「頻繁」「稍後再」

@@ -13,7 +13,7 @@
 //   看板列表：/⏎（空白／原關鍵字）⇒ board.c#board_cmd_search_keyword：brdnum=-1 ＋ reload
 //             ⇒ 未讀旗標（check_newpost 只在載入時算）與人氣一起重算，ctx->curr 保留。
 //             熱門看板不收 /（vmsg「熱門看板模式下不支援…」）⇒ 第二步的 ⏎ 正好關掉訊息，明講不支援。
-//   文章：    aid_navigation.refresh()（取 AID → s<板>⏎ → #AID⏎ → ⏎，還原閱讀位置）。
+//   文章：    aid_navigation.refresh()（取 AID → 文章內 #AID⏎ → ⏎，不重新進看板；還原閱讀位置）。
 //   首頁儀表板（主功能表上的面板畫著時）：重抓我的最愛（home_dashboard.fetchFavorites：
 //             Ctrl+Z f → 讀頁 → q）。面板收起後的原生主功能表不接。
 // 認不出畫面 ⇒ 不接管（F5 交還瀏覽器、工具列不顯示按鈕）。

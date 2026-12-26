@@ -11,8 +11,8 @@
 //      下一筆（同原生）。
 //   2. **換文＝原生鍵**：文章內 ← 回身後的列表 → <編號>⏎ → 游標那列認得出才 ⏎
 //      （aid_navigation.startListNum；搜尋結果是 startSubNum，同一條路），不重新進看板。
-//      身後是不是這份列表不確定（_listBehind）⇒ 走 startNum（與雙欄閱讀同一條：s<板>⏎ →
-//      <編號>⏎ → ⏎）。每步依畫面驗證；落地後再比一次作者＋主題，不符就提示，人留在 PTT
+//      身後是不是這份列表不確定（split_reader.listIsBehind）⇒ 走 startNum（s<板>⏎ →
+//      <編號>⏎ → ⏎）；挑路的 openListedArticle 與雙欄閱讀共用。每步依畫面驗證；落地後再比一次作者＋主題，不符就提示，人留在 PTT
 //      給的畫面。
 //   3. **不寫 #mainContainer**：卡片是 `.main`（好讀的捲動容器）裡、#screenRoot 後面的獨立
 //      節點，跟著文末一起捲；核心渲染鏈不知道它存在。換文途中蓋住原生鏡像的遮罩
@@ -31,7 +31,9 @@ import {
   sameAuthor,
   cursorHintFresh,
   sameListEntry,
-  snapshotCursorVerify
+  snapshotCursorVerify,
+  noteListLeft,
+  openListedArticle
 } from './split_reader';
 import { subjectKey, subjectMatches } from './long_push_anchor';
 import { hiddenReason, listFilterOf } from './list_row_filter';
@@ -43,7 +45,7 @@ import { i18n } from './i18n';
 import { commentBarHeight } from './comment_bar';
 import { measureContentEdge, stackFloorOf } from './bottom_stack';
 import { CHUNK_CLASS } from '../render/screen_chunk';
-import { screenOf, PAGE_STATE } from './screen_model';
+import { screenOf } from './screen_model';
 import { easyArticleReadToEnd } from './toolbar_end_to_top';
 import { parseOwnArticleUrlLine } from './aid_parse';
 
@@ -230,7 +232,7 @@ export function NextArticle(core) {
   this._core = core;
   this._snapshot = null; // { board, entries }：完整列表
   this._subSnapshot = null; // { board, entries }：搜尋結果／文摘（mergeSubSnapshot）
-  // { board, mode, cursorNum, articleKey, left }（articleKey 見 split_reader.cursorHintFresh；left 見 _listBehind）
+  // { board, mode, cursorNum, articleKey, left }（articleKey 見 split_reader.cursorHintFresh；left 見 split_reader.noteListLeft）
   this._lastList = null;
   this._nav = null; // { entry, timer, seen }：seen＝換文途中列表上游標停在 entry.num 的那一列
   this._pickMode = null; // 卡片上那篇取自哪份快照：'plain' | 'select'
@@ -341,6 +343,8 @@ NextArticle.prototype = {
     this._maybeReleaseVeil();
     this._scheduleLayout();
     if (!enabled()) {
+      // 關著的時候沒在看畫面，之後不能再說身後是那份列表。
+      if (this._lastList) this._lastList.left = true;
       this._hide();
       return;
     }
@@ -369,11 +373,7 @@ NextArticle.prototype = {
       this._hide();
       return;
     }
-    // 看到選單、看板列表、精華區…＝已經離開那份列表（_listBehind）。pageState 2 會黏到下一張畫面
-    // 認出來為止（開文時只畫了一半的文章），所以要標題列真的是別的「【…】」才算。
-    const ps = screenOf(buf).pageState;
-    if (this._lastList && (ps === PAGE_STATE.MENU || (ps === PAGE_STATE.LIST && /^【/.test(row0) && !isArticleListTitleRow(row0))))
-      this._lastList.left = true;
+    noteListLeft(this._lastList, screenOf(buf).pageState, row0);
     const view = core.view || {};
     let board = view._articleBoard;
     const article = { board: board, author: view._articleAuthor, title: view._articleTitle };
@@ -418,16 +418,6 @@ NextArticle.prototype = {
       return;
     }
     this._set({ visible: true, entry: entry, end: null, pending: false, threadNext: threadNext, threadPrev: threadPrev });
-  },
-
-  // 這篇文章的身後是不是 board 的完整列表（按 ← 就回得去）。三個根據都要有：
-  //   - 上一次看到的列表是同一板的完整列表，之後沒看到別的地方（選單、看板列表、精華區）；
-  //     在文章裡換篇（空白、[ ]、#AID）都留在同一份列表（read.c#read_exec_item）；
-  //   - 這張文章是從看板的列表開的（aid_navigation.canBackToList）。
-  // 少一個就是不確定 ⇒ 重新進一次看板（startNum）。
-  _listBehind: function(board) {
-    const list = this._lastList;
-    return !!(list && list.mode === 'plain' && !list.left && sameBoard(list.board, board) && this._core.aidNavigation.canBackToList());
   },
 
   // target：要開的那篇（同主題按鈕傳 threadNext／threadPrev）；不給＝卡片上的下一篇。
@@ -497,10 +487,9 @@ NextArticle.prototype = {
       if (self._nav && self._nav.entry === entry) self._nav.seen = row;
       return true;
     };
-    let started;
-    if (sub) started = nav.startSubNum(board, entry.num, verify, done);
-    else if (this._listBehind(board)) started = nav.startListNum(board, entry.num, verify, done);
-    else started = nav.startNum(board, entry.num, done, verify);
+    const started = sub
+      ? nav.startSubNum(board, entry.num, verify, done)
+      : openListedArticle(nav, this._lastList, board, entry.num, verify, done);
     if (!started) {
       clearTimeout(this._nav.timer);
       this._nav = null;

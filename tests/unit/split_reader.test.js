@@ -1,5 +1,6 @@
 // 寬螢幕雙欄閱讀（src/js/split_reader.js、docs/split-reader.md）：文章列表一頁怎麼讀進快照、
-// 正在讀的是清單上哪一篇、左欄什麼時候出現（認不出 ⇒ 原生）、點一篇走 aid_navigation.startNum。
+// 正在讀的是清單上哪一篇、左欄什麼時候出現（認不出 ⇒ 原生）、點一篇走 ← 回列表
+// （aid_navigation.startListNum），身後不確定才重新進看板（startNum）。
 // 列表列照 bbs.c#readdoent 的欄位手寫（同 long_push_anchor.test.js 的 listRow）。
 const prefOverride = vi.hoisted(() => ({}));
 vi.mock("../../src/js/pref_storage", async (importOriginal) => {
@@ -25,6 +26,8 @@ import {
 import { RESTORE_TABLE, recordFor } from "../../src/js/reading_record";
 import { HINT_ERROR } from "../../src/js/status_hint";
 import { Event, setListenerErrorPolicy } from "../../src/js/event";
+import { AidNavigation } from "../../src/js/aid_navigation";
+import { CommandQueue } from "../../src/js/command_queue";
 import { wireFakeSessions } from "./helpers/session_wire";
 
 const ROWS = 24;
@@ -220,6 +223,7 @@ function makeCore({ side = 600, mobile = false, isolate = false } = {}) {
   const listeners = {};
   const hints = [];
   const starts = [];
+  const boardStarts = [];
   let queueIdle = true;
   const core = {
     mobile,
@@ -246,8 +250,14 @@ function makeCore({ side = 600, mobile = false, isolate = false } = {}) {
     },
     aidNavigation: {
       active: false,
-      startNum(board, num, onEnd, verify) {
+      canBackToList: () => true,
+      startListNum(board, num, verify, onEnd) {
         starts.push({ board, num, onEnd, verify });
+        return true;
+      },
+      // 重新進看板的那條路（身後不確定是這份列表）。
+      startNum(board, num, onEnd, verify) {
+        boardStarts.push({ board, num, onEnd, verify });
         return true;
       },
     },
@@ -277,6 +287,7 @@ function makeCore({ side = 600, mobile = false, isolate = false } = {}) {
     split,
     hints,
     starts,
+    boardStarts,
     show,
     read,
     busyQueue: (v) => (queueIdle = !v),
@@ -387,11 +398,12 @@ describe("SplitReader：何時出現", () => {
 });
 
 describe("SplitReader：點一篇換過去", () => {
-  test("走 startNum(板, 編號)；成功 ⇒ 標成目前這篇、拿掉未讀", () => {
-    const { split, show, read, starts } = makeCore();
+  test("走 startListNum(板, 編號)；成功 ⇒ 標成目前這篇、拿掉未讀", () => {
+    const { split, show, read, starts, boardStarts } = makeCore();
     show(PAGE());
     read("C_Chat", "carol", "[閒聊] 第三篇");
     expect(split.openNum(101)).toBe(true);
+    expect(boardStarts).toEqual([]);
     expect(starts).toEqual([expect.objectContaining({ board: "C_Chat", num: 101 })]);
     expect(split.state.pendingNum).toBe(101);
     // 途中經過列表：左欄留著。
@@ -481,9 +493,9 @@ describe("SplitReader：點一篇換過去", () => {
     expect(t.starts).toHaveLength(0);
     expect(t.hints.some((h) => h.level === HINT_ERROR)).toBe(true);
   });
-  test("startNum 拒絕（忙）⇒ 不留開啟中", () => {
+  test("startListNum 拒絕（忙）⇒ 不留開啟中", () => {
     const t = makeCore();
-    t.core.aidNavigation.startNum = () => false;
+    t.core.aidNavigation.startListNum = () => false;
     t.show(PAGE());
     t.read("C_Chat", "carol", "[閒聊] 第三篇");
     expect(t.split.openNum(101)).toBe(false);
@@ -501,6 +513,134 @@ describe("SplitReader：點一篇換過去", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+// PTT 把進看板記成使用者的動作 ⇒ 身後確定是這份列表就只按 ←；少一個根據就照舊重新進看板，
+// 兩條路都帶同一個 verify。
+describe("SplitReader：身後是不是這份列表", () => {
+  const frame = (row0, pageState) => {
+    const rowTexts = Array.from({ length: ROWS }, () => "");
+    rowTexts[0] = row0;
+    return { rowTexts, pageState };
+  };
+  const MENU = () => frame("【主功能表】", 1);
+  const BOARD_LIST = () => frame("【看板列表】                  批踢踢實業坊", 2);
+  const HALF_ARTICLE = () => frame(" 作者  carol (c)", 2);
+  const openAfter = (t, frames) => {
+    t.show(PAGE());
+    frames.forEach((f) => t.show(f));
+    t.read("C_Chat", "carol", "[閒聊] 第三篇");
+    return t.split.openNum(102);
+  };
+  const expectReenter = (t) => {
+    expect(t.starts).toEqual([]);
+    expect(t.boardStarts).toEqual([expect.objectContaining({ board: "C_Chat", num: 102 })]);
+    const { verify } = t.boardStarts[0];
+    expect(verify(listRow(102, "bob", "[問題] 第二篇", { cursor: true }))).toBe(true);
+    expect(verify(listRow(102, "eve", "[問題] 第二篇", { cursor: true }))).toBe(false);
+  };
+
+  test.each([
+    ["選單", MENU],
+    ["看板列表", BOARD_LIST],
+  ])("看過列表之後到過%s ⇒ 重新進看板", (_, f) => {
+    const t = makeCore();
+    expect(openAfter(t, [f()])).toBe(true);
+    expectReenter(t);
+  });
+  test("到過選單又看到這個板的列表、開文途中只畫了一半的文章 ⇒ 仍然只按 ←", () => {
+    const t = makeCore();
+    expect(openAfter(t, [MENU(), PAGE(), HALF_ARTICLE()])).toBe(true);
+    expect(t.starts).toHaveLength(1);
+    expect(t.boardStarts).toEqual([]);
+  });
+  test("看不出是從列表開的文章（canBackToList false）⇒ 重新進看板", () => {
+    const t = makeCore();
+    t.core.aidNavigation.canBackToList = () => false;
+    expect(openAfter(t, [])).toBe(true);
+    expectReenter(t);
+  });
+  test("看過列表之後功能關掉過（沒在看畫面）⇒ 重新進看板", () => {
+    const t = makeCore();
+    t.show(PAGE());
+    prefOverride.enableSplitReading = false;
+    try {
+      t.show(MENU());
+    } finally {
+      delete prefOverride.enableSplitReading;
+    }
+    t.read("C_Chat", "carol", "[閒聊] 第三篇");
+    expect(t.split.openNum(102)).toBe(true);
+    expectReenter(t);
+  });
+  test("連開兩篇 ⇒ 第二篇一樣只按 ←", () => {
+    const t = makeCore();
+    openAfter(t, []);
+    t.show(PAGE());
+    t.starts[0].onEnd({ ok: true });
+    t.read("C_Chat", "bob", "[問題] 第二篇");
+    expect(t.split.openNum(101)).toBe(true);
+    expect(t.starts.map((s) => s.num)).toEqual([102, 101]);
+    expect(t.boardStarts).toEqual([]);
+  });
+});
+
+// 接真的 aid_navigation：← 回列表時 PTT 重讀 .DIR，左欄的快照可能已經舊了。
+describe("SplitReader：回到列表時列表變了", () => {
+  const rig = () => {
+    const t = makeCore();
+    const sent = [];
+    const queue = new CommandQueue({ send: (d) => sent.push(d) });
+    const buf = { rows: ROWS, cols: 80, pageState: 3, getRowText: (r) => t.core.buf.getRowText(r) };
+    t.core.easyReading = { _enterFunctionMode() {}, ensureEnabledOnArticle() {} };
+    t.core.aidNavigation = new AidNavigation(t.core, t.core.view, buf, queue);
+    const land = (screen, curY) => {
+      t.show(screen);
+      const cur = listPageOf(screen.rowTexts, curY);
+      queue.onSettle(
+        {},
+        { kind: "clean-list", boardName: "C_Chat", rows: ROWS, rowTexts: screen.rowTexts, curX: 0, curY, cursorRowNum: cur.cursorNum }
+      );
+    };
+    t.show(PAGE());
+    t.read("C_Chat", "carol", "[閒聊] 第三篇");
+    return { t, sent, land, queue };
+  };
+  const ROWS_NOW = {
+    same: [listRow(101, "alice", "[閒聊] 第一篇"), listRow(102, "bob", "[問題] 第二篇"), listRow(103, "carol", "[閒聊] 第三篇")],
+  };
+
+  test("有人發了新文章（接在最後，編號不動）⇒ 照開", () => {
+    const { t, sent, land, queue } = rig();
+    const now = listScreen([...ROWS_NOW.same, listRow(104, "dave", "[閒聊] 新的一篇"), listRow(105, "erin", "[閒聊] 更新的一篇")]);
+    expect(t.split.openNum(102)).toBe(true);
+    land(now, 5);
+    land(now, 4);
+    queue.onSettle({}, { kind: "article", rows: ROWS, rowTexts: [] });
+    expect(sent).toEqual(["\x1b[D\f", "102\r\f", "\r\f"]);
+    expect(t.split.state).toMatchObject({ currentNum: 102, pendingNum: null });
+  });
+
+  test("前面有文章被刪、編號整段移一格 ⇒ 不開，停在列表", () => {
+    const { t, sent, land } = rig();
+    const now = listScreen([listRow(101, "bob", "[問題] 第二篇"), listRow(102, "carol", "[閒聊] 第三篇")]);
+    expect(t.split.openNum(102)).toBe(true);
+    land(now, 4);
+    land(now, 4);
+    expect(sent).toEqual(["\x1b[D\f", "102\r\f"]);
+    expect(t.split.state.pendingNum).toBeNull();
+    expect(t.hints.at(-1).m).toContain("已不是原本那篇");
+  });
+
+  test("要開的那篇剛被刪 ⇒ 不開，停在列表", () => {
+    const { t, sent, land } = rig();
+    const now = listScreen([ROWS_NOW.same[0], DELETED_ROW(102), ROWS_NOW.same[2]]);
+    expect(t.split.openNum(102)).toBe(true);
+    land(now, 5);
+    land(now, 4);
+    expect(sent).toEqual(["\x1b[D\f", "102\r\f"]);
+    expect(t.split.state.pendingNum).toBeNull();
   });
 });
 

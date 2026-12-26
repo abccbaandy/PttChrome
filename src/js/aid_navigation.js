@@ -233,6 +233,24 @@ export function aidSearchLanded(facts) {
   return isPinnedListRow(rowTexts[facts.curY] || '');
 }
 
+// 重新整理從文章內直接送 `#<aid>⏎`（_enqueueAidSearch 的 fromPager）：落地要是同板的完整列表，才可以
+// 接著 ⏎（不是 ⇒ 重新進一次看板再找）。板名被省略時同 landedOnBoard：沒得比就接受。
+export function aidLandedOnBoard(facts, boardLower) {
+  const rowTexts = facts.rowTexts || [];
+  if (isSubListTitle(rowTexts[0]) || isSubListFooter(rowTexts[facts.rows - 1] || '')) return false;
+  const name = boardNameFromKey(facts.boardName);
+  return name == null || name.toLowerCase() === boardLower;
+}
+
+// 身後是搜尋結果時 # 被拒：「此狀態下無法使用搜尋文章代碼(AID)功能」＋按任意鍵（read.c#select_by_aid）。
+export function aidSearchRefused(facts) {
+  const rowTexts = facts.rowTexts || [];
+  return (
+    PRESS_ANY_KEY_RE.test(rowTexts[facts.rows - 1] || '') &&
+    (rowTexts[facts.rows - 2] || '').indexOf('此狀態下無法使用') >= 0
+  );
+}
+
 // 文章已經開在畫面上。底列是狀態列就算，分類器猶豫（短文）也算。
 //
 // `#<aid>⏎` 也可能直接落在這裡：看板與置底都沒有、但收在文摘裡時，read.c#select_by_aid 用同一個
@@ -844,19 +862,25 @@ AidNavigation.prototype = {
     return this._startBehind('select', board, num, verify, onEnd, '開啟搜尋結果第 ' + num + ' 篇…');
   },
 
-  // 同一條路，身後是完整列表（next_article）：文章內 ← 回到這個板的列表，不送 s<板> ⇒ PTT 只多記
+  // 同一條路，身後是完整列表（next_article、雙欄閱讀）：文章內 ← 回到這個板的列表，不送 s<板> ⇒ PTT 只多記
   // 一次「開文章」。s<板>⏎ 就算換到同一個板，也是關掉列表再重進一次（bbs.c#ReadBoard 的
   // read_next → enter_board），每次都記一次「進看板」（activity_nav_track）。
   // ← 是 pager 結束回 FULLUPDATE：列表留在原來的模式、游標不動，篇數與每一列從 .DIR 重讀。
-  // 呼叫端要先確定身後就是這個板的完整列表（canBackToList＋自己看過的列表），不確定就走 startNum。
+  // 呼叫端要先確定身後就是這個板的完整列表（split_reader.listIsBehind），不確定就走 startNum。
   startListNum: function(board, num, verify, onEnd) {
     return this._startBehind('plain', board, num, verify, onEnd, '開啟 ' + board + ' 第 ' + num + ' 篇…');
   },
 
   // 這張文章畫面按 ← 會回到看板的文章列表嗎：footer 證明是 READING，也不是精華區開的。
   // 讀看板文章只有文章列表一個入口（bbs.c#read_post 只掛在 i_read(READING) 的指令表）。
+  // 上千行的長文，行號把 footer 的「(y)回應」擠掉（'unknown'）：底列還是 pager 狀態列就算。是不是看板
+  // 文章由呼叫端自己看過的列表證明；萬一不是，送出去的也只有一個 ←（startNum 遇到這種 footer 走
+  // 逃生前導，第一鍵一樣是 ←），落地不是那份列表就停手。
   canBackToList: function() {
-    return this._pagerContext() === 'reading';
+    const context = this._pagerContext();
+    if (context !== 'unknown') return context === 'reading';
+    const buf = this._termBuf;
+    return !!parseStatusRow(buf.getRowText(buf.rows - 1, 0, buf.cols));
   },
 
   _startBehind: function(behind, board, num, verify, onEnd, hint) {
@@ -961,8 +985,11 @@ AidNavigation.prototype = {
   // 「看新推文」只能重開。**不用 ←→**（live 文小幫手的做法）：← 回列表後游標停在
   // 原本的 crs_ln，但列表重讀之後那個序號可能已經是別篇（置底文在新文進來時整排
   // 往後挪、上方有文被刪…），→ 會靜默開錯篇。改走跳文同一條路：
-  //   (Q／免費網址列取 AID) → s<本板>⏎（文章內的 s，more.c → Select()，列表 NEWDIRECT
-  //   重讀索引、不顯示進板畫面）→ #<AID>⏎ → ⏎，每一步依畫面內容驗證。
+  //   (Q／免費網址列取 AID) → #<AID>⏎ → ⏎，每一步依畫面內容驗證。文章內的 # 是 pager 收掉後在
+  //   身後的列表上直接找（bbs.c#read_post → RET_READ_AID → read.c#read_select_by_aid），不重新進
+  //   看板。身後不是這個板的完整列表（搜尋結果拒收 #、別的板）才補 s<本板>⏎ 再找一次。
+  // 也不用 ← 代替 #：除了上面的開錯篇，← 離開算「重新整理」，同一篇連開 10 次 PTT 會改問要不要
+  // 進實況（livepost.c#live_check_repeat）；# 與 s 是讀者的鍵，會把次數歸零（live_reset_repeat）。
   // 落地後還原閱讀位置：原本停在文末就黏回文末（新推文就在那裡），否則回到同一列。
   //
   // 回 true ＝序列已開始；false ＝這個畫面不能這樣重整（呼叫端給提示）。
@@ -1053,7 +1080,7 @@ AidNavigation.prototype = {
           run.target.board = info.board;
           run.boardLower = String(info.board).toLowerCase();
         }
-        self._enqueueBoardJump(run, false, meta.boxOpen);
+        self._enqueueAidSearch(run, { boxOpen: meta.boxOpen });
       },
       onFail: function(reason) {
         self._fail('取得文章代碼失敗（' + reason + '）');
@@ -2046,12 +2073,16 @@ AidNavigation.prototype = {
 
   // Step 2: # <aid> ⏎ — the in-board AID search. Landing judgement (including
   // the ★pinned case) lives in aidSearchLanded, shared with long_push_session.
-  _enqueueAidSearch: function(run) {
+  //
+  // fromPager（只有重新整理給）：從文章內（或 Q 的資訊框，boxOpen）直接送，還沒確認身後是哪份列表
+  // ⇒ 落地多驗一次板名與列表種類，不對就退回 `s<板>⏎` 那條路。
+  _enqueueAidSearch: function(run, fromPager) {
     const self = this;
+    const inArticle = !!fromPager && !fromPager.boxOpen;
     // 舊文摘的 G AID 原樣送 # 會跳過板上的原文、開到文摘副本 ⇒ 換回 M（aid_codec.toPostAid）。
     const aid = toPostAid(run.target.aid);
     this._queue.enqueue({
-      keys: '#' + aid + '\r',
+      keys: (fromPager && fromPager.boxOpen ? KEY_DISMISS : '') + '#' + aid + '\r',
       kind: 'aid-search',
       fullRepaint: true,
       // The queue is SHARED with list_session, whose cleanup / native-mirror
@@ -2066,7 +2097,11 @@ AidNavigation.prototype = {
       probeTimeoutMs: STEP_PROBE_WINDOW_MS,
       hardTimeoutMs: STEP_HARD_MS,
       expect: function(snapshot, facts) {
-        if (aidSearchLanded(facts)) return { digest: false };
+        if (aidSearchLanded(facts))
+          return { digest: false, reenter: !!fromPager && !aidLandedOnBoard(facts, run.boardLower) };
+        if (fromPager && aidSearchRefused(facts)) return { reenter: true, refused: true };
+        // 文章內出發：文章幀是還沒離開的原文（遲到的回應），繼續等。
+        if (inArticle) return false;
         // 看板上沒有、但文摘收了 ⇒ PTT 自己打開文摘裡的副本（articleOpened），不必再 ⏎。
         return articleOpened(facts) ? { digest: true, rowTexts: facts.rowTexts, rows: facts.rows } : false;
       },
@@ -2075,6 +2110,10 @@ AidNavigation.prototype = {
       // 限速中則報成跳文失敗；使用者看不到真正的原因）。
       bail: activityAlertBail,
       onDone: function(result) {
+        if (result.reenter) {
+          self._enqueueBoardJump(run, false, !!result.refused);
+          return;
+        }
         if (!result.digest) {
           if (run.target.listOnly) self._finishGoto(run);
           else self._enqueueOpen(run);
@@ -2098,6 +2137,11 @@ AidNavigation.prototype = {
       onFail: function(reason, facts, bailed) {
         if (reason === 'bail') {
           self._fail(activityAlertTitle(bailed), activityAlertHint(bailed));
+          return;
+        }
+        // 探路的整幀還是文章 ⇒ # 已經處理完、又停在文章：看板上沒有，PTT 開了文摘裡的副本。
+        if (inArticle && reason === 'miss' && articleOpened(facts)) {
+          this.onDone({ digest: true, rowTexts: facts.rowTexts, rows: facts.rows });
           return;
         }
         // Going back, a miss means the post is really gone (deleted) — a

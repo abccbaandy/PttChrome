@@ -1,4 +1,5 @@
-// 連自己架的 PTT（docs/ptt-test-site.md）：讀到文末點「下一篇」，連讀五篇（docs/next-article.md）。
+// 連自己架的 PTT（docs/ptt-test-site.md）：讀到文末點「下一篇」，連讀五篇（docs/next-article.md）；
+// 再用雙欄閱讀的左欄換一篇、按 F5 重讀同一篇（docs/split-reader.md、docs/screen-refresh.md）。
 //
 // PTT 把「進看板」記進帳號的動作，換一篇只可以多一次「開文章」⇒ 數的是真的送上線路的位元組。
 // offline spec 的列表是測試餵的；這裡守的是真的 mbbsd 按 ← 之後停在哪、列表有沒有重讀、開的是哪一篇。
@@ -41,13 +42,16 @@ async function expectReading(page, n) {
 const postSixth = () =>
   execFileSync(path.join(SITE, 'bin/post'), [BOARD, '[test] post 6', 'e2ebob', 'next.6'], { cwd: SITE, timeout: 30000 });
 
-test('連讀下一篇：每一篇只送 ←、編號、⏎，不重新進看板；開的是對的那篇，讀過的變已讀', async ({ page }) => {
+// 逾時探路與整頁重畫的 \f 不是動作（mbbsd/io.c 自己吃掉）。
+const keysOf = (sent) => sent.replace(/\f/g, '');
+
+test('連讀下一篇、左欄換一篇、重新整理：都不重新進看板；開的是對的那篇，讀過的變已讀', async ({ page }) => {
   test.setTimeout(120000);
   const logs = attachConsole(page);
   let sent = '';
   page.on('websocket', (ws) => ws.on('framesent', (f) => (sent += Buffer.from(f.payload).toString('latin1'))));
   try {
-    await autoLoginBoot(page, { prefs: { enableNextArticleCard: true } });
+    await autoLoginBoot(page, { prefs: { enableNextArticleCard: true, enableSplitReading: true } });
     await gotoBoard(page, BOARD);
     expect(await unreadMarks(page)).toEqual({ 1: true, 2: true, 3: true, 4: true, 5: true });
 
@@ -63,8 +67,7 @@ test('連讀下一篇：每一篇只送 ←、編號、⏎，不重新進看板�
       sent = '';
       await card(page).click();
       await expectReading(page, n);
-      // 逾時探路與整頁重畫的 \f 不是動作（mbbsd/io.c 自己吃掉）。
-      expect(sent.replace(/\f/g, ''), `換到第 ${n} 篇`).toBe(`\x1b[D${n}\r\r`);
+      expect(keysOf(sent), `換到第 ${n} 篇`).toBe(`\x1b[D${n}\r\r`);
     }
     console.log(`連讀五篇 ${Date.now() - started}ms`);
     await expect(card(page)).toHaveAttribute('data-end', 'last');
@@ -76,6 +79,27 @@ test('連讀下一篇：每一篇只送 ←、編號、⏎，不重新進看板�
     await expect
       .poll(() => unreadMarks(page))
       .toEqual({ 1: false, 2: false, 3: false, 4: false, 5: false, 6: false });
+
+    // 雙欄閱讀：視窗夠寬，左欄才放得下。第 2、3 篇作者與標題一樣，要靠鄰居分辨。
+    await page.setViewportSize({ width: 1920, height: 960 });
+    await pressAndSettle(page, 'Home');
+    await pressAndSettle(page, 'Enter');
+    await expectReading(page, 1);
+    await expect(page.locator('[data-split-num="1"]')).toHaveAttribute('data-current', '');
+    sent = '';
+    await page.locator('[data-split-num="3"]').click();
+    await expectReading(page, 3);
+    await expect(page.locator('[data-split-num="3"]')).toHaveAttribute('data-current', '');
+    expect(keysOf(sent), '左欄換到第 3 篇').toBe('\x1b[D3\r\r');
+    await shot(page, 'split-reader-3');
+
+    // 重新整理：Q 問文章代碼（這些文章沒有網址列）、空白關框、#代碼⏎、⏎；沒有 s<板>。
+    sent = '';
+    await page.keyboard.press('F5');
+    await expect.poll(() => keysOf(sent)).toMatch(/^Q #[\w-]{8,}\r\r$/);
+    await expect.poll(() => page.evaluate(() => window.__app.aidNavigation.active)).toBe(false);
+    await expectReading(page, 3);
+    await expect(page.locator('[data-split-num="3"]')).toHaveAttribute('data-current', '');
   } catch (e) {
     await shot(page, 'next-article-failed').catch(() => {});
     console.log(JSON.stringify(sent));
