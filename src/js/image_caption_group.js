@@ -19,14 +19,15 @@
 //     避免來源連結被拖進右欄尾巴或斷開配對。
 //   - 停止條件（先到先停）：簽名檔分隔線（整行全是 -，≥2 個——涵蓋標準 "--"
 //     與 JPTT 等 app 的 "-----"）或第一條推文
-//     （parseComment 命中——真推文要求行尾 MM/DD HH:MM 時間戳）。
+//     （isCommentRow：舊格式 parseComment——真推文要求行尾 MM/DD HH:MM 時間戳，或新留言系統的標頭列。
+//     停在標頭 ⇒ 它的續行也不會被掃到）。
 //   - 文章開頭 header（作者/看板/標題/時間＋分隔線）先跳過，不算任何說明段
 //     （否則 captionFirst 會把 header 併進首圖右欄）。
 //   - 說明段為空的圖行（連續兩張圖）不回傳塊——沒有右欄可合併，照常 render。
 //
 // 誤判安全性：此功能是浮動按鈕 opt-in、per-session；合併時說明行是「搬進右欄」
 // 而非隱藏刪除，內容零遺失，再按一次按鈕即還原。
-import { parseComment } from "./comment_parse";
+import { parseComment, parseModernCommentHeader } from "./comment_parse";
 import { isImageLikeUrl } from "./image_url_detect";
 import { textCellWidth } from "./string_util";
 
@@ -60,13 +61,18 @@ export function skipArticleHeader(rowTexts) {
   return i;
 }
 
+// 這一列是不是一則推文／留言的第一列（caption_ai_logic.js 共用）。opAuthor＝原 PO（不知道給 null）：
+// 經典醒目主題裡原 PO 的留言沒有帳號，要知道是誰才認得出。
+export const isCommentRow = (text, opAuthor) =>
+  !!(parseComment(text) || parseModernCommentHeader(text, opAuthor));
+
 // 分組掃描停下來的那一列（`--` 簽名線或第一則推文），沒遇到回 -1。與
 // groupImageCaptionBlocks 的 break 條件逐字相同：停點之後的列不影響分組結果 ⇒
 // 好讀累積長頁的增量標註據此判斷「圖文塊已定型」（screen_annotations.js 的前沿）。
-export function captionScanEnd(rowTexts) {
+export function captionScanEnd(rowTexts, opAuthor) {
   for (let i = skipArticleHeader(rowTexts); i < rowTexts.length; ++i) {
     const text = rowTexts[i] || "";
-    if (/^-{2,}$/.test(text.trim()) || parseComment(text)) return i;
+    if (/^-{2,}$/.test(text.trim()) || isCommentRow(text, opAuthor)) return i;
   }
   return -1;
 }
@@ -75,7 +81,11 @@ export function captionScanEnd(rowTexts) {
 // 上圖下文）或 "captionFirst"（上文下圖）。
 // 回傳 [{ imageRow, captionStart, captionEnd }]（captionStart/End 皆含、
 // 皆為非空行；只含說明段非空的塊）。
-export function groupImageCaptionBlocks(rowTexts, direction = "imageFirst") {
+export function groupImageCaptionBlocks(
+  rowTexts,
+  direction = "imageFirst",
+  opAuthor = null,
+) {
   const blocks = [];
   const captionFirst = direction === "captionFirst";
   // imageFirst：current 由圖行開啟，其後文字填入。
@@ -97,7 +107,7 @@ export function groupImageCaptionBlocks(rowTexts, direction = "imageFirst") {
   for (let i = skipArticleHeader(rowTexts); i < rowTexts.length; ++i) {
     const text = rowTexts[i] || "";
     const trimmed = text.trim();
-    if (/^-{2,}$/.test(trimmed) || parseComment(text)) break;
+    if (/^-{2,}$/.test(trimmed) || isCommentRow(text, opAuthor)) break;
     const m = trimmed.match(RE_SOLE_URL);
     if (m && isImageLikeUrl(m[1])) {
       if (captionFirst) {

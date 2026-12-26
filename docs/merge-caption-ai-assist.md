@@ -5,7 +5,7 @@ recommendation: **已實作**（2026-08，opt-in、預設關）。2026-07／2026
 
 | 模組 | 角色 |
 |---|---|
-| `src/js/image_caption_group.js` | 純規則（就近段落）。**行為零改動**，只多 export 兩個判準給 AI 層重用 |
+| `src/js/image_caption_group.js` | 純規則（就近段落）。停點＝`--` 或第一則推文／新格式留言的標頭（`isCommentRow`）；圖行、中性行、停點三個判準 export 給 AI 層重用 |
 | `src/js/caption_ai_logic.js` | 純函式：候選段切分、keep→塊重建、prompt/schema、cache key |
 | `src/js/caption_ai.js` | 瀏覽器層：`window.LanguageModel` session／佇列／逾時／fallback |
 | `src/js/screen_annotations.js` | 標註：spans 掛在 annotations |

@@ -590,10 +590,15 @@ export function computeAnnotations(
     if (easyReading) {
       // 反向期間只對 head 分組：塊遇第一則推文就停，tail 幾乎全是推文；接合後
       // 全量重算時整篇再分一次。
-      const imageFirstBlocks = groupImageCaptionBlocks(headTexts, "imageFirst");
+      const imageFirstBlocks = groupImageCaptionBlocks(
+        headTexts,
+        "imageFirst",
+        articleAuthor,
+      );
       const captionFirstBlocks = groupImageCaptionBlocks(
         headTexts,
         "captionFirst",
+        articleAuthor,
       );
       result.imageCaptionBlockCount = Math.max(
         imageFirstBlocks.length,
@@ -606,7 +611,11 @@ export function computeAnnotations(
       // 幾段」，applyAiKeep 據此重建塊；沒有答案的塊原封不動（見
       // caption_ai_logic.js 的零回歸不變量）。
       if (captionAi && mergeCaption) {
-        const spans = buildCaptionSpans(headTexts, mergeCaption);
+        const spans = buildCaptionSpans(
+          headTexts,
+          mergeCaption,
+          articleAuthor,
+        );
         result.captionSpans = spans;
         // 內容型簽章：好讀翻頁會重算 spans，內容沒變就不該重跑推論。
         result.captionSpansSig = spans.map(spanKey).join(",");
@@ -672,13 +681,8 @@ export function computeAnnotations(
     }
     for (let row = baseFrom; row < n; ++row) {
       const p = reuse ? prevOf(row) : -1;
+      const inTail = J != null && row >= J;
       if (p >= 0) {
-        base[row] = reuse.base[p];
-        rowCands[row] = reuse.rowCands[p];
-        continue;
-      }
-      const dC = [];
-      const fC = [];
         // 反向讀取：新插入的最後一則可能還沒完，舊 tail 開頭那幾列是它的續行 ⇒ 重標到這一則
         // 結束為止（遇到下一則的標頭、或接不上的列）；之後照舊沿用同一批物件。
         const old = reuse.base[p];
@@ -693,6 +697,12 @@ export function computeAnnotations(
       const text = texts[row];
       const ann = annotateComment(text, inTail ? tailCtx : ctx) || undefined;
       if (p >= 0 && !tailThread.userid) {
+        base[row] = reuse.base[p];
+        rowCands[row] = reuse.rowCands[p];
+        continue;
+      }
+      const dC = [];
+      const fC = [];
       const { fixedUrls, mentions, aids, giveaways, bareDomains } = withUrlAi(
         detectRowExtras(lines[row], text, ann, detectOpts),
         dC,
@@ -1130,7 +1140,7 @@ export function computeAnnotations(
     // 圖文塊已定型：分組掃描的停點在前沿之前（塊與其裝飾都落在不再重算的前綴裡）。
     let captionSettled = !easyReading;
     if (easyReading && frontier != null) {
-      const brk = captionScanEnd(headTexts);
+      const brk = captionScanEnd(headTexts, articleAuthor);
       captionSettled = brk >= 0 && brk < frontier;
     }
     // 前沿之前的 run 的 AI 候選（依 run 序），與前沿之後的 run（下一幀要重分組的那些）。

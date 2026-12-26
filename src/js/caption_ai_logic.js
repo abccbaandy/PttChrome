@@ -20,9 +20,9 @@
 import {
   groupImageCaptionBlocks,
   skipArticleHeader,
+  isCommentRow,
   RE_SOLE_URL,
 } from "./image_caption_group";
-import { parseComment } from "./comment_parse";
 import { isImageLikeUrl } from "./image_url_detect";
 
 const text0 = (rowTexts, i) => ((rowTexts[i] || "") + "").trim();
@@ -115,9 +115,13 @@ function keepOfRuleBlock(span, block) {
 // rowTexts: 每列純文字（rowToText 還原後，同 groupImageCaptionBlocks）。
 // 回傳 [{ imageRow, captionFirst, paragraphs:[{start,end}], texts:[...],
 //         ruleKeep, ruleBlock, closed, aiEligible }]，由近而遠排序。
-export function buildCaptionSpans(rowTexts, direction = "imageFirst") {
+export function buildCaptionSpans(
+  rowTexts,
+  direction = "imageFirst",
+  opAuthor = null,
+) {
   const captionFirst = direction === "captionFirst";
-  const ruleBlocks = groupImageCaptionBlocks(rowTexts, direction);
+  const ruleBlocks = groupImageCaptionBlocks(rowTexts, direction, opAuthor);
   const ruleByRow = new Map();
   for (const b of ruleBlocks) ruleByRow.set(b.imageRow, b);
 
@@ -128,7 +132,7 @@ export function buildCaptionSpans(rowTexts, direction = "imageFirst") {
   const imageRows = [];
   for (let i = bodyStart; i < rowTexts.length; ++i) {
     const raw = rowTexts[i] || "";
-    if (/^-{2,}$/.test((raw + "").trim()) || parseComment(raw)) {
+    if (/^-{2,}$/.test((raw + "").trim()) || isCommentRow(raw, opAuthor)) {
       stop = i;
       break;
     }

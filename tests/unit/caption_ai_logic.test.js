@@ -313,3 +313,13 @@ describe("prompt 與回覆解析", () => {
     expect(parseKeepReply({})).toBe(null);
   });
 });
+
+test("新格式留言的標頭是停止列：留言不成為候選段，最後一張圖的候選區算封閉", () => {
+  const right = "10/28 12:00 #1";
+  const header = "alice: hi" + " ".repeat(80 - 9 - right.length) + right;
+  const bare = "op reply" + " ".repeat(80 - 8 - right.length) + right;
+  const rows = ["https://i.imgur.com/aaa111.jpg", "翻譯一", "", "翻譯二"];
+  const want = { paragraphs: [{ start: 1, end: 1 }, { start: 3, end: 3 }], closed: true, aiEligible: true };
+  expect(buildCaptionSpans([...rows, header, "→      第二行"], "imageFirst")[0]).toMatchObject(want);
+  expect(buildCaptionSpans([...rows, bare, "第二行"], "imageFirst", "nina")[0]).toMatchObject(want);
+});
