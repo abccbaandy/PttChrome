@@ -6,26 +6,26 @@
 // 清單來自 `playwright test --list`（真的會跑的那些），不是這張表：表只給秒數，沒列到的測試照樣會分到
 // （用 DEFAULT_SECONDS），所以忘了更新只會變得不平均，不會漏跑。守護 tests/unit/android_e2e.test.js。
 
-// [檔名, 標題裡的一段字, 秒數]。CI 上量的中位數（含開 App／Chrome），差幾秒不必改。
+// [檔名, 標題裡的一段字, 秒數]。CI 上量的中位數（2026-12-26，12 輪；含開 App／Chrome），差幾秒不必改。
 export const TEST_SECONDS = [
   ["apk", "返回鍵：沒有 sentinel 也先問網頁", 16],
-  ["apk", "文章裡的網址：交給外部瀏覽器", 19],
-  ["apk", "⌨ 軟鍵盤：WebView 不縮", 16],
-  ["apk", "連做八次：鍵盤一次都不會出現", 69],
-  ["apk", "鍵盤不會自己跳出來", 42],
+  ["apk", "文章裡的網址：交給外部瀏覽器", 11],
+  ["apk", "⌨ 軟鍵盤：WebView 不縮", 17],
+  ["apk", "連做八次：鍵盤一次都不會出現", 70],
+  ["apk", "鍵盤不會自己跳出來", 38],
   ["apk", "App 收掉之後不會留下通知", 9],
-  ["list_card_blacklist", "長按卡片的序號・日期／作者／標題", 23],
-  ["mobile_chrome", "更多 sheet：真 tap 打開", 9],
-  ["mobile_chrome", "好讀文章換行版面", 12],
+  ["list_card_blacklist", "長按卡片的序號・日期／作者／標題", 25],
+  ["mobile_chrome", "更多 sheet：真 tap 打開", 10],
+  ["mobile_chrome", "好讀文章換行版面", 14],
   ["mobile_input", "工具列：真 tap 終端機與按鍵面板", 14],
-  ["mobile_input", "⌨ 叫出軟鍵盤", 17],
-  ["mobile_input", "系統返回鍵", 11],
-  ["native_select", "內文：長按不放直接拖出範圍", 49],
-  ["native_select", "推文：選字列多「這則推文」", 40],
+  ["mobile_input", "⌨ 叫出軟鍵盤", 20],
+  ["mobile_input", "系統返回鍵", 12],
+  ["native_select", "內文：長按不放直接拖出範圍", 48],
+  ["native_select", "推文：選字列多「這則推文」", 38],
   ["native_select", "列表卡片長按 →「選取文字」", 23],
-  ["native_select", "開關關掉 ⇒", 24],
-  ["select_mode", "選取模式開：拖結尾把手放手", 15],
-  ["select_mode", "對照組：選取模式關", 9],
+  ["native_select", "開關關掉 ⇒", 22],
+  ["select_mode", "選取模式開：拖結尾把手放手", 16],
+  ["select_mode", "對照組：選取模式關", 10],
 ];
 export const DEFAULT_SECONDS = 20;
 // 同一個檔案盡量留在同一片：beforeAll 縮一次螢幕、afterAll 復原一次，拆開就每片各付一次（換螢幕尺寸越少越好，

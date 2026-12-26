@@ -36,7 +36,7 @@
 | `scripts/run-android-e2e.mjs` | `yarn test:e2e:android`：找／建 AVD、開機、跑、分類 exit 0/1/2、自己開的自己關 |
 | `scripts/android-avd.mjs` | 模擬器的建立／開機／關機；`prepare`＝CI 的快照（還原不了就現建） |
 | `scripts/android-e2e-needed.mjs` | `--if-changed[=base]` 的檔案名單（預設 base `origin/dev`） |
-| `.github/workflows/test.yml` job `test-e2e-android-shard`（四片）＋收斂 job `test-e2e-android` | CI：每次都跑，還原快照＋`--headless --shard=N/4` |
+| `.github/workflows/test.yml` job `test-e2e-android-shard`（五片）＋收斂 job `test-e2e-android` | CI：每次都跑，還原快照＋`--headless --shard=N/5` |
 | 守護 | `tests/unit/android_e2e.test.js`、`tests/unit/e2e_offline_no_network.test.js`「android e2e：OS 層斷網」 |
 
 ## 跑法
@@ -109,7 +109,7 @@ API 35 google_apis（Chrome 124，GPU 不當）試過、**棄用**：
 
 ## CI（`test.yml` job `test-e2e-android-shard`）
 
-拆四片、各開一台模擬器。這個 job 是整輪 CI 的牆鐘，每片平均約 3 分 20 秒：前置 ~10s、還原快照與系統映像 40～70s（看那台 runner 的
+拆五片、各開一台模擬器（12-26 從四片加的：測試本體每片 125s → 約 105s）。這個 job 是整輪 CI 的牆鐘，每片平均約 3 分 20 秒：前置 ~10s、還原快照與系統映像 40～70s（看那台 runner 的
 網路與磁碟）、開機 5～8s、裝 driver 與等系統穩定 ~10s，其餘是測試本身。
 - **從「開完機、已經閒下來」的快照開跑**（`scripts/android-avd.mjs`）：冷開機（~33s）與等系統閒（~23s）每片都要付、跟測什麼無關
   ⇒ 開一次、等閒、`emu avd snapshot save`，連同模擬器本體、AVD、adb 金鑰打包進 cache（約 2 GB）。每片平均 241s（改前 48 片）→ 204s（命中時 12 片）。

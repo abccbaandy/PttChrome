@@ -101,6 +101,10 @@ describe("test.yml：e2e job 跑在 Playwright 官方 image", () => {
     expect(shards[1].split(",").map(Number)).toEqual(Array.from({ length: n }, (_, i) => i + 1));
     const lines = job.body.split("\n").map((l) => l.trim());
     expect(lines).toContain(`yarn test:e2e:offline --shard=\${{ matrix.shard }}/${n}`);
+    // 每片的條數比重：個數不對 Playwright 直接紅，0 則是那片空跑。
+    const weights = /^\s*PWTEST_SHARD_WEIGHTS: "([\d:]+)"\s*$/m.exec(job.body)[1].split(":").map(Number);
+    expect(weights).toHaveLength(n);
+    expect(weights.every((w) => w > 0)).toBe(true);
   });
 
   // matrix.include 切成一格一格（每格以 `- bucket:` 開頭，後面縮排的 key 屬於它）。
