@@ -55,6 +55,7 @@ async function openFromEnd(page) {
     const c = app.conn;
     const undo = [app.onData, c.onDataSent];
     window.__keys = '';
+    window.__before = app.view._articleInstanceId;
     window.__undoSlow = () => ([app.onData, c.onDataSent] = undo);
     app.onData = (d) => setTimeout(() => undo[0].call(app, d), 200);
     c.onDataSent = (s) => {
@@ -64,17 +65,24 @@ async function openFromEnd(page) {
   });
   try {
     await page.keyboard.press('Enter');
-    // 好讀接手、正在等下一頁。
+    // 這一篇（不是上一次讀的）好讀接手了、正在等下一頁。要等到 settledPageState 也是文章：第一頁剛到、還沒安定的
+    // 那一下按 End，會跟著換文章的重設一起被忘掉（easy_reading.js#_onPageStateSettled → _resetPagingState）。
     await page.waitForFunction(() => {
-      const er = window.__app.easyReading;
-      return er.startedEasyReading && !er.easyReadingReachedPageEnd && er._inFlightSig != null;
+      const { easyReading: er, view, buf } = window.__app;
+      return (
+        view._articleInstanceId !== window.__before &&
+        buf.settledPageState === 3 &&
+        er.startedEasyReading &&
+        !er.easyReadingReachedPageEnd &&
+        er._inFlightSig != null
+      );
     });
     await page.keyboard.press('End');
     const r = await waitEasyReadingComplete(page, { timeout: 30000, interval: 300, quiet: 3 });
     expect(r.reachedEnd).toBe(true);
     await expect.poll(() => page.evaluate(() => window.__app.easyReading._reverse)).toBe(null);
     // 真的從文末往回讀過，不是剛好讀完了。
-    expect(await page.evaluate(() => window.__keys)).toContain('\x1b[4~');
+    expect(await page.evaluate(() => JSON.stringify(window.__keys))).toContain('[4~');
     await waitScreenIdle(page);
   } finally {
     await page.evaluate(() => window.__undoSlow());

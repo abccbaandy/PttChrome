@@ -95,6 +95,8 @@ test(`${TITLE}：不替你回答、按了有反應、回得去`, async ({ page }
   };
 
   await w.run(async () => {
+    // 不是按鍵，是電腦版面的留言操作：這一格時間最寬。放最前面：後面的 F 鍵會換掉好讀。
+    await walkComments(w, page);
     await visit('文章列表', 'list', w.list, (s) => inList(s) && s.question == null, FROM_BOTTOM);
     await visit(
       '文章',
@@ -112,7 +114,5 @@ test(`${TITLE}：不替你回答、按了有反應、回得去`, async ({ page }
     const inUser = (s) => s.ps === 1 && s.question == null && /【.*】/.test(s.rows[0]) && !mainMenu(s);
     await visit('(U)ser', 'menu', () => w.menu('U'), inUser, FROM_TOP);
     await visit('(F)avorite', 'list', () => w.menu('F'), (s) => s.question == null && !mainMenu(s), NAV);
-    // 不是按鍵，是電腦版面的留言操作：這一格時間最寬。
-    await walkComments(w, page);
   });
 });
