@@ -126,6 +126,7 @@ N1 本身沒有變：探針仍然不碰 external，只有序列的擁有者能�
 - 列表 session 在斷線時被 disable 成 idle。`beginExternalNavigation({ fromIdle: true })` 讓它照樣停進外部 hold；否則 `s<板>` 落地那一幀 idle 會直接 seed，採用 server 的預設游標，之後的 `<編號>⏎` 就和本地選取對不上。列表好讀沒開時維持 idle。
 - 收手：自己登出不回；這條連線從沒登入過（重連失敗）就保留上一份；登入後離開主功能表、或 deep link 也在等登入（使用者剛給的連結較新）就作廢；登入完成前就進了信件列表（超額信箱，`mbbsd.c#check_mailbox_quota` 不進主功能表、直接 `m_read()`，整理完才回主功能表）也作廢（`discard('mailbox')`，開站接回同一條）。`ReconnectResume` 要建在 `DeepLinkController` 之後，同一次 settle 讓 deep link 先跑。
 - PTT 因搜尋太頻繁踢人（斷線那一刻畫面有「偵測到異常高頻自動搜尋行為」，`read.c#select_by_aid`／`select_read` 的 vmsg＋`abort_bbs`）⇒ 不記（`kickedForSearchFlood`）：回到原處本身就是一次 `#AID` 搜尋。upstream 365d4ed 已拿掉這條踢人（activity service 從不送 kick，只剩延遲回應／假裝找不到），PTT 實跑私有 commit ⇒ 判定保留做相容。
+- PTT 限速中（`activity_slow.js` 還記著，`docs/activity-slow.md`）⇒ 不自動出發，計畫留在 `_held`，同一個 `#resumeLastPlace` 提示改成「還沒回到 <板>…」＋「還是回去／不用了」。使用者離開主功能表就作廢；再斷線一次則保留。開站接回走同一個入口（`_depart`）。
 - 開關：pref `reconnectResume`（設定 → 一般「斷線重連後回到原處」，預設開）。關掉時斷線不記，重連途中才關也在出發前作廢，停在主功能表。
 - 待回目標平常只在記憶體（同 deep link）；例外是 APK 回收重建與下面的開站接回，兩者都走 localStorage `SNAPSHOT_KEY`。debug 錄製檔記 `reconnectResume.capture／restoreSnapshot／countdown／cancel／dispatch／discard`。
 

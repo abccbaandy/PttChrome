@@ -587,3 +587,22 @@ test('重連後還沒登入（含畫面仍是上一條連線的主功能表）�
   await expect(t.execute({ board: 'Test' })).rejects.toThrow('尚未登入');
   expect(core.aidNavigation.calls).toHaveLength(1);
 });
+
+describe('PTT 限速中', () => {
+  const slowCore = () => fakeCore({ activitySlow: { current: () => ({ time: '14:30', reason: '操作太頻繁' }) } });
+
+  test.each([
+    ['ptt_list_articles', { board: 'C_Chat' }],
+    ['ptt_read_article', { board: 'C_Chat', num: 5 }],
+    ['ptt_send_keys', { keys: '{Down}' }],
+  ])('%s 直接回報限速中與到幾點，一個 byte 都不送', async (name, args) => {
+    const core = slowCore();
+    await expect(tool(core, name).execute(args)).rejects.toThrow(/PTT 限速中（到 14:30）.*操作太頻繁/);
+    expect(core.sent).toEqual([]);
+    expect(core.aidNavigation.calls).toEqual([]);
+  });
+
+  test('ptt_read_screen 不擋', () => {
+    expect(tool(slowCore(), 'ptt_read_screen').execute({}).connected).toBe(true);
+  });
+});

@@ -24,6 +24,7 @@ import { findPageOverlap } from './comment_parse';
 import { parseOwnArticleUrlLine, isCrossPostHeaderLine } from './aid_parse';
 import { listEntriesFromScreen, parseArticleLines } from './agent_parse';
 import { blacklistHit, listFilterOf } from './list_row_filter';
+import { slowNow, slowUntilNote } from './activity_slow';
 
 const KEY_ALIASES = { Esc: 'Escape', PgUp: 'PageUp', PgDn: 'PageDown', Return: 'Enter' };
 const KEY_PAGE_DOWN = KeyMap.PageDown;
@@ -170,6 +171,14 @@ export function createAgentTools(core, opts = {}) {
     assertVisible();
     const busy = serializedOpHint(core);
     if (busy) throw new Error('目前不能操作：' + busy);
+    // PTT 說帳號限速中：agent 照送只會更像機器人。讀畫面（ptt_read_screen）不經這裡，不擋。
+    const slow = slowNow(core);
+    if (slow)
+      throw new Error(
+        'PTT 限速中' + slowUntilNote(slow) + '：PTT 暫時把這個帳號放慢，' +
+        'AI 工具先停手，請等限速結束再試，不要一直重試。' +
+        (slow.reason ? 'PTT 的說明：' + slow.reason : '')
+      );
   }
 
   function assertReady() {

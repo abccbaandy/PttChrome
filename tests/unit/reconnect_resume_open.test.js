@@ -26,7 +26,7 @@ const POST = { board: "C_Chat", aid: "1gIeu-3A" };
 const MAIN_MENU = "【主功能表】                      批踢踢實業坊";
 const LOGIN = "請輸入代號，或以 guest 參觀，或以 new 註冊:";
 
-function harness() {
+function harness(extra) {
   const listeners = [];
   const termBuf = {
     rows: 24,
@@ -60,7 +60,8 @@ function harness() {
       }
     },
     easyReading: { _enabled: true, _functionMode: false },
-    listSession: { readingPosition: () => LIST }
+    listSession: { readingPosition: () => LIST },
+    ...extra
   };
   core.readingRecord = new ReadingRecord(core);
   const rr = new ReconnectResume(core, view, termBuf);
@@ -313,4 +314,98 @@ describe("開站接回", () => {
 test("預設開、會送鍵 ⇒ 在安全模式名單內", () => {
   expect(DEFAULT_PREFS.resumeLastPlace).toBe(true);
   expect(NATIVE_SAFE_MODE_KEYS).toContain("resumeLastPlace");
+});
+
+// PTT 限速中（activity_slow.js 還記著）：回到原處本身是一次 #AID 搜尋 ⇒ 先不出發，問使用者。
+describe("限速中不自動出發", () => {
+  function slowApp() {
+    const fns = [];
+    return {
+      state: { time: "14:30", reason: "" },
+      current() {
+        return this.state;
+      },
+      onChange(fn) {
+        fns.push(fn);
+        fn(this.state);
+      },
+      end() {
+        this.state = null;
+        fns.forEach((fn) => fn(null));
+      }
+    };
+  }
+  const buttons = () => [...toast().querySelectorAll("button")].map((b) => b.textContent);
+  const press = (label) => [...toast().querySelectorAll("button")].find((b) => b.textContent === label).click();
+
+  function reconnected() {
+    const activitySlow = slowApp();
+    const h = harness({ activitySlow });
+    h.settle(MAIN_MENU);
+    h.rr.capture(false);
+    h.settle(LOGIN);
+    h.settle(MAIN_MENU);
+    return { ...h, activitySlow };
+  }
+
+  test("斷線重連 ⇒ 不出發，說明原因；按「還是回去」才走", () => {
+    const h = reconnected();
+    vi.advanceTimersByTime(60000);
+    expect(h.core.aidNavigation.startResume).not.toHaveBeenCalled();
+    expect(toast().hidden).toBe(false);
+    expect(toast().textContent).toContain("PTT 限速中（到 14:30）");
+    expect(toast().textContent).toContain("C_Chat");
+    expect(buttons()).toEqual(["還是回去", "不用了"]);
+    expect(h.rr.holding()).toBe(true);
+    press("還是回去");
+    expect(h.core.aidNavigation.startResume).toHaveBeenCalledTimes(1);
+    expect(toast().hidden).toBe(true);
+    expect(h.rr.holding()).toBe(false);
+  });
+
+  test("「不用了」、自己離開主功能表 ⇒ 作廢，不送鍵", () => {
+    const a = reconnected();
+    press("不用了");
+    expect(toast().hidden).toBe(true);
+    expect(a.rr.holding()).toBe(false);
+    const b = reconnected();
+    b.settle("【看板列表】");
+    expect(toast().hidden).toBe(true);
+    expect(b.rr.holding()).toBe(false);
+    expect(b.core.aidNavigation.startResume).not.toHaveBeenCalled();
+  });
+
+  test("限速結束 ⇒ 不自己出發，提示不再寫限速中", () => {
+    const h = reconnected();
+    h.activitySlow.end();
+    expect(toast().hidden).toBe(false);
+    expect(toast().textContent).not.toContain("限速中");
+    expect(h.core.aidNavigation.startResume).not.toHaveBeenCalled();
+  });
+
+  test("還沒決定就又斷線、或切到背景 ⇒ 那份位置留著", () => {
+    const h = reconnected();
+    h.core.aidNavigation.currentPostAid = () => null;
+    h.core.listSession.readingPosition = () => null;
+    h.termBuf.pageState = 0;
+    h.rr.saveSnapshot();
+    expect(JSON.parse(window.localStorage.getItem(SNAPSHOT_KEY)).plan).toMatchObject({ aid: "1gIeu-3A" });
+    h.rr.capture(false);
+    expect(toast().hidden).toBe(true);
+    expect(h.rr.hasPending()).toBe(true);
+    h.activitySlow.state = null;
+    h.settle(MAIN_MENU);
+    expect(h.core.aidNavigation.startResume.mock.calls[0][0]).toMatchObject({ aid: "1gIeu-3A" });
+  });
+
+  test("開站接回：倒數完才發現限速 ⇒ 一樣先問", () => {
+    leaveFromOldPage();
+    const activitySlow = slowApp();
+    const h = harness({ activitySlow });
+    h.settle(MAIN_MENU);
+    expect(buttons()).toEqual(["取消"]);
+    vi.advanceTimersByTime(OPEN_RESUME_DELAY_MS);
+    expect(h.core.aidNavigation.startResume).not.toHaveBeenCalled();
+    expect(buttons()).toEqual(["還是回去", "不用了"]);
+  });
 });

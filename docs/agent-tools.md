@@ -27,6 +27,7 @@
 - 未登入（這條連線沒看過主功能表）一律拒絕：逃生前導的 ← 與板名會被打進登入畫面帳號欄。不提供登入工具（登入頻率限制／BOT 封鎖，見 `CLAUDE.md`「測試」節）。
 - `board` 只收 `[0-9A-Za-z_-]`：不把任意字串打進 PTT。
 - `serializedOpHint(core)` 非 null 或未連線 ⇒ 拒絕，一個 byte 都不送。
+- **PTT 限速中一律拒絕送鍵的三個工具**（`slowNow`，`docs/activity-slow.md`）：錯誤寫明限速中與到幾點；`ptt_read_screen` 不擋。
 - **背景分頁（`document.hidden`）一律拒絕**（`HIDDEN_TAB_ERROR`）：Chrome 把背景分頁的 setTimeout 節流到 ≥1s（藏 5 分鐘後 1 分鐘），term_buf settle 與 CommandQueue 逾時／探針全靠計時器 ⇒ 逾時先於 settle，每步誤判。CONFIRMED live：背景分頁 End 落地了仍逾時、進板畫面逾時；切前景後同流程 list 0.16s、read 0.55s。agent 端用 `Page.bringToFront`。
 - 送鍵（低階）走 `view._send`／`_convSend`（使用者來源），不走 `sendMachineBytes`。
 
