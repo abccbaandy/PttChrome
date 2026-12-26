@@ -123,7 +123,10 @@ for (const part of ['看板', '選單'])
 
     const walkBoard = async () => {
       await visit('文章列表', w.list);
-      await visit('文章', w.article);
+      await visit('文章（留言區）', () => w.comments());
+      // 後面的按鍵照舊用最後一篇（短的）：每按一個都要重新走進來。
+      await w.list();
+      await w.press('End');
       for (const k of LIST_KEYS)
         await visit(
           `文章列表 按 ${k}`,
@@ -142,6 +145,8 @@ for (const part of ['看板', '選單'])
           },
           true,
         );
+      // 上面幾個按鍵之後停著的就是這篇，也點過疏的格點 ⇒ 放最後，PR 上時間不夠就留給每天那輪。
+      await visit('文章', w.article);
     };
     const walkMenus = async () => {
       await visit('主功能表', w.home);

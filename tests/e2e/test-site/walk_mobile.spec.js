@@ -8,6 +8,7 @@ const { tapTarget, judgeTap, edgePagingTap, judgeButtonLayout, waitsAnyKey } = r
 const { tapAt } = require('../helpers/real_input');
 const { bottomOverlayViolations } = require('../helpers/overlay_guard');
 const { createWalk, mainMenu, lastRow } = require('../helpers/walk_driver');
+const { walkComments } = require('../helpers/walk_comments');
 
 test.use({ ...devices['Pixel 7'] });
 
@@ -204,6 +205,8 @@ test(`${TITLE}：輕點空白不偷送鍵、按鈕點得到有反應、不替你
       await article();
       await checkTwice('文章', '捲到底', () => bottomOverlayViolations(page));
     }
+    await visit('文章（留言區）', () => w.comments());
+    await walkComments(w, page, { mobile: true });
     await visit('文章列表 按 Control+p', key(w.list, 'Control+p'), { name: '4-ask' });
     await visit('文章列表 按 b', key(w.list, 'b'));
     await visit('文章列表 按 y', key(w.list, 'y'));

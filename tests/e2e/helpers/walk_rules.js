@@ -130,6 +130,26 @@ function judgeButtonLayout(buttons, view) {
   return out;
 }
 
+/**
+ * 留言區看得到的列 → 問題清單。rows 由上到下：[{ floor, cont, pusher, text, rect }]，cont＝同一則的第二行以後。
+ *   whole  沒有篩選、沒有黑名單 ⇒ 樓號要一號接一號。
+ */
+function judgeCommentRows(rows, view, { whole = true } = {}) {
+  const EDGE = 1;
+  const out = [];
+  const name = (r) => `#${r.floor}「${r.text.trim().slice(0, 16)}」`;
+  rows.forEach((r, i) => {
+    if (r.rect.left < -EDGE || r.rect.right > view.width + EDGE)
+      out.push(`${name(r)} 超出畫面左右（${Math.round(r.rect.left)}～${Math.round(r.rect.right)}，畫面寬 ${view.width}）`);
+    const prev = rows[i - 1];
+    if (!prev) return;
+    if (r.rect.top < prev.rect.bottom - EDGE) out.push(`${name(r)} 疊到上一列 ${name(prev)}`);
+    if (r.cont && (r.floor !== prev.floor || r.pusher !== prev.pusher)) out.push(`${name(r)} 是續行，卻不是上一則 ${name(prev)} 的`);
+    if (!r.cont && whole && r.floor !== prev.floor + 1) out.push(`${name(prev)} 後面接的是 ${name(r)}`);
+  });
+  return out;
+}
+
 // ---- 逐鍵 ----
 
 const NAV_KEY_RE = /^(Arrow(Up|Down|Left|Right)|PageUp|PageDown|Home|End|Escape|Tab|F\d+)$/;
@@ -208,6 +228,7 @@ module.exports = {
   judgeTap,
   edgePagingTap,
   judgeButtonLayout,
+  judgeCommentRows,
   deadKeyReason,
   stepBackKey,
   judgeKey,

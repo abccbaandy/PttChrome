@@ -1,0 +1,159 @@
+// 連自己架的 PTT（docs/ptt-test-site.md「留言」）：讀一篇有三十幾則留言的文章，四種留言樣式各檢查一次：
+//   - 每一則都認得出是誰、第幾樓，第二行以後歸到同一則；內文不會被當成留言；
+//   - 一讀進來就按 End、從文末往回讀，結果跟從頭讀一樣；
+//   - 「只看原 PO」鈕上的則數＝看得到的則數；黑名單的人整則都不見。
+// offline 的留言是測試照原始碼手組的；這裡是伺服器自己折行、mbbsd 自己畫的。只讀，不送留言。
+const { test, expect } = require('@playwright/test');
+const {
+  autoLoginBoot,
+  applyPrefs,
+  gotoBoard,
+  pressAndSettle,
+  readScreen,
+  waitEasyReadingComplete,
+  waitScreenIdle,
+  attachConsole,
+} = require('../helpers/ptt');
+const { rightClickElement } = require('../helpers/real_input');
+const { SEED, THEMES, expectedRows, readCommentRows, countBy, menuItem } = require('../helpers/site_comments');
+
+const HIDDEN = 'dave'; // 他的每一則都有「戴夫」（被移除的那則由 PTT 換成固定的字）
+const pageState = (page) => page.evaluate(() => window.__app.buf.pageState);
+const lastRow = (page) => page.evaluate(() => window.__app.buf.getRowText(window.__app.buf.rows - 1, 0, 80));
+
+const shot = async (page, name) => {
+  await page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
+  console.log(`--- ${name} ---\n${await readScreen(page)}\n---`);
+};
+
+const label = (r) => `#${r.floor}${r.cont ? ' 續行' : ''} ${r.pusher}`;
+const lines = (rows) => rows.map((r) => `${label(r)}｜${r.text}`);
+
+async function backToList(page) {
+  for (let i = 0; i < 4 && (await pageState(page)) !== 2; i++) await pressAndSettle(page, 'ArrowLeft');
+  expect(await pageState(page)).toBe(2);
+}
+
+async function moveToArticle(page) {
+  await pressAndSettle(page, 'Home');
+  await pressAndSettle(page, 'ArrowDown');
+}
+
+async function openFromTop(page) {
+  await moveToArticle(page);
+  await pressAndSettle(page, 'Enter');
+  const r = await waitEasyReadingComplete(page, { timeout: 20000, interval: 200, quiet: 3 });
+  expect(r.reachedEnd).toBe(true);
+  await expect(page.locator('#mainContainer')).toContainText(SEED.title);
+}
+
+// 讀到一半按 End。測試站就在同一台，一頁不到幾毫秒 ⇒ 收到的資料照順序晚一點才給網頁，跟真的網路一樣，才按得到「一半」。
+async function openFromEnd(page) {
+  await moveToArticle(page);
+  await page.evaluate(() => {
+    const app = window.__app;
+    const c = app.conn;
+    const undo = [app.onData, c.onDataSent];
+    window.__keys = '';
+    window.__before = app.view._articleInstanceId;
+    window.__undoSlow = () => ([app.onData, c.onDataSent] = undo);
+    app.onData = (d) => setTimeout(() => undo[0].call(app, d), 200);
+    c.onDataSent = (s) => {
+      window.__keys += s;
+      if (undo[1]) undo[1](s);
+    };
+  });
+  try {
+    await page.keyboard.press('Enter');
+    // 這一篇（不是上一次讀的）好讀接手了、正在等下一頁。要等到 settledPageState 也是文章：第一頁剛到、還沒安定的
+    // 那一下按 End，會跟著換文章的重設一起被忘掉（easy_reading.js#_onPageStateSettled → _resetPagingState）。
+    await page.waitForFunction(() => {
+      const { easyReading: er, view, buf } = window.__app;
+      return (
+        view._articleInstanceId !== window.__before &&
+        buf.settledPageState === 3 &&
+        er.startedEasyReading &&
+        !er.easyReadingReachedPageEnd &&
+        er._inFlightSig != null
+      );
+    });
+    await page.keyboard.press('End');
+    const r = await waitEasyReadingComplete(page, { timeout: 30000, interval: 300, quiet: 3 });
+    expect(r.reachedEnd).toBe(true);
+    await expect.poll(() => page.evaluate(() => window.__app.easyReading._reverse)).toBe(null);
+    // 真的從文末往回讀過，不是剛好讀完了。
+    expect(await page.evaluate(() => JSON.stringify(window.__keys))).toContain('[4~');
+    await waitScreenIdle(page);
+  } finally {
+    await page.evaluate(() => window.__undoSlow());
+  }
+}
+
+// 文章裡 o（選項設定）→ c（換下一種留言樣式）→ 任意鍵結束（mbbsd/pmore.c#pmore_Preference）。
+async function nextTheme(page) {
+  await pressAndSettle(page, 'o');
+  await expect.poll(() => lastRow(page)).toContain('請調整設定');
+  await pressAndSettle(page, 'c');
+  await pressAndSettle(page, 'Space');
+  await expect.poll(() => lastRow(page)).not.toContain('請調整設定');
+}
+
+async function checkOnlyOp(page) {
+  await rightClickElement(page, `#mainContainer [type="bbsrow"][data-pusher="${SEED.author}"]`);
+  await (await menuItem(page, 'filterCommentOp')).click({ timeout: 5000 });
+  const op = page.locator('#commentFilterBar [data-filter="op"]');
+  await expect(op).toHaveAttribute('aria-pressed', 'true');
+  const n = countBy(SEED.author);
+  await expect(op.locator('.commentFilterChipCount')).toHaveText(String(n));
+  const heads = (await readCommentRows(page)).filter((r) => !r.cont);
+  expect(heads.map((r) => r.pusher)).toEqual(Array(n).fill(SEED.author));
+  await page.locator('#commentFilterBar [data-filter="all"]').click();
+  await expect(page.locator('#commentFilterBar')).toHaveCount(0);
+}
+
+async function checkBlacklist(page, all) {
+  await applyPrefs(page, { blacklist: HIDDEN });
+  await expect.poll(async () => (await readCommentRows(page)).filter((r) => r.pusher === HIDDEN).length).toBe(0);
+  expect((await readCommentRows(page)).map(label)).toEqual(all.filter((r) => r.pusher !== HIDDEN).map(label));
+  await expect(page.locator('#mainContainer')).not.toContainText('戴夫');
+  await applyPrefs(page, { blacklist: '' });
+  await expect.poll(async () => (await readCommentRows(page)).length).toBe(all.length);
+}
+
+test('留言區：四種樣式都認得出每一則；從文末讀回來也一樣；只看原 PO、黑名單數得對', async ({ page }) => {
+  test.setTimeout(180000);
+  const logs = attachConsole(page);
+  try {
+    // 列表好讀關著：它的 Home 只動網頁自己的游標，PTT 的畫面不變，pressAndSettle 會等到逾時。
+    await autoLoginBoot(page, { prefs: { enableEasyReadingList: false } });
+    await gotoBoard(page, 'Test');
+    for (const [i, theme] of THEMES.entries()) {
+      const startedAt = Date.now();
+      await openFromTop(page);
+      await page.locator('#mainContainer [data-pusher-floor="7"]').first().scrollIntoViewIfNeeded();
+      await shot(page, `comments-read-${i + 1}`);
+      const rows = await readCommentRows(page);
+      const want = expectedRows(theme);
+      expect.soft(rows.map(label), `${theme}：誰、第幾樓、哪幾列是同一則`).toEqual(
+        want.map((r) => `#${r.floor}${r.cont ? ' 續行' : ''} ${r.user}`),
+      );
+      const missing = want.filter((r, k) => !(rows[k] && rows[k].text.includes(r.text)));
+      expect.soft(missing, `${theme}：每一列的字`).toEqual([]);
+      await checkOnlyOp(page);
+      await checkBlacklist(page, rows);
+
+      await backToList(page);
+      await openFromEnd(page);
+      expect.soft(lines(await readCommentRows(page)), `${theme}：從文末讀進來`).toEqual(lines(rows));
+
+      // 最後一種再按一次就回到第一種：帳號上的設定留給後面的 spec 用。
+      await nextTheme(page);
+      await backToList(page);
+      console.log(`${theme} ${Date.now() - startedAt}ms`);
+    }
+  } catch (e) {
+    await shot(page, 'comments-read-failed').catch(() => {});
+    console.log(logs.slice(-40).join('\n'));
+    throw e;
+  }
+});

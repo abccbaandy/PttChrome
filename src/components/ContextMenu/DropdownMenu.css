@@ -30,6 +30,9 @@
   width: max-content;
   min-width: 180px;
   max-width: min(560px, calc(100vw - 24px));
+  /* 上下各留 5px（同 Mantine 推回視窗時的留白）。 */
+  max-height: calc(100dvh - 10px);
+  overflow-y: auto;
 }
 
 /* min-width:0 不可省：flex 子元素預設 min-width:auto，不歸零 ellipsis 不會生效。 */

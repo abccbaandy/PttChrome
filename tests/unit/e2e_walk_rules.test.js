@@ -8,6 +8,7 @@ const {
   judgeTap,
   edgePagingTap,
   judgeButtonLayout,
+  judgeCommentRows,
   stepBackKey,
   judgeKey,
   deadKeyReason,
@@ -153,4 +154,17 @@ test("看得出在哪裡：標題列、狀態列、提問、按任意鍵、寫�
   expect(at(" 聊天室 [main]", " 聊天大廳  (Ctrl-C)離開聊天室")).toBe("寫著怎麼離開");
   expect(at(" 偏好設定列表", " 偏好設定  (↑/↓)移動 (q/←)結束")).toBe("寫著怎麼離開");
   expect(at("", "")).toBeNull();
+});
+
+test("留言區的列：樓號一號接一號、續行跟著上一則、不疊在一起、不超出畫面", () => {
+  const view = { width: 400, height: 800 };
+  const row = (floor, top, o) => ({ floor, pusher: "amy", cont: false, text: "字", rect: { left: 0, right: 400, top, bottom: top + 20 }, ...o });
+  const ok = [row(5, 0), row(5, 20, { cont: true }), row(6, 40, { pusher: "bob" })];
+  expect(judgeCommentRows(ok, view)).toEqual([]);
+  expect(judgeCommentRows([row(5, 0), row(7, 20)], view)[0]).toContain("後面接的是 #7");
+  // 篩選、黑名單藏了幾則 ⇒ 跳號是對的。
+  expect(judgeCommentRows([row(5, 0), row(7, 20)], view, { whole: false })).toEqual([]);
+  expect(judgeCommentRows([row(5, 0), row(5, 20, { cont: true, pusher: "bob" })], view)[0]).toContain("不是上一則");
+  expect(judgeCommentRows([row(5, 0), row(6, 12)], view)[0]).toContain("疊到上一列");
+  expect(judgeCommentRows([{ ...row(5, 0), rect: { left: 0, right: 420, top: 0, bottom: 20 } }], view)[0]).toContain("超出畫面");
 });

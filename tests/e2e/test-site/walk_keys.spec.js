@@ -6,6 +6,7 @@
 const { test } = require('@playwright/test');
 const { judgeKey, stepBackKey, recognizeScreen, waitsAnyKey } = require('../helpers/walk_rules');
 const { createWalk, mainMenu, inList, lastRow } = require('../helpers/walk_driver');
+const { walkComments } = require('../helpers/walk_comments');
 
 const TITLE = '走遍常用按鍵';
 const NAV = ['PageDown', 'PageUp', 'End', 'Home', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Tab', 'Escape'];
@@ -94,6 +95,8 @@ test(`${TITLE}：不替你回答、按了有反應、回得去`, async ({ page }
   };
 
   await w.run(async () => {
+    // 不是按鍵，是電腦版面的留言操作：這一格時間最寬。放最前面：後面的 F 鍵會換掉好讀。
+    await walkComments(w, page);
     await visit('文章列表', 'list', w.list, (s) => inList(s) && s.question == null, FROM_BOTTOM);
     await visit(
       '文章',

@@ -1,5 +1,5 @@
 // 桌機右鍵選單左側圖示的真版面（unit 只掛單一元件，沒有 app 的整份樣式與真字型）：
-// 文字左緣全部對齊、標題不折行、選單不超出視窗左右。兩個情境：
+// 文字左緣全部對齊、標題不折行、選單不超出視窗。兩個情境：
 //   文章列表 ＝ 項目最多的一般選單；文章代碼連結 ＝ 有預覽的兩行項目＋「複製本篇連結」一列三顆。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
@@ -42,7 +42,7 @@ async function measureMenu(page) {
         iconRight: icon.right,
       };
     });
-    return { left: box.left, right: box.right, viewport: window.innerWidth, rows };
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, viewport: window.innerWidth, height: window.innerHeight, rows };
   });
 }
 
@@ -55,6 +55,8 @@ function expectAligned(m) {
   }
   expect(m.left).toBeGreaterThanOrEqual(0);
   expect(m.right).toBeLessThanOrEqual(m.viewport);
+  expect(m.top).toBeGreaterThanOrEqual(0);
+  expect(m.bottom).toBeLessThanOrEqual(m.height);
 }
 
 test.describe('右鍵選單的圖示（離線重放）', () => {
