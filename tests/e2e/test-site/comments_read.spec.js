@@ -116,7 +116,8 @@ test('留言區：四種樣式都認得出每一則；從文末讀回來也一�
   test.setTimeout(180000);
   const logs = attachConsole(page);
   try {
-    await autoLoginBoot(page, {});
+    // 列表好讀關著：它的 Home 只動網頁自己的游標，PTT 的畫面不變，pressAndSettle 會等到逾時。
+    await autoLoginBoot(page, { prefs: { enableEasyReadingList: false } });
     await gotoBoard(page, 'Test');
     for (const [i, theme] of THEMES.entries()) {
       const startedAt = Date.now();

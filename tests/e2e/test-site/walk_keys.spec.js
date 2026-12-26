@@ -6,6 +6,7 @@
 const { test } = require('@playwright/test');
 const { judgeKey, stepBackKey, recognizeScreen, waitsAnyKey } = require('../helpers/walk_rules');
 const { createWalk, mainMenu, inList, lastRow } = require('../helpers/walk_driver');
+const { walkComments } = require('../helpers/walk_comments');
 
 const TITLE = '走遍常用按鍵';
 const NAV = ['PageDown', 'PageUp', 'End', 'Home', 'ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Tab', 'Escape'];
@@ -111,5 +112,7 @@ test(`${TITLE}：不替你回答、按了有反應、回得去`, async ({ page }
     const inUser = (s) => s.ps === 1 && s.question == null && /【.*】/.test(s.rows[0]) && !mainMenu(s);
     await visit('(U)ser', 'menu', () => w.menu('U'), inUser, FROM_TOP);
     await visit('(F)avorite', 'list', () => w.menu('F'), (s) => s.question == null && !mainMenu(s), NAV);
+    // 不是按鍵，是電腦版面的留言操作：這一格時間最寬。
+    await walkComments(w, page);
   });
 });
