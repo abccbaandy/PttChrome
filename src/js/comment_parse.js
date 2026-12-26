@@ -1432,7 +1432,7 @@ export class FloorCounter {
 // - 推／噓只數舊格式（新格式推文看不出種類，篩選也不收它）；全部／原 PO／帳號兩種格式都數。
 // - 黑名單的人不算（篩不篩都看不到）。新格式的 `│` 內容列跟著標頭，本來就不另計。
 export class FilterChipCounter {
-  constructor(blacklist) {
+  constructor(blacklist, opAuthor) {
     this.blacklist = blacklist || null;
     this.latch = new FloorCounter();
     this.scanned = 0;
@@ -1445,12 +1445,15 @@ export class FilterChipCounter {
   feed(text) {
     this.scanned++;
     const c = parseComment(text);
-    const h = c ? null : parseModernCommentHeader(text);
+    const h = c ? null : parseModernCommentHeader(text, this.opAuthor);
     if (!c && !h) {
+// - opAuthor：原 PO（小寫帳號，不知道給 null）⇒ 經典醒目主題裡原 PO 沒有帳號的留言才認得出（同
+//   article_tools.analyzeArticle）。晚一點才知道原 PO 是誰 ⇒ 呼叫端換一個新的從頭數。
       if (this.latch.nonComment(text)) {
         this.all = 0;
         this.push = 0;
         this.boo = 0;
+    this.opAuthor = opAuthor || null;
         this.byUser = new Map();
       }
       return;
