@@ -12,6 +12,7 @@ import { MantineProvider } from "@mantine/core";
 import DropdownMenu from "../../src/components/ContextMenu/DropdownMenu";
 import { setupI18n, i18n } from "../../src/js/i18n";
 import { copyPreviews } from "../../src/js/context_menu_items";
+import mantineCss from "@mantine/core/styles.css?raw";
 
 
 const renderMenu = (props = {}) =>
@@ -63,6 +64,14 @@ describe("右鍵選單：整張都在視窗裡", () => {
       name: "搜尋 " + i,
       url: "https://example.com/%s",
     }));
+  // 項目的高度要跟真的一樣，才量得出放不放得下。
+  let style;
+  beforeAll(() => {
+    style = document.createElement("style");
+    style.textContent = mantineCss;
+    document.head.appendChild(style);
+  });
+  afterAll(() => style.remove());
   const open = (n, pageY) =>
     renderMenu({
       normalEnabled: true,
@@ -72,8 +81,8 @@ describe("右鍵選單：整張都在視窗裡", () => {
     });
 
   test("在畫面中間按右鍵，上下都放不下 ⇒ 往上推，最後一項看得到", async () => {
-    // 項目加到比半個視窗高、比整個視窗矮。
-    open(Math.ceil((innerHeight * 0.6) / 36), innerHeight / 2);
+    // 比半個視窗高、比整個視窗矮。
+    open(12, innerHeight / 2);
     await vi.waitFor(() => {
       const r = menuBox();
       expect(r.height).toBeGreaterThan(innerHeight / 2);
