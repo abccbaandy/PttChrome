@@ -7,6 +7,7 @@ const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { findCassettes, bootOffline, replayCassette } = require('../helpers/replay');
 const { scrollIntoViewStable } = require('../helpers/layout');
+const { openLongArticle } = require('../helpers/pmore_long_article');
 
 const cassette = findCassettes('article').find((a) => a.__file === 'stock-end.json');
 
@@ -84,4 +85,78 @@ test.describe('手機折行保留縮排（P86，離線重放 stock-end）', () =
       expect(overflow).toBeLessThanOrEqual(0);
     });
   }
+});
+
+// 被 PTT 切成好幾列的段落接回一段（docs/article-paragraphs.md）。規則與畫法在 unit；這裡守真 boot 下：
+// 跨頁也接得起來、列號定位（跳到某列、閱讀位置來回）仍正確、找字跨得過接合處、關掉開關恢復。
+const TEXT = '這一段是用來確認長段落的內文，寫的人在編輯器裡一路打下去沒有自己按換行，系統存檔之後會自動排成每列七十八欄，讀的人看到的應該還是完整的一段話';
+// 每列 39 個全形字＝78 格。第 21～25 行一段，跨過第一頁的尾巴（一頁 23 行）。
+const CHARS = Array.from(TEXT.repeat(3));
+const PARA = Object.fromEntries([0, 1, 2, 3].map((i) => [21 + i, CHARS.slice(i * 39, i * 39 + 39).join('')]));
+PARA[25] = '結尾在這裡。';
+const FIRST = 20; // 第 21 行的 srow
+const rowSel = (r) => `#mainContainer span[type="bbsrow"][srow="${r}"]`;
+
+test('段落接回一段：跨頁接續、列號定位與閱讀位置正確、關掉開關恢復', async ({ page }) => {
+  test.setTimeout(90000);
+  await openLongArticle(page, ptt, { total: 80, bodies: PARA, read: 'forward' });
+  await expect.poll(() => page.evaluate(() => window.__app.view.reflow)).toBe(true);
+  const block = page.locator('#mainContainer .articleParagraph');
+  await expect(block).toHaveCount(1);
+  expect(await block.evaluate((b) => [...b.querySelectorAll('[srow]')].map((e) => Number(e.getAttribute('srow'))))).toEqual(
+    [0, 1, 2, 3, 4].map((i) => FIRST + i)
+  );
+  expect((await block.evaluate((b) => b.textContent)).trimEnd()).toBe(Object.values(PARA).join(''));
+  await scrollIntoViewStable(page, rowSel(FIRST));
+
+  // 上一列最後一個字與下一列第一個字在同一行、緊鄰。
+  const gap = await page.evaluate(
+    ([a, b]) => {
+      const texts = (sel) => {
+        const w = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT);
+        const out = [];
+        for (let t = w.nextNode(); t; t = w.nextNode()) out.push(t);
+        return out;
+      };
+      const box = (t, i) => {
+        const r = document.createRange();
+        r.setStart(t, i);
+        r.setEnd(t, i + 1);
+        return r.getBoundingClientRect();
+      };
+      const last = texts(a).pop();
+      const x = box(last, last.length - 1);
+      const y = box(texts(b)[0], 0);
+      return { dx: Math.abs(y.left - x.right), dy: Math.abs(y.top - x.top) };
+    },
+    [rowSel(FIRST), rowSel(FIRST + 1)]
+  );
+  expect(gap.dx).toBeLessThan(2);
+  expect(gap.dy).toBeLessThan(2);
+
+  // 跳到段落中間那一列：那一列在畫面頂端；讀出來的閱讀位置放回去，停在同一處。
+  const pos = await page.evaluate((r) => {
+    const { view, easyReading } = window.__app;
+    const main = document.querySelector('.main');
+    easyReading.scrollToArticleRow(r);
+    const el = document.querySelector(`#mainContainer span[type="bbsrow"][srow="${r}"]`);
+    const jump = el.getBoundingClientRect().top - main.getBoundingClientRect().top;
+    const at = main.scrollTop;
+    const index = view.currentLineIndex();
+    main.scrollTop = 0;
+    main.scrollTop = view.pageRowTop(index);
+    return { jump, at, index, back: main.scrollTop };
+  }, FIRST + 2);
+  expect(Math.abs(pos.jump)).toBeLessThan(4);
+  expect(pos.index).toBeGreaterThanOrEqual(FIRST + 1);
+  expect(pos.index).toBeLessThan(FIRST + 3);
+  expect(Math.abs(pos.back - pos.at)).toBeLessThan(3);
+
+  // 關掉：每一列回到自己一行，字不變。
+  const text = await page.locator(rowSel(FIRST + 1)).evaluate((e) => e.textContent.trimEnd());
+  await ptt.applyPrefs(page, { mobileJoinParagraphs: false });
+  await page.evaluate(() => window.__app.view.redraw(true));
+  await expect(block).toHaveCount(0);
+  await expect(page.locator(rowSel(FIRST + 1))).toHaveCSS('display', 'block');
+  expect(await page.locator(rowSel(FIRST + 1)).evaluate((e) => e.textContent.trimEnd())).toBe(text);
 });

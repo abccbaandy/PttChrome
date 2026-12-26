@@ -771,6 +771,13 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_mobileModernCommentCards",
     },
     {
+      key: "mobileJoinParagraphs",
+      type: "check",
+      shownIf: "mobileLayoutOn",
+      titleKey: "options_mobileJoinParagraphs",
+      tooltipKey: "tooltip_mobileJoinParagraphs",
+    },
+    {
       key: "mobileHangIndent",
       type: "check",
       shownIf: "mobileLayoutOn",

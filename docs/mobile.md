@@ -445,6 +445,9 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
 - id 標示（原PO `.commentByAuthor` 青／我 `.commentBySelf` 綠／關注 `.commentByFollow` 橘，桌機同一組 class）：字換色＋同色淡底
   （P60：深藍底看不出來）；上班模式與游標列加亮的特異度較高，照舊由它們決定。
 
+### 段落接回一段
+- pref `mobileJoinParagraphs`（預設開）→ `enhance.joinParagraphs`（進 `annotationsKey`），只在 `commentCards`。規則、不接清單、畫法：`docs/article-paragraphs.md`。
+
 ### 折行時保留縮排（P86）
 - pref `mobileHangIndent`（預設開）→ `enhance.hangIndent`（進 `annotationsKey`），只在 `commentCards`（換行版面的好讀長頁）有作用。
 - `screen.js#_renderRow` 走到 buildRow 的內文列：`hang_indent.hangIndentOf(rowToText)` 數行首半形／全形空白，`applyHangIndent`

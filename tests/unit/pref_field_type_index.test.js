@@ -132,6 +132,8 @@ describe("設定索引的欄位型別", () => {
     );
     expect(prefShown("mobileHangIndent", { mobileLayout: "auto" })).toBe(true);
     expect(prefShown("mobileHangIndent", { mobileLayout: "off" })).toBe(false);
+    expect(prefShown("mobileJoinParagraphs", { mobileLayout: "auto" })).toBe(true);
+    expect(prefShown("mobileJoinParagraphs", { mobileLayout: "off" })).toBe(false);
     expect(prefShown("fontFace", {})).toBe(true);
   });
 

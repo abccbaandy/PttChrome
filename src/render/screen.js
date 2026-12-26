@@ -1218,6 +1218,21 @@ export class ScreenController {
     // 說明行已併入所屬圖行的右欄；連續同作者推文的後續列已併進 run 首列。
     if (ann && ann.mergedInto !== undefined) return null;
     if (ann && ann.mergedIntoComment !== undefined) return null;
+    // 被切成好幾列的段落（js/article_paragraphs.js）：一段一個區塊，裡面每一列照舊是自己的
+    // bbsrow（srow／data-row 都在），由 CSS 排成行內接續。
+    if (ann && ann.mergedIntoParagraph) return null;
+    if (ann && ann.paragraph) {
+      const slots = [];
+      const block = el(
+        "div",
+        { class: "articleParagraph" },
+        ann.paragraph.map((keep, i) =>
+          this._renderRow(row + i, lines, annotations, slots, keep),
+        ),
+      );
+      this._adopt(block, slots);
+      return block;
+    }
 
     if (ann && ann.mergeCommentRun) {
       const m = ann.mergeCommentRun;
@@ -1320,7 +1335,8 @@ export class ScreenController {
 
   // 一列的 <Row> 等價物。抽出來是因為圖文合併時說明行要從頂層移進右欄，兩處必須
   // 用同一份渲染（row/data-row 保留絕對 pageLines index，選取複製才不壞）。
-  _renderRow(row, lines, annotations, slots) {
+  // keep：段落裡的列（見 _buildRowNode）只畫前 keep 格；0＝整列；其他列不給。
+  _renderRow(row, lines, annotations, slots, keep) {
     const { forceWidth, enableLinkInlinePreview } = this.props;
     const ann = annotations[row];
     // 手機列表卡片（term_view.listCards，docs/mobile.md「Phase 4」）：只換 body 列，
@@ -1493,7 +1509,7 @@ export class ScreenController {
       }).node;
     }
     const built = buildRow({
-      chars: lines[row],
+      chars: keep ? lines[row].slice(0, keep) : lines[row],
       row,
       forceWidth,
       enableLinkInlinePreview,
@@ -1546,6 +1562,7 @@ export class ScreenController {
       enhance &&
       enhance.commentCards &&
       enhance.hangIndent &&
+      keep === undefined &&
       !(ann && ann.hidden)
     )
       applyHangIndent(built.node, hangIndentOf(rowToText(lines[row])));

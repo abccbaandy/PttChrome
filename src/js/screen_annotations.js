@@ -55,6 +55,8 @@ import { mergeRunKey } from "./screen_annotate_cache";
 import { detectHiddenRow } from "./hidden_text";
 import { applyJustPushedMark } from "./just_pushed";
 import { applyQuoteCollapse, quoteRowFlags } from "./quote_collapse";
+import { applyParagraphs, paragraphFrontier, scanRows } from "./article_paragraphs";
+import { runIsolated } from "./event";
 
 // PttChrome pageState (see term_buf.js#setPageState): 2 = board list, 3 = reading.
 export const PAGE_LIST = 2;
@@ -344,6 +346,8 @@ const commentColsOf = (a) =>
 //   pending：最後一列是留言裡還分不出是不是續行的空行（ModernCommentThread.blankPending）⇒ 那一列。
 //   quote ：長引言收起（P106）——結尾那一段連續引言下一頁可能再變長（收起幾行、要不要收都會變）
 //           ⇒ 那一段的第一列。
+//   paragraph：段落接合（article_paragraphs.js）——最後一列可能再接下去 ⇒ 它所在段落的第一列；
+//           其他規則把前沿放在段落中間時也退到段首（呼叫端以 paragraphFrontier 另外算）。
 // 圖文合併塊不在這裡：它由呼叫端的 captionSettled 把關（掃描停點在前沿之前才放行）。
 // 樓層（FloorCounter）、hidden text、steamgifts 是只往前推的累加，與前沿無關。
 // 反向讀取的接合點標記不適用（反向期間不算前沿）。
@@ -1072,6 +1076,20 @@ export function computeAnnotations(
     // 反向讀取接合中不收（提案：一律整段展開；接合完 J 消失 ⇒ 快取鍵變 ⇒ 全量重算時才收）。
     if (easyReading && enhance.quoteCollapse && J == null)
       applyQuoteCollapse(result, enhance.quoteExpanded, texts, lines);
+    // 被切成好幾列的段落接回一段（手機，js/article_paragraphs.js）。放在最後：前面各步標過的列
+    // （推文、藏起來的、圖文並排、收起的引言）都不參加。反向讀取接合中不接（同長引言收起：接合完 J 消失 ⇒
+    // 全量重算時才接）。出錯 ⇒ 這一幀照原樣一列一列畫。
+    let paragraphs = null;
+    const joinParagraphs = !!(easyReading && enhance.commentCards && enhance.joinParagraphs && J == null);
+    if (joinParagraphs) {
+      runIsolated("articleParagraphs", () => {
+        const prev = reuse && insTo === n ? reuse.paragraphs : null;
+        const scan = scanRows(lines, texts, prev && prev.scan);
+        const cache = prev ? prev.cache : new WeakMap();
+        applyParagraphs(result, lines, scan.facts, fastFrom, cache);
+        paragraphs = { scan, cache };
+      });
+    }
     // ---- 給下一幀的前沿（見上方 fastFrom）----
     // 反向期間不算（tail 之後還會往 J 插入，前沿的前提「只往後接」不成立）。
     let frontier =
@@ -1087,6 +1105,9 @@ export function computeAnnotations(
             pending: ctx.modernThread.blankPending,
           })
         : null;
+    // 出錯的那一幀沒有 paragraphs：下一幀走全量。
+    if (frontier != null && joinParagraphs)
+      frontier = paragraphs ? paragraphFrontier(result, paragraphs.scan.facts, frontier) : null;
     // 前沿只會往後走（推導見 annotationFrontier）。萬一沒有，下一幀走全量——寧可慢
     // 一幀也不拿可能過期的前綴。
     if (frontier != null && frontier < fastFrom) frontier = null;
@@ -1137,6 +1158,7 @@ export function computeAnnotations(
         runCache,
         runByFirstBase,
         wrapCache,
+        paragraphs,
       },
     };
   } else if (pageState === PAGE_LIST || inListContext) {
