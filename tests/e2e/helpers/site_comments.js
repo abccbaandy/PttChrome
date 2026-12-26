@@ -68,4 +68,10 @@ const readCommentRows = (page, { inView = false } = {}) =>
 // 某個人有幾則（篩選列上的數字也是這樣數）。
 const countBy = (user) => SEED.comments.filter((c) => c.user === user).length;
 
-module.exports = { SEED, THEMES, expectedRows, readCommentRows, countBy };
+// 開著的右鍵／長按選單裡的一項（context_menu_entries.js 的 key）。手機有 data-cmenu，電腦只有字。
+const menuItem = async (page, key) => {
+  const text = await page.evaluate((k) => window.__i18n(`cmenu_${k}`), key);
+  return page.locator(`[data-cmenu="${key}"]`).or(page.locator('.DropdownMenu').getByText(text, { exact: true }));
+};
+
+module.exports = { SEED, THEMES, expectedRows, readCommentRows, countBy, menuItem };

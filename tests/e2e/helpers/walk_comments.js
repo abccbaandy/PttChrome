@@ -2,13 +2,12 @@
 // 除了「下一篇」，這些都只動網頁自己的畫面：每一步都要有反應，而且一個 byte 都不可以送給 PTT。
 const { expect } = require('@playwright/test');
 const { judgeCommentRows } = require('./walk_rules');
-const { SEED, readCommentRows, countBy } = require('./site_comments');
+const { SEED, readCommentRows, countBy, menuItem } = require('./site_comments');
 const { rightClickElement } = require('./real_input');
 const { waitDialogSettled } = require('./layout');
 
 const row = (floor, more = '') => `#mainContainer [type="bbsrow"][data-pusher-floor="${floor}"]${more}`;
 const chip = (key) => `#commentFilterBar [data-filter="${key}"]`;
-const menuItem = (key) => `[data-cmenu="${key}"]`;
 const floorOf = (user, text) => SEED.comments.findIndex((c) => c.user === user && c.text.includes(text)) + 1;
 
 async function walkComments(w, page, { mobile = false } = {}) {
@@ -16,7 +15,10 @@ async function walkComments(w, page, { mobile = false } = {}) {
   const path = '留言區';
   const report = { path, at: w.elapsed(), steps: [] };
   w.screens.push(report);
-  const press = (sel) => (mobile ? page.locator(sel).first().tap() : page.locator(sel).first().click());
+  const press = (target) => {
+    const at = (typeof target === 'string' ? page.locator(target) : target).first();
+    return mobile ? at.tap({ timeout: 5000 }) : at.click({ timeout: 5000 });
+  };
 
   // 看得到的留言列的版面，加上整頁有沒有變成要左右捲。
   const layout = async (opts) => {
@@ -68,19 +70,19 @@ async function walkComments(w, page, { mobile = false } = {}) {
   const many = floorOf('dave', '第八項');
   const openMenu = async () => {
     await rightClickElement(page, row(many, '[data-pusher-cont]'));
-    await expect(page.locator(menuItem('filterCommentOp'))).toBeVisible({ timeout: 5000 });
+    await expect(await menuItem(page, 'filterCommentOp')).toBeVisible({ timeout: 5000 });
     const outside = await page.evaluate(() =>
-      [...document.querySelectorAll('[data-cmenu]')]
-        .map((el) => [el.getAttribute('data-cmenu'), el.getBoundingClientRect()])
-        .filter(([, r]) => r.left < -1 || r.right > innerWidth + 1)
-        .map(([key]) => key),
+      [...document.querySelectorAll('.DropdownMenu, [data-cmenu]')]
+        .map((el) => [el.getAttribute('data-cmenu') || '整張', el.getBoundingClientRect()])
+        .filter(([, r]) => r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1)
+        .map(([key, r]) => `${key} ${[r.left, r.top, r.right, r.bottom].map(Math.round)}`),
     );
     if (outside.length) throw new Error(`選單超出畫面：${outside}`);
   };
   await step('留言選單', openMenu);
   await shot('-menu');
   await step('只看原 PO', async () => {
-    await press(menuItem('filterCommentOp'));
+    await press(await menuItem(page, 'filterCommentOp'));
     const n = countBy(SEED.author);
     await expect(page.locator(`${chip('op')} .commentFilterChipCount`)).toHaveText(String(n), { timeout: 5000 });
     const heads = (await readCommentRows(page)).filter((r) => !r.cont);
@@ -117,7 +119,7 @@ async function walkComments(w, page, { mobile = false } = {}) {
   const PAGE = '[data-key="__selectTextPage"]';
   await step('選取文字頁', async () => {
     await openMenu();
-    await press(menuItem('selectText'));
+    await press(page.locator('[data-cmenu="selectText"]'));
     await waitDialogSettled(page, PAGE);
     await expect(page.locator(PAGE)).toContainText('戴夫的清單第八項');
     await press('[data-key="__selectTextClose"]');

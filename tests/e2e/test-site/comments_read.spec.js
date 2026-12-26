@@ -15,7 +15,7 @@ const {
   attachConsole,
 } = require('../helpers/ptt');
 const { rightClickElement } = require('../helpers/real_input');
-const { SEED, THEMES, expectedRows, readCommentRows, countBy } = require('../helpers/site_comments');
+const { SEED, THEMES, expectedRows, readCommentRows, countBy, menuItem } = require('../helpers/site_comments');
 
 const HIDDEN = 'dave'; // 他的每一則都有「戴夫」（被移除的那則由 PTT 換成固定的字）
 const pageState = (page) => page.evaluate(() => window.__app.buf.pageState);
@@ -88,7 +88,7 @@ async function nextTheme(page) {
 
 async function checkOnlyOp(page) {
   await rightClickElement(page, `#mainContainer [type="bbsrow"][data-pusher="${SEED.author}"]`);
-  await page.locator('[data-cmenu="filterCommentOp"]').click();
+  await (await menuItem(page, 'filterCommentOp')).click({ timeout: 5000 });
   const op = page.locator('#commentFilterBar [data-filter="op"]');
   await expect(op).toHaveAttribute('aria-pressed', 'true');
   const n = countBy(SEED.author);

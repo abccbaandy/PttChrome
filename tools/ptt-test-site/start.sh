@@ -131,7 +131,8 @@ for i in 1 2 3; do
   {
     printf '作者: e2ebob (鮑伯) 看板: Test\n標題: %s\n時間: %s\n\n' "$title" "$(LC_ALL=C date '+%a %b %e %T %Y')"
     seq -f '留言區內文第 %g 行' 1 12
-    printf '\n--\n'
+    # 真的文章都有這一列：網頁靠它認出留言從哪裡開始（comment_parse.js 的 META_LATCH_RE）。
+    printf '\n--\n※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 127.0.0.1\n'
   } | iconv -f UTF-8 -t BIG5 >post.comments
   run bin/post Test "$title" e2ebob post.comments
   timeout 60 node "$HERE/seed_comments.mjs" "$SITE/run/nest.svc.sock" Test || {
