@@ -88,6 +88,7 @@ import { BlacklistUndo, isUndoCardTarget } from './blacklist_undo';
 import { isRecentResumeTarget } from './recent_articles';
 import { isCommentFilterBarTarget } from './comment_filter';
 import { isMessageInboxTarget } from './message_inbox';
+import { ActivitySlow, isActivitySlowTarget } from './activity_slow';
 import { isSplitReaderTarget } from './split_reader';
 import { filterSummary } from './list_row_filter';
 import { isArticleToolsTarget } from './article_tools';
@@ -307,6 +308,8 @@ export const App = function() {
   // Deep link (外部連結 #<Board>/<AID>) → 同一套 AID 跳轉。目標可能比登入先到，
   // 所以排程權在 controller 手上，不在 URL 解析那邊。
   this.deepLinkController = new DeepLinkController(this, this.view, this.buf);
+  // 記住 PTT 的「限速中」。**要建在 reconnectResume 之前**：換帳號那一幀先清掉，它才判斷要不要出發。
+  this.activitySlow = new ActivitySlow(this);
   // 斷線重連後回到原處（閱讀紀錄）。**要建在 deepLinkController 之後**：兩者都在
   // 登入後的主功能表 settle 出發，deep link 的監聽要先跑（使用者剛給的連結優先）。
   this.reconnectResume = new ReconnectResume(this, this.view, this.buf);
@@ -2872,7 +2875,7 @@ App.prototype._onUploadLayer = function(e) {
     isCommentBarTarget(t) || isMessageInboxTarget(t) || isNextArticleTarget(t) || isResumeToastTarget(t) || isRecentResumeTarget(t) ||
     isSearchStatusTarget(t) || isArticleNavTarget(t) || isBoardTabsTarget(t) || isWhatsNewTarget(t) ||
     isCommentFilterBarTarget(t) || isFollowOnlyTarget(t) || isListFastScrollTarget(t) ||
-    isEditorInputTarget(t) || isUndoCardTarget(t)
+    isEditorInputTarget(t) || isUndoCardTarget(t) || isActivitySlowTarget(t)
   );
 };
 

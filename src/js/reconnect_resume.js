@@ -35,6 +35,8 @@
 //   - PTT 因為搜尋太頻繁把人踢掉（斷線那一刻畫面是 read.c#select_by_aid／select_read 的
 //     vmsg「偵測到異常高頻自動搜尋行為…」，之後 abort_bbs）⇒ 作廢：回到原處本身就是一次
 //     #AID 搜尋，重連就再送等於火上加油（upstream b4d9a0e 起由 activity service 判定）。
+//   - PTT 說帳號限速中（activity_slow.js 還記著）⇒ 不自動出發，改留著（_held），提示問「還是回去」；
+//     使用者按了才走，自己離開主功能表或按「不用了」就作廢。
 
 import { STORAGE_KEYS } from './user_data_keys';
 import { readJson, writeJson, removeData } from './user_data';
@@ -43,6 +45,7 @@ import { recordFor } from './reading_record';
 import { boardNameFromKey } from './screen_titles';
 import { readEffectivePrefs } from './pref_storage';
 import { isAndroidApp, androidRestored, STOP_EVENT } from './android_bridge';
+import { slowNow, slowUntilNote } from './activity_slow';
 
 // 開站接回時，登入回到主功能表後先倒數這麼久（提示上有「取消」）才出發。
 export const OPEN_RESUME_DELAY_MS = 2500;
@@ -97,6 +100,8 @@ export function bootResumeMode(restored, prefs) {
   return p.resumeLastPlace ? 'open' : null;
 }
 
+const placeOf = (plan) => plan.board + (plan.kind === 'article' ? ' 的文章' : ' 看板');
+
 export function isResumeToastTarget(el) {
   return !!(el && el.closest && el.closest('#' + RESUME_TOAST_ID));
 }
@@ -142,6 +147,12 @@ export function ReconnectResume(core, view, termBuf) {
     termBuf.addEventListener('screenSettled', this._onSettled.bind(this), { owner: 'reconnectResume' });
   // 倒數中的出發（開站接回）：{ timer, plan } | null。
   this._countdown = null;
+  // 因為 PTT 限速中而沒有自動出發、等使用者決定的那份 | null。
+  this._held = null;
+  if (core && core.activitySlow)
+    core.activitySlow.onChange(() => {
+      if (this._held) this._showHeld(); // 限速結束了：提示不要還寫著限速中
+    });
   // 已交給 aid_navigation.startResume、可能還在途中的那份計畫 | null。途中（nav.resuming()）
   // 切到背景時存它：途中的畫面（主功能表、s 選板、看板列表）不是使用者上次的地方。
   this._dispatched = null;
@@ -180,6 +191,9 @@ ReconnectResume.prototype = {
     // 倒數中斷線：那份計畫作廢（重連後照斷線這一刻的位置重新算）。接回途中斷線同理。
     this._cancelCountdown();
     this._dispatched = null;
+    // 因為限速還沒回去的那份：人還停在主功能表，再斷線一次仍是要回那裡。
+    const held = this._held;
+    this._dropHeld();
     const wasLoggedIn = this._loggedIn;
     this._loggedIn = false;
     if (loggedOut) {
@@ -200,7 +214,7 @@ ReconnectResume.prototype = {
     const bm = recordFor(core).begin('reconnect-resume', { view: this._view, buf: this._termBuf });
     const nav = core.aidNavigation;
     const post = bm.article && nav && nav.currentPostAid ? nav.currentPostAid() : null;
-    this._pending = resumePlanFrom(bm, post);
+    this._pending = resumePlanFrom(bm, post) || held;
     this._diag('capture', this._pending
       ? { kind: this._pending.kind, board: this._pending.board, aid: this._pending.aid || null, num: this._pending.num || null }
       : { kind: null });
@@ -227,7 +241,7 @@ ReconnectResume.prototype = {
     // 現在算不出要回哪（斷線後還沒重連登入、開站接回倒數中還停在主功能表），但手上還有
     // 待回目標 ⇒ 那就是使用者上次的地方，存它而不是清檔。登出已經在 capture 作廢待回目標，
     // 所以這裡不會讓「登出後關掉」下次跳走。
-    if (!plan && want) plan = this._pending || (this._countdown && this._countdown.plan) || null;
+    if (!plan && want) plan = this._pending || (this._countdown && this._countdown.plan) || this._held || null;
     // fromOpen 不存：重開時由 bootResumeMode 決定。
     if (plan && plan.fromOpen) {
       plan = Object.assign({}, plan);
@@ -246,6 +260,7 @@ ReconnectResume.prototype = {
 
   discard: function(reason) {
     this._cancelCountdown();
+    this._dropHeld();
     // _dispatched 不在這裡清：接回途中每次離開主功能表都會走到 discard('moved')。
     if (!this._pending) return;
     this._diag('discard', { reason: reason });
@@ -261,6 +276,40 @@ ReconnectResume.prototype = {
     return !!(this._pending || this._countdown);
   },
 
+  // 有一份位置因為限速而沒回去，正在等使用者決定。
+  holding: function() {
+    return !!this._held;
+  },
+
+  // 自動出發的唯一入口：限速中就先留著，問使用者。
+  _depart: function(plan) {
+    if (!slowNow(this._core)) return this._dispatch(plan);
+    this._diag('hold', { kind: plan.kind, board: plan.board });
+    this._held = plan;
+    this._showHeld();
+  },
+
+  _showHeld: function() {
+    const plan = this._held;
+    const slow = slowNow(this._core);
+    this._showToast(
+      (slow ? 'PTT 限速中' + slowUntilNote(slow) + '，' : '') + '還沒回到 ' + placeOf(plan),
+      [
+        ['還是回去', () => {
+          this._dropHeld();
+          this._dispatch(plan);
+        }],
+        ['不用了', () => this._dropHeld()]
+      ]
+    );
+  },
+
+  _dropHeld: function() {
+    if (!this._held) return;
+    this._held = null;
+    this._hideToast();
+  },
+
   // 開站接回的倒數：提示＋「取消」。倒數完再確認一次還在主功能表才出發。
   _startCountdown: function(plan) {
     const self = this;
@@ -268,10 +317,10 @@ ReconnectResume.prototype = {
       if (!self._countdown || self._countdown.timer !== timer) return;
       self._countdown = null;
       self._hideToast();
-      self._dispatch(plan);
+      self._depart(plan);
     }, OPEN_RESUME_DELAY_MS);
     this._countdown = { timer: timer, plan: plan };
-    this._showToast(plan);
+    this._showToast('即將回到上次的地方：' + placeOf(plan), [['取消', () => this.cancel()]]);
     this._diag('countdown', { kind: plan.kind, board: plan.board });
   },
 
@@ -290,7 +339,8 @@ ReconnectResume.prototype = {
     this._pending = null;
   },
 
-  _showToast: function(plan) {
+  // buttons：[[字, 按下做什麼]…]。
+  _showToast: function(message, buttons) {
     if (typeof document === 'undefined') return;
     let el = document.getElementById(RESUME_TOAST_ID);
     if (!el) {
@@ -299,11 +349,6 @@ ReconnectResume.prototype = {
       el.setAttribute('role', 'status');
       const text = document.createElement('span');
       text.className = 'resumeLastPlaceText';
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'resumeLastPlaceCancel';
-      btn.textContent = '取消';
-      const self = this;
       // App 的滑鼠入口在 window：不搶 #t 焦點、不外傳成點終端機（App._onUploadLayer 也認它）。
       el.addEventListener('mousedown', function(e) {
         e.preventDefault();
@@ -312,16 +357,22 @@ ReconnectResume.prototype = {
       el.addEventListener('mouseup', function(e) {
         e.stopPropagation();
       });
-      btn.addEventListener('click', function(e) {
-        e.stopPropagation();
-        self.cancel();
-      });
       el.appendChild(text);
-      el.appendChild(btn);
       document.body.appendChild(el);
     }
-    el.querySelector('.resumeLastPlaceText').textContent =
-      '即將回到上次的地方：' + plan.board + (plan.kind === 'article' ? ' 的文章' : ' 看板');
+    el.querySelector('.resumeLastPlaceText').textContent = message;
+    el.querySelectorAll('button').forEach((b) => b.remove());
+    for (const [label, run] of buttons) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'resumeLastPlaceCancel';
+      btn.textContent = label;
+      btn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        run();
+      });
+      el.appendChild(btn);
+    }
     el.hidden = false;
   },
 
@@ -393,7 +444,7 @@ ReconnectResume.prototype = {
       this._startCountdown(plan);
       return;
     }
-    this._dispatch(plan);
+    this._depart(plan);
   }
 };
 

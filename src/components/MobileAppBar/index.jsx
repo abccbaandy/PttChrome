@@ -8,6 +8,7 @@ import {
   articleBarText,
 } from "../../js/app_bar_article_header";
 import MessageInbox from "../MessageInbox";
+import ActivitySlowNotice from "../ActivitySlowNotice";
 import "./MobileAppBar.css";
 
 // 手機頂部 App Bar（docs/mobile.md「App Bar」）。只在 pttchrome.mobile 時渲染。
@@ -119,6 +120,7 @@ export const MobileAppBar = ({ pttchrome }) => {
       onMouseUp={swallow}
       onClick={swallow}
     >
+      <ActivitySlowNotice pttchrome={pttchrome} inline />
       <div className="mobileAppBarText" onClick={onTitleClick}>
         <div className="mobileAppBarTitle" data-key="__title">
           {homeVisible

@@ -1624,6 +1624,36 @@
   "tooltip_enableMessageInbox": {
     "message": "這次連線收到的水球、系統廣播和新信提示會留在右上角的鈴鐺裡，漏看了也找得回來。只存在這個分頁，斷線就清空。"
   },
+  "activitySlow_title": {
+    "message": "PTT 限速中"
+  },
+  "activitySlow_titleUntil": {
+    "message": "PTT 限速中，到 {time}"
+  },
+  "activitySlow_short": {
+    "message": "限速中"
+  },
+  "activitySlow_what": {
+    "message": "PTT 暫時把你的帳號放慢，換板、開文章、搜尋會等比較久。"
+  },
+  "activitySlow_paused": {
+    "message": "這段時間不會自動回到上次的位置，AI 工具也先停。你自己按的都照常送出。"
+  },
+  "activitySlow_reason": {
+    "message": "PTT 的說明："
+  },
+  "activitySlow_noteUntil": {
+    "message": "時間到了提示會自己消失。之後還是很慢，就是 PTT 又延長了。"
+  },
+  "activitySlow_noteUnknown": {
+    "message": "看不出 PTT 要限速到幾點，這個提示最多顯示 30 分鐘。"
+  },
+  "activitySlow_clear": {
+    "message": "關掉提示，恢復自動動作"
+  },
+  "activitySlow_close": {
+    "message": "收起"
+  },
   "inbox_title": {
     "message": "水球收件匣"
   },

@@ -233,6 +233,20 @@ test.describe('手機開鍵盤輸入／繼續（離線）', () => {
     expect(r.text).toContain('限速中');
     expect(r.row0).toBeGreaterThanOrEqual(r.barBottom - 0.5);
     expect(r.row1Bottom).toBeLessThanOrEqual(r.panelTop + 0.5);
+    // 「限速中」標在 App Bar 裡、標題左邊（docs/activity-slow.md）：不壓標題、不佔終端機；點開看得到理由。
+    const chip = page.locator('#mobileAppBar .activitySlowChip');
+    await expect(chip).toHaveText('限速中');
+    const bar = await page.locator('#mobileAppBar').boundingBox();
+    const box = await chip.boundingBox();
+    const title = await page.locator('.mobileAppBarText').boundingBox();
+    expect(box.y).toBeGreaterThanOrEqual(bar.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(bar.y + bar.height);
+    expect(box.x + box.width).toBeLessThanOrEqual(title.x);
+    await chip.tap();
+    const card = page.locator('.activitySlowCard');
+    await expect(card).toContainText('placeholder slow reason from activity.svc');
+    await card.locator('[data-slow-clear]').tap();
+    await expect(chip).toHaveCount(0);
   });
 
   test('開關關掉不出現', async ({ page }) => {

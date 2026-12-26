@@ -109,6 +109,7 @@ export const FEATURE_SETTING = {
   "內建 Proxy 連線": "useProxy",
   連線失敗診斷: null,
   "SSH 連線": "connectionProtocol",
+  "PTT 限速提示": null,
   連線保持與斷線偵測: "antiIdleTime",
   斷線重連回到原處: "reconnectResume",
   開站回到上次的地方: "resumeLastPlace",

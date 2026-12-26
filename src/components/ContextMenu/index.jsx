@@ -58,6 +58,7 @@ import ComposePage from "../ComposePage";
 import AidBackButton from "../AidBackButton";
 import FloorBackButton from "../FloorBackButton";
 import MessageInbox from "../MessageInbox";
+import ActivitySlowNotice from "../ActivitySlowNotice";
 import HelpMenu from "../HelpMenu";
 import { onPrefSaveImpl } from "./pref_save";
 import {
@@ -2233,6 +2234,7 @@ export const ContextMenu = ({ pttchrome }) => {
       <AidBackButton pttchrome={pttchrome} />
       <FloorBackButton pttchrome={pttchrome} />
       <MessageInbox pttchrome={pttchrome} />
+      <ActivitySlowNotice pttchrome={pttchrome} />
       <MobileToolbar
         pttchrome={pttchrome}
         hidden={modalOpen}

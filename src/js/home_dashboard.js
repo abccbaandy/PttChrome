@@ -611,6 +611,9 @@ HomeDashboard.prototype = {
     this._autoTimer = setTimeout(function() {
       self._autoTimer = null;
       if (!self._state.visible || self._wireBusy()) return;
+      // 「還是回去」還在等使用者決定：自動抓會離開主功能表，那份位置就作廢了。
+      const rr = self._core.reconnectResume;
+      if (rr && rr.holding && rr.holding()) return;
       if (!isHomeScreen(self._facts())) return;
       if (shouldFetchFavorites(self._state, Date.now())) self.fetchFavorites();
     }, AUTO_FETCH_DELAY_MS);

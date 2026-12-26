@@ -7,6 +7,7 @@
 //   3. 列表兩支 → boardNoteSkip／helpMenu：同一個 settle 裡開板／補頁命令先完成，代按的鍵才排得上線。
 //   4. deepLinkController → reconnectResume → homeDashboard：登入後主功能表那一幀，使用者剛給的連結優先、
 //      斷線回原處其次，儀表板最後。
+//      activitySlow 也在 reconnectResume 前面：換帳號登入那一幀先忘掉上一個帳號的限速，才判斷要不要出發。
 //   5. commentBar → articleNav：導覽軸的下緣要扣掉推文列，推文列要先更新。
 // 監聽者沒有名字（多半是 .bind(this)），所以註冊時帶 owner 標籤（event.js#listenerOwners），
 // 這裡在真的 boot 起來的 App 上讀派發順序。new App() 在 unit 起不來，只能在這裡驗。
@@ -22,6 +23,7 @@ const BEFORE = [
   ['listSession', 'helpMenu'],
   ['boardListSession', 'helpMenu'],
   ['deepLinkController', 'reconnectResume'],
+  ['activitySlow', 'reconnectResume'],
   ['deepLinkController', 'homeDashboard'],
   ['reconnectResume', 'homeDashboard'],
   ['commentBar', 'articleNav'],

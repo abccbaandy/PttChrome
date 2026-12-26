@@ -1625,6 +1625,36 @@ export const en_US = {
   "tooltip_enableMessageInbox": {
     "message": "Messages, system broadcasts and new-mail notices received during this connection stay in the bell at the top right, so a missed one can still be read. Kept only in this tab and cleared on disconnect."
   },
+  "activitySlow_title": {
+    "message": "PTT is slowing you down"
+  },
+  "activitySlow_titleUntil": {
+    "message": "PTT is slowing you down until {time}"
+  },
+  "activitySlow_short": {
+    "message": "Slowed"
+  },
+  "activitySlow_what": {
+    "message": "PTT has slowed your account down for now. Changing boards, opening articles and searching take longer."
+  },
+  "activitySlow_paused": {
+    "message": "Meanwhile we won't take you back to your last place automatically, and AI tools are paused. Keys you press yourself still go through."
+  },
+  "activitySlow_reason": {
+    "message": "PTT says: "
+  },
+  "activitySlow_noteUntil": {
+    "message": "This notice goes away at that time. If things are still slow, PTT has extended it."
+  },
+  "activitySlow_noteUnknown": {
+    "message": "We can't tell how long PTT will keep this up, so this notice stays for up to 30 minutes."
+  },
+  "activitySlow_clear": {
+    "message": "Dismiss and resume automatic actions"
+  },
+  "activitySlow_close": {
+    "message": "Close"
+  },
   "inbox_title": {
     "message": "Messages"
   },
