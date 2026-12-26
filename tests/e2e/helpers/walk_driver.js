@@ -205,6 +205,26 @@ function createWalk(page, title, { prefs } = {}) {
       if (!first || !/第 1\/1 頁/.test(lastRow(await snapshot(page)))) return;
     }
   };
+  // 留言區那篇（板上第二篇，種子在 tools/ptt-test-site/comments.json），捲到第 floor 樓在最上面。
+  w.comments = async (floor = 7) => {
+    for (let i = 0; i < 3; i++) {
+      await w.list();
+      await w.press('Home');
+      await w.press('ArrowDown');
+      await w.press('Enter');
+      await waitEasyReadingComplete(page, { timeout: 15000, interval: 200, quiet: 3 });
+      await w.settle();
+      const found = await page.evaluate((n) => {
+        const el = document.querySelector(`#mainContainer [data-pusher-floor="${n}"]`);
+        if (el) el.scrollIntoView({ block: 'start' });
+        return !!el;
+      }, floor);
+      if (!found) continue;
+      await w.settle();
+      return;
+    }
+    throw new Error('開不到留言區那篇');
+  };
 
   w.notReproduced = (path, at, hit, own) =>
     console.log(`### 沒有重現 ${path}（${at}）：${hit.problem}；自己送了 ${JSON.stringify(own)}；那時底列：${lastRow(hit.before).trim()}`);

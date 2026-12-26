@@ -1,0 +1,154 @@
+{
+  "title": "[測試] 留言區",
+  "author": "e2ebob",
+  "firstAt": "2026-12-24T10:00:00+08:00",
+  "everySeconds": 300,
+  "comments": [
+    {
+      "user": "amy",
+      "text": "頭香"
+    },
+    {
+      "user": "e2ebob",
+      "text": "謝謝大家，有問題直接在這裡問"
+    },
+    {
+      "user": "dave",
+      "text": "戴夫第一次留言，請多指教"
+    },
+    {
+      "user": "dave",
+      "text": "戴夫接著再補一則"
+    },
+    {
+      "user": "dave",
+      "text": "戴夫連續第三則，網址在這 https://www.example.com/dave"
+    },
+    {
+      "user": "LongUserName",
+      "text": "帳號剛好十二個字的人"
+    },
+    {
+      "user": "carol88",
+      "text": "這一則打得比較長，一列放不下，由伺服器自動折成好幾列。每一列最多六十欄，中文字一個算兩欄，所以大約三十個字就會換到下一列，讀的時候要看得出來它們是同一則留言，不可以被當成別人說的話。"
+    },
+    {
+      "user": "e2ealice",
+      "text": ">>7 我也這樣覺得"
+    },
+    {
+      "user": "e2ebob",
+      "text": "整理一下大家問的：\n第一點，時間還沒決定\n\n第二點，地點照舊"
+    },
+    {
+      "user": "amy",
+      "text": ">>3, 5 兩則都看到了"
+    },
+    {
+      "user": "dave",
+      "text": "戴夫的清單第一項\n戴夫的清單第二項\n戴夫的清單第三項\n戴夫的清單第四項\n戴夫的清單第五項\n戴夫的清單第六項\n戴夫的清單第七項\n戴夫的清單第八項"
+    },
+    {
+      "user": "carol88",
+      "text": "這則等一下會自己刪掉",
+      "deleted": true
+    },
+    {
+      "user": "dave",
+      "text": "戴夫這則會被板主移除",
+      "removed": "板規 1"
+    },
+    {
+      "user": "LongUserName",
+      "text": "帳號十二個字的人也會寫得很長，第一列剛好用滿六十欄，這樣樓號前面就只剩下一點點空間，有的樣式會放不下時間，甚至連樓號都放不下。"
+    },
+    {
+      "user": "amy",
+      "text": "中文 and English 混在一起 123 abc"
+    },
+    {
+      "user": "e2ebob",
+      "text": "原作者的第一行\n原作者的第二行\n原作者的第三行"
+    },
+    {
+      "user": "e2ebob",
+      "text": "同一個人連續第二則"
+    },
+    {
+      "user": "e2ealice",
+      "text": "https://www.example.com/news/2026/12/24/a-very-long-article-slug-that-goes-on-and-on?id=123456"
+    },
+    {
+      "user": "carol88",
+      "text": ">>9-11 一次回三則"
+    },
+    {
+      "user": "amy",
+      "text": "留言很短"
+    },
+    {
+      "user": "dave",
+      "text": "戴夫又來了"
+    },
+    {
+      "user": "carol88",
+      "text": "推"
+    },
+    {
+      "user": "carol88",
+      "text": "再推一次"
+    },
+    {
+      "user": "amy",
+      "text": "內容裡寫到 #3 跟 12:30 也不可以認錯"
+    },
+    {
+      "user": "e2ebob",
+      "text": ">>24 沒問題"
+    },
+    {
+      "user": "LongUserName",
+      "text": ">>2 收到"
+    },
+    {
+      "user": "amy",
+      "text": "先講結論\n\n後面是理由，分成兩段寫\n這是第二段的第二行"
+    },
+    {
+      "user": "dave",
+      "text": "戴夫說 this one is a long English sentence that has to be wrapped by the server in the middle of a word, whatever the word is."
+    },
+    {
+      "user": "e2ealice",
+      "text": "路過"
+    },
+    {
+      "user": "carol88",
+      "text": ">>12 這則已經刪除了"
+    },
+    {
+      "user": "amy",
+      "text": "原 PO e2ebob 說得對"
+    },
+    {
+      "user": "e2ebob",
+      "text": "差不多了，晚點整理到內文"
+    },
+    {
+      "user": "dave",
+      "text": "戴夫收工"
+    },
+    {
+      "user": "amy",
+      "text": ">>1 回到最上面那一則"
+    },
+    {
+      "user": "carol88",
+      "text": "倒數第二則"
+    },
+    {
+      "user": "e2ebob",
+      "text": "最後一則，謝謝大家"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ const { test, expect } = require('@playwright/test');
 const { judgeClick, looksClickable } = require('../helpers/walk_rules');
 const { waitClickSettled } = require('../helpers/real_input');
 const { createWalk, mainMenu, menuItems } = require('../helpers/walk_driver');
+const { walkComments } = require('../helpers/walk_comments');
 
 // 一個畫面裡，看起來能點的最多點幾種（點完要重新走進來）。
 const CLICKS_PER_SCREEN = 3;
@@ -124,6 +125,11 @@ for (const part of ['看板', '選單'])
     const walkBoard = async () => {
       await visit('文章列表', w.list);
       await visit('文章', w.article);
+      await visit('文章（留言區）', () => w.comments());
+      await walkComments(w, page);
+      // 後面的按鍵照舊用最後一篇（短的）：每按一個都要重新走進來。
+      await w.list();
+      await w.press('End');
       for (const k of LIST_KEYS)
         await visit(
           `文章列表 按 ${k}`,

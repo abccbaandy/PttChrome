@@ -1,7 +1,7 @@
 #!/bin/sh
 # 用 upstream pttbbs 的原始碼在本機架一整站（新留言系統開著），給 test-site e2e 連。
 # 用法：sh tools/ptt-test-site/start.sh <pttbbs 目錄> [port]
-# 需要 clang、make、go、iconv（ubuntu-latest 內建）。站台資料在 PTT_TEST_HOME（每次重建）。
+# 需要 clang、make、go、iconv、node（ubuntu-latest 內建）。站台資料在 PTT_TEST_HOME（每次重建）。
 # 步驟照 upstream docs/INSTALL.md；說明見 docs/ptt-test-site.md。
 set -eu
 # 站台的時間跟真 PTT 一樣是台灣時間。
@@ -125,6 +125,19 @@ for i in 1 2 3; do
     printf '\n--\n'
   } | iconv -f UTF-8 -t BIG5 >"post.$i"
   run bin/post Test "$title" e2ebob "post.$i"
+  [ "$i" = 1 ] || continue
+  # 板上第二篇：留言區（內容在 comments.json，docs/ptt-test-site.md「留言」）。
+  title="[測試] 留言區"
+  {
+    printf '作者: e2ebob (鮑伯) 看板: Test\n標題: %s\n時間: %s\n\n' "$title" "$(LC_ALL=C date '+%a %b %e %T %Y')"
+    seq -f '留言區內文第 %g 行' 1 12
+    printf '\n--\n'
+  } | iconv -f UTF-8 -t BIG5 >post.comments
+  run bin/post Test "$title" e2ebob post.comments
+  timeout 60 node "$HERE/seed_comments.mjs" "$SITE/run/nest.svc.sock" Test || {
+    echo "start.sh: 種留言失敗" >&2
+    exit 1
+  }
 done
 # 連續閱讀用的板（next_article.spec.js）：都是沒人開過的短文，第 2、3 篇作者與標題完全一樣。
 # 第 6 篇只準備檔案，由 spec 讀到一半時發。

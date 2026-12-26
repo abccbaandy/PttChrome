@@ -92,6 +92,25 @@ log 裡 `SCREEN {…}` 是走過的畫面（`at` 是第幾秒），`PROBLEM …`
 - 新的一段 ⇒ `LIMITS` 加一筆，workflow 的 matrix 加一格（`ptt_test_site.test.js` 守兩邊一致）。
 - 編輯器要用 `^X` → `a` 放棄離開：直接斷線的話，下次登入會先問要不要救回那篇，自動登入走不過去。
 
+## 留言
+
+`Test` 板第二篇「[測試] 留言區」有三十幾則留言：多人（含原 PO 與登入的那個帳號）、同一人連續幾則、自動折行與自己換行的
+多行、中間空一行、網址（含折成兩列的）、`>>樓號`、本人刪掉的、板主移除的、12 個字的帳號。內容在
+`tools/ptt-test-site/comments.json`，要加一種就加在最後（前面的樓號被別則引用、測試也用）。
+
+- **`seed_comments.mjs` 直接對 `nest.svc` 的 socket 送**，不用 `nest.ctl comment`：它的時間一律是現在，而同一個人三分鐘內的
+  下一則會併進上一則（`engine.go#AddComment`），做不出「連續幾則」。時間從固定的日期起每則隔五分鐘。
+- 不要讓別人回 `e2ealice` 的樓、或用 `@` 提到她：那會變成她的通知，走遍看到的主功能表就跟平常不一樣。
+- **舊格式的推文這裡看不到**：換系統時 `nest.ctl import-board` 把推／噓／→ 都轉成新留言，重新產生的文章檔只剩新格式
+  （upstream `docs/guide/nest_migration.md` 第 5、8 步）⇒ 不另外種；舊格式由 offline 的錄製檔守。
+
+| 誰 | 做什麼 |
+|---|---|
+| `comments_read.spec.js`（功能那格） | 四種留言樣式（文章裡 `o` → `c`）各一次：每一列是誰、第幾樓、哪幾列是同一則、字對不對；一開就按 End 從文末往回讀，結果要一樣；「只看原 PO」的則數＝看得到的則數；黑名單的人整則不見 |
+| `helpers/walk_comments.js`（電腦-看板、手機） | 翻完整篇、開選單、只看原 PO、展開與收起「略過 N 則」、點 `>>1` 跳過去再回來；手機再加選取文字頁、下一篇。每一步要有反應、不可以送鍵、版面不可以重疊或超出畫面 |
+
+預期的列在 `helpers/site_comments.js`，折行照 upstream `commenttext.go#WrapComment` 自己算一次。
+
 ## 加一個情境
 
 在 `tests/e2e/test-site/` 加 spec，用 `helpers/ptt.js` 的 `autoLoginBoot`、`gotoBoard`。這裡不受「一輪只登入一次」
