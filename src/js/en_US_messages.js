@@ -2822,6 +2822,12 @@ export const en_US = {
   "tooltip_mobileModernCommentCards": {
     "message": "PTT's new comment format (\"id: text … time [floor]\") is laid out as cards in mobile easy reading, like regular comments: one line with the id, floor and time, the text on its own line at full width."
   },
+  "options_mobileJoinParagraphs": {
+    "message": "Rejoin split paragraphs on mobile"
+  },
+  "tooltip_mobileJoinParagraphs": {
+    "message": "PTT breaks lines every 78 columns, so long paragraphs look ragged on a phone. With this on, easy reading joins the lines of one paragraph and fills the screen width. Tables, lists, quotes, comments and ANSI art are left alone; turn it off to get the original lines back."
+  },
   "options_mobileHangIndent": {
     "message": "Keep indentation when wrapping lines on mobile"
   },

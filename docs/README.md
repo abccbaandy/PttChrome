@@ -54,6 +54,7 @@
 - [`ptt-src-screens.md`](ptt-src-screens.md)：upstream pttbbs 原始碼直接產畫面餵解析器：driver 入口／場景表／build 踩坑／nightly issue 與 routine；動 tools/ptt-src-screens 或加畫面場景前先讀
 - [`ptt-test-site.md`](ptt-test-site.md)：測試用的 PTT 站：upstream 原始碼在 CI 上架一整站、網頁實際登入送留言；動 tools/ptt-test-site、tests/e2e/test-site 或加整站往返的情境前先讀
 - [`recent-articles.md`](recent-articles.md)：最近讀過＋稍後閱讀：只讀文末網址列記、開回去走 deep link、儀表板／指令面板／右鍵三個入口、稍後閱讀跨裝置同步；動 recent_articles.js、read_later_sync.js 前先讀
+- [`article-paragraphs.md`](article-paragraphs.md)：手機把被切成好幾列的段落接回一段：接與不接的規則、接合處的空白、段落裡每一列照舊有自己的列號；動 article_paragraphs.js 或要判斷「兩列是不是同一段」前先讀
 - [`comment-floor-jump.md`](comment-floor-jump.md)：點留言裡的 >>12 跳到那一樓：哪些可以點、怎麼回到剛才的位置；動 floor_jump.js、floor_refs.js 前先讀
 - [`comment-filter.md`](comment-filter.md)：推文篩選：只看這個人／只看原 PO、「略過 N 則」的跨列標註與前沿；動 comment_filter.js 或篩選相關標註前先讀
 - [`feature-isolation.md`](feature-isolation.md)：功能故障隔離：TermBuf settle 監聽者各自 try/catch、正式版停用登記過的功能／dev 與測試照樣丟出；核心畫面畫不出來時退回原生／素色；動 event.js、render_fallback.js 或在 TermBuf 掛新的監聽者前先讀

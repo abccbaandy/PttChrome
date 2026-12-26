@@ -282,6 +282,19 @@ a:link,a:visited,a:active,a:hover {
 .main.mobileReflow #mainContainer span[type="bbsrow"].hangIndent > div > div {
   margin-left: calc(-1 * var(--hangWidth));
 }
+/* 被切成好幾列的段落接回一段（render/screen.js、js/article_paragraphs.js）：每一列還是自己的 bbsrow，
+   排成行內就接在一起。列裡面空的預覽 div 會斷行 ⇒ 拿掉；只有最後一列可能有預覽，照舊是區塊。
+   顏色同 `.screenChunk > span`（列不再是塊的直系子層）。 */
+.articleParagraph {
+  color: #c0c0c0;
+}
+.articleParagraph span[type="bbsrow"],
+.articleParagraph span[type="bbsrow"] > div {
+  display: inline;
+}
+.articleParagraph span[type="bbsrow"] > div > div:empty {
+  display: none;
+}
 /* 圖文並排的說明欄本來就窄，不再縮。 */
 .main.mobileReflow #mainContainer .mergedCaptionCol span[type="bbsrow"].hangIndent {
   padding-left: 0;

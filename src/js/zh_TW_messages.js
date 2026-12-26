@@ -2821,6 +2821,12 @@
   "tooltip_mobileModernCommentCards": {
     "message": "PTT 新格式推文（「id: 內容 …… 時間 [樓號]」）在手機好讀文章裡跟一般推文一樣排成卡片：一行帳號、樓號與時間，內容另起一行用滿寬。"
   },
+  "options_mobileJoinParagraphs": {
+    "message": "手機把段落接回一段"
+  },
+  "tooltip_mobileJoinParagraphs": {
+    "message": "PTT 每 78 欄就換一列，長段落在手機上會一行長一行短。打開後，好讀文章裡同一段的字接在一起，照螢幕寬度排滿。表格、清單、引言、推文、ANSI 圖不會動；要是有文章接錯了，關掉就跟原本一樣。"
+  },
   "options_mobileHangIndent": {
     "message": "手機折行時保留縮排"
   },

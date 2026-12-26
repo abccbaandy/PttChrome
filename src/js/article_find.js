@@ -10,7 +10,8 @@
 //      由瀏覽器自己跟著版面畫，DOM 一個節點都不加、不改（render_dom_equivalence 的 golden 不受影響）。
 //      瀏覽器沒有這個 API ⇒ 不標亮，計數與跳轉照常。
 //   3. **找的是使用者看得到的字**：在畫面列的文字上找（推文、內文、標題都在），跨列不算（一列
-//      一個字串）。好讀邊捲邊載、列被換掉 ⇒ MutationObserver 收到就重找（目前這個盡量留在同一處）。
+//      一個字串；接回一段的段落 .articleParagraph 例外：畫面上字是連著的，整段一個字串）。
+//      好讀邊捲邊載、列被換掉 ⇒ MutationObserver 收到就重找（目前這個盡量留在同一處）。
 //
 // 只在手機好讀累積頁（view._renderedLines === buf.pageLines）或本機唯讀頁出現（同選取文字頁）；
 // 離開文章（換了一篇、不在累積頁）就收起、標亮全清。
@@ -53,28 +54,30 @@ export function findInText(text, query) {
   return out;
 }
 
-// 一列元素裡的文字節點與它們在整列字串裡的起點：[{ node, start }]，以及整列字串。
-function rowTextNodes(rowEl) {
-  const doc = rowEl.ownerDocument;
-  const walker = doc.createTreeWalker(rowEl, 4 /* NodeFilter.SHOW_TEXT */);
+// 一列（或同一段的幾列）元素裡的文字節點與它們在整串字裡的起點：[{ node, start, rowEl }]，以及整串字。
+function rowTextNodes(rowEls) {
   const nodes = [];
   let text = '';
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    nodes.push({ node: n, start: text.length });
-    text += n.nodeValue;
+  for (const rowEl of rowEls) {
+    const walker = rowEl.ownerDocument.createTreeWalker(rowEl, 4 /* NodeFilter.SHOW_TEXT */);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      nodes.push({ node: n, start: text.length, rowEl: rowEl });
+      text += n.nodeValue;
+    }
   }
   return { nodes: nodes, text: text };
 }
 
-// 整列字串的 offset → { node, offset }。end 為真時落在節點尾（Range 結尾用）。
+// 整串字的 offset → { node, offset, rowEl }。end 為真時落在節點尾（Range 結尾用）。
 function locate(nodes, pos, end) {
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
     const len = n.node.nodeValue.length;
-    if (pos < n.start + len || (end && pos === n.start + len)) return { node: n.node, offset: pos - n.start };
+    if (pos < n.start + len || (end && pos === n.start + len))
+      return { node: n.node, offset: pos - n.start, rowEl: n.rowEl };
   }
   const last = nodes[nodes.length - 1];
-  return { node: last.node, offset: last.node.nodeValue.length };
+  return { node: last.node, offset: last.node.nodeValue.length, rowEl: last.rowEl };
 }
 
 // 被藏起來的列（黑名單推文等）不算：它們在 DOM 裡但使用者看不到。長引言收起的列（P106，
@@ -82,6 +85,9 @@ function locate(nodes, pos, end) {
 function rowHidden(rowEl) {
   return !!(rowEl.closest && rowEl.closest('[hidden]:not([hidden="until-found"])'));
 }
+
+// 這一列所在的段落（render/screen.js 的 .articleParagraph）；自己一列就是 null。
+const paragraphOf = (rowEl) => (rowEl && rowEl.closest ? rowEl.closest('.articleParagraph') : null);
 
 // container 裡所有畫面列的符合處：[{ rowEl, range }]，照畫面順序。
 export function scanMatches(container, query) {
@@ -92,7 +98,10 @@ export function scanMatches(container, query) {
   for (let r = 0; r < rows.length; r++) {
     const rowEl = rows[r];
     if (rowHidden(rowEl)) continue;
-    const { nodes, text } = rowTextNodes(rowEl);
+    const group = [rowEl];
+    const paragraph = paragraphOf(rowEl);
+    while (paragraph && paragraphOf(rows[r + 1]) === paragraph) group.push(rows[++r]);
+    const { nodes, text } = rowTextNodes(group);
     if (!nodes.length) continue;
     const hits = findInText(text, query);
     const qlen = norm(query).length;
@@ -102,7 +111,7 @@ export function scanMatches(container, query) {
       const range = doc.createRange();
       range.setStart(a.node, a.offset);
       range.setEnd(b.node, b.offset);
-      out.push({ rowEl: rowEl, range: range });
+      out.push({ rowEl: a.rowEl, range: range });
     }
   }
   return out;
