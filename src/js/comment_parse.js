@@ -638,7 +638,8 @@ function markAuthorId(result, userid, idCol, ctx) {
 // 點推文高亮、右鍵選單跟標頭列一樣。帳號多半不在這一列上 ⇒ pusherCont 記畫面上的大小寫。**不給 userid**：
 // 那是「一則推文的第一列」的意思（合併、新推文標記、剛推的那則都靠它數則數）。
 // 上一列整列空白、到這一列才知道那個空行也是這一則的 ⇒ 帶 blankBefore，由 computeAnnotations 回頭補標那一列。
-// 沒有 ctx.modernThread（反向讀取的 tail）時內容列一律不標 ⇒ 最多少藏幾列，不會藏錯。
+// 沒有 ctx.modernThread、或這一則的標頭還沒讀到（反向讀取的 tail 從留言中間開始）時內容列不標 ⇒ 最多少藏
+// 幾列，不會藏錯。
 function annotateModernComment(text, ctx) {
   const thread = ctx.modernThread;
   const h = parseModernCommentHeader(text, ctx.articleAuthor);
@@ -676,9 +677,11 @@ function annotateModernComment(text, ctx) {
     thread.hidden = hidden;
     thread.filtered = filtered;
   }
-  // 留言開頭的 >>12：那一樓已經載入而且看得到才記（先查再登記自己）。
-  const refs = thread && !hidden ? parseFloorRefs(h.content, thread.floors) : null;
-  if (thread && h.seq != null) thread.floors.set(h.seq, hidden);
+  // 留言開頭的 >>12：那一樓已經載入而且看得到才記（先查再登記自己）。反向讀取的 tail 沒有 floors（上面還有哪幾樓
+  // 不知道）⇒ 不給連結，接合完整篇重算時補上。
+  const floors = thread && thread.floors;
+  const refs = floors && !hidden ? parseFloorRefs(h.content, floors) : null;
+  if (floors && h.seq != null) floors.set(h.seq, hidden);
   const result = { type: 'modern', modern: true, userid: h.userid, hidden, pusher: h.userid, seq: h.seq, ...cols };
   if (h.idCol != null) result.idCol = h.idCol;
   if (refs) {
