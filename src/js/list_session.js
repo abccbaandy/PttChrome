@@ -23,6 +23,7 @@ import {
   isDeletedListRow,
   rowToText,
   parseListTitleRaw,
+  isMaskedListSubject,
   subjectOfListRow,
   subjectOfListText,
   LIST_AUTHOR_COL_START,
@@ -645,7 +646,7 @@ export function flattenListBuffer(numMap, pinnedMap) {
 // pttbbs 真實邏輯（mbbsd/bbs.c#readdoent 的 currtitle 比對）：last-read 高亮是「標題比對」——
 // 讀完文章時 currtitle = subject(title)（bbs.c#read_post `STRLCPY(currtitle, subject(fhdr->title))`，去 Re:/Fw: 前綴），列表上
 // 每一列凡 subject_ex(ent->title) == currtitle 就把 mark 起到行尾塗
-// ANSI_COLOR(1;3c)，c 依該列自身 title_type：□=1紅 R:=3黃 轉=6青 鎖=5紫 ˇ=2綠
+// ANSI_COLOR(1;3c)，c 依該列自身 title_type：□=1紅 R:=3黃 轉=6青 鎖／隱=5紫 ˇ=2綠
 // （bbs.c#readdoent）。所以【同主題多列同時亮是正常行為】，且高亮不含作者欄——
 // 作者亮白(1;37)是 isonline（作者在線上，bbs.c#readdoent query_online），與 last-read 無關。
 // 實錄驗證：debug 20260717-224420 t=1937（296/298 同紅、289 isonline 亮白）。
@@ -689,10 +690,10 @@ export function isLastReadStyledListRow(row) {
 // accumulate tests, aid_navigation) keep their import site unchanged.
 export { subjectOfListRow, subjectOfListText };
 
-const LIST_MARK_FG = { 'R': 3, '轉': 6, '鎖': 5, 'ˇ': 2 };
+const LIST_MARK_FG = { 'R': 3, '轉': 6, '鎖': 5, '隱': 5, 'ˇ': 2 };
 
 // Which 1;3c color THIS row's last-read highlight uses — from its own type mark
-// (readdoent's title_type switch): R:=3黃 轉=6青 鎖=5紫 ˇ=2綠, default □=1紅.
+// (readdoent's title_type switch): R:=3黃 轉=6青 鎖／隱=5紫 ˇ=2綠, default □=1紅.
 export function listRowMarkFg(row) {
   const t = parseListTitleRaw(rowToText(row));
   if (!t) return 1;
@@ -3163,8 +3164,10 @@ ListSession.prototype = {
   // Teach the last-read SUBJECT (pttbbs currtitle mirror). Called frame-taught
   // (accumulate spotted a server-styled row → its subject) and actively on our
   // own serialized open. Render re-paints every row whose subject matches.
+  // A masked row (「[已封鎖]」) hides the real subject: the server's currtitle is
+  // now something we don't know ⇒ forget ours instead of tinting every such row.
   noteLastRead: function(title) {
-    if (title) this._lastReadTitle = title;
+    if (title) this._lastReadTitle = isMaskedListSubject(title) ? null : title;
   },
 
   // Invalidate the prefetch chain: the server cursor is no longer where the
@@ -4936,7 +4939,7 @@ export function visibleListIndices(rowTexts, blacklistSet, titleKeywords, follow
 
 // 單列版的 visibleListIndices 判斷（兩者共用這一份，不變量 10）。判準本身在
 // list_row_filter#isHiddenListText（所有功能共用的唯一一份）：不是列表形的列一律可見
-// （與 computeAnnotations 的同一道守門對稱）；刪除文與鎖文開不了（pttbbs read_post →
+// （與 computeAnnotations 的同一道守門對稱）；刪除文與站方隱藏的文章開不了（pttbbs read_post →
 // READ_SKIP，序列化開文會卡住）⇒ 跟黑名單命中一樣藏。
 function hiddenListRowText(text, blacklistSet, titleKeywords, followOnly) {
   return isHiddenListText(text, blacklistSet, titleKeywords) || isFollowOnlyHidden(text, followOnly);

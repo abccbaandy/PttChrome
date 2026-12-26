@@ -37,6 +37,7 @@ import {
 } from './split_reader';
 import { subjectKey, subjectMatches } from './long_push_anchor';
 import { hiddenReason, listFilterOf } from './list_row_filter';
+import { isMaskedListSubject } from './comment_parse';
 import { serializedOpHint } from './serialized_op_gate';
 import { readEffectivePrefs } from './pref_storage';
 import { recordFor } from './reading_record';
@@ -88,13 +89,13 @@ export function nextEntryAfter(entries, num, filter, skipped) {
 // （subject() 去掉 Re:／Fw:，置底文當 EOF）。這裡只認快照：從這篇往 dir 方向**連續**看過的
 // 列裡找主題相同（subjectMatches，列表主題可能被截成 …）的第一篇；中間缺一號＝那一列沒看過、
 // 可能就是同主題 ⇒ 停手回 null（不憑空送 `]`）。被刪的、列表好讀會藏的列（hiddenReason）
-// 跳過，判準同 nextEntryAfter。這篇自己在快照裡沒有主題 ⇒ null。
+// 跳過，判準同 nextEntryAfter。這篇自己在快照裡沒有主題（或被 PTT 換成「[已封鎖]」）⇒ null。
 export function sameSubjectEntryFrom(entries, num, dir, filter) {
   if (!entries || !entries.length || num == null || (dir !== 1 && dir !== -1)) return null;
   const byNum = new Map();
   for (const e of entries) byNum.set(e.num, e);
   const cur = byNum.get(num);
-  if (!cur || cur.deleted || !cur.subject) return null;
+  if (!cur || cur.deleted || !cur.subject || isMaskedListSubject(cur.subject)) return null;
   const f = filter || {};
   for (let n = num + dir; byNum.has(n); n += dir) {
     const e = byNum.get(n);

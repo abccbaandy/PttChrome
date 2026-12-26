@@ -111,7 +111,7 @@ export function articleCardMark(chars) {
 }
 
 // 文章列的標題型別符（bbs.c#readdoent 的 mark，cells [30,32)）是原文的「□」嗎（Big5 A1 BC）。
-// R:／轉／鎖／ˇ 帶資訊，照留；只有原文的空框是純裝飾（P55，pref mobileCardHideTitleBox）。
+// R:／轉／鎖／隱／ˇ 帶資訊，照留；只有原文的空框是純裝飾（P55，pref mobileCardHideTitleBox）。
 // 欄位按 cell 固定：游標 >／舊游標 ●／置底 ★ 都不改 cell 30 的位置（見 comment_parse 檔頭欄位表）。
 const TITLE_MARK_COL = 30;
 export function isTitleBoxMark(chars) {

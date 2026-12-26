@@ -1881,6 +1881,10 @@ describe("_lastReadTitle 生命週期（last-read 高亮的 currtitle 鏡像）"
     expect(s._lastReadTitle).toBe("[ON] MyGO全體SR卡面公布");
     s.noteLastRead(null); // fail-safe：教不到就維持原值
     expect(s._lastReadTitle).toBe("[ON] MyGO全體SR卡面公布");
+    // PTT 換掉標題的列（被封鎖的作者）不是真標題：server 的 currtitle 已經換成我們不知道的那個。
+    s.noteLastRead("[已封鎖]");
+    expect(s._lastReadTitle).toBe(null);
+    s.noteLastRead("[ON] MyGO全體SR卡面公布");
     s._seed(pageFacts(100, 115));
     expect(s._lastReadTitle).toBe("[ON] MyGO全體SR卡面公布");
     s._rebuild(pageFacts(100, 115));

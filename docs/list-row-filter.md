@@ -7,17 +7,20 @@
 | 函式 | 判什麼 | 用在 |
 |---|---|---|
 | `blacklistHit(text, set, keywords)` | 作者 id 完全相同（不分大小寫）→ `{by:'author'}`；標題含關鍵字（子字串）→ `{by:'title', keyword}`；作者先比 | 原生列表的「（本文已被黑名單）」提示列（`screen_annotations`）、雙欄閱讀左欄、agent 列文章 |
-| `isHiddenListText(text, set, keywords)` | 列表形的列，而且是刪除文／鎖文（開不了），或命中 `blacklistHit` | 列表好讀藏列（`list_session#visibleListIndices`）、下一篇卡片、跳到第一篇未讀 |
+| `isHiddenListText(text, set, keywords)` | 列表形的列，而且是刪除文／站方隱藏的文章（開不了），或命中 `blacklistHit` | 列表好讀藏列（`list_session#visibleListIndices`）、下一篇卡片、跳到第一篇未讀 |
 | `hiddenReason(...)` | 同上，回傳原因 `deleted`／`locked`／`author`／`title` | 錄製檔 log |
 
 - 輸入是一整列的純文字（`rowToText`／`getRowText`）。快照類資料（`split_reader#listPageOf` 的條目、`agent_parse#listEntriesFromScreen`）都帶 `text` 欄位；黑名單本身不存，用到的時候才讀 `listFilterOf(view)`，因為使用者隨時可能改名單。
+- **開不了的列只有兩種**（`comment_parse#isUnopenableListRow`，按 ⏎ 是 `read_post` → READ_SKIP，畫面不動）：刪除文（作者欄 `-`），與站方隱藏的文章（^E，`isLockedListRow`，原因仍叫 `locked`）。隱藏文的推文欄固定 `--`，記號是「隱」＋標題「[已隱藏]」（pttbbs d299e1e 起）或「鎖」＋原標題（之前），連署文是 `ˇ`；新舊都認。
+- **長得像、但開得了，不藏**：板主鎖定（m+L，不能推文）在列表上只有標記欄是 `!`，記號與推文數照常；使用者在 PTT 封鎖的作者推文欄也是 `--`，標題換成「[已封鎖]」，記號空白（58307d9～d299e1e 之間是「鎖」），用標題分辨。同一篇又被封鎖又被隱藏時畫面跟單純封鎖一樣 ⇒ 當開得了（寧可開文逾時一次，也不藏掉開得了的文章）。
+- 「[已封鎖]」「[已隱藏]」不是真標題 ⇒ 不拿來比同主題（`isMaskedListSubject`：同主題上下篇、最後讀過的主題標色）。
 - 不是列表形的列（表頭、說明列、從列表叫出的整頁畫面）一律看得到，見 `comment_parse#isListShapedRow`。
 
 ## 各功能被擋住的列怎麼處理
 
 | 功能 | 處理 |
 |---|---|
-| 列表好讀 | 不顯示（刪除文、鎖文一起） |
+| 列表好讀 | 不顯示（刪除文、站方隱藏的文章一起） |
 | 原生列表 | 換成「（本文已被黑名單）」提示列；刪除文照 PTT 原樣顯示 |
 | 下一篇卡片 | 跳過，繼續看下一號；後面還沒看過的列 ⇒ 卡片不出現 |
 | 雙欄閱讀左欄 | 不列；正在讀的那篇就算命中也留著；刪除文照舊列出但不能點 |

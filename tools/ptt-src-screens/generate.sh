@@ -123,6 +123,7 @@ HAS_CONTENT 1 content_filter
 ACTIVITY_KIND 2,1 activity_nav_track
 HAS_COMMENT_THEME 1 pwcuSetCommentTheme
 HAS_GEM_SVC 1 gem_root_import
+HAS_BLOCK 1 is_blocked_user
 HAS_GEM_DIGEST 1,0 !
 '
 try_driver || fail "driver.c 在相容點全關時仍編不過（upstream 改了 driver 的基本依賴）：$(grep -m3 'error:' "$OUT/try.log")"

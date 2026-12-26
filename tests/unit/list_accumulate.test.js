@@ -902,11 +902,12 @@ describe("subjectOfListRow / listRowMarkFg / isonline 不误触", () => {
     expect(subjectOfListRow(row("□ Fw: 轉信防御"))).toBe("轉信防御");
     expect(subjectOfListRow(chRowAttrs(" ".repeat(80)))).toBe(null);
   });
-  test("listRowMarkFg：□=1红 R:=3黄 轉=6青 鎖=5紫 ˇ=2绿", () => {
+  test("listRowMarkFg：□=1红 R:=3黄 轉=6青 鎖／隱=5紫 ˇ=2绿", () => {
     expect(listRowMarkFg(row("□ 原文"))).toBe(1);
     expect(listRowMarkFg(row("R: 回文"))).toBe(3);
     expect(listRowMarkFg(row("轉 轉錄"))).toBe(6);
     expect(listRowMarkFg(row("鎖 鎖定"))).toBe(5);
+    expect(listRowMarkFg(row("隱 [已隱藏]"))).toBe(5);
     expect(listRowMarkFg(row("ˇ 投票"))).toBe(2);
   });
   test("isonline 亮白作者（1;37，实录 t=1937 列 289）不触发 last-read 教学", () => {

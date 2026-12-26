@@ -42,6 +42,12 @@ import modernCommentsThemeFx from "./fixtures/ptt_src_screens_legacy/modern_comm
 import modernCommentsClassic2Fx from "./fixtures/ptt_src_screens_legacy/modern_comments_0a247821.json";
 import modernCommentsOpBareFx from "./fixtures/ptt_src_screens_legacy/modern_comments_6b8e3151.json";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
+import listMarksFx from "./fixtures/ptt_src_screens/list_marks.json";
+import listMarksLegacyFx from "./fixtures/ptt_src_screens_legacy/list_marks_092585e.json";
+import { hiddenReason } from "../../src/js/list_row_filter";
+import { nextEntryAfter } from "../../src/js/next_article";
+import { pageUnreadEntries } from "../../src/js/unread_jump";
+import { listPageOf } from "../../src/js/split_reader";
 import articleListFx from "./fixtures/ptt_src_screens/article_list.json";
 import articleListTallFx from "./fixtures/ptt_src_screens/article_list_tall.json";
 import articleFx from "./fixtures/ptt_src_screens/article.json";
@@ -2510,5 +2516,38 @@ describe("upstream pttbbs 產的列表推文流程（bbs.c#recommend）：列表
       const id = listRowIdentity(list.rowTexts[list.buf.cur_y]);
       expect({ author: t.author, subject: t.subject }).toEqual({ author: id.author, subject: id.subject });
     }
+  });
+});
+
+// seed 的 Marks 板：1 一般、2 站方隱藏（^E）、3 板主鎖定（m+L）、4 作者被使用者封鎖、5 回文。
+// 只有 2 按 ⏎ 開不了（bbs.c#read_post → READ_SKIP）。現行記號「隱」＋「[已隱藏]」（d299e1e）；
+// 之前是「鎖」＋原標題，封鎖的作者也掛「鎖」。
+describe.each([
+  ["現行", listMarksFx, "隱 [已隱藏]", "[已封鎖]"],
+  ["092585e", listMarksLegacyFx, "鎖 [問卦] 被站方隱藏的文章", "鎖 [已封鎖]"],
+])("列表記號：隱藏文／鎖定文／被封鎖的作者（%s）", (_, fx, hiddenTitle, blockedTitle) => {
+  const rowsOf = () => screenAt(fx, "list").rowTexts;
+  const row = (num) => rowsOf().find((t) => parseListArticleNum(t) === num);
+
+  test("只有隱藏文算開不了", () => {
+    expect([1, 2, 3, 4, 5].map((n) => hiddenReason(row(n), null, null))).toEqual([null, "locked", null, null, null]);
+    expect(row(2)).toContain(hiddenTitle);
+    expect(row(4)).toContain(blockedTitle);
+  });
+
+  test("鎖定文與被封鎖作者的文章真的開得了", () => {
+    const authorOf = (name) => articleContextFromScreen(...screenAt(fx, name).rowTexts).author;
+    expect(authorOf("locked-opened")).toBe("carol");
+    expect(authorOf("blocked-opened")).toBe("blockeduser");
+  });
+
+  test("下一篇跳過隱藏文、不跳過鎖定文；跳未讀不會落在隱藏文", () => {
+    const rowTexts = rowsOf();
+    const { entries } = listPageOf(rowTexts);
+    expect(nextEntryAfter(entries, 1, {}).num).toBe(3);
+    expect(nextEntryAfter(entries, 3, {}).num).toBe(4);
+    const nums = rowTexts.map((t) => parseListArticleNum(t));
+    const marks = Object.fromEntries(pageUnreadEntries(rowTexts, nums, rowTexts.length, {}).map((e) => [e.num, e.mark]));
+    expect(marks).toEqual({ 1: "+", 2: null, 3: "!", 4: "+", 5: "+" });
   });
 });

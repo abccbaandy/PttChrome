@@ -43,7 +43,7 @@ const ELLIPSIS = '…';
 
 // 把一個 RAW 標題正規化成「主題 key」——與 subjectOfListText 的尾段同一套規則
 // （subject_ex，common/bbs/string.c:58：大小寫不敏感、可有可無的尾隨空白）。
-// 列表那側的型別符（R:/□/轉/鎖/ˇ）由 subjectOfListText 自己剝掉。
+// 列表那側的型別符（R:/□/轉/鎖/隱/ˇ）由 subjectOfListText 自己剝掉。
 export function subjectKey(rawTitle) {
   if (!rawTitle) return null;
   let t = String(rawTitle).trim();

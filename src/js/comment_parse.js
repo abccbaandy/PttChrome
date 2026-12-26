@@ -892,7 +892,7 @@ export function shouldClearArticleContextOnSettle({ pageState, functionMode, hea
 //   11-16 prints("%-6.5s", ent->date)（或 IS_LISTING_MONEY   日期 " 6/05" / 金額
 //         的 " ---- " / "%5d "）
 //   17-29 prints("%-13.12s", ent->owner)                    作者（≤12 字 + ≥1 格 padding）
-//   30-31 outs(mark)                                        □ / R: / 轉 / 鎖 / ˇ（2 cells）
+//   30-31 outs(mark)                                        □ / R: / 轉 / 鎖 / 隱 / ˇ / 空白（2 cells）
 //   32    outc(' ')
 //   33-   title                                             標題（w = t_columns - 34）
 //
@@ -1017,10 +1017,10 @@ export function parseListTitleRaw(text) {
   return sliceListCells(text, LIST_AUTHOR_COL_END).trim();
 }
 
-// 列表標題區開頭的類型記號（bbs.c#readdoent 的 mark：□ 一般／R: 回文／轉 轉錄／鎖 鎖文／ˇ 連署），
+// 列表標題區開頭的類型記號（bbs.c#readdoent 的 mark：□ 一般／R: 回文／轉 轉錄／鎖、隱 站方隱藏／ˇ 連署），
 // 後面固定接一個空白。去掉它＝同一個標題在原文、回文、轉錄上都一樣的那一段；大小寫不動。
 export function stripListTitleMark(title) {
-  return (title || '').replace(/^(?:R:|[□轉鎖ˇ])(?: +|$)/, '');
+  return (title || '').replace(/^(?:R:|[□轉鎖隱ˇ])(?: +|$)/, '');
 }
 
 // Which quick-blacklist region a screen column falls in on a board-list row.
@@ -1143,19 +1143,33 @@ export function isDeletedListRow(text) {
   return row.substring(LIST_AUTHOR_COL_START, LIST_AUTHOR_COL_END).trim() === '-';
 }
 
-// A locked-article row（鎖文）。pttbbs mbbsd/bbs.c#readdoent：檔名以 'L' 開頭 ⇒
-// title_type = SUBJECT_LOCKED ⇒ mark「鎖」、推文欄固定 "--"（`STRLCPY(recom, "0m--")`）。
-// 跟刪除文一樣打不開：bbs.c#read_post 開頭 `fhdr->filename[0] == 'L'` → READ_SKIP，
-// read.c 的 `if (mode == READ_SKIP) mode = lastmode;` ⇒ 畫面完全不動（序列化開文會
-// 等到逾時）。兩個條件同時成立才算：推文欄（cols 9-10）是 "--"，且 mark 欄（col 30）
-// 是「鎖」。
+// 站方隱藏的文章（^E，FILE_HIDE；pttbbs 0713c0f 之前叫「鎖定」，這裡的 locked 是那時的名字）。
+// mbbsd/bbs.c#readdoent 的長相：mark「隱」、標題換成「[已隱藏]」（d299e1e 起），之前是 mark「鎖」＋
+// 原標題；推文欄都固定是 "--"。連署文的 mark 恆為 ˇ（FILE_PETITION 先判）⇒ 只剩 "--" 看得出來。
+// 跟刪除文一樣打不開：read_post → READ_SKIP，read.c 的 `if (mode == READ_SKIP) mode = lastmode;`
+// ⇒ 畫面完全不動（序列化開文會等到逾時）。
+// 不算在內、開得了的兩種：
+//   - 板主鎖定（m+L，不能回文推文）：列表上只有 type 是「!」，記號與推文數照常。
+//   - 使用者在 PTT 封鎖的作者（SUBJECT_BLOCKED）：推文欄也是 "--"，標題換成「[已封鎖]」，mark 空白
+//     （58307d9～d299e1e 之間也是「鎖」）。封鎖的作者、文章又被隱藏時畫面跟單純封鎖一樣，當開得了。
+const LIST_BLOCKED_TITLE = '[已封鎖]';
+const LIST_HIDDEN_TITLE = '[已隱藏]';
+const HIDDEN_ROW_MARKS = ['鎖', '隱', 'ˇ'];
 export function isLockedListRow(text) {
-  if (!text || text.length <= LIST_TITLE_COL_START) return false;
-  const row = realignListColumns(text);
-  return row.substring(9, 11) === '--' && row.charAt(LIST_TITLE_COL_START) === '鎖';
+  if (!text || text.length <= LIST_TITLE_COL_START || text.indexOf('--') < 0) return false;
+  return (
+    sliceListCells(text, 9, 11) === '--' &&
+    HIDDEN_ROW_MARKS.includes(sliceListCells(text, LIST_TITLE_COL_START, LIST_TITLE_COL_START + 2).trim()) &&
+    sliceListCells(text, LIST_TITLE_COL_START + 2).trim() !== LIST_BLOCKED_TITLE
+  );
 }
 
-// 列表上「按 Enter 不會開出文章」的列：刪除文＋鎖文。列表好讀把它們當黑名單命中隱藏。
+// 列表那一列的主題是不是 PTT 換上去的字（真標題畫面上看不到）⇒ 不能拿來比同主題。
+export function isMaskedListSubject(subject) {
+  return subject === LIST_BLOCKED_TITLE || subject === LIST_HIDDEN_TITLE;
+}
+
+// 列表上「按 Enter 不會開出文章」的列：刪除文＋站方隱藏的文章。列表好讀把它們當黑名單命中隱藏。
 export function isUnopenableListRow(text) {
   return isDeletedListRow(text) || isLockedListRow(text);
 }
@@ -1433,10 +1447,13 @@ export class FloorCounter {
 // - 推文的範圍＝樓層的範圍（FloorCounter 的閂：過了「※ 發信站／文章網址」那一列才算），
 //   內文裡引用的推文長相不算。一列都還沒過閂 ⇒ seen 為 false，呼叫端不標數字（認不出就不標）。
 // - 推／噓只數舊格式（新格式推文看不出種類，篩選也不收它）；全部／原 PO／帳號兩種格式都數。
+// - opAuthor：原 PO（小寫帳號，不知道給 null）⇒ 經典醒目主題裡原 PO 沒有帳號的留言才認得出（同
+//   article_tools.analyzeArticle）。晚一點才知道原 PO 是誰 ⇒ 呼叫端換一個新的從頭數。
 // - 黑名單的人不算（篩不篩都看不到）。新格式的 `│` 內容列跟著標頭，本來就不另計。
 export class FilterChipCounter {
   constructor(blacklist, opAuthor) {
     this.blacklist = blacklist || null;
+    this.opAuthor = opAuthor || null;
     this.latch = new FloorCounter();
     this.scanned = 0;
     this.all = 0;
@@ -1450,13 +1467,10 @@ export class FilterChipCounter {
     const c = parseComment(text);
     const h = c ? null : parseModernCommentHeader(text, this.opAuthor);
     if (!c && !h) {
-// - opAuthor：原 PO（小寫帳號，不知道給 null）⇒ 經典醒目主題裡原 PO 沒有帳號的留言才認得出（同
-//   article_tools.analyzeArticle）。晚一點才知道原 PO 是誰 ⇒ 呼叫端換一個新的從頭數。
       if (this.latch.nonComment(text)) {
         this.all = 0;
         this.push = 0;
         this.boo = 0;
-    this.opAuthor = opAuthor || null;
         this.byUser = new Map();
       }
       return;
@@ -1865,7 +1879,7 @@ export function matchTitleBlacklist(title, keywords) {
 // The subject key of a list row — pttbbs's strcmp(currtitle, subject_ex(title))
 // re-done client-side. The displayed title is ALREADY subject_ex-stripped by the
 // server (readdoent prints mark + stripped title), so the key is the title
-// region minus the leading type mark ("R:"/"□"/"轉"/"鎖"/"ˇ"); the defensive
+// region minus the leading type mark ("R:"/"□"/"轉"/"鎖"/"隱"/"ˇ"); the defensive
 // Re:/Fw: loop-strip mirrors subject_ex (common/bbs/string.c:58, case-insensitive,
 // optional trailing space) in case a raw prefix ever leaks through. null = no
 // usable title (blank/short row) — never matches.
@@ -1886,7 +1900,7 @@ export function subjectOfListText(text) {
   let t = parseListTitleRaw(text);
   if (!t) return null;
   if (t.charAt(0) === 'R' && t.charAt(1) === ':') t = t.substring(2);
-  else if (t.charCodeAt(0) > 0x7f) t = t.substring(1); // □/轉/鎖/ˇ state glyph
+  else if (t.charCodeAt(0) > 0x7f) t = t.substring(1); // □/轉/鎖/隱/ˇ state glyph
   t = t.trim();
   let prev;
   do {
