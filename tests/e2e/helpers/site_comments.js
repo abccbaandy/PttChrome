@@ -52,18 +52,50 @@ const readCommentRows = (page, { inView = false } = {}) =>
   page.evaluate((inView) => {
     const view = document.querySelector('.main').getBoundingClientRect();
     return [...document.querySelectorAll('#mainContainer [type="bbsrow"][data-pusher]')]
-      .map((el) => {
+      .map((el, i, all) => {
         const r = el.getBoundingClientRect();
+        const block = el.closest('.commentParagraph');
         return {
           floor: Number(el.getAttribute('data-pusher-floor')),
           pusher: el.getAttribute('data-pusher'),
           cont: el.hasAttribute('data-pusher-cont'),
+          joined: !!block && i > 0 && all[i - 1].closest('.commentParagraph') === block,
           text: el.textContent.replace(/\u00a0/g, ' ').trimEnd(),
           rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
         };
       })
       .filter((o) => !inView || (o.rect.bottom > view.top && o.rect.top < view.bottom));
   }, inView);
+
+// 長留言接回一段（docs/article-paragraphs.md「留言」）之後應該有哪幾段：作者自己換的每一行各一段，字跟種子一樣。
+// 刪掉、移除的不列；經典醒目的原 PO 只認得出第一列（見 expectedRows），所以只有第一列、不接。
+const gone = (floor) => !!(SEED.comments[floor - 1].deleted || SEED.comments[floor - 1].removed);
+function paragraphTexts(theme) {
+  const seen = new Set(expectedRows(theme).map((r) => r.floor));
+  return SEED.comments.flatMap((c, i) => {
+    const floor = i + 1;
+    if (!seen.has(floor) || gone(floor)) return [];
+    const bare = theme === '經典醒目' && c.user === SEED.author;
+    return (bare ? wrap(c.text).slice(0, 1) : c.text.split('\n')).map((text) => ({ floor, text: text.trimEnd() }));
+  });
+}
+
+// 畫面上的留言有哪幾段（手機卡片）：同一個 .commentParagraph 的列照順序相連，其餘一列一段。
+const readParagraphs = async (page) => {
+  const all = await page.evaluate(() => {
+    const out = [];
+    for (const el of document.querySelectorAll('#mainContainer [type="bbsrow"][data-pusher] .commentCardText')) {
+      const block = el.closest('.commentParagraph');
+      const floor = Number(el.closest('[type="bbsrow"]').getAttribute('data-pusher-floor'));
+      const text = [...el.querySelectorAll('[data-type="bbsline"]')].map((n) => n.textContent).join('');
+      const last = out[out.length - 1];
+      if (block && last && last.block === block) last.text += text;
+      else out.push({ block, floor, text });
+    }
+    return out.map(({ floor, text }) => ({ floor, text: text.replace(/\u00a0/g, ' ').trimEnd() }));
+  });
+  return all.filter((o) => !gone(o.floor));
+};
 
 // 某個人有幾則（篩選列上的數字也是這樣數）。
 const countBy = (user) => SEED.comments.filter((c) => c.user === user).length;
@@ -74,4 +106,4 @@ const menuItem = async (page, key) => {
   return page.locator(`[data-cmenu="${key}"]`).or(page.locator('.DropdownMenu').getByText(text, { exact: true }));
 };
 
-module.exports = { SEED, THEMES, expectedRows, readCommentRows, countBy, menuItem };
+module.exports = { SEED, THEMES, expectedRows, paragraphTexts, readParagraphs, readCommentRows, countBy, menuItem };

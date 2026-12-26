@@ -2,7 +2,8 @@
 // 給「需要很多個長頁分塊（render/screen_chunk.js）」的 spec 用：選取跨塊、每頁成本曲線。
 // 第 n 行的文字：n < FIRST_COMMENT 是 `article line n`，之後是推文 `comment n`
 // （同作者連三則、每 40 則一張圖片連結）。
-// bodies：指定內文某幾行的文字（{ 12: '…' }，n < FIRST_COMMENT）。
+// bodies：指定某幾行整列的文字（{ 12: '…' }）。
+// window.__simHold（選用，回傳 true ⇒ 先不回應）：要在讀到一半時停住的測試用。
 // modern：推文改成新留言系統的列（單純易讀主題，樓號 #1 起，comments.c#comment_render_modern_header），
 // modern.bodies 指定某幾樓的內容（{ 31: '>>12 謝謝' }）。
 const fs = require('fs');
@@ -20,7 +21,8 @@ async function installLongArticleSim(page, { total, latencyMs = 5, modern = null
       const { createPmoreSim } = module.exports;
       const authors = ['alice', 'bob', 'carol', 'dave', 'erin'];
       const lineText = (n) => {
-        if (n < firstComment) return bodies[n] || `article line ${n}`;
+        if (bodies[n]) return bodies[n];
+        if (n < firstComment) return `article line ${n}`;
         const who = authors[Math.floor(n / 3) % authors.length];
         if (modern) {
           const floor = n - firstComment + 1;
@@ -53,10 +55,12 @@ async function installLongArticleSim(page, { total, latencyMs = 5, modern = null
       window.__stubWSSent = (s) => {
         if (!KEYS.test(s)) return;
         wire.push(s);
-        setTimeout(() => {
+        const answer = () => {
+          if (window.__simHold && window.__simHold()) return setTimeout(answer, latencyMs);
           const resp = sim.press(wire.shift());
           if (resp) resp.frames.forEach((f) => window.__app.onData(encode(f)));
-        }, latencyMs);
+        };
+        setTimeout(answer, latencyMs);
       };
       window.__app.onData(encode(sim.screen()));
     },

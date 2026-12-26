@@ -131,7 +131,8 @@ function judgeButtonLayout(buttons, view) {
 }
 
 /**
- * 留言區看得到的列 → 問題清單。rows 由上到下：[{ floor, cont, pusher, text, rect }]，cont＝同一則的第二行以後。
+ * 留言區看得到的列 → 問題清單。rows 由上到下：[{ floor, cont, joined, pusher, text, rect }]，cont＝同一則的第二行以後，
+ * joined＝跟上一列接成同一段（同一行接著排，方框本來就會重疊，只看有沒有往回跑）。
  *   whole  沒有篩選、沒有黑名單 ⇒ 樓號要一號接一號。
  */
 function judgeCommentRows(rows, view, { whole = true } = {}) {
@@ -143,7 +144,7 @@ function judgeCommentRows(rows, view, { whole = true } = {}) {
       out.push(`${name(r)} 超出畫面左右（${Math.round(r.rect.left)}～${Math.round(r.rect.right)}，畫面寬 ${view.width}）`);
     const prev = rows[i - 1];
     if (!prev) return;
-    if (r.rect.top < prev.rect.bottom - EDGE) out.push(`${name(r)} 疊到上一列 ${name(prev)}`);
+    if (r.rect.top < (r.joined ? prev.rect.top : prev.rect.bottom) - EDGE) out.push(`${name(r)} 疊到上一列 ${name(prev)}`);
     if (r.cont && (r.floor !== prev.floor || r.pusher !== prev.pusher)) out.push(`${name(r)} 是續行，卻不是上一則 ${name(prev)} 的`);
     if (!r.cont && whole && r.floor !== prev.floor + 1) out.push(`${name(prev)} 後面接的是 ${name(r)}`);
   });

@@ -7,6 +7,9 @@ import mainCss from "../../src/css/main.css?raw";
 import { mountScreen, unmountAll } from "./helpers/mount_screen";
 import { row, seg, link, color, SCENARIOS } from "./helpers/screen_fixtures";
 import { scanMatches } from "../../src/js/article_find";
+import { commentCardCopyText } from "../../src/render/comment_card";
+import { headRow, moreRow, pad80, cellWidth, wrapRows, THEME_NAMES } from "./helpers/modern_comment_rows";
+import SEED from "../../tools/ptt-test-site/comments.json";
 
 let style;
 beforeAll(() => {
@@ -135,4 +138,120 @@ test("關掉開關、或不是手機換行版面：每一列自己一個節點�
     expect(rowNode(m, 5).getBoundingClientRect().top).toBeGreaterThan(charRect(rowNode(m, 4), true).top + 10);
     unmountAll();
   }
+});
+
+// 新格式的長留言（js/comment_paragraphs.js，規則在 comment_paragraphs.test.js）。素材＝測試站的種子。
+describe("留言", () => {
+  // 畫面上的段落：同一個 .commentParagraph 的列照順序相連，其餘一列一段。
+  const paragraphs = (m) => {
+    const out = [];
+    for (const el of m.container.querySelectorAll("[data-pusher] .commentCardText")) {
+      const block = el.closest(".commentParagraph");
+      const floor = Number(el.closest("[data-pusher]").getAttribute("data-pusher-floor"));
+      const text = el.querySelector('[data-type="bbsline"]').textContent.replace(/\u00a0/g, " ");
+      const last = out[out.length - 1];
+      if (block && last && last.block === block) last.text += text;
+      else out.push({ block, floor, text });
+    }
+    return out.map((o) => `${o.floor} ${o.text.trimEnd()}`);
+  };
+  const T = "12/24 10:00";
+  // 經典醒目的原 PO：不寫帳號，第二行起跟內文一樣。
+  const right = (text, no) => {
+    const tail = `${T} #${no}`;
+    return text + " ".repeat(80 - cellWidth(text) - tail.length) + tail;
+  };
+  const rowsOf = (th, comments) =>
+    comments.flatMap(({ user, text }, i) =>
+      wrapRows(text).map((t, k) => {
+        if (th === "classic" && user === SEED.author) return k ? pad80(t) : right(t, i + 1);
+        return k ? moreRow(th, user, t) : headRow(th, user, t, T, i + 1);
+      }),
+    );
+  const screen = (th, comments) =>
+    [pad80(`作者  ${SEED.author} (Bob)`), pad80("標題  [測試] 留言區"), pad80("時間  Thu Dec 24 10:00:00 2026"), pad80(""), pad80("內文"), ...rowsOf(th, comments)].map(
+      (t) => L(t),
+    );
+  const cprops = (lines, on = true) => {
+    const p = props(lines, on);
+    return { ...p, enhance: { ...p.enhance, modernCommentCards: true, blacklist: new Set(), articleAuthor: SEED.author } };
+  };
+  const mountC = (lines, on) => {
+    const m = mount(lines);
+    m.update(cprops(lines, on));
+    return m;
+  };
+  const cell = (m, floor, more = "") => m.container.querySelector(`[data-pusher-floor="${floor}"]${more}`);
+  const LONG = SEED.comments.findIndex((c) => c.text.startsWith("上禮拜剛帶")) + 1;
+
+  test.each(THEME_NAMES)("樣式 %s：每一則接起來的段落＝原文；認不出的續行不接", (th) => {
+    const m = mountC(screen(th, SEED.comments.map((c) => (c.deleted || c.removed ? { ...c, text: "留言已刪除" } : c))));
+    // 經典醒目的原 PO 只認得出第一列；12 個字的帳號又寫滿第一列時放不下樓號，整則認不出。
+    const shown = new Set([...m.container.querySelectorAll("[data-pusher-floor]")].map((n) => Number(n.getAttribute("data-pusher-floor"))));
+    expect(shown.size).toBeGreaterThanOrEqual(SEED.comments.length - 1);
+    expect(paragraphs(m)).toEqual(
+      SEED.comments.flatMap((c, i) => {
+        if (!shown.has(i + 1)) return [];
+        const text = c.deleted || c.removed ? "留言已刪除" : c.text;
+        const lines = th === "classic" && c.user === SEED.author ? wrapRows(text).slice(0, 1) : text.split("\n");
+        return lines.map((t) => `${i + 1} ${t.trimEnd()}`);
+      }),
+    );
+    // 認不出是留言的列（經典醒目的原 PO）自己一列，不在任何一段裡。
+    const loose = [...m.container.querySelectorAll('.articleParagraph [type="bbsrow"]:not([data-pusher])')];
+    expect(loose).toEqual([]);
+    // 帳號、樓號、時間那一行只在第一列，內容從下一行開始。
+    const head = cell(m, LONG).querySelector(".commentCardHead").getBoundingClientRect();
+    expect(charRect(cell(m, LONG).querySelector(".commentCardText"), false).top).toBeGreaterThanOrEqual(head.bottom - 2);
+    // 下一列的字接在上一列後面。
+    const text = cell(m, LONG).closest(".commentParagraph").querySelectorAll(".commentCardText");
+    const a = charRect(text[0], true);
+    const b = charRect(text[1], false);
+    expect(Math.abs(b.top - a.top) < 2 ? Math.abs(b.left - a.right) < 2 : b.top - a.top < 30).toBe(true);
+  });
+
+  test("複製推文：按在哪一列都是整則，自己換行的照樣分行；關掉開關也是整則", () => {
+    const lines = screen("simple", SEED.comments);
+    const m = mountC(lines);
+    const want = SEED.comments[LONG - 1].text;
+    const rows = m.container.querySelectorAll(`[data-pusher-floor="${LONG}"] .commentCardText`);
+    for (const el of [cell(m, LONG).querySelector(".commentCardHead"), ...rows])
+      expect(commentCardCopyText(el)).toEqual({ line: want, all: want, count: 1 });
+    m.update(cprops(lines, false));
+    expect(m.container.querySelector(".commentParagraph")).toBeNull();
+    expect(commentCardCopyText(cell(m, LONG, "[data-pusher-cont]")).line).toBe(
+      wrapRows(want).map((t) => t.trimEnd()).join("\n"),
+    );
+  });
+
+  test("一頁一頁進來：斷在留言中間再接下去，已經看得到的字不動", () => {
+    const lines = screen("simple", SEED.comments.slice(0, LONG));
+    const from = lines.length - wrapRows(SEED.comments[LONG - 1].text).length;
+    for (let cut = from + 1; cut < lines.length; ++cut) {
+      const m = mountC(lines.slice(0, cut));
+      Object.assign(m.root.style, { height: "200px", overflow: "auto" });
+      m.root.scrollTop = m.root.scrollHeight;
+      const at = () => [m.root.scrollTop, charRect(rowNode(m, cut - 1).querySelector(".commentCardText"), false).top];
+      const before = at();
+      m.update(cprops(lines));
+      const after = at();
+      expect(after[0], `斷在第 ${cut} 列`).toBe(before[0]);
+      expect(Math.abs(after[1] - before[1]), `斷在第 ${cut} 列`).toBeLessThan(1);
+      unmountAll();
+    }
+  });
+
+  test("一段中間那一列有圖片連結：預覽排在那一列下面，後面的字照樣看得到", () => {
+    const url = "https://i.imgur.com/abcdefg.jpg";
+    const text = `看圖 ${url} 這張拍得很好，` + "後面還有很多字要寫，".repeat(6) + "結束";
+    const texts = rowsOf("simple", [{ user: "amy", text }]);
+    const lines = [...screen("simple", []), row(seg("amy: 看圖 "), link(url), seg(texts[0].slice(texts[0].indexOf(url) + url.length))), ...texts.slice(1).map((t) => L(t))];
+    const m = mountC(lines);
+    const block = m.container.querySelector(".commentParagraph");
+    const slot = block.querySelector(".inlinePreviewSlot").getBoundingClientRect();
+    const rows = block.querySelectorAll(".commentCardText");
+    expect(slot.top).toBeGreaterThan(charRect(rows[0].querySelector('[data-type="bbsline"]'), true).top);
+    expect(charRect(rows[1], false).top).toBeGreaterThanOrEqual(slot.bottom - 2);
+    expect(slot.width).toBeGreaterThan(block.getBoundingClientRect().width * 0.9);
+  });
 });

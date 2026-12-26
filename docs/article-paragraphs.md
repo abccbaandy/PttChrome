@@ -1,6 +1,6 @@
-# 段落接合（`article_paragraphs.js`）
+# 段落接合（`article_paragraphs.js`、`comment_paragraphs.js`）
 
-動 `src/js/article_paragraphs.js`、`.articleParagraph`、或想在別處用「這兩列是不是同一段」之前先讀。
+動 `src/js/article_paragraphs.js`、`src/js/comment_paragraphs.js`、`.articleParagraph`、或想在別處用「這兩列是不是同一段」之前先讀。
 
 PTT 一列最多顯示 78 格，長段落在畫面上被切成好幾列。手機換行版面每列又折成一長一短，像被剪碎。開關
 `mobileJoinParagraphs`（預設開）把同一段的列接起來，照螢幕寬度排。電腦版畫面不接（80 欄本來就排得滿），
@@ -20,7 +20,7 @@ PTT 一列最多顯示 78 格，長段落在畫面上被切成好幾列。手機
 ## 不接
 
 - 檔頭 4 列、簽名檔分隔 `--` 之後、空列。
-- 推文、`※` 系統列、引言（`:`、`>`，含 pmore 折下來沒有 `: ` 的續行）。
+- 推文（新格式的長留言另有規則，見「留言」）、`※` 系統列、引言（`:`、`>`，含 pmore 折下來沒有 `: ` 的續行）。
 - 上一列像表格：兩處以上的連續空白或數字欄。
 - 上一列以網址結尾、下一列以網址開頭；上一列裡有任何連結（預覽圖要放在那一列下面）。
 - 分隔線（`=-_─━` 連續 8 個）、框線、方塊字、有底色（含反白）、閃爍。
@@ -49,6 +49,28 @@ PTT 一列最多顯示 78 格，長段落在畫面上被切成好幾列。手機
 - 手機找字（`article_find.scanMatches`）把一段當一個字串，跨過接合處也找得到。
 - 出錯 ⇒ 那一幀一列一列照原樣畫（`runIsolated('articleParagraphs')`）。
 
+## 留言（`comment_paragraphs.js`）
+
+新留言系統一則最多 15 行，伺服器每 60 格切一次（`service/nest/model/commenttext.go#WrapComment`，不看單字、不丟字）。
+同一個開關，只在新格式留言排成卡片時（`mobileModernCommentCards`）有作用。四種留言樣式同一套規則。
+
+`commentRowsJoin(上一列, 下一列)`，兩列要是同一則、下一列認得出是續行：
+
+- 上一列＋下一列第一個字超過 60 格 ⇒ 接。
+- 剛好 60 格、接縫有一邊是半形字 ⇒ 接，補一格空白（切在空白上，那一格在畫面上看不到）。
+- 下一列是條列、`>>樓號`、全形空白開頭，或其中一列有分隔線 ⇒ 不接。
+
+代價（分不出來的）：作者剛好寫滿 60 格（有半形字時 58～59 格也算）又自己換行，會被接起來；切在空白上而下一個字是全形時，
+少一格空白。經典醒目的原 PO 第二行起跟內文長得一樣，認不出是留言 ⇒ 不接。
+
+標註是第一列 `commentParagraph`＝幾列、其餘 `mergedIntoParagraph`、列尾補空白 `joinSpace`；最後一列可能再接下去，前沿由
+`commentParagraphFrontier` 退回。畫法同上，外層多一個 `.commentParagraph`（分隔線、底色、色條畫在它上面）。
+長按「複製推文」給整則，自己換行的地方照樣換行（`comment_card.modernCommentText`，關掉開關也是整則）。
+
+End 往回讀接合的那一幀才一次接好：讀者停在文末時由 `bottom_stick` 貼底，捲到別處時由 `_restoreRowAnchor` 對回原列。
+`requestAnimationFrame` 裡會量到離底幾百 px，那是貼底（ResizeObserver）之前、沒有畫出來的值，要用
+`helpers/layout.js#installPaintedFrameProbe` 量。
+
 ## 選取文字頁
 
 `select_text_page.pageTextLines` 照上一幀的標註把一段併成一行（`row`＝第一列、`starts`＝每一列從第幾個字開始），
@@ -68,4 +90,5 @@ pref `copyJoinParagraphs`（預設開）：畫面不變，複製出來的字同�
 - 手機好讀文章的段落在畫面上已經接好，這裡自然沒有東西可接；關掉 `mobileJoinParagraphs` 時才由這裡接。
 
 守護：unit `article_paragraphs.test.js`（規則、逐頁累積）、`article_paragraphs_render.test.js`（真版面）、
-offline e2e `mobile_hang_indent`「段落接回一段」。複製：unit `copy_paragraphs.test.js`、offline e2e `selection`（含 Firefox）。
+offline e2e `mobile_hang_indent`「段落接回一段」「長留言接回一段」。留言：unit `comment_paragraphs.test.js`、
+`article_paragraphs_render.test.js`「留言」（四種樣式），測試站 `comments_read.spec.js`（四種樣式，跟種子原文比）。複製：unit `copy_paragraphs.test.js`、offline e2e `selection`（含 Firefox）。

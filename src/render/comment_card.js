@@ -438,7 +438,8 @@ export function buildModernCommentCard(o) {
   let slots = [];
   const kids = [head];
   if (r.contentStart != null) {
-    const end = trimmedEnd(chars, r.contentStart, r.contentEnd);
+    const end =
+      trimmedEnd(chars, r.contentStart, r.contentEnd) + (o.joinSpace ? 1 : 0);
     const builder = contentBuilder(o, chars, r.contentStart, end);
     kids.push(
       el(
@@ -478,7 +479,9 @@ export function buildModernCommentCont(o) {
   const { chars, row, bodyCol } = o;
   if (bodyCol == null || !chars || bodyCol >= chars.length) return null;
   // 留言中間的空行：留一格空白撐出一行高（段落之間看得出隔開）。
-  const end = Math.max(trimmedEnd(chars, bodyCol, chars.length), bodyCol + 1);
+  const end =
+    Math.max(trimmedEnd(chars, bodyCol, chars.length), bodyCol + 1) +
+    (o.joinSpace ? 1 : 0);
   const builder = contentBuilder(o, chars, bodyCol, end);
   return {
     node: el(
@@ -507,13 +510,41 @@ export function buildModernCommentCont(o) {
 // bbsline，不會混進來。畫面每格的空白是 &nbsp;，換回一般空白。
 //   line  手指下那一則（單則卡片＝唯一那則；合併塊按在標頭上＝null，不知道是哪一則）
 //   all   整張卡片的內容，每則一行
-//   count 則數（>1 ＝合併塊，選單多給「複製整段」）
+//   count 則數（>1 ＝合併塊，選單多給「複製整段」）；新格式留言恆為 1，line＝整則
 // 不在推文卡片上 ⇒ null（桌機沒有卡片，這個選項永遠不出現）。
 const cardLineText = (node) => node.textContent.replace(/ /g, " ").trim();
+
+// 新格式留言一則有好幾列（標頭列＋續行）：不管按在哪一列都給整則。接成一段的列直接相連，其餘每列一行。
+function modernCommentText(card) {
+  const screen = card.closest("#mainContainer");
+  const rows = screen
+    ? [...screen.querySelectorAll('[type="bbsrow"]')]
+    : [card];
+  const isCont = (n) => !!n && n.classList.contains("commentCardCont");
+  let row = rows.indexOf(card);
+  while (row > 0 && isCont(rows[row])) --row;
+  let text = "";
+  let prev = null;
+  do {
+    const block = rows[row].closest(".commentParagraph");
+    if (prev && !(block && block === prev.closest(".commentParagraph")))
+      text = text.trimEnd() + "\n";
+    for (const n of rows[row].querySelectorAll(
+      '.commentCardText [data-type="bbsline"]',
+    ))
+      text += n.textContent.replace(/\u00a0/g, " ");
+    prev = rows[row++];
+  } while (isCont(rows[row]));
+  return text.trim();
+}
 
 export function commentCardCopyText(target) {
   const card = target && target.closest ? target.closest(".commentCard") : null;
   if (!card) return null;
+  if (card.matches(".modernCommentCard, .commentCardCont")) {
+    const text = modernCommentText(card);
+    return text ? { line: text, all: text, count: 1 } : null;
+  }
   const body = card.querySelector(":scope > .commentCardText");
   if (!body) return null;
   const lineNodes = Array.from(

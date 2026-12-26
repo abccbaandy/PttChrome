@@ -166,5 +166,8 @@ test("留言區的列：樓號一號接一號、續行跟著上一則、不疊�
   expect(judgeCommentRows([row(5, 0), row(7, 20)], view, { whole: false })).toEqual([]);
   expect(judgeCommentRows([row(5, 0), row(5, 20, { cont: true, pusher: "bob" })], view)[0]).toContain("不是上一則");
   expect(judgeCommentRows([row(5, 0), row(6, 12)], view)[0]).toContain("疊到上一列");
+  // 接成一段的列排在同一行，方框會重疊；跑到上一列上面才是問題。
+  expect(judgeCommentRows([row(5, 20), row(5, 32, { cont: true, joined: true })], view)).toEqual([]);
+  expect(judgeCommentRows([row(5, 20), row(5, 8, { cont: true, joined: true })], view)[0]).toContain("疊到上一列");
   expect(judgeCommentRows([{ ...row(5, 0), rect: { left: 0, right: 420, top: 0, bottom: 20 } }], view)[0]).toContain("超出畫面");
 });

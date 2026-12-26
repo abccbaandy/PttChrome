@@ -22,3 +22,20 @@ export function headRow(theme, user, text, time, no) {
   return left + " ".repeat(avail - cellWidth(right)) + right;
 }
 export const moreRow = (theme, user, text) => pad80(THEMES[theme].more(user) + text);
+
+// 一則留言在伺服器上折成哪幾列（service/nest/model/commenttext.go#WrapComment／wrapRow）：一列放到下一個字會超過 60 格才切，
+// 不看單字、不丟字。
+export function wrapLine(s, width = 60) {
+  const rows = [];
+  let r = "";
+  for (const ch of s) {
+    if (r && cellWidth(r + ch) > width) {
+      rows.push(r);
+      r = "";
+    }
+    r += ch;
+  }
+  rows.push(r);
+  return rows;
+}
+export const wrapRows = (text) => text.split("\n").flatMap((l) => wrapLine(l));

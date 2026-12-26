@@ -340,7 +340,7 @@ Chromium 長按**先選字、後發 contextmenu** ⇒ 事件到時選取必不�
   - **清之前先記下長按選到的詞**（`longPressWord`）當快速搜尋的關鍵字（`quick_search.quickSearchQueryFor`）：
     不記的話快速搜尋只看「現在有沒有選取」⇒ 手機永遠叫不出來。長按選詞是瀏覽器斷詞（中文 ICU 字典、數字整串）。
   - **複製推文**：長按推文卡片給「複製這則推文」（合併塊另給「複製整段推文」），文字由
-    `render/comment_card.commentCardCopyText` 直接讀卡片（每則一個 bbsline）。理由：內容從卡片左緣起、第一個字貼著
+    `render/comment_card.commentCardCopyText` 直接讀卡片（每則一個 bbsline；新格式留言按在哪一列都給整則）。理由：內容從卡片左緣起、第一個字貼著
     螢幕邊，選取把手拉不過去（還跟系統邊緣返回手勢搶）；推文右移會讓一行放不下，不採用。出現條件＝預覽算得出來，
     不看連結／選取旗標（`context_menu_items` 的 `copyComment`／`copyCommentAll`）。桌機沒有卡片 ⇒ 不出現。
   **不用 `user-select: none` 擋選字**（終端機祖先禁用，`css_user_select.test.js`）。
@@ -446,7 +446,7 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
   （P60：深藍底看不出來）；上班模式與游標列加亮的特異度較高，照舊由它們決定。
 
 ### 段落接回一段
-- pref `mobileJoinParagraphs`（預設開）→ `enhance.joinParagraphs`（進 `annotationsKey`），只在 `commentCards`。規則、不接清單、畫法：`docs/article-paragraphs.md`。
+- pref `mobileJoinParagraphs`（預設開）→ `enhance.joinParagraphs`（進 `annotationsKey`），只在 `commentCards`。內文與新格式長留言都接。規則、不接清單、畫法：`docs/article-paragraphs.md`。
 
 ### 折行時保留縮排（P86）
 - pref `mobileHangIndent`（預設開）→ `enhance.hangIndent`（進 `annotationsKey`），只在 `commentCards`（換行版面的好讀長頁）有作用。
