@@ -299,6 +299,7 @@ const KIND_CENSUS = {
   essence: "list=list menu=otherMenu article=article back=otherMenu list-again=list",
   goodbye: "menu=menu confirm=menu pause=pass",
   help_menu: "list=list help=list",
+  list_marks: "list=list locked-opened=article back=list blocked-opened=article",
   live_countdown: "list=list article=article live-on=live countdown=live countdown-1=live count-up=live live-off=list",
   live_long: "list=list article=article live-on=live live-1=live live-2=live live-off=list",
   live_long_read:
