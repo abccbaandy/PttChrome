@@ -367,6 +367,8 @@ function contentBuilder(o, chars, start, end) {
     o.giveaways,
     o.bareDomains,
     o.sizeMode,
+    undefined,
+    o.wrapUrls,
   );
   for (let i = start; i < end; ++i) builder.readChar(chars[i], i);
   return builder;
