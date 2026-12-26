@@ -166,7 +166,7 @@ test('段落接回一段：跨頁接續、列號定位與閱讀位置正確、�
 // 第 20 行起是新格式留言：每三則有一則 4 列的長留言（每列 30 個全形字＝60 格）。
 function longComments(atLeast) {
   const bodies = {};
-  const pad = (t, right = '') => t + ' '.repeat(80 - Array.from(t).reduce((w, c) => w + (c > '\x7f' ? 2 : 1), 0) - right.length) + right;
+  const room = (t) => 80 - Array.from(t).reduce((w, c) => w + (c > '\x7f' ? 2 : 1), 0);
   let n = 20;
   let last = 0; // 最後一則離文末還有 8 行以上的長留言
   for (let floor = 1; n <= atLeast; ++floor) {
@@ -174,7 +174,10 @@ function longComments(atLeast) {
     const text = floor % 3 ? ['短短一句'] : [0, 1, 2, 3].map((k) => CHARS.slice(k * 30 + (floor % 7), k * 30 + 30 + (floor % 7)).join(''));
     if (text.length > 1 && n + 12 <= atLeast) last = floor;
     text.forEach((t, k) => {
-      bodies[n++] = k ? pad(`→ ${' '.repeat(user.length - 1)}${t}`) : pad(`${user}: ${t}`, `12/24 10:00 #${floor}`);
+      const left = k ? `→ ${' '.repeat(user.length - 1)}${t}` : `${user}: ${t}`;
+      // 放不下時間就只剩樓號（mbbsd/comments.c）。
+      const right = k ? '' : room(left) > 16 ? `12/24 10:00 #${floor}` : `#${floor}`;
+      bodies[n++] = left + ' '.repeat(room(left) - right.length) + right;
     });
   }
   return { bodies, total: n - 1, last };

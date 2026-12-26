@@ -133,7 +133,7 @@ async function usePhone(page, height) {
   await page.setViewportSize({ width: 412, height });
   await applyPrefs(page, { mobileLayout: 'on' });
   await waitScreenIdle(page);
-  await expect.poll(() => page.evaluate(() => window.__app.view.reflow)).toBe(true);
+  await expect(page.locator('body')).toHaveClass(/mobile-layout/);
 }
 async function useDesktop(page, size) {
   await applyPrefs(page, { mobileLayout: 'off' });
