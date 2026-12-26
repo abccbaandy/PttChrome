@@ -28,6 +28,7 @@
 - `board` 只收 `[0-9A-Za-z_-]`：不把任意字串打進 PTT。
 - `serializedOpHint(core)` 非 null 或未連線 ⇒ 拒絕，一個 byte 都不送。
 - **PTT 限速中一律拒絕送鍵的三個工具**（`slowNow`，`docs/activity-slow.md`）：錯誤寫明限速中與到幾點；`ptt_read_screen` 不擋。
+- **每分鐘最多 20 個 PTT 會記的動作**（`AGENT_RATE_LIMIT`，滑動 60 秒，數字是我們訂的：PTT 的門檻沒公開）：列表 1、讀文章 2（用 `aid` 3）、`ptt_send_keys` 照 `keySpecCost` 估（⏎、→、單獨的字各 1，翻頁與方向鍵 0，編輯器裡 0）。超過回報「太快了」與要等幾秒，一個 byte 都不送。計數跟著分頁，重連不歸零；使用者自己按的不擋。
 - **背景分頁（`document.hidden`）一律拒絕**（`HIDDEN_TAB_ERROR`）：Chrome 把背景分頁的 setTimeout 節流到 ≥1s（藏 5 分鐘後 1 分鐘），term_buf settle 與 CommandQueue 逾時／探針全靠計時器 ⇒ 逾時先於 settle，每步誤判。CONFIRMED live：背景分頁 End 落地了仍逾時、進板畫面逾時；切前景後同流程 list 0.16s、read 0.55s。agent 端用 `Page.bringToFront`。
 - 送鍵（低階）走 `view._send`／`_convSend`（使用者來源），不走 `sendMachineBytes`。
 
@@ -39,5 +40,5 @@
 
 ## 待辦
 
-- 寫入類（推文、發文）要使用者確認；送鍵節流。
+- 寫入類（推文、發文）要使用者確認。
 - 設定頁開關（目前恆開）。
