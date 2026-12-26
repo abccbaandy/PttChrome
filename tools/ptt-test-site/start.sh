@@ -1,16 +1,14 @@
 #!/bin/sh
 # 用 upstream pttbbs 的原始碼在本機架一整站（新留言系統開著），給 test-site e2e 連。
-# 用法：sh tools/ptt-test-site/start.sh <pttbbs 目錄> [port]
-# 需要 clang、make、go、iconv、node（ubuntu-latest 內建）。站台資料在 PTT_TEST_HOME（每次重建）。
+# 用法：sh tools/ptt-test-site/start.sh <pttbbs 目錄> [port]（先編譯，見 build.sh；已經編好就把目錄寫成 -）
+# 需要 iconv、node，編譯另外要 clang、make、go（ubuntu-latest 內建）。站台資料在 PTT_TEST_HOME（每次重建）。
 # 步驟照 upstream docs/INSTALL.md；說明見 docs/ptt-test-site.md。
 set -eu
 # 站台的時間跟真 PTT 一樣是台灣時間。
 export TZ=Asia/Taipei
 HERE=$(cd "$(dirname "$0")" && pwd)
-P=$(cd "$1" && pwd)
 PORT=${2:-3000}
 SITE=${PTT_TEST_HOME:-/tmp/ptt-test-site}
-LOG=${PTT_TEST_LOG:-/tmp/ptt-test-site-build.log}
 step() { echo "== $(date +%T) $1"; }
 # 站台指令一律限時：某個服務沒起來時會一直等，要在這裡停下來講是哪一個。
 # 參數用 UTF-8 寫，進到子行程才轉 Big5（runner 的 timeout 不收非 UTF-8 的參數）。
@@ -36,59 +34,13 @@ run() {
 }
 fail() {
   echo "start.sh: $1" >&2
-  tail -80 "$LOG" >&2 || true
   exit 1
 }
 
-# 只清自己建的站（有標記檔才算），不碰指錯的目錄。
-if [ -e "$SITE" ]; then
-  [ -f "$SITE/.ptt-test-site" ] || fail "$SITE 已存在而且不是測試站，不動它"
-  rm -rf "${SITE:?}"
-fi
-mkdir -p "$SITE"
-: >"$SITE/.ptt-test-site"
-
-step "設定"
-{
-  cat "$P/sample/pttbbs.conf"
-  cat <<EOF | iconv -f UTF-8 -t BIG5
-
-/* ---- PttChrome 測試站 ---- */
-#undef BBSNAME
-#undef BBSENAME
-#undef MYHOSTNAME
-#undef MYIP
-#undef BBSUID
-#undef BBSGID
-#undef CONFIG_OLD_RECOMMEND
-#define BBSNAME "批踢踢實業坊"
-#define BBSENAME "PTT"
-#define MYHOSTNAME "ptt.cc"
-#define MYIP "127.0.0.1"
-#define BBSUID $(id -u)
-#define BBSGID $(id -g)
-#define BBSHOME "$SITE"
-#define USE_PFTERM
-#define USE_PMORE
-#define QUERY_ARTICLE_URL
-#define NO_LOGIN_WAIT
-#define NO_SAVE_WAIT
-#define CONFIG_NEST 1
-EOF
-} >"$P/pttbbs.conf"
-
-step "編譯（log：$LOG）"
-# upstream 的 .c 一律是 Big5（mk/clang_src.py 會擋 UTF-8）。
-iconv -f UTF-8 -t BIG5 "$HERE/seed.c" >"$P/util/ptt_test_seed.c"
-EXT_CFLAGS='-Wno-error -Wno-error=implicit-function-declaration'
-export EXT_CFLAGS
-# upstream 的平行相依偶有漏寫（同 tools/ptt-src-screens/generate.sh）⇒ 失敗就再跑一次。
-make -C "$P" -j"$(nproc)" all >"$LOG" 2>&1 || make -C "$P" all >>"$LOG" 2>&1 || fail "upstream 編不過"
-make -C "$P" install >>"$LOG" 2>&1 || fail "make install 失敗"
-make -C "$P/sample" install BBSHOME="$SITE" >>"$LOG" 2>&1 || fail "sample install 失敗"
-# 借 upstream 編 util 工具的那條規則編種子程式：旗標、lib 順序都是它的。
-make -C "$P/util" CPROG_WITH_UTIL_BUILD=ptt_test_seed ptt_test_seed >>"$LOG" 2>&1 || fail "種子程式編不過"
-cp "$P/util/ptt_test_seed" "$SITE/bin/"
+# 給 '-' ＝ 程式已經在 PTT_TEST_HOME（CI 的快取），只建站。
+[ "$1" = - ] || sh "$HERE/build.sh" "$1"
+[ -f "$SITE/.ptt-test-site" ] && [ -x "$SITE/bin/mbbsd" ] || fail "$SITE 沒有編好的站，先跑 build.sh"
+[ ! -e "$SITE/post.1" ] || fail "$SITE 已經建過站了，要重來請重跑 build.sh"
 
 step "建站"
 cd "$SITE"
@@ -161,4 +113,4 @@ until (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null || nc -z 127.0.0.1 "$PORT
   [ "$i" -lt 50 ] || fail "mbbsd 沒有在 $PORT 聽"
   sleep 0.2
 done
-echo "測試站開好了：127.0.0.1:$PORT（upstream $(git -C "$P" rev-parse --short HEAD)）"
+echo "測試站開好了：127.0.0.1:$PORT（upstream $(cat "$SITE/.ptt-test-site")）"

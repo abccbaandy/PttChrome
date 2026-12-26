@@ -16,8 +16,8 @@
 ## 架構
 
 ```
-start.sh ── 寫 pttbbs.conf（sample ＋ 測試站的覆寫）→ upstream 自己的 `make all`／`install`
-         → initbbs → shmctl init → nest.ctl import-boards → 種子帳號、看板、文章 → mbbsd -d -p <port>
+build.sh ── 寫 pttbbs.conf（sample ＋ 測試站的覆寫）→ upstream 自己的 `make all`／`install`（CI 存成快取）
+start.sh ── （需要時先跑 build.sh）→ initbbs → shmctl init → nest.ctl import-boards → 種子帳號、看板、文章 → mbbsd -d -p <port>
 ws_bridge.mjs ── Vite dev server 的 `/bbs` WebSocket ⇄ 127.0.0.1:<port> 的 TCP（代替 proxy 到 ws.ptt.cc）
 tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 ```
@@ -35,7 +35,10 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
   手動 dispatch。
 - **不加進每個 PR**：一輪要佔五台 runner 各五分鐘，一般 PR 用不到。有 paths 過濾 ⇒ 不可加進 dev 的 required checks。
 - 分五格平行跑（功能、電腦-看板、電腦-選單、手機、按鍵），**每格自己架一站**：走遍用的是同一個帳號，擠在一站會互相影響。
-  整輪約 6.5 分鐘。架站約 1 分鐘（upstream 那個版本編過，用快取）或 3.5 分鐘（新版本，多半花在 Go 的服務）。
+  編好的站（`build.sh` 裝好、還沒建站）整個存成快取，鍵＝upstream 版本＋`build.sh`＋`seed.c` ⇒ 同一個版本只編一次，
+  架站只剩幾秒；沒有快取時編譯要 3～5 分鐘（多半是 Go 的服務）。每天的排程在 dev 上存，之後的 PR 都拿得到；PR 自己
+  存的只有那個 PR 用得到。會影響編譯結果的東西只能放 `build.sh`。
+- 五格同時佔著 runner（帳號同時約 20 個 job）⇒ 這種 PR 的一般檢查會有幾個 job 多排隊兩分鐘；沒動到這套檔案的 PR 不受影響。
   每天的排程任何一格紅都只開一張 issue。
 - 失敗時截圖以 base64 印在 log（`SHOT <檔名> <base64>`），雲端 session 讀得到 log、下載不到 artifact。
 
@@ -43,7 +46,7 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 
 | 現象 | 原因／做法 |
 |---|---|
-| 種子程式編不過，訊息說 UTF-8 在 Big5 原始碼裡 | upstream 的 `mk/clang_src.py` 只收 Big5 的 `.c` ⇒ `start.sh` 先用 iconv 轉 |
+| 種子程式編不過，訊息說 UTF-8 在 Big5 原始碼裡 | upstream 的 `mk/clang_src.py` 只收 Big5 的 `.c` ⇒ `build.sh` 先用 iconv 轉 |
 | 開站停在 `shmctl init`，最後一行是 notify.svc listening | `shmctl init` 逐一等每個服務返回，upstream 的 `notify.svc` 卻留在前景 ⇒ `start.sh` 包一層放到背景。同類問題看「站台指令一律限時」印出的是哪一個 |
 | `import-boards failed: connect to …/nest.svc.sock`（偶發） | `shmctl init` 返回時 nest.svc 還沒開好 socket ⇒ `start.sh` 先等到它在（最多 30 秒） |
 | `invalid UTF-8 was detected in one or more arguments` | runner 的 `timeout` 只收 UTF-8 參數，站台工具要 Big5 ⇒ `start.sh` 的 `run` 進到子行程才轉 |

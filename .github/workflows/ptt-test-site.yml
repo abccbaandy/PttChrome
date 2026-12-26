@@ -61,38 +61,66 @@ jobs:
         with:
           node-version: 24
           cache: yarn
-      - run: yarn install --immutable
-      # runner 沒有中文字型，截圖會整片方框。
-      - name: Install a CJK font and ccache
+      # 編 upstream 佔開站的大半 ⇒ 編好的站整個存起來（還沒建站、沒有資料），同一個 upstream 版本只編一次。
+      # 每天的排程在 dev 上存，之後的 PR 都拿得到。鍵要含所有影響編譯結果的檔（build.sh 檔頭）。
+      - name: Find the upstream version (pttbbs main HEAD)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends fonts-wqy-microhei ccache >/dev/null
-      - name: Clone upstream pttbbs (main HEAD)
+          sha=$(git ls-remote https://github.com/ptt/pttbbs.git HEAD | cut -f1)
+          [ -n "$sha" ]
+          echo "upstream: $sha"
+          echo "UPSTREAM=$sha" >> "$GITHUB_ENV"
+      - name: Restore the built site
+        id: site
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.PTT_TEST_HOME }}
+          key: ptt-test-site-${{ env.UPSTREAM }}-${{ hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c') }}
+      # runner 沒有中文字型，截圖會整片方框。兩件互不相干，一起做。
+      - name: Install packages and a CJK font
         run: |
-          git clone --depth 1 https://github.com/ptt/pttbbs.git "$RUNNER_TEMP/pttbbs"
+          (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-wqy-microhei ccache) >/tmp/apt.log 2>&1 &
+          apt=$!
+          yarn install --immutable
+          wait "$apt" || { cat /tmp/apt.log; exit 1; }
+      - name: Clone upstream pttbbs
+        if: steps.site.outputs.cache-hit != 'true'
+        run: |
+          git init -q "$RUNNER_TEMP/pttbbs"
+          git -C "$RUNNER_TEMP/pttbbs" fetch -q --depth 1 https://github.com/ptt/pttbbs.git "$UPSTREAM"
+          git -C "$RUNNER_TEMP/pttbbs" checkout -q FETCH_HEAD
           git -C "$RUNNER_TEMP/pttbbs" log -1 --format='upstream: %h %cd %s' --date=iso
-          echo "UPSTREAM=$(git -C "$RUNNER_TEMP/pttbbs" rev-parse HEAD)" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
+        if: steps.site.outputs.cache-hit != 'true'
         with:
           go-version-file: ${{ runner.temp }}/pttbbs/service/go.mod
           cache: false # 它的 key 只看 go.sum，upstream 改了程式也不會重存；下一步自己存
-      # 編 upstream 佔每一格的大半（多半是 Go 的服務）。它的 makefile 看到 ccache 就會用；每個 upstream 版本
-      # 存一份，沒有就用最近的。
+      # upstream 換了版本時少編一些：它的 makefile 看到 ccache 就會用，沒有這個版本就用最近的。
+      # 不存 ~/go/pkg/mod：setup-go 已經在裡面放了唯讀的檔，還原會失敗，連帶存不回去。
       - uses: actions/cache@v6
+        if: steps.site.outputs.cache-hit != 'true'
         with:
           path: |
             /tmp/ccache
             ~/.cache/go-build
-            ~/go/pkg/mod
-          key: ptt-test-site-build-${{ env.UPSTREAM }}-${{ hashFiles('tools/ptt-test-site/**') }}
-          restore-keys: ptt-test-site-build-
+          key: ptt-test-site-objects-${{ env.UPSTREAM }}-${{ hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c') }}
+          restore-keys: ptt-test-site-objects-
+      - name: Build upstream
+        if: steps.site.outputs.cache-hit != 'true'
+        run: sh tools/ptt-test-site/build.sh "$RUNNER_TEMP/pttbbs"
+      # 要在建站之前存：建站之後就有密碼與資料了。五格同時存同一個鍵，只有一格會成功，其餘是警告。
+      - name: Save the built site
+        if: steps.site.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.PTT_TEST_HOME }}
+          key: ${{ steps.site.outputs.cache-primary-key }}
       # 測試帳號的密碼每次隨機產生，只活在這個 runner 上。
       - name: Start the test site
         run: |
           pass=$(openssl rand -hex 6)
           echo "::add-mask::$pass"
           echo "PTT_PASS=$pass" >> "$GITHUB_ENV"
-          PTT_TEST_PASS=$pass sh tools/ptt-test-site/start.sh "$RUNNER_TEMP/pttbbs" "$PTT_TEST_SITE_PORT"
+          PTT_TEST_PASS=$pass sh tools/ptt-test-site/start.sh - "$PTT_TEST_SITE_PORT"
       - name: Test-site E2E
         run: node node_modules/@playwright/test/cli.js test --project=test-site ${{ matrix.args }}
       # 雲端 session 下載不到 artifact，只讀得到 job log ⇒ 截圖也印成 base64。

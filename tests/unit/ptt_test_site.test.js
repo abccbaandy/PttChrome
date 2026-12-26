@@ -35,8 +35,18 @@ describe('測試站', () => {
   });
 
   test('站台資料夾沒有標記檔就不刪', () => {
-    const sh = read('tools/ptt-test-site/start.sh');
+    const sh = read('tools/ptt-test-site/build.sh');
     expect(sh.indexOf('[ -f "$SITE/.ptt-test-site" ] || fail')).toBeGreaterThan(-1);
     expect(sh.indexOf('[ -f "$SITE/.ptt-test-site" ] || fail')).toBeLessThan(sh.indexOf('rm -rf'));
+    expect(read('tools/ptt-test-site/start.sh')).not.toContain('rm -rf');
+  });
+
+  // 編好的站是整個存成快取給別的 run 用的：建過站（有密碼、有資料）才存就會外流，也會讓下一輪接著舊資料跑。
+  test('編好的站在建站之前存，鍵含 upstream 版本與編譯用的檔', () => {
+    const yml = read('.github/workflows/ptt-test-site.yml');
+    const at = (s) => (expect(yml).toContain(s), yml.indexOf(s));
+    expect(at('actions/cache/save@')).toBeLessThan(at('name: Start the test site'));
+    expect(yml).toContain("key: ptt-test-site-${{ env.UPSTREAM }}-${{ hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c') }}");
+    expect(read('tools/ptt-test-site/build.sh')).not.toContain('PTT_TEST_PASS');
   });
 });
