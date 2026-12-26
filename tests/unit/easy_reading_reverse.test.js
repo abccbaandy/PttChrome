@@ -122,11 +122,19 @@ function setup(simOpts) {
     while (wire.length && i++ < max) step();
   };
   const open = () => deliverFrame(sim.screen());
+  // 畫面靜止（term_buf._armSettleTimer 的順序）：從 from 變成 to，再發 screenSettled。
+  const settle = (from, to = 3) => {
+    if (from !== to) {
+      Object.assign(buf, { prevSettledPageState: from, settledPageState: to });
+      er._onPageStateSettled();
+    }
+    er._onScreenSettled();
+  };
   const key = (k) =>
     er._onKeyDownProcessUI({ key: k, ctrlKey: false, altKey: false, preventDefault() {} });
   const texts = () => buf.pageLines.map((r) => rowToText(r).replace(/\s+$/, ""));
   const expected = () => sim.allRows();
-  return { sim, er, view, buf, wire, sent, logs, step, stepUnflushed, pump, open, key, texts, expected,
+  return { sim, er, view, buf, wire, sent, logs, step, stepUnflushed, pump, open, settle, key, texts, expected,
     get overlaps() { return overlaps; } };
 }
 
@@ -415,5 +423,50 @@ describe("反向讀取（End）", () => {
     expect(actions).toContain("sendEnd");
     expect(actions).toContain("sendPageUp");
     expect(actions.at(-1)).toBe("done");
+  });
+});
+
+// 好讀已經開著時從列表開下一篇：第一頁一到就送 PageDown，靜止事件（50ms）常常在回應之前先到。
+// 那次「換文章」的重設只能清掉上一篇的，不可以把這一篇剛開始的一起清掉。
+describe("第一頁剛到、畫面還沒靜止", () => {
+  test("在途的 PageDown 還算數：靜止之後不重複送（P4 掉頁）", () => {
+    const h = setup({ total: 300 });
+    h.open();
+    expect(h.sent).toEqual([PGDN]);
+    h.settle(2);
+    expect(h.sent).toEqual([PGDN]);
+    h.pump();
+    expect(h.overlaps).toBe(0);
+    expect(h.texts()).toEqual(h.expected());
+  });
+
+  test("這時按 End：靜止之後照樣反向讀取", () => {
+    const h = setup({ total: 300 });
+    h.open();
+    h.key("End");
+    h.settle(2);
+    h.step(); // 在途的 PageDown
+    expect(h.sent).toEqual([PGDN, END]);
+    h.step();
+    expect(h.texts().at(-1)).toBe("article line 300");
+    h.pump();
+    expect(h.overlaps).toBe(0);
+    expect(h.sent).toContain(PGUP);
+    expect(h.texts()).toEqual(h.expected());
+  });
+
+  test("上一篇留下的（沒靜止在列表就進了下一篇）照舊清掉，不會卡在第一頁", () => {
+    const h = setup({ total: 300 });
+    h.open();
+    h.key("End");
+    h.wire.length = 0; // 上一篇的回應不會來了
+    h.sent.length = 0;
+    // 離開時停在底列空的跳號落點（pageState 0）：不算「離開文章」的邊界，只清掉累積頁。
+    Object.assign(h.view, { _accEndRow: null, _lastAccumulatedSig: null });
+    h.buf.pageLines = [];
+    h.buf.prevPageState = 0;
+    h.settle(2);
+    expect(h.er._reverse).toBe(null);
+    expect(h.sent).toEqual([PGDN]);
   });
 });
