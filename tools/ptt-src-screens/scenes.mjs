@@ -19,6 +19,23 @@ export const SCENES = [
     steps: [{ name: 'list' }],
   },
   {
+    // 列表記號：1 一般、2 站方隱藏（^E，⏎ 開不了）、3 鎖定（m+L，記號與推文數照常、開得了）、
+    // 4 作者被使用者封鎖（標題換成「[已封鎖]」、推文數 --，開得了）、5 回文。
+    file: 'list_marks',
+    entry: 'read:Marks',
+    rows: 24,
+    steps: [
+      { name: 'list' },
+      { keys: '3' },
+      { keys: '\r' },
+      { keys: '\r', name: 'locked-opened' },
+      { keys: 'q', name: 'back' },
+      { keys: '4' },
+      { keys: '\r' },
+      { keys: '\r', name: 'blocked-opened' },
+    ],
+  },
+  {
     // 列數 > 24（固定字體大小模式送的 NAWS；欄數恆 80，見 docs/terminal-size.md）。
     // Long 板 50 篇：一頁 rows-4 列全滿，量得到 p_lines 跟著列數走。
     file: 'article_list_tall',

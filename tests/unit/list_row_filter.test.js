@@ -19,6 +19,8 @@ const ALICE = row(101, "alice", "[閒聊] 早安");
 const BOB = row(102, "Bob", "[問題] 有人抽獎嗎");
 const DELETED = row(103, "-", "(本文已被刪除) [someone]", { mark: "□" });
 const LOCKED = row(104, "carol", "[公告] 鎖起來", { push: "--", mark: "鎖" });
+const HIDDEN = row(105, "carol", "[已隱藏]", { push: "--", mark: "隱" }); // d299e1e 起
+const BLOCKED = row(106, "erin", "[已封鎖]", { push: "--", mark: "  " }); // 使用者在 PTT 封鎖的作者：開得了
 const HEADER = "   編號    日 期 作  者       文  章  標  題                       人氣:123";
 
 describe("blacklistHit", () => {
@@ -63,7 +65,9 @@ describe("isHiddenListText／hiddenReason：列表好讀藏起來的列", () => 
     expect(hiddenReason(BOB, bl, null)).toBe("author");
     expect(hiddenReason(BOB, null, parseTitleBlacklist("抽獎"))).toBe("title");
     expect(hiddenReason(ALICE, bl, null)).toBeNull();
-    for (const t of [DELETED, LOCKED, BOB]) expect(isHiddenListText(t, bl, null)).toBe(true);
+    expect(hiddenReason(HIDDEN, null, null)).toBe("locked");
+    expect(hiddenReason(BLOCKED, null, null)).toBeNull();
+    for (const t of [DELETED, LOCKED, HIDDEN, BOB]) expect(isHiddenListText(t, bl, null)).toBe(true);
     expect(isHiddenListText(ALICE, bl, null)).toBe(false);
   });
   test("不是列表形的列一律可見（表頭含關鍵字也不藏）", () => {
@@ -71,10 +75,10 @@ describe("isHiddenListText／hiddenReason：列表好讀藏起來的列", () => 
     expect(hiddenReason(HEADER, null, parseTitleBlacklist("標  題"))).toBeNull();
   });
   test("列表好讀的導覽（visibleListIndices）吃的就是這一份", () => {
-    const texts = [ALICE, BOB, DELETED, LOCKED];
+    const texts = [ALICE, BOB, DELETED, LOCKED, HIDDEN, BLOCKED];
     const expected = texts.map((t, i) => (isHiddenListText(t, bl, null) ? null : i)).filter((i) => i != null);
     expect(visibleListIndices(texts, bl, null)).toEqual(expected);
-    expect(expected).toEqual([0]);
+    expect(expected).toEqual([0, 5]);
   });
 });
 

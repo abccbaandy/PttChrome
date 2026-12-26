@@ -208,7 +208,7 @@ describe("相容點：driver.c 的功能旗標 × generate.sh 的 FEATURES", () 
     // bof 的內部函式 ⇒ weak：upstream 改名也連得起來（只是接不上，stderr 說）
     expect(c).toMatch(/extern void rdmk_set_socket\(const char \*path\) __attribute__\(\(weak\)\);/);
     expect(c).toMatch(/if \(write\(c, "OK 0\\n", 5\) < 0\)/);
-    expect(c).toMatch(/seed\(argv\[2\]\);[\s\S]*start_readmark_svc\(\);[\s\S]*init_io\(\);/);
+    expect(c).toMatch(/seed\(argv\[2\], argv\[3\]\);[\s\S]*start_readmark_svc\(\);[\s\S]*init_io\(\);/);
   });
 });
 
@@ -222,7 +222,7 @@ test("精華區只在 gem.svc（upstream 74023bbe）：generate.sh 找出 upstre
 
   const code = noComments(driverC());
   // 種完（seed）才起 gem.svc：匯入讀的是 seed 寫好的 man/
-  expect(code).toMatch(/seed\(argv\[2\]\);\n#if HAS_GEM_SVC == 1\n\s+start_gem_svc\(\);/);
+  expect(code).toMatch(/seed\(argv\[2\], argv\[3\]\);\n#if HAS_GEM_SVC == 1\n\s+start_gem_svc\(\);/);
   const start = code.match(/static void start_gem_svc\(void\)\n\{([\s\S]*?)\n\}/);
   expect(start).not.toBeNull();
   // 沒有 gem.svc（generate.sh 編不出來、已記降級）⇒ 不 die：只有精華區場景會壞

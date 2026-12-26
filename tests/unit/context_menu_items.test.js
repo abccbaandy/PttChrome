@@ -78,9 +78,9 @@ describe("標題黑名單預填字：原文、回文、轉錄互相都擋得到"
   const row = (mark) => ` 350024 + 2 6/14 a0930307148  ${mark} [閒聊] Re:Zero 烙印勇士384`;
   const prefill = (mark) =>
     listBlacklistTargets({ cards: false, region: "title", listTitle: parseListTitleRaw(row(mark)) }).title;
-  const MARKS = ["□", "R:", "轉", "鎖", "ˇ"];
+  const MARKS = ["□", "R:", "轉", "鎖", "隱", "ˇ"];
 
-  test.each(MARKS)("從「%s」加入：去掉記號、保留大小寫，五種列都擋得到", (mark) => {
+  test.each(MARKS)("從「%s」加入：去掉記號、保留大小寫，各種列都擋得到", (mark) => {
     expect(prefill(mark)).toBe("[閒聊] Re:Zero 烙印勇士384");
     const keywords = parseTitleBlacklist(prefill(mark));
     for (const other of MARKS) expect(blacklistHit(row(other), null, keywords)).not.toBeNull();

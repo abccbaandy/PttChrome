@@ -60,7 +60,7 @@ pref `enableRecentArticles`，預設開。
 同一個選單項改走這裡。原生格線沒有列表好讀那套游標同步 ⇒ 自己走同一組 PTT 協定：
 
 - 出現條件：`enableRecentArticles` 開、文章列表（`refreshTargetOf` 的 `article-list`；搜尋結果、文摘不給）、
-  那一列是文章列且不是刪除文／鎖文／被黑名單擋掉的列（`list_row_filter.isHiddenListText`：使用者看到的是提示列）。
+  那一列是文章列且不是刪除文／站方隱藏的文章／被黑名單擋掉的列（`list_row_filter.isHiddenListText`：使用者看到的是提示列）。
   **置底文**沒有編號、跳不過去 ⇒ 只在它剛好是游標列時給。
 - 序列（`submitSerializedSteps`，在途旗標 `nativeReadLaterInFlight` 進序列閘門）：
   1. 不是游標列 ⇒ `<編號>⏎`（「跳至第幾項」，同一頁、不捲）；落地要游標列＝那個編號**而且**標題跟右鍵時一樣

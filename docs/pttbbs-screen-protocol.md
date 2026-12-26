@@ -331,7 +331,7 @@ entry 列欄位（`readdoent`，`mbbsd/bbs.c`）——逐欄依 printf 序列推
 | 9-10 | `ESC "[0;1;3%4.4s"` 的**後 2 字** | 推文數（`爆`/`XX`/數字；前 2 字被吃進 ANSI 序列） |
 | 11-16 | `prints("%-6.5s", ent->date)`（`IS_LISTING_MONEY` 則 `" ---- "`／`"%5d "`） | 日期／金額 |
 | 17-29 | `prints("%-13.12s", ent->owner)` | 作者（內容 ≤12 字 ⇒ 切片用 [17,29)；col 29 恆為 padding） |
-| 30-31 | `outs(mark)` | `□`/`R:`/`轉`/`鎖`/`ˇ`（2 cells） |
+| 30-31 | `outs(mark)` | `□`/`R:`/`轉`/`隱`（站方隱藏；d299e1e 前是 `鎖`）/`ˇ`/兩格空白（使用者封鎖的作者，標題「[已封鎖]」）（2 cells）。隱藏與封鎖的推文欄都是 `--`，哪些開得了見 `docs/list-row-filter.md` |
 | 32 | `outc(' ')` | |
 | 33- | title | `w = t_columns - 34` |
 
@@ -610,7 +610,7 @@ client 端自動收掉見 `docs/board-note-skip.md`。
 - 條件（`mbbsd/bbs.c` `readdoent:830`）：`strcmp(currtitle, subject_ex(ent->title)) == 0` → **同 subject 的每一列都亮**（多列同亮＝正常；實錄 20260717-224420 t=1937 兩列同紅）。
 - `currtitle`：per-login 全域（`mbbsd/var.c:137` 初始空），讀完文章設 `subject(fhdr->title)`（bbs.c:2424，緊接 `brc_addlist`）；回文時也設（bbs.c:1678/1696）。跨看板都比對。
 - `subject_ex`（`common/bbs/string.c:58`）：**loop** 剝 case-insensitive `Re:`/`Fw:` 前綴（各可跟一個空白）。列表顯示的標題已是剝完的。
-- 顏色：`ANSI_COLOR(1;3c)`，c＝該列自身 title_type（bbs.c:735-752）：`□`=1紅、`R:`=3黃、`轉`=6青、`鎖`=5紫、`ˇ`=2綠。範圍 mark→行尾（special=1 → 行尾才 RESET），**不含作者欄**。
+- 顏色：`ANSI_COLOR(1;3c)`，c＝該列自身 title_type（bbs.c:735-752）：`□`=1紅、`R:`=3黃、`轉`=6青、`鎖`／`隱`=5紫、`ˇ`=2綠。範圍 mark→行尾（special=1 → 行尾才 RESET），**不含作者欄**。
 - **作者欄亮色與 last-read 無關**：`isonline`（作者在線上）→ 作者名 `ANSI_COLOR(1)` 亮（bbs.c:815-823；lightbar 使用者旗標則 36 青）。
 - client 對應：`src/js/list_session.js` `_lastReadTitle`／`subjectOfListRow`／`paintLastReadListRow`；不變量見 `docs/easy-reading-list.md` #16。
 

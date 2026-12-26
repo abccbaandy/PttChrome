@@ -73,6 +73,25 @@ describe("FilterChipCounter", () => {
   });
 });
 
+// 經典醒目主題（6b8e3151 起）：原PO 的留言在畫面上沒有帳號，要知道原PO 是誰才認得出。
+const width = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+const modernRow = (left, right) => left + " ".repeat(80 - width(left) - width(right)) + right;
+const PROMINENT = [
+  modernRow("推 aa: 第一則", "10/28 12:00 #1"),
+  modernRow("原PO回覆", "10/28 12:05 #2"),
+  modernRow("推 bb: 第三則", "10/28 12:06 #3"),
+  modernRow("原PO又回覆", "10/28 12:07 #4"),
+];
+
+test("經典醒目：原PO 沒有帳號的留言也算進「全部」與「原 PO」（黑名單照擋）", () => {
+  const c = new FilterChipCounter(null, "author1");
+  feedAll(c, [...BODY, ...PROMINENT]);
+  expect(c.counts("author1", "aa")).toEqual({ all: 4, push: 0, boo: 0, op: 2, user: 1 });
+  const b = new FilterChipCounter(new Set(["author1"]), "author1");
+  feedAll(b, [...BODY, ...PROMINENT]);
+  expect(b.counts("author1", null)).toMatchObject({ all: 2, op: 0 });
+});
+
 describe("view.commentFilterCounts", () => {
   const makeView = (lines) => {
     const v = Object.create(TermView.prototype);
@@ -101,6 +120,14 @@ describe("view.commentFilterCounts", () => {
     v.bbscore.easyReading._reverse = true;
     expect(v.commentFilterCounts().complete).toBe(false);
     expect(v.commentFilterCounts().counts.all).toBe(6);
+  });
+
+  test("原PO 晚一點才知道 ⇒ 知道之後從頭數，沒有帳號的留言補回來", () => {
+    const v = makeView([...BODY, ...PROMINENT]);
+    v._articleAuthor = null;
+    expect(v.commentFilterCounts().counts).toMatchObject({ all: 2, op: 0 });
+    v._articleAuthor = "author1";
+    expect(v.commentFilterCounts().counts).toMatchObject({ all: 4, op: 2 });
   });
 
   test("換文章（首列變了）⇒ 從頭數，不疊上一篇；篩選沒生效 ⇒ null", () => {

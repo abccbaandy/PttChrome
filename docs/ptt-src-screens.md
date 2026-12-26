@@ -67,7 +67,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 
 ### seed.tsv（UTF-8，generate.sh 轉 Big5；tab 分隔）
 
-`B` 開看板（之後的 A／G／N 屬於它）、`A` 一篇文章（flags `m` 標記、`b` 置底、`g` 收入文摘＝照 `bbs.c#good_post` 複製成 G 檔並 append 到 `fn_mandex`）、`E <owner> <title>` 看板精華區
+`B` 開看板（之後的 A／G／N 屬於它）、`A` 一篇文章（flags `m` 標記、`s` solved（`ms`＝m+L 鎖定）、`h` 站方隱藏、`b` 置底、`g` 收入文摘＝照 `bbs.c#good_post` 複製成 G 檔並 append 到 `fn_mandex`）、`E <owner> <title>` 看板精華區
 一個檔案項目（`man/boards/<c>/<板>`；檔案 mtime 釘在 `FIXED_NOW`，列表的日期欄讀它）、`G <count> <owner> <title>`
 批次產生、`N` 一列進板畫面、`F` 加進我的最愛、`W <userid> <text>` 一顆水球（只有 `wmsg` 入口會送進
 `currutmp`，其他場景的畫面不受影響）、`L <owner> <date> <title>` tester 信箱裡的一封信（列表＋內文 body，站內信檔頭沒有看板欄）、`T <text>` 接在上一個 A 的文章檔尾的一列（原樣，含行首空白；
@@ -78,6 +78,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 - **置底**：upstream 現行的置底是 `boardheader_t.bottom[]` 裡的 AID 參照（指回 `.DIR` 裡掛
   `FILE_BOTTOM` 的原文，`common/bbs/cache.c#resolve_board_bottoms`），列表尾端另畫一列 ★；原文仍以
   一般編號出現在列表裡。舊版另存 `.DIR.bottom` 副本的做法已移除。
+- **只給一個場景用的看板**：`B` 列第 6 欄 `O`＝只有入口是 `read:<這塊板>` 時才種 ⇒ 看板清單類場景的 fixture 不變，雲端編不出 gem.svc 時也能只重產新場景。
 - 多個看板時 `getbnum` 對 `SHM->bsorted` 二分搜尋 ⇒ seed 完呼叫 upstream 自己的 `sort_bcache()`。
 - **分類看板**：`B` 列第 6 欄 `G`＝群組（`BRD_GROUPBOARD`）、第 7 欄＝所屬群組板名（填 `gid`，
   `cache.c#resolve_board_group` 依它串子清單）。主功能表 C 的根固定是 bid 1（`board.c#Class` 設
@@ -88,6 +89,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | 場景 | 入口／列數 | 鍵 | 斷言（`ptt_src_screens.test.js`） |
 |---|---|---|---|
 | `article_list` | `read:Test`／24 | — | clean-list、逐列編號／作者／標題、長標題「…」＋`subjectMatches`、置底 ★ `isPinnedListRow`、⏎ 不 arm 進板 |
+| `list_marks` | `read:Marks`／24 | `3` `⏎` `⏎` `q` `4` `⏎` `⏎` | 列表記號：站方隱藏（⏎ 開不了，⇒ `hiddenReason` locked、下一篇／跳未讀跳過）、板主鎖定（m+L）與使用者封鎖的作者（`--`＋「[已封鎖]」；driver 的 `__wrap_is_blocked_user` 只封鎖 `blockeduser`）都開得了。隱藏文按 ⏎ 沒有任何輸出，不可以排進步驟。d299e1e 之前的畫面（記號「鎖」）在 legacy `list_marks_092585e.json` |
 | `article_list_tall` | `read:Long`／40 | — | clean-list、一頁 rows-4 列編號連續 |
 | `article` | `read:Test`／24 | `1` `⏎` `⏎` | 跳號落點、pmore 狀態列 `parseStatusRow`、`classifyListScreen`→article、檔頭 `articleContextFromScreen` |
 | `article_prompts` | `read:Test`／24 | `1` `⏎` `⏎` `:` `2⏎` `/` `X` | pmore 的跳行／搜尋 prompt 畫在倒數第二列、狀態列照樣認得；游標在輸入欄、不在右下角；`shouldInterceptPushKey` 在 prompt 裡不攔 X |

@@ -26,7 +26,7 @@ pref `enableCommentFilter`，預設開。只改顯示、一個 byte 都不送 �
 | 合併 | `computeAnnotations` | 篩選中不做「連續同作者推文合併」：留下來的全是同一人，會被併成一整塊、而且跨過「略過」 |
 | 畫面 | `render/screen.js#buildFilterSkipNode` | `dropHidden` 時 `filterSkip` 那一列畫成 `div.commentFilterSkip`（**不是 bbsrow**：選取複製、閱讀紀錄、量測找 bbsrow 的都直接略過） |
 | 橫幅 | `components/CommentFilterBar` | 切換鈕 `data-filter`（all／push／boo／op／user）＋`aria-pressed`（`activeFilterChip`）；呼叫 `setCommentTypeFilter(type)`／`setCommentFilter(author, true)` 不帶列號 ⇒ `_applyCommentFilter` 錨在 `_topRowNode`。非 modal、不搶 `#t` 焦點；`App._onUploadLayer` 認 `isCommentFilterBarTarget` |
-| 則數 | `comment_parse.js#FilterChipCounter`（黑名單比對只准在 comment_parse）＋`term_view.commentFilterCounts` | 逐列餵累積頁文字（只餵新長出來的列；首列變了、變短、黑名單換了、反向讀取中 ⇒ 從頭數），回 `{ counts: { all, push, boo, op, user }, complete }`；橫幅在 `buf` 的 `screenSettled` 時重畫一次、render 時現數。一個 byte 都不送 |
+| 則數 | `comment_parse.js#FilterChipCounter`（黑名單比對只准在 comment_parse）＋`term_view.commentFilterCounts` | 逐列餵累積頁文字（只餵新長出來的列；首列變了、變短、黑名單換了、原 PO 換了（晚一點才讀到檔頭；經典醒目主題裡原 PO 的留言沒有帳號，要知道是誰才認得出）、反向讀取中 ⇒ 從頭數），回 `{ counts: { all, push, boo, op, user }, complete }`；橫幅在 `buf` 的 `screenSettled` 時重畫一次、render 時現數。一個 byte 都不送 |
 | 捲動 | `term_view._filterAnchor`／`_restoreFilterAnchor` | 設定時把點的那一列（被篩掉就往後找最近看得到的）放回原本的螢幕位置；清掉時錨在視窗頂端那一列 |
 
 守護：`tests/unit/comment_filter.test.js`、`tests/unit/comment_filter_type.test.jsx`（P39）、`tests/unit/comment_filter_counts.test.jsx`（P44）、`tests/unit/screen_annotations_frontier.test.js`（加了兩組帶篩選的隨機文章：逐頁 append 與全量重算逐列相同）、`tests/e2e/offline/comment_filter.offline.spec.js`（真右鍵 → 選單 → 篩選 → 橫幅切換 → 「全部」還原、零送鍵）。

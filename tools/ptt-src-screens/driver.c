@@ -21,8 +21,12 @@
 //                水球、ofo＝一對一（UF_WMSG_OFO_FLAG）。之後送 ^R 就是 upstream 的回水球畫面。
 // seed 檔（Big5，tab 分隔）：
 //   B <brdname> <class> <desc> <BM> [flags] [parent]      開一個看板（之後的 A／N 屬於它）；
-//                                                         flags G＝群組，parent＝所屬群組板名
-//   A <owner> <date> <recommend> <flags> <title>          一篇文章；flags: m=marked b=置底 g=收入文摘
+//                                                         flags G＝群組，parent＝所屬群組板名；
+//                                                         O＝只有入口是 read:<這塊板> 時才種（其他場景的
+//                                                         看板清單不變，加場景不必重產別的 fixture）
+//   A <owner> <date> <recommend> <flags> <title>          一篇文章；flags: m=marked s=solved（m＋s＝m+L 鎖定）
+//                                                         h=隱藏（^E） b=置底 g=收入文摘；
+//                                                         owner 是 BLOCKED_OWNER ⇒ 使用者封鎖的作者
 //   G <count> <owner> <title>                             批次 count 篇「<title> <i>」（無內文）
 //   N <text>                                              一列進板畫面（notes）
 //   T <text>                                              接在上一個 A 的文章檔尾的一列（原樣）
@@ -613,6 +617,20 @@ int __wrap_activity_nav_track(const char *userid, time4_t firstlogin, const char
 WRAP_SIG(activity_nav_track);
 #endif
 
+// 使用者封鎖的作者（upstream 58307d9 起，friend.c#is_blocked_user 問 person.svc）：服務沒有 ⇒
+// 假的只封鎖這一個 id，只有 list_marks 場景的看板有他的文章。HAS_BLOCK 1＝接。
+#ifndef HAS_BLOCK
+#define HAS_BLOCK -1
+#endif
+#if HAS_BLOCK == 1
+#define BLOCKED_OWNER "blockeduser"
+int __wrap_is_blocked_user(const char *userid)
+{
+    return userid && strcasecmp(userid, BLOCKED_OWNER) == 0;
+}
+WRAP_SIG(is_blocked_user);
+#endif
+
 #define MAX_FAV 16
 static char fav_names[MAX_FAV][IDLEN + 1];
 static int fav_count = 0;
@@ -800,7 +818,7 @@ static void start_gem_svc(void)
 #error "gem_digest_add without gem.svc"
 #endif
 
-static void seed(const char *path)
+static void seed(const char *path, const char *entry)
 {
     FILE *fp = fopen(path, "r");
     if (!fp) die("seed open");
@@ -809,6 +827,7 @@ static void seed(const char *path)
     char bname[IDLEN + 1] = "";
     int serial = 0, bottoms = 0;
     char last_article[PATHLEN] = ""; // T 列接在這篇的檔尾
+    int skip = 0; // 不屬於這個入口的 O 看板：到下一個 B 為止都略過
     while (fgets(line, sizeof(line), fp)) {
         line[strcspn(line, "\n")] = 0;
         char *f[8] = {0};
@@ -820,6 +839,10 @@ static void seed(const char *path)
             *t = 0;
             p = t + 1;
         }
+        if (f[0][0] == 'B')
+            skip = n >= 6 && strchr(f[5], 'O') &&
+                   (strncmp(entry, "read:", 5) != 0 || strcmp(entry + 5, f[1]) != 0);
+        if (skip) continue;
         if (f[0][0] == 'B' && n >= 5) {
             boardheader_t *bh = &SHM->bcache[bid];
             memset(bh, 0, sizeof(*bh));
@@ -895,6 +918,8 @@ static void seed(const char *path)
             fh.recommend = atoi(f[3]);
 #endif
             if (strchr(f[4], 'm')) fh.filemode |= FILE_MARKED;
+            if (strchr(f[4], 's')) fh.filemode |= FILE_SOLVED;
+            if (strchr(f[4], 'h')) fh.filemode |= FILE_HIDE;
             STRLCPY(fh.title, f[5]);
             // 置底：upstream 的置底是 boardheader_t.bottom[] 裡的 AID 參照（指回 .DIR 裡
             // 掛 FILE_BOTTOM 的原文，common/bbs/cache.c#resolve_board_bottoms），列表尾端
@@ -1109,7 +1134,7 @@ int __wrap_main(int argc, char *argv[])
     snprintf(cmd, sizeof(cmd), "mkdir -p %s tmp", home);
     if (system(cmd)) die("mkdir home");
 
-    seed(argv[2]);
+    seed(argv[2], argv[3]);
 #if HAS_GEM_SVC == 1
     start_gem_svc();
 #endif

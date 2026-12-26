@@ -562,19 +562,25 @@ export function computeAnnotations(
       // 推文篩選（P29）：只在好讀（長捲頁會 dropHidden）。進 annotationsKey。
       commentFilter: easyReading && commentFilter ? commentFilter : null,
       // 新格式推文（comment_parse.parseModernCommentHeader）的「目前這一則」：跟
-      // floorCounter 同一套只往前推的生命週期 ⇒ 增量時沿用、tail 不帶。
+      // floorCounter 同一套只往前推的生命週期 ⇒ 增量時沿用；tail 用自己的（見 tailThread）。
       modernThread:
         easyReading && reuse && reuse.modernThread
           ? reuse.modernThread
           : new ModernCommentThread(),
     };
     // tail（row ≥ J）用的 ctx：不帶計數器 ⇒ annotateComment 不編樓層、也不推進
-    // head 那個計數器的狀態，所以 tail 列的 base 標註只取決於該列本身，插入新頁後
-    // 可以原封沿用（位移重用的前提）。
-    const tailCtx =
-      J != null
-        ? { ...ctx, floorCounter: undefined, modernThread: undefined }
-        : ctx;
+    // head 那個計數器的狀態。新格式留言的續行認「上面最近的標頭」：tail 每幀起一個自己的
+    // thread，遇到第一個標頭才開始認（一頁從留言中間開始 ⇒ 那幾列先不標）。所以 tail 列的
+    // base 標註只取決於該列與它上面那一則的標頭，插入新頁後除了緊接插入點、剛接上標頭的
+    // 續行（下面逐列迴圈重標）之外都可以原封沿用（位移重用的前提）。
+    let tailThread = null;
+    if (J != null) {
+      tailThread = new ModernCommentThread();
+      tailThread.floors = null; // 上面還有哪幾樓不知道 ⇒ 不給 >>N 連結
+    }
+    const tailCtx = tailThread
+      ? { ...ctx, floorCounter: undefined, modernThread: tailThread }
+      : ctx;
     // 反向期間，跨列掃描的輸入只到 J 為止（head 與 tail 在文章裡並不相鄰）。
     const headTexts = J != null ? texts.slice(0, J) : texts;
     // 圖文合併（好讀限定）：先重建整篇純文字做跨行分組（per-row 的 annotateComment
@@ -584,10 +590,15 @@ export function computeAnnotations(
     if (easyReading) {
       // 反向期間只對 head 分組：塊遇第一則推文就停，tail 幾乎全是推文；接合後
       // 全量重算時整篇再分一次。
-      const imageFirstBlocks = groupImageCaptionBlocks(headTexts, "imageFirst");
+      const imageFirstBlocks = groupImageCaptionBlocks(
+        headTexts,
+        "imageFirst",
+        articleAuthor,
+      );
       const captionFirstBlocks = groupImageCaptionBlocks(
         headTexts,
         "captionFirst",
+        articleAuthor,
       );
       result.imageCaptionBlockCount = Math.max(
         imageFirstBlocks.length,
@@ -600,7 +611,11 @@ export function computeAnnotations(
       // 幾段」，applyAiKeep 據此重建塊；沒有答案的塊原封不動（見
       // caption_ai_logic.js 的零回歸不變量）。
       if (captionAi && mergeCaption) {
-        const spans = buildCaptionSpans(headTexts, mergeCaption);
+        const spans = buildCaptionSpans(
+          headTexts,
+          mergeCaption,
+          articleAuthor,
+        );
         result.captionSpans = spans;
         // 內容型簽章：好讀翻頁會重算 spans，內容沒變就不該重跑推論。
         result.captionSpansSig = spans.map(spanKey).join(",");
@@ -666,15 +681,26 @@ export function computeAnnotations(
     }
     for (let row = baseFrom; row < n; ++row) {
       const p = reuse ? prevOf(row) : -1;
+      const inTail = J != null && row >= J;
       if (p >= 0) {
+        // 反向讀取：新插入的最後一則可能還沒完，舊 tail 開頭那幾列是它的續行 ⇒ 重標到這一則
+        // 結束為止（遇到下一則的標頭、或接不上的列）；之後照舊沿用同一批物件。
+        const old = reuse.base[p];
+        if (inTail && tailThread.userid && old && old.userid !== undefined)
+          tailThread.end();
+        if (!inTail || !tailThread.userid) {
+          base[row] = old;
+          rowCands[row] = reuse.rowCands[p];
+          continue;
+        }
+      }
+      const text = texts[row];
+      const ann = annotateComment(text, inTail ? tailCtx : ctx) || undefined;
+      if (p >= 0 && !tailThread.userid) {
         base[row] = reuse.base[p];
         rowCands[row] = reuse.rowCands[p];
         continue;
       }
-      const text = texts[row];
-      const ann =
-        annotateComment(text, J != null && row >= J ? tailCtx : ctx) ||
-        undefined;
       const dC = [];
       const fC = [];
       const { fixedUrls, mentions, aids, giveaways, bareDomains } = withUrlAi(
@@ -1114,7 +1140,7 @@ export function computeAnnotations(
     // 圖文塊已定型：分組掃描的停點在前沿之前（塊與其裝飾都落在不再重算的前綴裡）。
     let captionSettled = !easyReading;
     if (easyReading && frontier != null) {
-      const brk = captionScanEnd(headTexts);
+      const brk = captionScanEnd(headTexts, articleAuthor);
       captionSettled = brk >= 0 && brk < frontier;
     }
     // 前沿之前的 run 的 AI 候選（依 run 序），與前沿之後的 run（下一幀要重分組的那些）。

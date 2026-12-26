@@ -577,8 +577,8 @@ describe("isDeletedListRow", () => {
   });
 });
 
-// 鎖文：pttbbs mbbsd/bbs.c#readdoent 對 SUBJECT_LOCKED 印 mark「鎖」、推文欄 "--"；
-// bbs.c#read_post 對檔名 'L' 開頭回 READ_SKIP（Enter 畫面不動）。欄位照 render_columns：
+// 站方隱藏的文章（舊稱鎖文）：pttbbs mbbsd/bbs.c#readdoent 印 mark「鎖」（d299e1e 起「隱」）、推文欄 "--"；
+// bbs.c#read_post 回 READ_SKIP（Enter 畫面不動）。真畫面另見 ptt_src_screens.test.js 的 list_marks。欄位照 render_columns：
 // cols 0-6 序號、8 type、9-10 推文、11-16 日期、17-29 作者、30 mark、32- 標題。
 describe("isLockedListRow／isUnopenableListRow", () => {
   const LOCKED = "  12345  -- 6/05 someone      鎖 [問卦] 被鎖的文章";
@@ -598,6 +598,34 @@ describe("isLockedListRow／isUnopenableListRow", () => {
     expect(isLockedListRow(" 352960 + 4 6/05 HarunoYukino R: foo")).toBe(false);
     expect(isLockedListRow("")).toBe(false);
     expect(isLockedListRow(null)).toBe(false);
+  });
+  test("d299e1e 起：mark「隱」、標題換成「[已隱藏]」", () => {
+    const HIDDEN = "  12345  -- 6/05 someone      隱 [已隱藏]";
+    expect(isLockedListRow(HIDDEN)).toBe(true);
+    expect(isLockedListRow(">" + HIDDEN.slice(1))).toBe(true);
+    expect(isLockedListRow("●" + HIDDEN.slice(2))).toBe(true);
+    expect(isListShapedRow(HIDDEN)).toBe(true);
+    // 一般文章：標題剛好以「隱」開頭，或把那串字當標題。
+    expect(isLockedListRow("  12345 +  5 6/05 someone      □ 隱形眼鏡")).toBe(false);
+    expect(isLockedListRow("  12345 +  5 6/05 someone      □ [已隱藏]")).toBe(false);
+    expect(isLockedListRow("  12345 +    6/05 someone      □ [已隱藏]")).toBe(false);
+  });
+  test("連署文（mark 恆為 ˇ）被隱藏：只剩推文欄 -- 看得出來", () => {
+    expect(isLockedListRow("  12345  -- 6/05 someone      ˇ [已隱藏]")).toBe(true);
+    expect(isLockedListRow("  12345  -- 6/05 someone      ˇ [連署] 舊版")).toBe(true);
+    expect(isLockedListRow("  12345 +  3 6/05 someone      ˇ [連署] 一般")).toBe(false);
+  });
+  test("使用者在 PTT 封鎖的作者（[已封鎖]、推文欄 --）開得了", () => {
+    expect(isLockedListRow("  12345  -- 6/05 someone         [已封鎖]")).toBe(false); // d299e1e 起 mark 空白
+    expect(isLockedListRow("  12345  -- 6/05 someone      鎖 [已封鎖]")).toBe(false); // 58307d9～d299e1e
+    expect(isLockedListRow("  12345  -- 6/05 someone      ˇ [已封鎖]")).toBe(false);
+  });
+  test("板主鎖定（m+L，不能推文）：記號與推文數照常，不是隱藏文", () => {
+    expect(isLockedListRow("  12345 !  9 6/05 someone      □ [公告] 板規")).toBe(false);
+    expect(isLockedListRow("  12345 !    6/05 someone      □ [公告] 板規")).toBe(false);
+  });
+  test("作者欄有寬字（系統文章）時欄位不位移", () => {
+    expect(isLockedListRow("  12345  -- 6/05 [系統]       隱 [已隱藏]")).toBe(true);
   });
   test("打不開的列＝刪除文或鎖文", () => {
     expect(isUnopenableListRow(LOCKED)).toBe(true);

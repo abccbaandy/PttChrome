@@ -4,7 +4,7 @@
 //
 // 兩層：
 //   blacklistHit      使用者的黑名單（作者 id 精確比對、標題關鍵字子字串比對）命中與否＋原因
-//   isHiddenListText  列表好讀會藏起來的列：上面那層＋刪除文＋鎖文（開不了，read_post → READ_SKIP）
+//   isHiddenListText  列表好讀會藏起來的列：上面那層＋刪除文＋站方隱藏的文章（開不了，read_post → READ_SKIP）
 // 輸入一律是一列的純文字（rowToText／getRowText），黑名單一律是 view.blacklist（parseBlacklist）／
 // view.titleBlacklist（parseTitleBlacklist），兩者都已轉小寫。純函式、無 DOM。
 
@@ -27,7 +27,7 @@ export function listFilterOf(view) {
 }
 
 // 黑名單命中：{ by: 'author' } | { by: 'title', keyword } | null。作者先比（命中就不看標題）。
-// 不看刪除／鎖文，也不看列的形狀（呼叫端各自決定）。
+// 不看刪除／隱藏，也不看列的形狀（呼叫端各自決定）。
 export function blacklistHit(text, blacklistSet, titleKeywords) {
   if (!text) return null;
   if (blacklistSet && blacklistSet.size > 0) {

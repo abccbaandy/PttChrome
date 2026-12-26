@@ -897,6 +897,12 @@ describe("sameSubjectEntryFrom：同主題（read.c#thread RELATE_NEXT／PREV �
     expect(sameSubjectEntryFrom(entries, 5, 1)).toBeNull();
     expect(sameSubjectEntryFrom([E(1, null), E(2, null)], 1, 1)).toBeNull();
   });
+  test("被封鎖作者的列主題都是「[已封鎖]」，彼此不算同主題", () => {
+    const blocked = [E(1, "[已封鎖]"), E(2, "[閒聊] A"), E(3, "[已封鎖]"), E(4, "[閒聊] A")];
+    expect(sameSubjectEntryFrom(blocked, 1, 1)).toBeNull();
+    expect(sameSubjectEntryFrom(blocked, 3, -1)).toBeNull();
+    expect(sameSubjectEntryFrom(blocked, 2, 1).num).toBe(4);
+  });
 });
 
 describe("NextArticle：同主題上一篇／下一篇", () => {

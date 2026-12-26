@@ -44,7 +44,7 @@ export function parseListEntry(text) {
     recommend: cellSlice(cells, 9, 11).trim(),
     date: cellSlice(cells, 11, 16).trim(),
     author: cellSlice(cells, 17, 29).trim(),
-    // mark 欄（□／R:／轉／鎖）留在標題前：R: 與轉 本身就是標題語意的一部分。
+    // mark 欄（□／R:／轉／隱）留在標題前：R: 與轉 本身就是標題語意的一部分。
     title: cellSlice(cells, 29, cells.length).trim().replace(/^□\s*/, ''),
     cursor: /^>/.test(text),
   };

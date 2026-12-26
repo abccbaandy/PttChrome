@@ -97,7 +97,7 @@
 - **`_kickPageDown` 反向時不清交易**：讀者本來就停在底部，按 PgDn 是常態；只在超過 grace 時補一次重試額度。
 - **per-article**：`_resetPagingState` 清兩端 reverse；`hideEasyReadingOverlays` 內聯清 view 端（該函式會被當獨立函式呼叫）。
 - debugRecorder `easyReading.reverse`：`request|kick|sendEnd|sendPageUp|sendPageDown|goto|retry|giveup|cancel|done|abort`，payload 含 `headEndLine/tailStartLine/tailEndLine/line/result/sinceSentMs`。
-- 已知邊界：反向期間有人推文 ⇒ 文章行數變，tail 的尾巴可能過時（forward 同樣有）。反向期間 tail 不做圖文並排（接合後補）。
+- 已知邊界：反向期間有人推文 ⇒ 文章行數變，tail 的尾巴可能過時（forward 同樣有）。反向期間 tail 不做圖文並排（接合後補）。新格式留言在 tail 用自己的 `ModernCommentThread`（`screen_annotations` 的 `tailThread`，每幀從接合點起）：遇到第一個標頭才開始認續行，一頁從留言中間開始的那幾列要等上一頁插進來才標（黑名單的人最多晚一頁藏好）。守護 `tests/unit/reverse_modern_comments.test.js`。
 - 守護：`easy_reading_reverse.test.js`（真 EasyReading＋真 accumulate 對 `tests/e2e/helpers/pmore_sim.js` 逐幀：等價、P4、wrap reseek、<100% 落地、短文、functionMode、watchdog、wire busy）、`easy_reading_reverse_logic.test.js`（純函式）、`screen_reverse_splice.test.js`（DOM 等價／成本常數級／節點沿用與位移／不搬家／樓層／標記／run 斷點）、offline `easy_reading_reverse.offline.spec.js`（真瀏覽器：先見文末、逐列等價、每幀貼底、head 讀者不動）。**pmore_sim 的狀態列必須 ≤80 欄**（P5：part3 依剩餘欄寬截斷）；超過會換行捲屏，症狀像「End 之後好讀被拆掉」。
 
 ## render 單軌（兩模式同走 `ScreenController`）

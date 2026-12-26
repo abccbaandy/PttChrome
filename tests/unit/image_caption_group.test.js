@@ -1,6 +1,7 @@
 // 好讀「圖左字右合併」分組純函式的回歸守護（結構仿 #1gKHF5hU C_Chat 翻譯漫畫文：
 // 前導文 → 圖連結 → 多行翻譯 → 圖連結 → …）。規則見 src/js/image_caption_group.js。
 import {
+  captionScanEnd,
   groupImageCaptionBlocks,
   maxCaptionCols,
 } from "../../src/js/image_caption_group";
@@ -277,5 +278,28 @@ describe("groupImageCaptionBlocks captionFirst（上文下圖）", () => {
     expect(groupImageCaptionBlocks(rows, "imageFirst")).toEqual(
       groupImageCaptionBlocks(rows),
     );
+  });
+});
+
+// 文末沒有「--」的文章（別的客戶端發的、作者刪掉簽名線），說明段後面緊接著就是留言。
+describe("新格式留言也是停點", () => {
+  const width = (t) => [...t].reduce((n, ch) => n + (ch.charCodeAt(0) > 0x7f ? 2 : 1), 0);
+  const fit = (left, right, w = 80) => left + " ".repeat(w - width(left) - width(right)) + right;
+  const CASES = [
+    ["單純易讀", [fit("alice: 第一行", "10/28 12:00 #1"), "→      第二行"]],
+    ["經典醒目", [fit("推 alice: 第一行", "10/28 12:00 #1"), "→ alice: 第二行"]],
+    ["[N] 那一代", [fit("[1] alice", "10/16/2026 13:45", 78), "│ 內容"]],
+    ["經典醒目的原PO（沒有帳號）", [fit("原PO回覆", "10/28 12:05 #1"), "第二行"], "nina"],
+  ];
+  test.each(CASES)("%s：標頭與續行都不進說明欄", (_, comment, op) => {
+    const rows = ["前言", IMG1, "翻譯", ...comment];
+    expect(groupImageCaptionBlocks(rows, "imageFirst", op)).toEqual([{ imageRow: 1, captionStart: 2, captionEnd: 2 }]);
+    expect(captionScanEnd(rows, op)).toBe(3);
+    // 留言裡貼的圖不拿前面的留言當說明。
+    const pasted = ["前言", ...comment, IMG1];
+    expect(groupImageCaptionBlocks(pasted, "captionFirst", op)).toEqual([]);
+  });
+  test("不知道原PO 是誰：沒有帳號的那種認不出，照舊當內文", () => {
+    expect(captionScanEnd(["翻譯", CASES[3][1][0]])).toBe(-1);
   });
 });
