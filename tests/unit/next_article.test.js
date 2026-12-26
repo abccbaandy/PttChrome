@@ -726,10 +726,23 @@ describe("NextArticle：身後是不是這個板的列表", () => {
     expect(openAfter(t, [HALF_ARTICLE()])).toBe(true);
     expect(t.starts).toHaveLength(1);
   });
-  test("看不出是從列表開的文章（canBackToList false：精華區、footer 被行號擠掉）⇒ 重新進看板", () => {
+  test("看不出是從列表開的文章（canBackToList false：精華區、站內信）⇒ 重新進看板", () => {
     const t = makeCore();
     t.core.aidNavigation.canBackToList = () => false;
     expect(openAfter(t, [])).toBe(true);
+    expectReenter(t);
+  });
+  test("看過列表之後功能關掉過（沒在看畫面）⇒ 重新進看板", () => {
+    const t = makeCore();
+    t.show(PAGE());
+    prefOverride.enableNextArticleCard = false;
+    try {
+      t.show(MENU());
+    } finally {
+      delete prefOverride.enableNextArticleCard;
+    }
+    t.read("C_Chat", "alice", "[閒聊] 第一篇");
+    expect(t.next.open()).toBe(true);
     expectReenter(t);
   });
   test("連讀：換過去之後再換下一篇，仍然回列表", () => {

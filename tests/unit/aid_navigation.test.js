@@ -2053,7 +2053,8 @@ describe("refresh（重新整理本篇）", () => {
   const ARTICLE_LANDING = () =>
     facts("transient", { boardName: "C_Chat", cursorRowNum: 4321, curY: 10 });
 
-  test("Q 取 AID → s本板⏎ → #AID⏎ → ⏎；不動返回堆疊；忙碌提示是「重新整理中」", () => {
+  // PTT 把進看板、#AID、開文章都記成使用者的動作；文章內的 # 直接在身後的列表上找，不必再進一次看板。
+  test("Q 取 AID → #AID⏎ → ⏎，不重新進看板；不動返回堆疊；忙碌提示是「重新整理中」", () => {
     const { nav, queue, sent, hints, core, backButton } = makeHarness({
       pageState: 3,
       articleBoard: "C_Chat"
@@ -2062,11 +2063,9 @@ describe("refresh（重新整理本篇）", () => {
     expect(serializedOpHint(core)).toBe("重新整理中，請稍候…");
     expect(sent).toEqual(["Q"]);
     answerOriginInfo(queue, "1gKF7GO4");
-    expect(sent[1]).toBe(" sC_Chat\r\f");
-    settle(queue, facts("clean-list", { boardName: "C_Chat" }));
-    expect(sent[2]).toBe("#1gKF7GO4\r\f");
+    expect(sent[1]).toBe(" #1gKF7GO4\r\f"); // 空白是關掉 Q 的資訊框
     settle(queue, ARTICLE_LANDING());
-    expect(sent[3]).toBe("\r\f");
+    expect(sent[2]).toBe("\r\f");
     settle(queue, facts("article"));
     expect(nav.active).toBe(false);
     expect(nav.opHint).toBe(null);
@@ -2083,7 +2082,70 @@ describe("refresh（重新整理本篇）", () => {
       screenRows: articleScreenWithUrl()
     });
     nav.refresh();
-    expect(sent).toEqual(["sBrowsers\r\f"]);
+    expect(sent).toEqual([`#${BROWSERS_AID}\r\f`]);
+  });
+
+  describe("文章內直接 #AID：落地不是同板的完整列表 ⇒ 不 ⏎，補一次 s<板>⏎ 再找", () => {
+    const refreshing = () => {
+      const h = makeHarness({ pageState: 3, articleBoard: "Browsers", screenRows: articleScreenWithUrl() });
+      h.nav.refresh();
+      h.sent.length = 0;
+      return h;
+    };
+    const landing = (tail, board, last = "") => {
+      const rowTexts = new Array(24).fill("");
+      rowTexts[0] = "【板主:someone】   描述      " + tail + "《" + board + "》";
+      rowTexts[23] = last;
+      return facts("transient", { boardName: board, cursorRowNum: 4321, curY: 10, rowTexts });
+    };
+    const finish = (h) => {
+      settle(h.queue, facts("clean-list", { boardName: "Browsers" }));
+      settle(h.queue, landing("看板", "Browsers"));
+      settle(h.queue, facts("article"));
+      expect(h.nav.active).toBe(false);
+      expect(h.hints.at(-1)).toBe("已重新整理");
+    };
+
+    test("身後是搜尋結果 ⇒ # 被拒（按任意鍵）⇒ 關掉訊息、重新進看板", () => {
+      const h = refreshing();
+      const rowTexts = new Array(24).fill("");
+      rowTexts[22] = "此狀態下無法使用搜尋文章代碼(AID)功能";
+      rowTexts[23] = PRESS_ANY_KEY_ROW;
+      settle(h.queue, facts("transient", { rowTexts, curY: 23 }));
+      expect(h.sent).toEqual([" sBrowsers\r\f"]);
+      finish(h);
+      expect(h.sent).toEqual([" sBrowsers\r\f", `#${BROWSERS_AID}\r\f`, "\r\f"]);
+    });
+
+    test.each([
+      ["別的板（ALLPOST 之類的彙整板）", () => landing("看板", "ALLPOST")],
+      ["子列表（標題列）", () => landing("系列", "Browsers")],
+      ["子列表（底列）", () => landing("看板", "Browsers", " 文摘列表  (^P)發表 (y)回應 (h)說明 ")]
+    ])("落在%s", (_, land) => {
+      const h = refreshing();
+      settle(h.queue, land());
+      expect(h.sent).toEqual(["sBrowsers\r\f"]);
+      finish(h);
+    });
+
+    test("還沒離開的原文（遲到的文章幀）不算落地", () => {
+      const h = refreshing();
+      settle(h.queue, facts("article"));
+      expect(h.nav.active).toBe(true);
+      expect(h.sent).toEqual([]);
+      settle(h.queue, landing("看板", "Browsers"));
+      expect(h.sent).toEqual(["\r\f"]);
+    });
+
+    test("看板上已經沒有、PTT 開了文摘裡的副本 ⇒ 探路後認出來，講明，不多送鍵", () => {
+      const h = refreshing();
+      vi.advanceTimersByTime(STEP_PROBE_AFTER_MS);
+      settle(h.queue, facts("article"));
+      expect(h.nav.active).toBe(false);
+      expect(h.sent).toEqual(["\f"]);
+      expect(h.termBuf.pagerFromEssence).toBe(true);
+      expect(h.hints.at(-1)).toContain("文摘");
+    });
   });
 
   test("站內信／不在文章裡／不知道看板 ⇒ 不接，什麼都不送", () => {
@@ -2104,7 +2166,6 @@ describe("refresh（重新整理本篇）", () => {
     mid.view.mainDisplay.clientHeight = 600;
     mid.nav.refresh();
     answerOriginInfo(mid.queue, "1gKF7GO4");
-    settle(mid.queue, facts("clean-list", { boardName: "C_Chat" }));
     settle(mid.queue, ARTICLE_LANDING());
     settle(mid.queue, facts("article"));
     expect(mid.core.easyReading.restoreCalls).toEqual([20]);
@@ -2118,7 +2179,6 @@ describe("refresh（重新整理本篇）", () => {
     end.view.mainDisplay.clientHeight = 600;
     end.nav.refresh();
     answerOriginInfo(end.queue, "1gKF7GO4");
-    settle(end.queue, facts("clean-list", { boardName: "C_Chat" }));
     settle(end.queue, ARTICLE_LANDING());
     settle(end.queue, facts("article"));
     expect(er.requestScrollToBottom).toHaveBeenCalledTimes(1);
@@ -2131,7 +2191,6 @@ describe("refresh（重新整理本篇）", () => {
     core.sendMachineBytes = vi.fn(() => true);
     nav.refresh();
     answerOriginInfo(queue, "1gKF7GO4");
-    settle(queue, facts("clean-list", { boardName: "C_Chat" }));
     settle(queue, ARTICLE_LANDING());
     settle(queue, facts("article"));
     expect(core.sendMachineBytes).toHaveBeenCalledWith("\x1b[4~");
@@ -2153,7 +2212,6 @@ describe("refresh（重新整理本篇）", () => {
     const { nav, queue, hints } = makeHarness({ pageState: 3, articleBoard: "C_Chat" });
     nav.refresh();
     answerOriginInfo(queue, "1gKF7GO4");
-    settle(queue, facts("clean-list", { boardName: "C_Chat" }));
     settle(queue, facts("prompt"));
     vi.advanceTimersByTime(STEP_PROBE_AFTER_MS);
     settle(queue, facts("prompt"));
@@ -2970,9 +3028,8 @@ describe("AidNavigation.startSubNum：搜尋結果裡的第 N 篇", () => {
     expect(ends).toEqual([expect.objectContaining({ ok: false })]);
   });
 
-  test("不在文章 pager（站內信、footer 被擠掉）、進行中、參數不合法 ⇒ 拒絕、什麼都不送", () => {
+  test("不在文章 pager（站內信）、進行中、參數不合法 ⇒ 拒絕、什麼都不送", () => {
     expect(makeHarness({ footer: MAIL_STATUS_ROW }).nav.startSubNum("C_Chat", 1, () => true)).toBe(false);
-    expect(makeHarness({ footer: FOOTERLESS_STATUS_ROW }).nav.startSubNum("C_Chat", 1, () => true)).toBe(false);
     expect(makeHarness().nav.startSubNum("C_Chat", 0, () => true)).toBe(false);
     expect(makeHarness().nav.startSubNum("C_Chat", 1)).toBe(false);
     const h = makeHarness();
@@ -3069,8 +3126,16 @@ describe("AidNavigation.startListNum：身後完整列表的第 N 篇", () => {
     expect(ends).toEqual([expect.objectContaining({ ok: false })]);
   });
 
-  test("不確定是看板文章（站內信、footer 被擠掉、精華區）、進行中、參數不合法 ⇒ 拒絕、什麼都不送", () => {
-    for (const footer of [MAIL_STATUS_ROW, FOOTERLESS_STATUS_ROW]) {
+  // 上千行的長文：行號把「(y)回應」擠掉。身後是這份列表由呼叫端證明，第一鍵一樣是 ←。
+  test("footer 被行號擠掉、底列還是 pager 狀態列 ⇒ 照樣 ←", () => {
+    const h = makeHarness({ footer: FOOTERLESS_STATUS_ROW });
+    expect(h.nav.canBackToList()).toBe(true);
+    expect(go(h, [])).toBe(true);
+    expect(h.sent).toEqual(["\x1b[D\f"]);
+  });
+
+  test("不確定是看板文章（站內信、底列不是狀態列、精華區）、進行中、參數不合法 ⇒ 拒絕、什麼都不送", () => {
+    for (const footer of [MAIL_STATUS_ROW, ""]) {
       const h = makeHarness({ footer });
       expect(h.nav.canBackToList()).toBe(false);
       expect(go(h, [])).toBe(false);
@@ -3135,22 +3200,20 @@ describe("開文的 ⏎ 換來 PTT 的提問（upstream f1a32e2：同一篇連�
     const { nav, queue, sent, hints, termBuf } = makeHarness({ pageState: 3, articleBoard: "C_Chat" });
     nav.refresh();
     answerOriginInfo(queue, "1gKF7GO4");
-    settle(queue, facts("clean-list", { boardName: "C_Chat" }));
     settle(queue, facts("transient", { boardName: "C_Chat", cursorRowNum: 4321, curY: 10 }));
-    expect(sent[3]).toBe("\r\f");
+    expect(sent[2]).toBe("\r\f");
     asking(termBuf);
     settle(queue, facts("transient", { boardName: "C_Chat" }));
     expect(nav.active).toBe(false);
     expect(hints.at(-1)).toContain("實況模式");
     expect(hints.at(-1)).not.toContain("失敗");
-    expect(sent.length).toBe(4);
+    expect(sent.length).toBe(3);
   });
 
   test("游標不在底列（開文途中的半幀）⇒ 不算提問，照常等文章", () => {
     const { nav, queue, termBuf } = makeHarness({ pageState: 3, articleBoard: "C_Chat" });
     nav.refresh();
     answerOriginInfo(queue, "1gKF7GO4");
-    settle(queue, facts("clean-list", { boardName: "C_Chat" }));
     settle(queue, facts("transient", { boardName: "C_Chat", cursorRowNum: 4321, curY: 10 }));
     asking(termBuf);
     termBuf.cur_y = 0;

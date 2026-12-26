@@ -4,8 +4,9 @@
 //
 // 三條規則：
 //   1. **PTT 同一時間只有一個畫面**：左欄是我們在列表上看過的那幾頁的快照（每次文章列表
-//      settle 就併進來），不是活的列表。換文＝真的走一趟原生鍵：aid_navigation.startNum
-//      （文章內 s<板>⏎ → <編號>⏎ → ⏎，每步依畫面驗證），失敗就停在 PTT 給的畫面。
+//      settle 就併進來），不是活的列表。換文＝真的走一趟原生鍵（openListedArticle，讀完接著讀
+//      也走它）：身後確定是這份列表就 ← → <編號>⏎ → ⏎，不確定才 s<板>⏎ 重新進看板；每步依
+//      畫面驗證，失敗就停在 PTT 給的畫面。
 //   2. **認不出 ⇒ 原生**：只在「看板文章（pageState 3）＋看得出看板＋上一次看到的列表是
 //      同一板的完整列表」時出現。搜尋結果／文摘是另一個編號空間（read.c MODE_SELECT），
 //      拿那裡的編號去 startNum 會開錯篇 ⇒ 不出現。這篇是清單上哪一篇，用作者＋主題比對
@@ -42,7 +43,7 @@ export const SPLIT_GAP_PX = 8;
 export const SPLIT_HANDLE_PX = 28;
 // 快照最多留幾篇（一頁 20 篇 × 15 頁），超過就丟離游標最遠的。
 export const SPLIT_SNAPSHOT_LIMIT = 300;
-// 換文整段的上限（startNum 每步最多 hardTimeout 10s，三四步）。
+// 換文整段的上限（aid_navigation 每步最多 hardTimeout 10s，三四步）。
 const NAV_WATCHDOG_MS = 45000;
 
 // ---------------------------------------------------------------------------
@@ -139,6 +140,31 @@ export function snapshotCursorVerify(entry, entries) {
     });
     return ok ? row : null;
   };
+}
+
+// 上一次看到的列表（lastList）之後看到選單、看板列表、精華區…＝已經離開那份列表 ⇒ 記 left。
+// pageState 2 會黏到下一張畫面認出來為止（開文時只畫了一半的文章），所以要標題列真的是別的「【…】」才算。
+export function noteListLeft(list, pageState, row0) {
+  if (!list) return;
+  if (pageState === PAGE_STATE.MENU || (pageState === PAGE_STATE.LIST && /^【/.test(row0) && !isArticleListTitleRow(row0)))
+    list.left = true;
+}
+
+// 畫面上這篇文章的身後是不是 board 的完整列表（按 ← 就回得去）。三個根據都要有：
+//   - 上一次看到的列表（lastList）是同一板的完整列表，之後沒看到別的地方（noteListLeft）；
+//     在文章裡換篇（空白、[ ]、#AID）都留在同一份列表（read.c#read_exec_item）；
+//   - 這張文章是從看板的列表開的（aid_navigation.canBackToList）。
+// 少一個就是不確定。
+export function listIsBehind(list, board, nav) {
+  return !!(list && list.mode === 'plain' && !list.left && sameBoard(list.board, board) && nav.canBackToList());
+}
+
+// 開完整列表快照上的第 num 篇（雙欄閱讀、讀完接著讀）。PTT 把進看板記成使用者的動作，太多會限速
+// ⇒ 身後確定就是這份列表時走 ←，不確定才重新進一次看板。verify 兩條路都帶。
+export function openListedArticle(nav, list, board, num, verify, onEnd) {
+  return listIsBehind(list, board, nav)
+    ? nav.startListNum(board, num, verify, onEnd)
+    : nav.startNum(board, num, onEnd, verify);
 }
 
 export function listEntryOf(text) {
@@ -275,7 +301,8 @@ export function SplitReader(core) {
   this._core = core;
   this._listeners = new Set();
   this._snapshot = null; // { board, entries }
-  this._lastList = null; // { board, mode, cursorNum, articleKey }：上一次看到的文章列表（articleKey 見 cursorHintFresh）
+  // { board, mode, cursorNum, articleKey, left }：上一次看到的文章列表（articleKey 見 cursorHintFresh，left 見 noteListLeft）
+  this._lastList = null;
   this._nav = null; // { num, timer }：自己發起的換文
   this._shownCache = null; // _shown 的上一次結果
   this._state = {
@@ -383,6 +410,8 @@ SplitReader.prototype = {
     const buf = core.buf;
     if (!buf || typeof buf.getRowText !== 'function') return;
     if (!enabled() || core.mobile) {
+      // 關著的時候沒在看畫面，之後不能再說身後是那份列表。
+      if (this._lastList) this._lastList.left = true;
       this._hide();
       return;
     }
@@ -402,6 +431,7 @@ SplitReader.prototype = {
       if (!this._nav) this._hide();
       return;
     }
+    noteListLeft(this._lastList, buf.pageState, row0);
     const view = core.view || {};
     const board = buf.pageState === PAGE_STATE.READING ? view._articleBoard : null;
     if (!board) {
@@ -437,7 +467,7 @@ SplitReader.prototype = {
     this._set({ collapsed: !!v });
   },
 
-  // 點左欄的一篇：走 aid_navigation.startNum（同 agent 工具的開文序列）。
+  // 點左欄的一篇（openListedArticle）。
   openNum: function(num) {
     const core = this._core;
     const st = this._state;
@@ -447,7 +477,7 @@ SplitReader.prototype = {
     if (!entry || entry.deleted) return false;
     const nav = core.aidNavigation;
     const busy = serializedOpHint(core);
-    if (busy || this._wireBusy() || !nav || typeof nav.startNum !== 'function') {
+    if (busy || this._wireBusy() || !nav) {
       if (busy) this._hint(busy, 2500, HINT_ERROR);
       return false;
     }
@@ -489,7 +519,7 @@ SplitReader.prototype = {
     const verify = function(rowText, facts) {
       return !!check(rowText, facts);
     };
-    if (!nav.startNum(board, num, done, verify)) {
+    if (!openListedArticle(nav, this._lastList, board, num, verify, done)) {
       clearTimeout(this._nav.timer);
       this._nav = null;
       rr.end(bm, 'cancel');
