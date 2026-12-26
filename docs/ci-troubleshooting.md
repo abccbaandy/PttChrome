@@ -99,6 +99,10 @@
   （runner CPU 型號，見上一條；e2e job 的 `Runner resources` 也印機型），比較前先對機型、看多輪。
   **再慢時的判準**：最慢的 e2e job 測試本體 > ~3 分就加片；加到單片本體 < ~1.5 分就不划算
   （固定成本過半）。2026-11-07：4 片時單片 315–370s（本體 265–320s，超過 3 分）、比 android（348s）還慢、是關鍵路徑 ⇒ 加到 5 片。
+  **每片條數照秒數給**（2026-12-26，`PWTEST_SHARD_WEIGHTS`）：Playwright 只照條數平分，5 片各約 178 條，測試本體卻是 78～130s。
+  重算法：抓 3～5 輪各片的 job log，把 `✓ N [project] › 檔:行 … (秒)` 依片號、N 排成一列，切成 5 段、每段秒數總和相同，段內條數就是比重。
+  只改切點、不會漏跑；測試增減後慢慢失準沒關係，最慢片比最快片多 30s 以上再重算。
+  **小 job 讓位**：兩個 worker 測試排在 test-integration 之後，開頭那一波（約 20 個 job 就排隊）留給慢的 e2e 片。
   **unit 拆成 `unit`／`unit-browser` 兩格**（`test-unit-project` matrix，收斂 job 仍叫 `test-unit`）：兩邊都吃滿 CPU，擠同一台時
   看抽到的 CPU 型號要 170～230 秒，分開各約 110～165 秒。再慢先找單檔（見上一條），不要再加片：帳號同時跑的 job 約 20 個就排隊。
   不改 worker 數：4 vCPU 跑 4 workers 已吃滿 CPU（slow 桶例外，見 test.yml）。

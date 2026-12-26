@@ -297,7 +297,7 @@ describe("分片照時間分", () => {
     spec("brand_new", 1, "表裡沒有的測試"),
   ];
   test("每一條剛好在一片裡（表裡沒列的也在），同一行的不拆", () => {
-    for (const total of [1, 2, 3, 4]) {
+    for (const total of [1, 2, 3, 4, 5]) {
       const all = assignShards(tests, total).flatMap((s) => s.targets);
       expect([...all].sort()).toEqual([...new Set(tests.map((t) => `${t.file}:${t.line}`))].sort());
     }
