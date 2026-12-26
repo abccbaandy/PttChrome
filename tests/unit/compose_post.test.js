@@ -14,6 +14,7 @@ import {
   EDITOR_LINE_BYTES,
   classifyPostScreen,
   matchPostType,
+  shortenedPostType,
   postProblem,
   preparePost,
 } from '../../src/js/compose_post';
@@ -184,6 +185,12 @@ describe('preparePost／postProblem', () => {
     expect(matchPostType(types, 'vtuber').n).toBe(2);
     expect(matchPostType(types, '問')).toBe(null);
     expect(matchPostType(types, '')).toBe(null);
+  });
+  test('自己打的種類超過 4 格 ⇒ 說得出清單上可能只剩哪幾個字；跟 matchPostType 選到的同一個', () => {
+    expect(shortenedPostType('心得分享')).toBe('心得');
+    expect(shortenedPostType('vtuber')).toBe('vtub');
+    expect(matchPostType([{ n: 4, label: '心得' }], '心得分享').label).toBe(shortenedPostType('心得分享'));
+    for (const kind of ['', undefined, '心得', 'abcd', 'a心得文']) expect(shortenedPostType(kind)).toBe(null);
   });
 });
 
