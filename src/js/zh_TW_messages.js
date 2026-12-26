@@ -2371,6 +2371,12 @@
   "options_copyOnSelect": {
     "message": "選取文字時自動複製文字"
   },
+  "options_copyJoinParagraphs": {
+    "message": "複製文章時把段落接回一段"
+  },
+  "tooltip_copyJoinParagraphs": {
+    "message": "PTT 每 78 欄就換一列，複製長段落貼到別的地方會多出一堆換行。打開後，複製文章時同一段的字中間不帶換行，畫面不變。表格、清單、引言、推文照原樣；「複製 (包含 ANSI 顏色)」不受影響。"
+  },
   "options_enableBell": {
     "message": "PTT 發出提示音時嗶一聲（輸入錯誤、將軍、聊天邀請等）"
   },

@@ -107,6 +107,10 @@ describe("接起來的地方要不要空白（keeps＝每一列留幾格）", ()
     expect(keeps(row(seg(fill("", 74) + "abc "), mark), L("def"))).toEqual([78, 0]);
     expect(keeps(row(seg(FULL + "\\")), L("後面"))).toEqual([79, 0]);
   });
+  test("pmore 切成「截斷」（列尾亮白的 >）⇒ 不接；一般白字的 > 照接", () => {
+    expect(joins(row(seg(FULL), seg(">", color(15, 0))), L("後面"))).toBe(false);
+    expect(joins(row(seg(FULL + ">")), L("後面"))).toBe(true);
+  });
 });
 
 test("檔頭、簽名檔分隔「--」之後、引言的折行續行都不參加", () => {

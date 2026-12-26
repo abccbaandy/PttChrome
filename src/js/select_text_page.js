@@ -27,13 +27,32 @@ export function annotationHidesRow(ann) {
 // 畫面列 → 這一頁的文字列。rowText(r) 回傳第 r 列的文字（buf.getRowText，全形字與 WIDE_TRAIL
 // 的換算由它負責）；isHidden(r) 為真的列不放。列尾空白去掉（終端機補滿 80 欄的空格不是內容）。
 // 回傳 [{ row, text }]，row 保留畫面列號，長按選單才找得到對應那一行。
-export function pageTextLines(count, rowText, isHidden) {
+// paragraphOf(r)＝畫面上從第 r 列接起來的段落，每一列留幾格（標註的 paragraph，js/article_paragraphs.js）
+// ⇒ 併成一行，row＝第一列、starts＝每一列從這一行的第幾個字開始。rowText 的第二個參數＝只要前幾格。
+export function pageTextLines(count, rowText, isHidden, paragraphOf) {
   const out = [];
   for (let r = 0; r < count; r++) {
     if (isHidden && isHidden(r)) continue;
-    out.push({ row: r, text: String(rowText(r) || '').replace(/\s+$/, '') });
+    const keeps = paragraphOf && paragraphOf(r);
+    if (!keeps || r + keeps.length > count) {
+      out.push({ row: r, text: String(rowText(r) || '').replace(/\s+$/, '') });
+      continue;
+    }
+    let text = '';
+    const starts = [];
+    for (let i = 0; i < keeps.length; i++) {
+      starts.push(text.length);
+      text += String(rowText(r + i, keeps[i] || undefined) || '');
+    }
+    out.push({ row: r, text: text.replace(/\s+$/, ''), starts: starts });
+    r += keeps.length - 1;
   }
   return out;
+}
+
+// 那一列從這一行的第幾個字開始（一段併成一行時才不是 0）：段落可能比螢幕高，要捲到長按的地方。
+export function lineCharForRow(line, row) {
+  return (line && line.starts && row != null && line.starts[row - line.row]) || 0;
 }
 
 // 要捲到的那一行：row 那一列被藏起來時找它之前最近的一行；找不到就第一行。回傳 lines 的索引。
@@ -74,7 +93,7 @@ export function listCardLines(target) {
 export function SelectTextPage(core) {
   this._core = core;
   this._listeners = new Set();
-  this._state = { open: false, lines: [], focusIndex: -1 };
+  this._state = { open: false, lines: [], focusIndex: -1, focusChar: 0 };
 }
 
 SelectTextPage.prototype = {
@@ -166,14 +185,23 @@ SelectTextPage.prototype = {
     const ann = (ctl && ctl._annotations) || [];
     const lines = pageTextLines(
       src.lines.length,
-      function(r) {
-        return src.buf.getRowText(r, 0, src.buf.cols, src.lines);
+      function(r, cols) {
+        return src.buf.getRowText(r, 0, cols || src.buf.cols, src.lines);
       },
       function(r) {
         return annotationHidesRow(ann[r]);
+      },
+      function(r) {
+        return ann[r] && ann[r].paragraph;
       }
     );
-    this._set({ open: true, lines: lines, focusIndex: lineIndexForRow(lines, row) });
+    const focusIndex = lineIndexForRow(lines, row);
+    this._set({
+      open: true,
+      lines: lines,
+      focusIndex: focusIndex,
+      focusChar: lineCharForRow(lines[focusIndex], row),
+    });
     return true;
   },
 
@@ -186,12 +214,13 @@ SelectTextPage.prototype = {
         return { row: i, text: text };
       }),
       focusIndex: -1,
+      focusChar: 0,
     });
     return true;
   },
 
   close: function() {
     if (!this._state.open) return;
-    this._set({ open: false, lines: [], focusIndex: -1 });
+    this._set({ open: false, lines: [], focusIndex: -1, focusChar: 0 });
   },
 };

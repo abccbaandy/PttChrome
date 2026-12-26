@@ -3,7 +3,8 @@
 動 `src/js/article_paragraphs.js`、`.articleParagraph`、或想在別處用「這兩列是不是同一段」之前先讀。
 
 PTT 一列最多顯示 78 格，長段落在畫面上被切成好幾列。手機換行版面每列又折成一長一短，像被剪碎。開關
-`mobileJoinParagraphs`（預設開）把同一段的列接起來，照螢幕寬度排。電腦版不接（80 欄本來就排得滿）。
+`mobileJoinParagraphs`（預設開）把同一段的列接起來，照螢幕寬度排。電腦版畫面不接（80 欄本來就排得滿），
+只有複製時接（見「複製」）。
 
 **原則：拿不準就不接。** 接錯會毀掉表格和圖，沒接只是跟原本一樣。
 
@@ -24,6 +25,7 @@ PTT 一列最多顯示 78 格，長段落在畫面上被切成好幾列。手機
 - 上一列以網址結尾、下一列以網址開頭；上一列裡有任何連結（預覽圖要放在那一列下面）。
 - 分隔線（`=-_─━` 連續 8 個）、框線、方塊字、有底色（含反白）、閃爍。
 - 下一列行首有空白（半形或全形），或是條列（`2.`、`2)`、`(2)`、`二、`、`•‧◦*●○■◆◇-+` 加空白）。
+- 上一列列尾是 pmore 亮白的 `>`（使用者切成「截斷」，後面的字沒顯示）。
 - 圖文並排用掉的列、收起的引言、反向讀取（End）接合完成之前。
 
 字有顏色照接，顏色保留。
@@ -47,7 +49,23 @@ PTT 一列最多顯示 78 格，長段落在畫面上被切成好幾列。手機
 - 手機找字（`article_find.scanMatches`）把一段當一個字串，跨過接合處也找得到。
 - 出錯 ⇒ 那一幀一列一列照原樣畫（`runIsolated('articleParagraphs')`）。
 
-「選取文字」頁列的是原本的每一列，不接。
+## 選取文字頁
+
+`select_text_page.pageTextLines` 照上一幀的標註把一段併成一行（`row`＝第一列、`starts`＝每一列從第幾個字開始），
+所以跟著 `mobileJoinParagraphs`。長按開頁捲到那一列在段落裡的位置，不是段首。
+
+## 複製（`render/copy_paragraphs.js`）
+
+pref `copyJoinParagraphs`（預設開）：畫面不變，複製出來的字同一段中間不帶換行。
+
+- 兩個入口都經過 `joinCopiedParagraphs`，結果一樣：`screen_chunk.readSelectionText`（Ctrl+C、右鍵「複製」、選取即複製、
+  手機工具列、快速搜尋）與 `quote_fold.systemCopyText`（瀏覽器選單與系統選字列的 `copy` 事件；電腦版沒有東西要接就照原生）。
+- 把 `Selection.toString()` 的每一行對回畫面的列（`container.__copyRows` 給上一幀的 lines 與標註），連續兩行都對得上、
+  而且標註說是同一段，才拿掉中間的換行。頭尾兩行可以只選到一部分。對不上、出錯 ⇒ 原樣。
+- 有作用的畫面：好讀長頁、存到本機的唯讀頁、原生 24 列的文章（認 pmore 狀態列；跨頁的段落只接得到這一頁）。
+  列表、選單、編輯器不動。
+- 「複製（包含 ANSI 顏色）」不接：那是要貼回 PTT 的。
+- 手機好讀文章的段落在畫面上已經接好，這裡自然沒有東西可接；關掉 `mobileJoinParagraphs` 時才由這裡接。
 
 守護：unit `article_paragraphs.test.js`（規則、逐頁累積）、`article_paragraphs_render.test.js`（真版面）、
-offline e2e `mobile_hang_indent`「段落接回一段」。
+offline e2e `mobile_hang_indent`「段落接回一段」。複製：unit `copy_paragraphs.test.js`、offline e2e `selection`（含 Firefox）。

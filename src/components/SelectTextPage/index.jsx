@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { IconX } from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
@@ -70,10 +76,18 @@ const Page = ({ pttchrome, ctl, state }) => {
     if (!body || state.focusIndex < 0) return;
     const line = body.querySelector(`[data-line="${state.focusIndex}"]`);
     if (!line) return;
-    const delta =
-      line.getBoundingClientRect().top - body.getBoundingClientRect().top;
-    body.scrollTop = Math.max(0, body.scrollTop + delta - body.clientHeight / 3);
-  }, [state.focusIndex]);
+    // 一段併成一行時，捲到長按的那一列在段落裡的位置。
+    const at = document.createRange();
+    at.setStart(line.firstChild, state.focusChar || 0);
+    const top = state.focusChar
+      ? at.getBoundingClientRect().top
+      : line.getBoundingClientRect().top;
+    const delta = top - body.getBoundingClientRect().top;
+    body.scrollTop = Math.max(
+      0,
+      body.scrollTop + delta - body.clientHeight / 3,
+    );
+  }, [state.focusIndex, state.focusChar]);
 
   const onPressDown = () => {
     pressSelectionRef.current = selectionIn(bodyRef.current);
@@ -134,7 +148,12 @@ const Page = ({ pttchrome, ctl, state }) => {
         }}
       >
         {state.lines.map((l, i) => (
-          <div key={l.row} className="selectTextPageLine" data-line={i} data-row={l.row}>
+          <div
+            key={l.row}
+            className="selectTextPageLine"
+            data-line={i}
+            data-row={l.row}
+          >
             {l.text || " "}
           </div>
         ))}

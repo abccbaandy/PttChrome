@@ -38,7 +38,7 @@ test.describe('手機：選取文字頁', () => {
     await waitDialogSettled(page, PAGE);
     expect(await page.evaluate(() => window.__app.modalShown)).toBe(true);
 
-    // 頁面文字＝好讀累積頁每一列（沒有被藏的列）的文字，列尾空白去掉。
+    // 頁面文字＝好讀累積頁每一列（沒有被藏的列）的文字，列尾空白去掉；畫面上接成一段的列在同一行。
     const { pageText, bufText } = await page.evaluate((sel) => {
       const app = window.__app;
       const buf = app.buf;
@@ -51,7 +51,11 @@ test.describe('手機：選取文字頁', () => {
       return { pageText: lines, bufText: want };
     }, BODY);
     expect(pageText.length).toBeGreaterThan(20);
-    expect(pageText).toEqual(bufText);
+    const noSpace = (texts) => texts.join('').replace(/\s/g, '');
+    expect(noSpace(pageText)).toBe(noSpace(bufText));
+    expect(pageText).toContain('SK 海力士明確表示，新建產線將專注於 DRAM，NAND 快閃記憶體業務僅進行製程升級，不擴充晶圓規模。');
+    const title = bufText.find((t) => t.includes('標題'));
+    expect(pageText).toContain(title); // 沒接起來的列照舊自己一行
 
     // 文字區左右都有留白：第一個字不貼螢幕邊。
     const pad = await page.evaluate((sel) => {

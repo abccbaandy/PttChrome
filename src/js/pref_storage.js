@@ -127,6 +127,9 @@ export const DEFAULT_PREFS = {
   // 選取文字即自動複製到剪貼簿（終端機慣例）。預設開：BBS 上「選起來就是要複製」，
   // 而且選取本身不會有別的用途。實作在 pttchrome.jsx#onMouseUp。
   copyOnSelect: true,
+  // 複製文章時，被 PTT 每 78 欄切開的同一段不帶換行（render/copy_paragraphs.js）。只改剪貼簿、畫面不變、
+  // 不送鍵 ⇒ 不在安全模式清單。
+  copyJoinParagraphs: true,
   // 終端機提示音：PTT 送 BEL（^G）時嗶一聲（captcha／棋類／水球等）。預設開啟，
   // 與真實終端機一致；bell.js 有 150ms 節流，連發不會變成噪音。
   enableBell: true,

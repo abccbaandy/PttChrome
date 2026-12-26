@@ -1,7 +1,8 @@
 // 文章裡被切成好幾列的段落，判斷哪幾列其實是同一段（純函式，無 DOM；規則與「不接」清單見
 // docs/article-paragraphs.md，守護 tests/unit/article_paragraphs.test.js）。
 //
-// 用在手機好讀文章：接起來照螢幕寬度排（screen_annotations.js 標註、render/screen.js 畫）。
+// 用在手機好讀文章：接起來照螢幕寬度排（screen_annotations.js 標註、render/screen.js 畫），以及複製文章的字
+// （render/copy_paragraphs.js）。
 //
 // 列為什麼會斷在 78 欄左右：檔案裡一行太長時 pmore 逐字元硬折（pmore.c#mf_display，一列最多寫到
 // body_wrap.pmoreMaxCol＝77 欄，放不下的整個字移到下一列）；Markdown 文章則由 nest.svc 事先照字折好
@@ -31,10 +32,10 @@ const NO_SPACE_BEFORE_RE = /^[,.;:!?)\]}%]/;
 const NO_SPACE_AFTER_RE = /[([{]$/;
 
 // pmore 折行時可以在列尾畫一個亮白的「\」（pmore.c#MFDISP_WRAP_INDICATOR，使用者可開關）。
-// 它不是文章的字，接起來時不畫。
-function isWrapMark(chars, col) {
+// 它不是文章的字，接起來時不畫。使用者把 pmore 切成「截斷」時同一格改畫「>」：後面的字沒顯示出來，不能接。
+function isPmoreMark(chars, col, mark) {
   const c = chars[col];
-  if (!c || c.ch !== '\\' || col < pmoreMaxCol(chars.length)) return false;
+  if (!c || c.ch !== mark || col < pmoreMaxCol(chars.length)) return false;
   const color = c.getColor();
   return color.fg === 15 && !color.bg;
 }
@@ -56,7 +57,8 @@ export function rowFacts(chars, text) {
     if (c.isStartOfURL()) hasUrl = true;
   }
   const end = textCellWidth(t);
-  const mark = isWrapMark(chars, end - 1);
+  const mark = isPmoreMark(chars, end - 1, '\\');
+  const cut = isPmoreMark(chars, end - 1, '>');
   if (mark) t = t.slice(0, -1);
   return {
     text: t,
@@ -64,7 +66,7 @@ export function rowFacts(chars, text) {
     width: mark ? end - 1 : end,
     mark,
     // 有連結的列後面可能要放預覽圖，只能當段落的最後一列。
-    canContinue: !hasUrl && !/https?:\/\/\S*$/.test(t) && (t.match(TABLE_GAP_RE) || []).length < 2 && !RULE_RE.test(t),
+    canContinue: !cut && !hasUrl && !/https?:\/\/\S*$/.test(t) && (t.match(TABLE_GAP_RE) || []).length < 2 && !RULE_RE.test(t),
     canFollow:
       t[0] !== ' ' && t[0] !== '　' && !/^https?:\/\//.test(t) && !LIST_ITEM_RE.test(t) && !RULE_RE.test(t),
     firstWidth: textCellWidth(FIRST_WORD_RE.exec(t.trimStart() || ' ')[0]),
