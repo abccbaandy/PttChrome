@@ -6,8 +6,8 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { findCassettes, bootOffline, replayCassette } = require('../helpers/replay');
-const { scrollIntoViewStable } = require('../helpers/layout');
-const { openLongArticle } = require('../helpers/pmore_long_article');
+const { installPaintedFrameProbe, scrollIntoViewStable, waitScrollStable } = require('../helpers/layout');
+const { installLongArticleSim, openLongArticle } = require('../helpers/pmore_long_article');
 
 const cassette = findCassettes('article').find((a) => a.__file === 'stock-end.json');
 
@@ -160,3 +160,88 @@ test('段落接回一段：跨頁接續、列號定位與閱讀位置正確、�
   await expect(page.locator(rowSel(FIRST + 1))).toHaveCSS('display', 'block');
   expect(await page.locator(rowSel(FIRST + 1)).evaluate((e) => e.textContent.trimEnd())).toBe(text);
 });
+
+// 長留言接回一段（docs/article-paragraphs.md「留言」）。End 往回讀時一列一列畫，整篇接起來的那一刻才接成段落 ⇒
+// 那一幀整頁高度變很多，停在文末、捲到留言中間的人都不可以被帶走。
+// 第 20 行起是新格式留言：每三則有一則 4 列的長留言（每列 30 個全形字＝60 格）。
+function longComments(atLeast) {
+  const bodies = {};
+  const pad = (t, right = '') => t + ' '.repeat(80 - Array.from(t).reduce((w, c) => w + (c > '\x7f' ? 2 : 1), 0) - right.length) + right;
+  let n = 20;
+  let last = 0; // 最後一則離文末還有 8 行以上的長留言
+  for (let floor = 1; n <= atLeast; ++floor) {
+    const user = ['alice', 'bob', 'carol'][floor % 3];
+    const text = floor % 3 ? ['短短一句'] : [0, 1, 2, 3].map((k) => CHARS.slice(k * 30 + (floor % 7), k * 30 + 30 + (floor % 7)).join(''));
+    if (text.length > 1 && n + 12 <= atLeast) last = floor;
+    text.forEach((t, k) => {
+      bodies[n++] = k ? pad(`→ ${' '.repeat(user.length - 1)}${t}`) : pad(`${user}: ${t}`, `12/24 10:00 #${floor}`);
+    });
+  }
+  return { bodies, total: n - 1, last };
+}
+
+for (const place of ['停在文末', '捲到留言中間'])
+  for (const on of [true, false]) test(`長留言接回一段：End 往回讀接合的那一刻，畫面不跳（${place} ${on}）`, async ({ page }) => {
+    const { bodies, total, last } = longComments(300);
+    await bootOffline(page, ptt);
+    await ptt.applyPrefs(page, { enableEasyReadingList: false, mobileJoinParagraphs: on });
+    // 按 End 之前不回應；文末到了再停一次，等讀者站好才放行。
+    await page.evaluate(() => {
+      window.__step = 0;
+      window.__simHold = () => {
+        const rv = window.__app.view._reverse;
+        return window.__step === 0 || (window.__step === 1 && !!(rv && rv.tailComplete));
+      };
+    });
+    await installLongArticleSim(page, { total, bodies });
+    await page.waitForFunction(() => window.__app.buf.pageState === 3);
+    await page.evaluate(() => window.__app.easyReading.enterEasyReading());
+    await page.waitForFunction(() => window.__app.view.useEasyReadingMode && window.__app.buf.pageLines.length > 0);
+    await page.keyboard.press('End');
+    await page.evaluate(() => (window.__step = 1));
+    await page.waitForFunction(() => window.__app.view._reverse && window.__app.view._reverse.tailComplete);
+    await expect(page.locator('#mainContainer .commentParagraph')).toHaveCount(0);
+
+    // 讀者看著的那一列：長留言的第三列。
+    const third = `#mainContainer [data-pusher-floor="${last}"][data-pusher-cont]`;
+    if (place !== '停在文末') {
+      const size = page.viewportSize();
+      await page.mouse.move(size.width / 2, size.height / 2);
+      await page.mouse.wheel(0, -100); // 自己捲過才不再貼著文末（bottom_stick.js）
+      await page.waitForFunction(() => !window.__app.easyReading._bottomStick.engaged);
+      await waitScrollStable(page, '.main');
+      await page.locator(third).nth(1).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await waitScrollStable(page, '.main');
+    }
+    await installPaintedFrameProbe(page);
+    await page.evaluate(
+      ([sel, bottom]) => {
+        const m = document.querySelector('.main');
+        window.__at = [];
+        window.__raw = [];
+        const read = () => {
+          if (bottom) return Math.round(m.scrollHeight - m.clientHeight - m.scrollTop);
+          const el = document.querySelectorAll(sel)[1];
+          const t = el && document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode();
+          if (!t) return null;
+          const r = document.createRange();
+          r.setStart(t, 0);
+          r.setEnd(t, 1);
+          return Math.round(r.getBoundingClientRect().top - m.getBoundingClientRect().top);
+        };
+        window.__paintedFrame.add(() => window.__at.push(read()));
+        const raf = () => (window.__raw.push(read()), requestAnimationFrame(raf));
+        requestAnimationFrame(raf);
+        window.__step = 2;
+      },
+      [third, place === '停在文末']
+    );
+    await page.waitForFunction(() => !window.__app.easyReading._reverse && window.__app.easyReading.easyReadingReachedPageEnd);
+    const frames = await page.evaluate(() => window.__at.length);
+    await page.waitForFunction((n) => window.__at.length > n + 5, frames);
+    const at = await page.evaluate(() => window.__at);
+    console.log(`JOIN ${place} on=${on} painted=${JSON.stringify([...new Set(at)])} raw=${JSON.stringify([...new Set(await page.evaluate(() => window.__raw))])}`);
+    if (on) await expect(page.locator(`#mainContainer .commentParagraph:has([data-pusher-floor="${last}"])`)).toHaveCount(1);
+    const from = place === '停在文末' ? 0 : at[0];
+    expect(Math.max(...at.map((v) => Math.abs(v - from))), JSON.stringify(at)).toBeLessThanOrEqual(4);
+  });

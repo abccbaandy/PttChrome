@@ -1228,6 +1228,23 @@ export class ScreenController {
     // 被切成好幾列的段落（js/article_paragraphs.js）：一段一個區塊，裡面每一列照舊是自己的
     // bbsrow（srow／data-row 都在），由 CSS 排成行內接續。
     if (ann && ann.mergedIntoParagraph) return null;
+    if (ann && ann.commentParagraph) {
+      const slots = [];
+      const rows = [];
+      for (let i = 0; i < ann.commentParagraph; ++i)
+        rows.push(this._renderRow(row + i, lines, annotations, slots));
+      const block = el(
+        "div",
+        {
+          class:
+            "articleParagraph commentParagraph" +
+            (ann.modern ? " commentParagraphHead" : ""),
+        },
+        rows,
+      );
+      this._adopt(block, slots);
+      return block;
+    }
     if (ann && ann.paragraph) {
       const slots = [];
       const block = el(
@@ -1630,6 +1647,7 @@ export class ScreenController {
       pusherHighlight: isPusherHighlighted(ann, this._selectedPusher),
       authorIdStart: ann.authorIdStart,
       authorIdBare: ann.authorIdBare,
+      joinSpace: ann.joinSpace,
       authorIdKind: ann.authorIdKind,
       mentionsSelf: ann.mentionsSelf,
       newCommentsStart: ann.newCommentsStart,

@@ -1,7 +1,8 @@
 // 連自己架的 PTT（docs/ptt-test-site.md「留言」）：讀一篇有三十幾則留言的文章，四種留言樣式各檢查一次：
 //   - 每一則都認得出是誰、第幾樓，第二行以後歸到同一則；內文不會被當成留言；
 //   - 一讀進來就按 End、從文末往回讀，結果跟從頭讀一樣；
-//   - 「只看原 PO」鈕上的則數＝看得到的則數；黑名單的人整則都不見。
+//   - 「只看原 PO」鈕上的則數＝看得到的則數；黑名單的人整則都不見；
+//   - 換成手機版面，長留言接回一段（docs/article-paragraphs.md「留言」），每一段跟種子的原文一樣。
 // offline 的留言是測試照原始碼手組的；這裡是伺服器自己折行、mbbsd 自己畫的。只讀，不送留言。
 const { test, expect } = require('@playwright/test');
 const {
@@ -15,7 +16,16 @@ const {
   attachConsole,
 } = require('../helpers/ptt');
 const { rightClickElement } = require('../helpers/real_input');
-const { SEED, THEMES, expectedRows, readCommentRows, countBy, menuItem } = require('../helpers/site_comments');
+const {
+  SEED,
+  THEMES,
+  expectedRows,
+  paragraphTexts,
+  readParagraphs,
+  readCommentRows,
+  countBy,
+  menuItem,
+} = require('../helpers/site_comments');
 
 const HIDDEN = 'dave'; // 他的每一則都有「戴夫」（被移除的那則由 PTT 換成固定的字）
 const pageState = (page) => page.evaluate(() => window.__app.buf.pageState);
@@ -118,8 +128,36 @@ async function checkBlacklist(page, all) {
   await expect.poll(async () => (await readCommentRows(page)).length).toBe(all.length);
 }
 
-test('留言區：四種樣式都認得出每一則；從文末讀回來也一樣；只看原 PO、黑名單數得對', async ({ page }) => {
-  test.setTimeout(180000);
+// 同一次登入裡換成手機版面，不必另外登入。在列表畫面換：列數會跟著變。
+async function usePhone(page, height) {
+  await page.setViewportSize({ width: 412, height });
+  await applyPrefs(page, { mobileLayout: 'on' });
+  await waitScreenIdle(page);
+  await expect.poll(() => page.evaluate(() => window.__app.view.reflow)).toBe(true);
+}
+async function useDesktop(page, size) {
+  await applyPrefs(page, { mobileLayout: 'off' });
+  await page.setViewportSize(size);
+  await waitScreenIdle(page);
+}
+
+async function checkPhone(page, theme, i) {
+  const want = paragraphTexts(theme);
+  await usePhone(page, 839);
+  await openFromTop(page);
+  expect.soft(await readParagraphs(page), `${theme}：手機，每一段的字`).toEqual(want);
+  const long = SEED.comments.findIndex((c) => c.text.startsWith('上禮拜剛帶')) + 1;
+  await page.locator(`#mainContainer [data-pusher-floor="${long}"]`).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await page.screenshot({ path: `test-results/test-site-shots/comments-phone-${i + 1}.jpg`, type: 'jpeg', quality: 70 });
+  await backToList(page);
+  await usePhone(page, 440); // 矮一點，一頁列數少，按 End 時才真的還有沒讀到的頁
+  await openFromEnd(page);
+  expect.soft(await readParagraphs(page), `${theme}：手機，從文末讀進來`).toEqual(want);
+}
+
+test('留言區：四種樣式都認得出每一則；從文末讀回來也一樣；只看原 PO、黑名單數得對；手機上長留言接回一段', async ({ page }) => {
+  test.setTimeout(240000);
+  const desktop = page.viewportSize();
   const logs = attachConsole(page);
   try {
     // 列表好讀關著：它的 Home 只動網頁自己的游標，PTT 的畫面不變，pressAndSettle 會等到逾時。
@@ -144,9 +182,13 @@ test('留言區：四種樣式都認得出每一則；從文末讀回來也一�
       await openFromEnd(page);
       expect.soft(lines(await readCommentRows(page)), `${theme}：從文末讀進來`).toEqual(lines(rows));
 
+      await backToList(page);
+      await checkPhone(page, theme, i);
+
       // 最後一種再按一次就回到第一種：帳號上的設定留給後面的 spec 用。
       await nextTheme(page);
       await backToList(page);
+      await useDesktop(page, desktop);
       console.log(`${theme} ${Date.now() - startedAt}ms`);
     }
   } catch (e) {

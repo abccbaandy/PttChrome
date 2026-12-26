@@ -56,6 +56,7 @@ import { detectHiddenRow } from "./hidden_text";
 import { applyJustPushedMark } from "./just_pushed";
 import { applyQuoteCollapse, quoteRowFlags } from "./quote_collapse";
 import { applyParagraphs, paragraphFrontier, scanRows } from "./article_paragraphs";
+import { applyCommentParagraphs, commentParagraphFrontier } from "./comment_paragraphs";
 import { runIsolated } from "./event";
 
 // PttChrome pageState (see term_buf.js#setPageState): 2 = board list, 3 = reading.
@@ -1113,6 +1114,8 @@ export function computeAnnotations(
         const scan = scanRows(lines, texts, prev && prev.scan);
         const cache = prev ? prev.cache : new WeakMap();
         applyParagraphs(result, lines, scan.facts, fastFrom, cache);
+        // 新格式留言的長行（js/comment_paragraphs.js）。
+        if (enhance.modernCommentCards) applyCommentParagraphs(result, lines, fastFrom, cache);
         paragraphs = { scan, cache };
       });
     }
@@ -1133,7 +1136,13 @@ export function computeAnnotations(
         : null;
     // 出錯的那一幀沒有 paragraphs：下一幀走全量。
     if (frontier != null && joinParagraphs)
-      frontier = paragraphs ? paragraphFrontier(result, paragraphs.scan.facts, frontier) : null;
+      frontier = paragraphs
+        ? paragraphFrontier(
+            result,
+            paragraphs.scan.facts,
+            enhance.modernCommentCards ? commentParagraphFrontier(result, frontier) : frontier,
+          )
+        : null;
     // 前沿只會往後走（推導見 annotationFrontier）。萬一沒有，下一幀走全量——寧可慢
     // 一幀也不拿可能過期的前綴。
     if (frontier != null && frontier < fastFrom) frontier = null;

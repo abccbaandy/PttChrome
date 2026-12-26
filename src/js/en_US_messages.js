@@ -2835,7 +2835,7 @@ export const en_US = {
     "message": "Rejoin split paragraphs on mobile"
   },
   "tooltip_mobileJoinParagraphs": {
-    "message": "PTT breaks lines every 78 columns, so long paragraphs look ragged on a phone. With this on, easy reading joins the lines of one paragraph and fills the screen width. Tables, lists, quotes, comments and ANSI art are left alone; turn it off to get the original lines back."
+    "message": "PTT breaks long paragraphs every 78 columns and long new-format comments every 60, so they look ragged on a phone. With this on, easy reading joins the lines of one paragraph, in articles and comments alike, and fills the screen width. Tables, lists, quotes, old-format comments and ANSI art are left alone; turn it off to get the original lines back."
   },
   "options_mobileHangIndent": {
     "message": "Keep indentation when wrapping lines on mobile"

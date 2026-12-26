@@ -427,7 +427,7 @@ export const DEFAULT_PREFS = {
   // 手機好讀文章折行後，行首有空白的列續行對齊同一個縮排（P86，js/hang_indent.js）。
   // 只改畫法、不送鍵 ⇒ 不在安全模式清單。
   mobileHangIndent: true,
-  // 手機好讀文章裡被 PTT 切成好幾列的段落接回一段、照螢幕寬度排（js/article_paragraphs.js）。
+  // 手機好讀文章裡被 PTT 切成好幾列的段落與長留言接回一段、照螢幕寬度排（js/article_paragraphs.js、comment_paragraphs.js）。
   // 只改畫法、不送鍵 ⇒ 不在安全模式清單。
   mobileJoinParagraphs: true,
   // 手機好讀文章左右留白（body.mobileArticleSidePad → main.css）：內文兩側各 14px；推文卡片只在

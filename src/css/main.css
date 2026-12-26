@@ -540,6 +540,49 @@ body.mobile-layout #mainContainer ::selection,
 .main.mobileReflow #mainContainer span[type="bbsrow"].commentCard.commentCardCont.mentionsSelf {
   box-shadow: inset 3px 0 0 #3f9a63;
 }
+/* 長留言接回一段（js/comment_paragraphs.js）：每一列還是自己的 bbsrow，排成行內。間距、分隔線、左緣色條、
+   底色改由整段的區塊畫（列是行內元素，裡面又有標頭那個區塊，畫不出來）。class 重複寫是為了蓋過上面卡片的規則。 */
+.main.mobileReflow #mainContainer .articleParagraph.commentParagraph.commentParagraph span[type="bbsrow"].commentCard {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  position: static;
+  box-shadow: none;
+}
+.commentParagraph.commentParagraph .commentCard .commentCardText {
+  display: inline;
+}
+.main.mobileReflow #mainContainer .commentParagraph {
+  line-height: 1.3;
+}
+.main.mobileReflow #mainContainer .commentParagraph.commentParagraphHead {
+  padding-block: 4px 0;
+  box-shadow: inset 0 1px 0 #333;
+}
+.main.mobileReflow #mainContainer .commentParagraph:has(> .mentionsSelf) {
+  box-shadow: inset 3px 0 0 #3f9a63;
+}
+.main.mobileReflow #mainContainer .commentParagraph.commentParagraphHead:has(> .mentionsSelf) {
+  box-shadow: inset 3px 0 0 #3f9a63, inset 0 1px 0 #333;
+}
+.commentParagraph:has(> .pusherHighlight) {
+  background-color: #000080;
+}
+#mainContainer .commentParagraph.commentParagraph.commentParagraph:has(> .newCommentsStart) {
+  position: relative;
+  margin-top: round(1.6em, 1px);
+}
+.mobileArticleSidePad .main.mobileReflow #mainContainer .commentParagraph {
+  --commentLineMax: max(40em, 80ch);
+  margin-inline: calc(
+    clamp(
+        0px,
+        (100% + 2 * var(--articleSidePad) - var(--commentLineMax)) / 2,
+        var(--articleSidePad)
+      ) -
+      var(--articleSidePad)
+  );
+}
 .commentCard .commentCardEdited {
   font-size: 0.8em;
   color: #888;
@@ -1264,6 +1307,7 @@ span.listCard[data-board-unread="none"]:not(
    而累積長頁一律分塊（render/screen_chunk.js）。新留言系統一則多行推文的第二行以後
    （data-pusher-cont）跟第一行是同一則 ⇒ 不留間距。 */
 #mainContainer.commentSpacing > .screenChunk > span[type="bbsrow"][data-pusher]:not([data-pusher-cont]),
+#mainContainer.commentSpacing > .screenChunk > .commentParagraphHead,
 #mainContainer.commentSpacing > .screenChunk > .mergedCommentBlock {
   margin-top: round(0.55em, 1px);
 }

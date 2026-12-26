@@ -21,9 +21,9 @@ export const JOIN_MIN_CELLS = 77;
 // 推文、系統列、簽名檔分隔、引言、分隔線開頭的列。
 const NOT_BODY_RE = /^\s*(推|噓|→|※|--|:|>|─)/;
 const TABLE_GAP_RE = /\S {2,}\S|\S \d[\d.]* /g;
-const RULE_RE = /[=\-_─━]{8,}/;
+export const RULE_RE = /[=\-_─━]{8,}/;
 // 條列的開頭：「2.」「2、」「2)」（「1.5」不是）、「(2)」「二、」、符號加空白。Markdown 的「•」經 Big5 變成「‧」。
-const LIST_ITEM_RE = /^(\d+([、)]|\.(?!\d))|[（(]\d+[)）]|[一二三四五六七八九十]+、|[•‧◦*●○■◆◇\-+]\s)/;
+export const LIST_ITEM_RE = /^(\d+([、)]|\.(?!\d))|[（(]\d+[)）]|[一二三四五六七八九十]+、|[•‧◦*●○■◆◇\-+]\s)/;
 const FIRST_WORD_RE = /^([\x21-\x7e]+|.)/u;
 const ASCII_END_RE = /[\x21-\x7e]$/;
 const ASCII_START_RE = /^[\x21-\x7e]/;
