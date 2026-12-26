@@ -64,7 +64,11 @@ async function openFromEnd(page) {
   });
   try {
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => window.__app.buf.pageState === 3 && window.__app.view._accEndRow != null);
+    // 好讀接手、正在等下一頁。
+    await page.waitForFunction(() => {
+      const er = window.__app.easyReading;
+      return er.startedEasyReading && !er.easyReadingReachedPageEnd && er._inFlightSig != null;
+    });
     await page.keyboard.press('End');
     const r = await waitEasyReadingComplete(page, { timeout: 30000, interval: 300, quiet: 3 });
     expect(r.reachedEnd).toBe(true);
