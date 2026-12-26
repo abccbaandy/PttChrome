@@ -79,3 +79,11 @@ test("水平 wheel 不再送出任何方向鍵", () => {
   expect(app.navKeys).toHaveLength(0);
   expect(app.setBBSCmd).not.toHaveBeenCalled();
 });
+
+test("滾輪在右鍵選單上：選單自己捲，不翻後面的終端機", () => {
+  const app = makeApp();
+  const target = { closest: (sel) => (sel === ".DropdownMenu" ? {} : null) };
+  app.mouse_scroll({ ...wheelEvent(0, 120), target });
+  expect(app.setBBSCmd).not.toHaveBeenCalled();
+  expect(app.navKeys).toEqual([]);
+});

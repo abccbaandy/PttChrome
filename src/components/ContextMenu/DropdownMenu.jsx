@@ -107,6 +107,9 @@ export const DropdownMenu = (props) => {
       }}
       position="bottom-start"
       offset={0}
+      // 在畫面中間按右鍵，項目多的選單上下都放不下：預設只會挑比較不超出的那一邊，最後幾項就在視窗外面，
+      // 點不到也捲不到。crossAxis ＝ 上下也推回視窗裡；比視窗還高的由 DropdownMenu.css 的 max-height 捲動。
+      middlewares={{ flip: true, shift: { crossAxis: true } }}
       shadow="md"
       // 不給 width：寬度交給 DropdownMenu.css 的 max-content + max-width（動態寬度，
       // 長關鍵字單行省略號），舊的固定 220px 會把「Google 搜尋 '…'」擠成兩行。

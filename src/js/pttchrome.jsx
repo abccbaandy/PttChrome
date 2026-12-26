@@ -3272,6 +3272,9 @@ App.prototype.mouse_scroll = function(e) {
   // 上傳紀錄面板要能自己捲動（它的清單比視窗短，但仍會超出面板高度）。
   if (this._onUploadLayer(e))
     return;
+  // 比視窗高的右鍵選單自己捲，不可以變成後面的終端機翻頁。
+  if (e.target && e.target.closest && e.target.closest('.DropdownMenu'))
+    return;
   // AID navigation in flight: no wheel-driven keys may hit the wire.
   if (this.aidNavigation.active) {
     e.preventDefault();

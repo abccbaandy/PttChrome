@@ -54,6 +54,48 @@ const previewTexts = () =>
 
 beforeAll(() => setupI18n());
 
+describe("右鍵選單：整張都在視窗裡", () => {
+  const menuBox = () =>
+    document.querySelector(".DropdownMenu").getBoundingClientRect();
+  const searches = (n) =>
+    Array.from({ length: n }, (_, i) => ({
+      id: "s" + i,
+      name: "搜尋 " + i,
+      url: "https://example.com/%s",
+    }));
+  const open = (n, pageY) =>
+    renderMenu({
+      normalEnabled: true,
+      pageY,
+      quickSearchItems: searches(n),
+      quickSearchQuery: "x",
+    });
+
+  test("在畫面中間按右鍵，上下都放不下 ⇒ 往上推，最後一項看得到", async () => {
+    // 項目加到比半個視窗高、比整個視窗矮。
+    open(Math.ceil((innerHeight * 0.6) / 36), innerHeight / 2);
+    await vi.waitFor(() => {
+      const r = menuBox();
+      expect(r.height).toBeGreaterThan(innerHeight / 2);
+      expect(r.height).toBeLessThan(innerHeight - 10);
+      expect(r.top).toBeGreaterThanOrEqual(0);
+      expect(r.bottom).toBeLessThanOrEqual(innerHeight);
+    });
+  });
+
+  test("比視窗還高 ⇒ 選單自己捲得到最後一項", async () => {
+    open(60, innerHeight / 2);
+    await vi.waitFor(() => {
+      const r = menuBox();
+      expect(r.top).toBeGreaterThanOrEqual(0);
+      expect(r.bottom).toBeLessThanOrEqual(innerHeight);
+    });
+    const menu = document.querySelector(".DropdownMenu");
+    expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight);
+    expect(getComputedStyle(menu).overflowY).toBe("auto");
+  });
+});
+
 describe("右鍵選單：在連結上但沒選取文字", () => {
   test("不畫出點了沒作用的「複製」「複製 (包含 ANSI 顏色)」（REGRESSION）", () => {
     renderMenu({ urlEnabled: true, selEnabled: false });
