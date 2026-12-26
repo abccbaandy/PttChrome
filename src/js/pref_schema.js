@@ -395,6 +395,12 @@ export const PREF_SEARCH_ITEMS = [
     },
     { key: "endTurnsOnLiveUpdate", type: "check", titleKey: "options_endTurnsOnLiveUpdate" },
     { key: "copyOnSelect", type: "check", titleKey: "options_copyOnSelect" },
+    {
+      key: "copyJoinParagraphs",
+      type: "check",
+      titleKey: "options_copyJoinParagraphs",
+      tooltipKey: "tooltip_copyJoinParagraphs",
+    },
     { key: "enableBell", type: "check", titleKey: "options_enableBell" },
     {
       key: "reconnectResume",

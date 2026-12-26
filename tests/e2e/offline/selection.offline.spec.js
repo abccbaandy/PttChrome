@@ -13,6 +13,7 @@ const ptt = require('../helpers/ptt');
 const { installReplay, waitConnected, feedRaw, waitScreenSettled } = require('../helpers/replay');
 const { waitClickSettled, nextFrames } = require('../helpers/real_input');
 const { openLongArticle } = require('../helpers/pmore_long_article');
+const { waitRectStable } = require('../helpers/layout');
 
 const WORD = 'SELECTSMOKE';
 
@@ -237,6 +238,52 @@ test.describe('選取文字（offline）', () => {
     const items = page.locator('.DropdownMenu__QuickSearch');
     await expect(items.first()).toBeVisible();
     await expect(items.filter({ hasText: WORD })).not.toHaveCount(0);
+  });
+
+  // 同一段被切成好幾列（docs/article-paragraphs.md）：複製出來中間不帶換行，畫面照舊。三條路都驗：
+  // 選取即複製、Ctrl+C、瀏覽器自己的複製（copy 事件）。規則與邊界在 unit copy_paragraphs.test.js。
+  test('文章裡被切開的段落：複製出來是一段，三條路一樣', async ({ page }) => {
+    test.setTimeout(90000);
+    const prefs = { copyOnSelect: true, useMouseBrowsing: false };
+    await stubClipboardAndPrefs(page, prefs);
+    // 每列 39 個全形字＝78 格。
+    const bodies = {
+      15: '前面不選從這裡開始選' + '一'.repeat(29),
+      16: '二'.repeat(39),
+      17: '選到這裡為止後面不選',
+      18: '下一行',
+    };
+    await openLongArticle(page, ptt, { total: 30, prefs, read: 'forward', bodies });
+    await waitRectStable(page, '#mainContainer [data-type="bbsline"][data-row="14"]');
+    const from = await wordRect(page, '從這裡開始選');
+    const to = await wordRect(page, '選到這裡為止');
+    expect(to.y).toBeGreaterThan(from.y + from.height); // 畫面上仍是三列
+    await page.mouse.move(from.x + 1, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width - 1, to.y + to.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await waitClickSettled(page);
+
+    const want = '從這裡開始選' + '一'.repeat(29) + '二'.repeat(39) + '選到這裡為止';
+    const copied = () => page.evaluate(() => window.__copied);
+    await expect.poll(copied).toEqual([want]);
+    await page.keyboard.press('Control+c');
+    await expect.poll(copied).toEqual([want, want]);
+    // 瀏覽器選單的「編輯→複製」按不到：在真按鍵裡叫瀏覽器複製，走的是同一個 copy 事件。
+    await page.evaluate(() => {
+      window.addEventListener('copy', (e) => (window.__native = e.clipboardData.getData('text/plain')));
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          document.execCommand('copy');
+        },
+        { capture: true, once: true }
+      );
+    });
+    await page.keyboard.press('F9');
+    await expect.poll(() => page.evaluate(() => window.__native)).toBe(want);
   });
 
   // 好讀長頁分塊（render/screen_chunk.js）：離視窗遠的塊是 content-visibility 跳過的

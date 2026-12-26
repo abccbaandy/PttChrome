@@ -209,6 +209,13 @@ export class ScreenController {
     screenRoot.appendChild(this.container);
     // 長引言收起（P106）：系統複製碰到收起段時補回全文（只裝一次）。
     installQuoteCopy(document);
+    // 複製時要對照的那一份（render/copy_paragraphs.js）：上一幀畫出來的列與標註。素色畫面不給。
+    this.container.__copyRows = () => {
+      if (this._plain || !this.props) return null;
+      this.syncRowIndex();
+      const { lines, enhance } = this.props;
+      return { lines, annotations: this._annotations, enhance };
+    };
 
     // 最後一次 update() 的 props（互動 state 改變時據此重畫）。
     this.props = null;

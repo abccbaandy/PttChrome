@@ -45,6 +45,7 @@ import { el } from "./dom";
 import { offsetTopWithin } from "../js/scroll_anchor";
 import { LAZY_MOUNT_MARGIN_PX, LAZY_UNMOUNT_MARGIN_PX } from "../js/lazy_media";
 import { unfoldSelection } from "./quote_fold";
+import { joinCopiedParagraphs } from "./copy_paragraphs";
 
 // 每塊的列數（頂層節點數；合併推文塊算一個）。main.css `.screenChunk` 的估計高度
 // （`contain-intrinsic-height: auto 100lh`）與它同值 —— 守護 tests/unit/screen_chunk.test.js。
@@ -148,21 +149,22 @@ const liveLayers = new Set();
 //
 // 長引言收起（P106）的列包在 hidden="until-found" 裡，toString 不含它們 ⇒ 讀之前暫時打開選取碰到的
 // 那幾列、讀完放回（同一個 task，畫面不會閃；render/quote_fold.js#unfoldSelection）。
+// 被 PTT 切成好幾列的同一段在這裡接起來（render/copy_paragraphs.js），系統複製走 systemCopyText，結果相同。
 export function readSelectionText() {
   let opened = false;
   for (const layer of liveLayers) if (layer.syncSelection()) opened = true;
   if (opened && document.body) void document.body.offsetHeight;
   const sel = window.getSelection();
   if (!sel) return "";
-  const restore = unfoldSelection(
-    sel,
-    document.getElementById("mainContainer"),
-  );
+  const root = document.getElementById("mainContainer");
+  const restore = unfoldSelection(sel, root);
+  let text;
   try {
-    return sel.toString();
+    text = sel.toString();
   } finally {
     restore();
   }
+  return joinCopiedParagraphs(text, sel, root);
 }
 
 export class ChunkLayer {

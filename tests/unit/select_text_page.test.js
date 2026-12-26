@@ -14,6 +14,7 @@ import {
   SelectTextPage,
   pageTextLines,
   lineIndexForRow,
+  lineCharForRow,
   annotationHidesRow,
   rowForLine,
 } from "../../src/js/select_text_page";
@@ -82,6 +83,32 @@ describe("pageTextLines：畫面列 → 文字", () => {
       { row: 2, text: "c" },
       { row: 3, text: "d" },
     ]);
+  });
+});
+
+describe("畫面上接成一段的列併成一行", () => {
+  const text = ["檔頭", "上半段", "ends here", "中段接續", "短句", "藏起來"];
+  const rowText = (r, cols) => (text[r] + " ".repeat(20)).slice(0, cols);
+  const keeps = { 1: [3, 10, 0] };
+  const lines = pageTextLines(6, rowText, (r) => r === 5, (r) => keeps[r]);
+  test("照標註留幾格接起來，別的列照舊", () => {
+    expect(lines).toEqual([
+      { row: 0, text: "檔頭" },
+      { row: 1, text: "上半段ends here 中段接續", starts: [0, 3, 13] },
+      { row: 4, text: "短句" },
+    ]);
+  });
+  test("長按段落中間那一列：捲到那一行裡它自己的位置", () => {
+    expect(lineIndexForRow(lines, 3)).toBe(1);
+    expect(lineCharForRow(lines[1], 3)).toBe(13);
+    expect(lines[1].text.slice(13)).toBe("中段接續");
+    expect(lineCharForRow(lines[1], 1)).toBe(0);
+    expect(lineIndexForRow(lines, 4)).toBe(2);
+    expect(lineCharForRow(lines[2], 4)).toBe(0);
+    expect(lineCharForRow(undefined, null)).toBe(0);
+  });
+  test("標註比畫面長（對不上）⇒ 一列一列照舊", () => {
+    expect(pageTextLines(2, rowText, null, () => [3, 3, 0]).map((l) => l.text)).toEqual(["檔頭", "上半段"]);
   });
 });
 
@@ -160,6 +187,16 @@ describe("SelectTextPage 控制器", () => {
     expect(page.state.open).toBe(false);
     expect(seen.map((s) => s.open)).toEqual([false, true, false]);
     expect(core.sent).toEqual([]);
+  });
+
+  test("畫面上有接好的段落 ⇒ 同一行；沒接（開關關著）⇒ 照舊", () => {
+    const core = fakeCore();
+    core.view.componentScreen._annotations = [{ paragraph: [2, 0] }, { mergedIntoParagraph: true }, null, null];
+    const page = new SelectTextPage(core);
+    core.buf.getRowText = (r, c0, c1, lines) => (lines[r][0] + "   ").slice(c0, c1);
+    page.open(1);
+    expect(page.state.lines.map((l) => l.text)).toEqual(["推文內容", "藏起來", "結尾"]);
+    expect([page.state.focusIndex, page.state.focusChar]).toEqual([0, 2]);
   });
 
   test("存到本機的唯讀頁也能開", () => {

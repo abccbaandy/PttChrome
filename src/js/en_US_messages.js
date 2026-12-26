@@ -2372,6 +2372,12 @@ export const en_US = {
   "options_copyOnSelect": {
     "message": "Copy text when selected."
   },
+  "options_copyJoinParagraphs": {
+    "message": "Rejoin split paragraphs when copying from articles"
+  },
+  "tooltip_copyJoinParagraphs": {
+    "message": "PTT breaks lines every 78 columns, so a long paragraph pasted elsewhere is full of line breaks. With this on, lines of one paragraph are copied without the breaks; the screen does not change. Tables, lists, quotes and comments are copied as they are, and so is \"copy with ANSI colors\"."
+  },
   "options_enableBell": {
     "message": "Beep when PTT rings the terminal bell (input errors, chess check, chat invites)"
   },

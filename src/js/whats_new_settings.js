@@ -86,6 +86,7 @@ export const FEATURE_SETTING = {
   搜尋狀態列: "enableSearchStatus",
   水球收件匣: "enableMessageInbox",
   快速搜尋: "section:options_quickSearchCustom",
+  複製文章不斷行: "copyJoinParagraphs",
   // ⌨️ 操作
   電腦版工具列: "enableDesktopToolbar",
   指令面板: "enableCommandPalette",

@@ -14,6 +14,7 @@
 import { el } from "./dom";
 import { i18n } from "../js/i18n";
 import { cleanSelectionText } from "../js/string_util";
+import { joinCopiedParagraphs } from "./copy_paragraphs";
 
 export const QUOTE_FOLD_SELECTOR = '.quoteFold[hidden="until-found"]';
 
@@ -112,13 +113,16 @@ export function quoteCopyText(sel, root) {
 }
 
 // 系統的複製要改寫成什麼；null ＝照原生。手機一律改寫（系統選字列的「複製」是主要的複製方式，
-// 原文每行後面都補滿空白）；桌機只有碰到收起段才改寫，其餘保留原生的格式。
+// 原文每行後面都補滿空白）；桌機只有碰到收起段、或有段落要接起來（copy_paragraphs.js）才改寫，其餘保留原生的格式。
 export function systemCopyText(sel, root, mobile) {
   if (!sel || sel.isCollapsed || !sel.rangeCount || !root) return null;
   const quoted = quoteCopyText(sel, root);
-  if (!mobile) return quoted == null ? null : quoted.replace(/\u00a0/g, " ");
+  const raw = quoted == null ? sel.toString() : quoted;
+  const text = joinCopiedParagraphs(raw, sel, root);
+  if (!mobile)
+    return quoted == null && text === raw ? null : text.replace(/\u00a0/g, " ");
   if (!sel.getRangeAt(0).intersectsNode(root)) return null;
-  return cleanSelectionText(quoted == null ? sel.toString() : quoted);
+  return cleanSelectionText(text);
 }
 
 let copyInstalled = false;
