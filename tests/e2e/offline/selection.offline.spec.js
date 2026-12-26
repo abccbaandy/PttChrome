@@ -267,23 +267,22 @@ test.describe('選取文字（offline）', () => {
     const want = '從這裡開始選' + '一'.repeat(29) + '二'.repeat(39) + '選到這裡為止';
     const copied = () => page.evaluate(() => window.__copied);
     await expect.poll(copied).toEqual([want]);
-    await page.keyboard.press('Control+c');
-    await expect.poll(copied).toEqual([want, want]);
     // 瀏覽器選單的「編輯→複製」按不到：在真按鍵裡叫瀏覽器複製，走的是同一個 copy 事件。
+    // 這一鍵整組不給 app：放開按鍵時 app 會把焦點放回 #t，Firefox 的選取就沒了。
     await page.evaluate(() => {
       window.addEventListener('copy', (e) => (window.__native = e.clipboardData.getData('text/plain')));
-      window.addEventListener(
-        'keydown',
-        (e) => {
-          e.stopImmediatePropagation();
-          e.preventDefault();
-          document.execCommand('copy');
-        },
-        { capture: true, once: true }
-      );
+      const once = { capture: true, once: true };
+      window.addEventListener('keyup', (e) => e.stopImmediatePropagation(), once);
+      window.addEventListener('keydown', (e) => {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        document.execCommand('copy');
+      }, once);
     });
     await page.keyboard.press('F9');
     await expect.poll(() => page.evaluate(() => window.__native)).toBe(want);
+    await page.keyboard.press('Control+c');
+    await expect.poll(copied).toEqual([want, want]);
   });
 
   // 好讀長頁分塊（render/screen_chunk.js）：離視窗遠的塊是 content-visibility 跳過的
