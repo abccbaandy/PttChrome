@@ -33,6 +33,40 @@ const KEY_PAGE_DOWN = KeyMap.PageDown;
 export const AGENT_READ_FLAG = 'agentReadInFlight';
 export const AGENT_READ_HINT = 'AI 助理讀取文章中，請稍候…';
 
+// 每分鐘次數上限：agent 會一篇接一篇地讀，正是 PTT 判定機器人、限速整個帳號的樣子（activity_slow.js）。
+// PTT 記的是進板、開文章、#代碼、搜尋（board.c#enter_board、bbs.c#read_post、read.c 的 #代碼與搜尋）；翻頁、跳編號不記。真的門檻在站方
+// 私有服務裡、看不到 ⇒ **這個數字是我們訂的**：約等於人不停換文章的速度。使用者自己按的不經這裡，不擋。
+export const AGENT_RATE_LIMIT = 20;
+export const AGENT_RATE_WINDOW_MS = 60 * 1000;
+
+// ptt_send_keys 這一串算幾次。純函式。看不出每個字在當下畫面是什麼意思 ⇒ 寧可多算：
+//   ⏎ 與 → 各一次（開文章、進板、送出搜尋）；緊接著 ⏎ 的文字是輸入欄內容，算在那個 ⏎；
+//   其餘文字一個字一次（r、[、]、f… 都會開文章）；翻頁、↑↓、← 等具名鍵不算。
+// 一次呼叫最多算到上限，不然長串文字永遠送不出去。
+export function keySpecCost(parts) {
+  let n = 0;
+  parts.forEach((p, i) => {
+    if (p.text === undefined) n += p.bytes === KeyMap.Enter || p.bytes === KeyMap.ArrowRight ? 1 : 0;
+    else if ((parts[i + 1] || {}).bytes !== KeyMap.Enter) n += [...p.text].filter((c) => c.trim()).length;
+  });
+  return Math.min(n, AGENT_RATE_LIMIT);
+}
+
+// 滑動視窗計數。take(cost) 回 0＝可以送（已記帳）；否則回還要等幾毫秒（沒記帳）。
+export function createRateCap(limit = AGENT_RATE_LIMIT, windowMs = AGENT_RATE_WINDOW_MS, now = Date.now) {
+  let used = []; // 每一次的時刻，舊到新
+  return {
+    take(cost) {
+      const t = now();
+      used = used.filter((at) => t - at < windowMs);
+      const over = used.length + cost - limit;
+      if (over > 0) return used[over - 1] + windowMs - t;
+      for (let i = 0; i < cost; i++) used.push(t);
+      return 0;
+    },
+  };
+}
+
 // 'abc{Enter}{Ctrl-U}中文' → [{text:'abc'}, {bytes:'\r'}, {bytes:'\x15'}, {text:'中文'}]
 // text 段要轉 Big5（_convSend），bytes 段原樣送（_send）。未知的 {Token} 直接 throw：
 // 送錯鍵比不送糟（認不出 ⇒ 不動作）。字面大括號用 {LBrace}／{RBrace}。
@@ -161,6 +195,18 @@ export function createAgentTools(core, opts = {}) {
     if (isMainMenuRow(core.buf.getRowText(0, 0, core.buf.cols))) loggedIn = true;
   };
   if (core.buf && core.buf.addEventListener) core.buf.addEventListener('screenSettled', noteScreen);
+
+  // 跟著這個分頁，不跟連線：PTT 記的是帳號，重連不該歸零。
+  const rate = createRateCap();
+  // 其他檢查都過了、真的要送之前才呼叫。cost＝這次 PTT 會記幾個動作。
+  function assertRate(cost) {
+    const waitMs = rate.take(cost);
+    if (waitMs > 0)
+      throw new Error(
+        '太快了：AI 工具每分鐘最多 ' + AGENT_RATE_LIMIT + ' 個動作（進看板、開文章、搜尋各算一個），' +
+        '再送 PTT 可能把這個帳號當成機器人而限速。這次沒有送出，請等 ' + Math.ceil(waitMs / 1000) + ' 秒再試。'
+      );
+  }
 
   const assertVisible = () => {
     if (doc && doc.hidden) throw new Error(HIDDEN_TAB_ERROR);
@@ -313,6 +359,7 @@ export function createAgentTools(core, opts = {}) {
         const before = hasBefore ? Number(args.before) : null;
         if (hasBefore && !(Number.isInteger(before) && before > 1)) throw new Error('before 必須是大於 1 的文章編號');
         assertReady();
+        assertRate(1); // 進看板
         const nav = core.aidNavigation;
         // 更舊的頁：跳到 before-1 那篇（停在列表、不開），畫面就是它所在的那一頁。
         const opts = hasBefore ? { num: before - 1 } : { end: true };
@@ -369,6 +416,7 @@ export function createAgentTools(core, opts = {}) {
         if (hasPinned && !(Number.isInteger(pinned) && pinned >= 0)) throw new Error('pinned 必須是 0 起的整數');
         if (!aid && !(num > 0) && !hasPinned) throw new Error('num、aid、pinned 必須擇一');
         assertReady();
+        assertRate(aid ? 3 : 2); // 進看板、（#代碼、）開文章
         const nav = core.aidNavigation;
         await runNav(
           (cb) =>
@@ -414,6 +462,8 @@ export function createAgentTools(core, opts = {}) {
       execute: async (args) => {
         const parts = parseKeySpec(args && args.keys);
         assertCanSend();
+        // 編輯器裡打字不是 PTT 會記的動作。
+        if (pageKindOf(core.buf.pageState) !== 'editor') assertRate(keySpecCost(parts));
         const settled = waitSettled(core.buf, (args && args.timeoutMs) || 3000);
         for (const p of parts) {
           if (p.text !== undefined) core.view._convSend(p.text);
@@ -431,7 +481,8 @@ function toMcpResult(value) {
 }
 
 export const AGENT_HINT =
-  'PTT agent 工具：window.pttAgent.list() 列出工具，window.pttAgent.call(name, args) 呼叫（回 Promise）。';
+  'PTT agent 工具：window.pttAgent.list() 列出工具，window.pttAgent.call(name, args) 呼叫（回 Promise）。' +
+  '有每分鐘次數上限，回報「太快了」就照它說的秒數等。';
 
 export function installAgentTools(core, win = window, doc = document) {
   const tools = createAgentTools(core, { doc });

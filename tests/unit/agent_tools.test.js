@@ -4,6 +4,10 @@ import {
   createAgentTools,
   installAgentTools,
   findArticleUrl,
+  keySpecCost,
+  createRateCap,
+  AGENT_RATE_LIMIT,
+  AGENT_RATE_WINDOW_MS,
 } from '../../src/js/agent_tools';
 import { parseBlacklist, parseTitleBlacklist } from '../../src/js/comment_parse';
 import { wireFakeSessions } from "./helpers/session_wire";
@@ -604,5 +608,85 @@ describe('PTT 限速中', () => {
 
   test('ptt_read_screen 不擋', () => {
     expect(tool(slowCore(), 'ptt_read_screen').execute({}).connected).toBe(true);
+  });
+});
+
+describe('每分鐘次數上限', () => {
+  test.each([
+    ['{PgDn}{Down}{Left}{End}', 0],
+    ['{Enter}', 1],
+    ['{Right}{Left}{Right}', 2],
+    ['sC_Chat{Enter}', 1], // 輸入欄內容算在那個 ⏎
+    ['123{Enter}{Enter}', 2],
+    ['rq[', 3],
+    ['  ', 0], // 空白＝翻頁
+    ['x'.repeat(500), AGENT_RATE_LIMIT],
+  ])('ptt_send_keys %s 算 %i 次', (keys, cost) => {
+    expect(keySpecCost(parseKeySpec(keys))).toBe(cost);
+  });
+
+  test('滑動視窗：滿了回還要等多久、不記帳；最舊的過期就放行', () => {
+    let t = 1000;
+    const cap = createRateCap(3, 100, () => t);
+    expect(cap.take(1)).toBe(0);
+    t += 40;
+    expect(cap.take(2)).toBe(0);
+    t += 10;
+    expect(cap.take(1)).toBe(50); // 等第 1 個過期
+    expect(cap.take(2)).toBe(90); // 要再等第 2 個
+    expect(cap.take(0)).toBe(0);
+    t += 50;
+    expect(cap.take(1)).toBe(0);
+    expect(cap.take(1)).toBe(40);
+  });
+
+  describe('工具', () => {
+    let now;
+    beforeEach(() => {
+      now = 1e12;
+      vi.spyOn(Date, 'now').mockImplementation(() => now);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    test('三個工具共用一份：滿了回「太快了」與要等幾秒，一個 byte 都不送；過了照常', async () => {
+      const core = fakeCore();
+      const all = tools(core);
+      const call = (name, args) => all.find((t) => t.name === name).execute(args);
+      for (let i = 0; i < AGENT_RATE_LIMIT - 2; i++) await call('ptt_list_articles', { board: 'Test' });
+      const started = core.aidNavigation.calls.length;
+      now += 20 * 1000;
+      // 還剩 2 個：#代碼要 3 個。
+      await expect(call('ptt_read_article', { board: 'Test', aid: '1gIeu-3A' })).rejects.toThrow(/太快了.*等 40 秒/);
+      expect(core.aidNavigation.calls).toHaveLength(started);
+      void call('ptt_send_keys', { keys: '{Enter}{Enter}', timeoutMs: 1 });
+      expect(core.sent).toHaveLength(2);
+      await expect(call('ptt_send_keys', { keys: '{Enter}' })).rejects.toThrow('太快了');
+      expect(core.sent).toHaveLength(2);
+      void call('ptt_send_keys', { keys: '{PgDn}', timeoutMs: 1 }); // 翻頁不算
+      expect(core.sent).toHaveLength(3);
+      expect(call('ptt_read_screen', {}).connected).toBe(true);
+      now += AGENT_RATE_WINDOW_MS - 20 * 1000;
+      await call('ptt_list_articles', { board: 'Test' });
+      expect(core.aidNavigation.calls).toHaveLength(started + 1);
+    });
+
+    test('重連不歸零；被別的理由拒絕的不算次數', async () => {
+      const core = fakeCore({ conn: {} });
+      const t = tool(core, 'ptt_list_articles');
+      core.aidNavigation.active = true;
+      for (let i = 0; i < AGENT_RATE_LIMIT; i++) await expect(t.execute({ board: 'Test' })).rejects.toThrow('不能操作');
+      core.aidNavigation.active = false;
+      for (let i = 0; i < AGENT_RATE_LIMIT; i++) await t.execute({ board: 'Test' });
+      core.conn = {};
+      await expect(t.execute({ board: 'Test' })).rejects.toThrow('太快了');
+    });
+
+    test('編輯器裡打字不算', () => {
+      const core = fakeCore();
+      core.buf.pageState = 6;
+      const t = tool(core, 'ptt_send_keys');
+      for (let i = 0; i < 3; i++) void t.execute({ keys: '字'.repeat(AGENT_RATE_LIMIT), timeoutMs: 1 });
+      expect(core.sent).toHaveLength(3);
+    });
   });
 });
