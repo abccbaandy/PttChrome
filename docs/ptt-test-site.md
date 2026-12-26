@@ -35,7 +35,10 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
   手動 dispatch。
 - **不加進每個 PR**：一輪要佔五台 runner 各五分鐘，一般 PR 用不到。有 paths 過濾 ⇒ 不可加進 dev 的 required checks。
 - 分五格平行跑（功能、電腦-看板、電腦-選單、手機、按鍵），**每格自己架一站**：走遍用的是同一個帳號，擠在一站會互相影響。
-  整輪約 6.5 分鐘。架站約 1 分鐘（upstream 那個版本編過，用快取）或 3.5 分鐘（新版本，多半花在 Go 的服務）。
+  編好的站（`build.sh` 裝好、還沒建站）整個存成快取，鍵＝upstream 版本＋`build.sh`＋`seed.c` ⇒ 同一個版本只編一次，
+  架站只剩幾秒；沒有快取時編譯要 3～5 分鐘（多半是 Go 的服務）。每天的排程在 dev 上存，之後的 PR 都拿得到；PR 自己
+  存的只有那個 PR 用得到。會影響編譯結果的東西只能放 `build.sh`。
+- 五格同時佔著 runner（帳號同時約 20 個 job）⇒ 這種 PR 的一般檢查會有幾個 job 多排隊兩分鐘；沒動到這套檔案的 PR 不受影響。
   每天的排程任何一格紅都只開一張 issue。
 - 失敗時截圖以 base64 印在 log（`SHOT <檔名> <base64>`），雲端 session 讀得到 log、下載不到 artifact。
 
