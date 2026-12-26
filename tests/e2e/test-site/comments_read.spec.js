@@ -65,13 +65,11 @@ async function openFromEnd(page) {
   });
   try {
     await page.keyboard.press('Enter');
-    // 這一篇（不是上一次讀的）好讀接手了、正在等下一頁。要等到 settledPageState 也是文章：第一頁剛到、還沒安定的
-    // 那一下按 End，會跟著換文章的重設一起被忘掉（easy_reading.js#_onPageStateSettled → _resetPagingState）。
+    // 這一篇（不是上一次讀的）好讀接手了、正在等下一頁就按，不等畫面安定。
     await page.waitForFunction(() => {
-      const { easyReading: er, view, buf } = window.__app;
+      const { easyReading: er, view } = window.__app;
       return (
         view._articleInstanceId !== window.__before &&
-        buf.settledPageState === 3 &&
         er.startedEasyReading &&
         !er.easyReadingReachedPageEnd &&
         er._inFlightSig != null

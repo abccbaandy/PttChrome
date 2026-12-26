@@ -456,6 +456,8 @@ export function EasyReading(core, view, termBuf) {
   // see nextPageDownDecision.
   this._inFlightKeys = null;
   this._inFlightSentAt = null;
+  // 上面那筆交易是在哪一篇開始的（view._articleInstanceId）。見 _pagingIsForCurrentArticle。
+  this._pagingArticleId = null;
   // Send-anchored recovery timer. term_buf's settle timer is re-armed only by SERVER
   // activity (term_buf.notify → _armSettleTimer), so a key that PTT never answered
   // produces no further settle at all — grace-gating the settle path without this
@@ -559,6 +561,11 @@ function pausedByError(er) {
   return !!(buf.isListenerDisabled && buf.isListenerDisabled(er._changeListener));
 }
 
+// 記下現在的翻頁交易是在哪一篇開始的。見 _pagingIsForCurrentArticle。
+function markPagingArticle(er) {
+  er._pagingArticleId = er._view ? er._view._articleInstanceId : null;
+}
+
 // 畫面畫不出來（render_fallback.js）⇒ 立刻停用，不等連續次數。
 EasyReading.prototype.pauseAfterError = function(err) {
   if (!pausedByError(this)) this._termBuf.reportListenerError('render', this._changeListener, err, true);
@@ -613,12 +620,17 @@ EasyReading.prototype._onPageStateSettled = function() {
   // half-repainted → pageState 0/5 for one settle) must NOT reset: dropping
   // _inFlightSig there would let the SAME page be paged down twice, which is exactly
   // the typeahead-skip page loss (P4) the transaction exists to prevent.
+  //
+  // 好讀已經開著時，這條邊界常常**晚於**這一篇的第一個 PageDown（第一頁一到就送，靜止要再等
+  // 50ms）：那時的交易已經是這一篇的，清掉就會疊送第二個 PageDown，按下的 End 也會被忘掉。
   const settled = this._termBuf.settledPageState;
   const prevSettled = this._termBuf.prevSettledPageState;
   const prevParkedList = this._lastSettleParkedList;
   const enteringArticle = settled === 3 && settledFromListOrMenu(prevSettled, prevParkedList);
   const leavingArticle = prevSettled === 3 && (settled === 1 || settled === 2);
-  if (enteringArticle || leavingArticle)
+  if (enteringArticle && this._pagingIsForCurrentArticle())
+    this._dropPreviousArticleState();
+  else if (enteringArticle || leavingArticle)
     this._resetPagingState();
 
   const values = readEffectivePrefs();
@@ -634,6 +646,23 @@ EasyReading.prototype._onPageStateSettled = function() {
   if (shouldEnable) {
     this.enterEasyReading();
   }
+};
+
+// 目前的翻頁交易（在途的鍵、反向讀取）是不是在現在這一篇開始的。view._articleInstanceId 每次
+// 從第一頁重建就 +1；_accEndRow 在靜止於文章以外的畫面時清空 ⇒ 第一頁還沒累積就不算。
+EasyReading.prototype._pagingIsForCurrentArticle = function() {
+  const view = this._view;
+  return !!view && this._pagingArticleId != null && view._accEndRow != null &&
+    this._pagingArticleId === view._articleInstanceId;
+};
+
+// 這一篇的交易已經開始 ⇒ 只清上一篇可能留下、不屬於交易的部分（整篇讀完都沒靜止過時，離開那一
+// 條邊界不會發生）。其餘見 _resetPagingState。
+EasyReading.prototype._dropPreviousArticleState = function() {
+  this._healGotoCount = 0;
+  this._healHomeUsed = false;
+  this._pmorePrefSeen = false;
+  if (!this._reverse && this._bottomStick) this._bottomStick.release();
 };
 
 // AID 跳文／deep link 正在驅動畫面嗎？導航途中的畫面不屬於使用者的閱讀動線，
@@ -792,6 +821,7 @@ EasyReading.prototype._resetPagingState = function() {
   this._pageDownRetries = 0;
   this._inFlightKeys = null;
   this._inFlightSentAt = null;
+  this._pagingArticleId = null;
   // 待補送的鍵是「這一篇」的：跨文章帶過去就是在新文章上憑空多送一次 PageDown
   // （P4 重複送鍵）。與 _pendingScrollRestore / _pendingEnableOnArticle 同規。
   this._deferredPageDownKeys = null;
@@ -951,6 +981,7 @@ EasyReading.prototype._maybeSendPageDown = function(keys, recovery) {
     }
     this._inFlightKeys = bytes;
     this._inFlightSentAt = Date.now();
+    markPagingArticle(this);
   }
   // 單一 commit 點（刻意不複製成兩份：這三行漂移過一次就是整個交易機制失效）。
   this._inFlightSig = d.inFlightSig;
@@ -1044,6 +1075,7 @@ EasyReading.prototype._requestReverse = function() {
   const status = this._currentPageStatus();
   if (!status || status.pagePercent >= 100) return false;
   this._reverse = { phase: 'requested', reseeks: 0, reseekFor: null, followBottom: true };
+  markPagingArticle(this);
   // 已經掛著的 seekBack realign 就作廢：反向讀取自己會把指標帶到該去的地方。
   this._termBuf.easyReadingSeekBack = null;
   this._core.debugRecorder?.log('easyReading.reverse', {
@@ -1391,6 +1423,7 @@ EasyReading.prototype._seekLine = function(line) {
   this._inFlightSig = this._currentPageSignature();
   this._inFlightKeys = keys;
   this._inFlightSentAt = Date.now();
+  markPagingArticle(this);
   this._pageDownRetries = 0;
   this._armWatchdog();
   return true;
