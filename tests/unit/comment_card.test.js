@@ -254,6 +254,19 @@ describe("新留言系統的長留言卡片", () => {
     m.controller.setSelectedPusher("gooduser");
     expect(nodes.map((n) => n.classList.contains("pusherHighlight"))).toEqual([true, true, false]);
   });
+  test("被切成兩行的網址：每一行都連到完整網址（REGRESSION：只開到前半段）", () => {
+    const url = "https://www.example.com/news/2026/12/24/" + "slug-".repeat(6) + "end?id=7";
+    const nodes = cards(
+      [
+        headRow("simple", "gooduser", url.slice(0, 60), "12/23 10:00", 5),
+        moreRow("simple", "gooduser", url.slice(60) + " 看這篇"),
+      ],
+      { autoFixUrl: true },
+    );
+    const as = nodes.map((n) => n.querySelector("a"));
+    expect(as.map((a) => a && a.getAttribute("href"))).toEqual([url, url]);
+    expect(as.map((a) => text(a)).join("")).toBe(url);
+  });
   test.each(["simple", "aligned"])("%s：中間的空行也是續行卡片、佔一行高，後半段接在同一則", (th) => {
     const m = (t) => moreRow(th, "gooduser", t);
     const nodes = cards([headRow(th, "gooduser", "第一段", "12/23 10:00", 5), m(""), m("第二段"), m(" 縮排")]);

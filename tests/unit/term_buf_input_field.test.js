@@ -216,3 +216,22 @@ describe("inputFieldWidth", () => {
     expect(buf.inputFieldWidth()).toBe(null);
   });
 });
+
+// 讀文章時轉方向／分割視窗：列數變少，游標還留在原本的最後一列 ⇒ 往上找提示列會讀到不存在的列而
+// 丟例外，換尺寸只做了一半、畫面停住（REGRESSION）。
+describe("換行列數", () => {
+  test("變小：游標跟著收進畫面裡，停在末列末欄的還是在末列末欄", () => {
+    const buf = makeBuf();
+    feed(buf, "\x1b[24;80H");
+    buf.resize(70, 20);
+    expect([buf.cur_y, buf.cur_x]).toEqual([19, 69]);
+    expect(buf.isPromptPending()).toBe(false);
+  });
+  test("變大、或游標本來就在範圍裡：不動", () => {
+    const buf = makeBuf();
+    feed(buf, "\x1b[6;11H");
+    buf.resize(80, 20);
+    buf.resize(90, 40);
+    expect([buf.cur_y, buf.cur_x]).toEqual([5, 10]);
+  });
+});

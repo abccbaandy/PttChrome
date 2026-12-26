@@ -445,6 +445,9 @@ TermBuf.prototype = {
     this.scrollStart = 0;
     this.scrollEnd = rows - 1;
     this.lines.length = rows;
+    // 游標也收進來：`cur_y` 超出 lines 時，往上掃列的判斷（_isTextArea）會讀到不存在的列而丟例外。
+    this.cur_y = Math.min(this.cur_y, rows - 1);
+    this.cur_x = Math.min(this.cur_x, cols - 1);
     for (let r = 0; r < rows; r++) {
       if (!this.lines[r]) {
         this.lines[r] = new Array(cols);

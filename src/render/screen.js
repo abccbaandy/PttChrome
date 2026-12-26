@@ -1639,6 +1639,7 @@ export class ScreenController {
       aids: ann.aids,
       giveaways: ann.giveaways,
       bareDomains: ann.bareDomains,
+      wrapUrls: ann.wrapUrls,
       onHyperLinkMouseOver: this.onHyperLinkMouseOver,
       onHyperLinkMouseOut: this.onHyperLinkMouseOut,
       sizeMode: this._sizeMode(),
