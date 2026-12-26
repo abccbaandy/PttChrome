@@ -7,6 +7,7 @@ import {
   draftIsEmpty,
   COMPOSE_DRAFTS_LIMIT,
 } from "../../js/compose_drafts";
+import { shortenedPostType } from "../../js/compose_post";
 import { isQuoted } from "../../js/compose_reply";
 import { stripNonBig5 } from "../../js/long_push";
 import { ComposePreview } from "./ComposePreview";
@@ -133,6 +134,13 @@ const PostPanel = ({ ctl, draft, post }) => (
             board: draft.board.trim(),
             title: (draft.kind ? `[${draft.kind}] ` : "") + draft.title.trim(),
           })}
+          {shortenedPostType(draft.kind) && (
+            <span className="composePagePostNote">
+              {fill("compose_confirmKind", {
+                kind: shortenedPostType(draft.kind),
+              })}
+            </span>
+          )}
         </span>
         <span className="composePagePostActions">
           <button

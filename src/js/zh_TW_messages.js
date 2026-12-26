@@ -1324,6 +1324,9 @@
   "compose_confirm": {
     "message": "要用你的帳號把「#title#」發到 #board# 板嗎？"
   },
+  "compose_confirmKind": {
+    "message": "看板的種類以 PTT 的清單為準，發出去可能會是 [#kind#]。"
+  },
   "compose_confirmYes": {
     "message": "發出去"
   },

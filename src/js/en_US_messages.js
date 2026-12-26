@@ -1325,6 +1325,9 @@ export const en_US = {
   "compose_confirm": {
     "message": "Post \"#title#\" to #board# with your account?"
   },
+  "compose_confirmKind": {
+    "message": "The board's own list decides the category, so it may be posted as [#kind#]."
+  },
   "compose_confirmYes": {
     "message": "Post it"
   },

@@ -103,6 +103,17 @@ export function matchPostType(types, kind) {
   );
 }
 
+// 自己打的種類比清單放得下的 4 格長 ⇒ 清單上可能只有前面這幾個字（matchPostType 會選它，發出去的標題就是它）；
+// 不會發生 ⇒ null。發文前的確認框用：那時還沒看到看板的清單，只能說「可能」。
+export function shortenedPostType(kind) {
+  let head = '';
+  for (const c of String(kind || '').trim()) {
+    if (textCellWidth(head) >= 4) return textCellWidth(head) === 4 ? head : null;
+    head += c;
+  }
+  return null;
+}
+
 // 發文途中的畫面分類（純函式）。f：{ rowTexts, rows, prompt, field, typing }，
 // prompt／field ＝游標所在輸入欄前面的字／欄裡的字（不在輸入欄 ⇒ '' / null），typing ＝打字會進編輯器內文。
 export function classifyPostScreen(f) {

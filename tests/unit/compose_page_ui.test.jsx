@@ -101,9 +101,18 @@ test("發文：確認框寫明看板與標題；送出途中鎖住；失敗的�
   const panel = () => document.querySelector("[data-post-phase]");
   expect(panel().textContent).toContain("[心得] 洗冷氣");
   expect(panel().textContent).toContain("Test");
+  expect(document.querySelector(".composePagePostNote")).toBeNull();
   fireEvent.click(key("composePostNo"));
   expect(panel()).toBeNull();
   expect(start).not.toHaveBeenCalled();
+
+  // 種類比看板清單放得下的長：先說發出去的標題可能不一樣。
+  type("kind", "心得分享");
+  fireEvent.click(key("composePost"));
+  expect(panel().textContent).toContain("[心得分享] 洗冷氣");
+  expect(document.querySelector(".composePagePostNote").textContent).toContain("[心得]");
+  fireEvent.click(key("composePostNo"));
+  type("kind", "心得");
 
   fireEvent.click(key("composePost"));
   fireEvent.click(key("composePostYes"));
