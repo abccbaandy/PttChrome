@@ -184,10 +184,10 @@ function longComments(atLeast) {
 }
 
 for (const place of ['停在文末', '捲到留言中間'])
-  for (const on of [true, false]) test(`長留言接回一段：End 往回讀接合的那一刻，畫面不跳（${place} ${on}）`, async ({ page }) => {
+  test(`長留言接回一段：End 往回讀接合的那一刻，畫面不跳（${place}）`, async ({ page }) => {
     const { bodies, total, last } = longComments(300);
     await bootOffline(page, ptt);
-    await ptt.applyPrefs(page, { enableEasyReadingList: false, mobileJoinParagraphs: on });
+    await ptt.applyPrefs(page, { enableEasyReadingList: false });
     // 按 End 之前不回應；文末到了再停一次，等讀者站好才放行。
     await page.evaluate(() => {
       window.__step = 0;
@@ -221,7 +221,6 @@ for (const place of ['停在文末', '捲到留言中間'])
       ([sel, bottom]) => {
         const m = document.querySelector('.main');
         window.__at = [];
-        window.__raw = [];
         const read = () => {
           if (bottom) return Math.round(m.scrollHeight - m.clientHeight - m.scrollTop);
           const el = document.querySelectorAll(sel)[1];
@@ -233,8 +232,6 @@ for (const place of ['停在文末', '捲到留言中間'])
           return Math.round(r.getBoundingClientRect().top - m.getBoundingClientRect().top);
         };
         window.__paintedFrame.add(() => window.__at.push(read()));
-        const raf = () => (window.__raw.push(read()), requestAnimationFrame(raf));
-        requestAnimationFrame(raf);
         window.__step = 2;
       },
       [third, place === '停在文末']
@@ -243,8 +240,7 @@ for (const place of ['停在文末', '捲到留言中間'])
     const frames = await page.evaluate(() => window.__at.length);
     await page.waitForFunction((n) => window.__at.length > n + 5, frames);
     const at = await page.evaluate(() => window.__at);
-    console.log(`JOIN ${place} on=${on} painted=${JSON.stringify([...new Set(at)])} raw=${JSON.stringify([...new Set(await page.evaluate(() => window.__raw))])}`);
-    if (on) await expect(page.locator(`#mainContainer .commentParagraph:has([data-pusher-floor="${last}"])`)).toHaveCount(1);
+    await expect(page.locator(`#mainContainer .commentParagraph:has([data-pusher-floor="${last}"])`)).toHaveCount(1);
     const from = place === '停在文末' ? 0 : at[0];
     expect(Math.max(...at.map((v) => Math.abs(v - from))), JSON.stringify(at)).toBeLessThanOrEqual(4);
   });

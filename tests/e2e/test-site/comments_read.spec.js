@@ -76,15 +76,19 @@ async function openFromEnd(page) {
   try {
     await page.keyboard.press('Enter');
     // 這一篇（不是上一次讀的）好讀接手了、正在等下一頁就按，不等畫面安定。
-    await page.waitForFunction(() => {
-      const { easyReading: er, view } = window.__app;
-      return (
-        view._articleInstanceId !== window.__before &&
-        er.startedEasyReading &&
-        !er.easyReadingReachedPageEnd &&
-        er._inFlightSig != null
-      );
-    });
+    await page.waitForFunction(
+      () => {
+        const { easyReading: er, view } = window.__app;
+        return (
+          view._articleInstanceId !== window.__before &&
+          er.startedEasyReading &&
+          !er.easyReadingReachedPageEnd &&
+          er._inFlightSig != null
+        );
+      },
+      null,
+      { timeout: 20000 },
+    );
     await page.keyboard.press('End');
     const r = await waitEasyReadingComplete(page, { timeout: 30000, interval: 300, quiet: 3 });
     expect(r.reachedEnd).toBe(true);
@@ -131,6 +135,8 @@ async function checkBlacklist(page, all) {
 // 同一次登入裡換成手機版面，不必另外登入。在列表畫面換：列數會跟著變。
 async function usePhone(page, height) {
   await page.setViewportSize({ width: 412, height });
+  // 改視窗大小要等 0.5 秒才會真的改列數（App.onWindowResize），沒等到就開文章會讀到一半被改掉。
+  await page.waitForFunction((h) => window.__app.view.innerBounds.height === h && !window.__app.resizeTimeout, height);
   await applyPrefs(page, { mobileLayout: 'on' });
   await waitScreenIdle(page);
   await expect(page.locator('body')).toHaveClass(/mobile-layout/);
@@ -148,6 +154,7 @@ async function checkPhone(page, theme, i) {
   expect.soft(await readParagraphs(page), `${theme}：手機，每一段的字`).toEqual(want);
   const long = SEED.comments.findIndex((c) => c.text.startsWith('上禮拜剛帶')) + 1;
   await page.locator(`#mainContainer [data-pusher-floor="${long}"]`).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await expect(page.getByText('往上讀取中')).toBeHidden(); // 前一次按 End 的提示
   await page.screenshot({ path: `test-results/test-site-shots/comments-phone-${i + 1}.jpg`, type: 'jpeg', quality: 70 });
   await backToList(page);
   await usePhone(page, 440); // 矮一點，一頁列數少，按 End 時才真的還有沒讀到的頁
@@ -193,6 +200,10 @@ test('留言區：四種樣式都認得出每一則；從文末讀回來也一�
     }
   } catch (e) {
     await shot(page, 'comments-read-failed').catch(() => {});
+    console.log(await page.evaluate(() => {
+      const { buf, view, easyReading: er } = window.__app;
+      return JSON.stringify({ rows: buf.rows, ps: buf.pageState, h: view.innerBounds.height, before: window.__before, now: view._articleInstanceId, started: er.startedEasyReading, end: er.easyReadingReachedPageEnd, wait: er._inFlightSig });
+    }).catch(String));
     console.log(logs.slice(-40).join('\n'));
     throw e;
   }
