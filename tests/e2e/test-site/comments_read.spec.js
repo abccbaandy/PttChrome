@@ -154,12 +154,12 @@ async function checkPhone(page, theme, i) {
   expect.soft(await readParagraphs(page), `${theme}：手機，每一段的字`).toEqual(want);
   const long = SEED.comments.findIndex((c) => c.text.startsWith('上禮拜剛帶')) + 1;
   await page.locator(`#mainContainer [data-pusher-floor="${long}"]`).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
-  await expect(page.getByText('往上讀取中')).toBeHidden(); // 前一次按 End 的提示
   await page.screenshot({ path: `test-results/test-site-shots/comments-phone-${i + 1}.jpg`, type: 'jpeg', quality: 70 });
   await backToList(page);
   await usePhone(page, 440); // 矮一點，一頁列數少，按 End 時才真的還有沒讀到的頁
   await openFromEnd(page);
   expect.soft(await readParagraphs(page), `${theme}：手機，從文末讀進來`).toEqual(want);
+  await backToList(page);
 }
 
 test('留言區：四種樣式都認得出每一則；從文末讀回來也一樣；只看原 PO、黑名單數得對；手機上長留言接回一段', async ({ page }) => {
@@ -186,16 +186,14 @@ test('留言區：四種樣式都認得出每一則；從文末讀回來也一�
       await checkBlacklist(page, rows);
 
       await backToList(page);
+      await checkPhone(page, theme, i);
+      await useDesktop(page, desktop);
       await openFromEnd(page);
       expect.soft(lines(await readCommentRows(page)), `${theme}：從文末讀進來`).toEqual(lines(rows));
-
-      await backToList(page);
-      await checkPhone(page, theme, i);
 
       // 最後一種再按一次就回到第一種：帳號上的設定留給後面的 spec 用。
       await nextTheme(page);
       await backToList(page);
-      await useDesktop(page, desktop);
       console.log(`${theme} ${Date.now() - startedAt}ms`);
     }
   } catch (e) {
