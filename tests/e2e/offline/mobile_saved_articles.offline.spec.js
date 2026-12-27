@@ -75,6 +75,12 @@ test.describe('手機：存到本機', () => {
     // 標題比框長：收成一行，不把提示框撐破。
     const box = await off.locator('.PageTopAlert').evaluate((el) => [el.scrollWidth - el.clientWidth, el.querySelector('.PageTopAlertContinueText').scrollWidth > 0]);
     expect(box).toEqual([0, true]);
+    // 這個專案的視窗高 390（≈ 手機橫放）：整塊放不下時自己捲，不伸到底部工具列底下。
+    const edge = await off.evaluate(() => {
+      const rect = (q) => document.querySelector(q).getBoundingClientRect();
+      return rect('.mobileToolbar').top - rect('.PageTopAlert').bottom;
+    });
+    expect(edge).toBeGreaterThanOrEqual(0);
     const topRow = (f) => f.evaluate(() => Math.floor(window.__app.view.currentLineIndex()));
     const reader = () => off.frames().find((f) => /[?&]read=/.test(f.url()));
     await cont.tap();
