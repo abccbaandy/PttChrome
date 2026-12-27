@@ -1409,6 +1409,18 @@ export const en_US = {
   "alert_connectionCompose": {
     "message": "Write a post meanwhile"
   },
+  "alert_connectionOffline": {
+    "message": "Read offline articles"
+  },
+  "offline_search": {
+    "message": "Find by title, board or author"
+  },
+  "offline_noMatch": {
+    "message": "No offline article matches"
+  },
+  "offline_empty": {
+    "message": "No offline articles on this device yet"
+  },
   "listFastScroll_label": {
     "message": "Fast scroll: drag to pick a number, release to jump"
   },

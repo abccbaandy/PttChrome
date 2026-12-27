@@ -868,7 +868,7 @@ App.prototype.onClose = function(e) {
   if (loggedOut) {
     // 正常登出：不是連線失敗，不跑診斷，只給「已登出／重新連線」。
     renderInto(container, <MantineRoot><ConnectionAlert
-      onDismiss={onDismiss} loggedOut notices={notices} onCompose={composeOpener(this)} isModalOpen={isModalOpen} /></MantineRoot>);
+      onDismiss={onDismiss} loggedOut notices={notices} onCompose={composeOpener(this)} offline={this.offlineArticles} isModalOpen={isModalOpen} /></MantineRoot>);
     this.updateTabIcon('disconnect');
     return;
   }
@@ -891,7 +891,7 @@ App.prototype.onClose = function(e) {
   renderInto(container, <MantineRoot><ConnectionAlert
     onDismiss={onDismiss} diagnose={loginBlocked ? undefined : diagnose}
     onEnableProxy={onEnableProxy} onSwitchProtocol={onSwitchProtocol}
-    onCompose={composeOpener(this)}
+    onCompose={composeOpener(this)} offline={this.offlineArticles}
     loginBlocked={loginBlocked} notices={notices} isModalOpen={isModalOpen} /></MantineRoot>);
 };
 

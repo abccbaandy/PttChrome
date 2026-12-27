@@ -188,6 +188,8 @@ SavedArticles.prototype = {
     const res = dl.request({ board: r.board, aid: r.aid }, { quietLanding: true });
     if (!res) return false;
     this._setReader(null);
+    // 從離線文章清單頁打開的：清單也收掉，才看得到開好的那一篇。
+    if (this._core.offlineArticles) this._core.offlineArticles.close();
     return true;
   },
 

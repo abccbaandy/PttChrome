@@ -1408,6 +1408,18 @@
   "alert_connectionCompose": {
     "message": "先寫文章"
   },
+  "alert_connectionOffline": {
+    "message": "看離線文章"
+  },
+  "offline_search": {
+    "message": "找標題、看板、作者"
+  },
+  "offline_noMatch": {
+    "message": "沒有符合的離線文章"
+  },
+  "offline_empty": {
+    "message": "這台裝置還沒有離線文章"
+  },
   "listFastScroll_label": {
     "message": "快速捲動：拖動選編號，放開跳過去"
   },
