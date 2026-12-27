@@ -30,6 +30,7 @@ const modalOpenNow = (isModalOpen) =>
 // onSwitchProtocol(protocol)：建議裡的「改用 SSH／改用 WebSocket」⇒ App 記住新協議並立即重連
 //（docs/ssh.md「失敗提示」）。只有使用者按了才切，不自動切。
 // onCompose：「寫文章」頁沒連線也能寫（js/compose_page.js）；功能關著就不給 ⇒ 沒有這顆鈕。
+// offline：js/offline_articles.js。這台裝置有存過的文章才出現「看離線文章」。
 // loggedOut：使用者自己按了登出（App.logout，server 正常關線）⇒ 不是連線失敗，
 // 換成藍色的「已登出」標題，只留重新連線。
 // loginBlocked：斷線前畫面是 PTT 的登入封鎖（js/login_block.js）⇒ 寫明封鎖規則與「本頁自動登入
@@ -77,6 +78,7 @@ export const ConnectionAlert = ({
   loggedOut,
   loginBlocked,
   notices,
+  offline,
   isModalOpen,
 }) => {
   const [mounted, setMounted] = useState(false);
@@ -125,7 +127,8 @@ export const ConnectionAlert = ({
       if (e.key === "Escape" && modalOpenNow(isModalOpen)) {
         return;
       }
-      if (e.keyCode == 13) {
+      // 對話框開著、焦點卻不在裡面（剛打開、或剛關掉疊在上面的唯讀頁）：Enter 不是要重新連線。
+      if (e.keyCode == 13 && !modalOpenNow(isModalOpen)) {
         onDismiss();
       }
       // Kills everything becase we don't want any further action performed under ConnectionAlert status
@@ -135,6 +138,16 @@ export const ConnectionAlert = ({
     window.addEventListener("keydown", handler, true);
     return () => window.removeEventListener("keydown", handler, true);
   }, [onDismiss]);
+
+  const [offlineCount, setOfflineCount] = useState(0);
+  useEffect(() => {
+    if (!offline) return undefined;
+    let alive = true;
+    offline.count().then((n) => alive && setOfflineCount(n));
+    return () => {
+      alive = false;
+    };
+  }, [offline]);
 
   return (
     <Transition mounted={mounted} transition="fade" duration={200}>
@@ -215,6 +228,15 @@ export const ConnectionAlert = ({
             {onCompose && (
               <Button color="gray" variant="subtle" onClick={onCompose}>
                 {i18n("alert_connectionCompose")}
+              </Button>
+            )}
+            {offlineCount > 0 && (
+              <Button
+                color="gray"
+                variant="subtle"
+                onClick={() => offline.open()}
+              >
+                {i18n("alert_connectionOffline")}
               </Button>
             )}
           </Group>

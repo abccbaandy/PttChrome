@@ -71,6 +71,37 @@ describe("斷線提示：終端機按鍵照擋", () => {
   });
 });
 
+test("對話框開著、焦點不在裡面時按 Enter：不重新連線，也不漏給終端機", () => {
+  const t = mountTerminalInput();
+  render(
+    <MantineProvider>
+      <ConnectionAlert onDismiss={onDismiss} isModalOpen={() => true} />
+    </MantineProvider>,
+  );
+  expect(fireEvent.keyDown(t, { key: "Enter", keyCode: 13 })).toBe(false);
+  expect(onDismiss).not.toHaveBeenCalled();
+});
+
+test("看離線文章：這台有存過才出現，按了打開清單", async () => {
+  const offline = { count: () => Promise.resolve(2), open: vi.fn() };
+  const ui = (o) => (
+    <MantineProvider>
+      <ConnectionAlert onDismiss={onDismiss} offline={o} />
+    </MantineProvider>
+  );
+  const { unmount } = render(ui(offline));
+  fireEvent.click(await screen.findByText(i18n("alert_connectionOffline")));
+  expect(offline.open).toHaveBeenCalledTimes(1);
+  expect(onDismiss).not.toHaveBeenCalled();
+  unmount();
+
+  const none = { count: vi.fn(() => Promise.resolve(0)), open: vi.fn() };
+  render(ui(none));
+  await vi.waitFor(() => expect(none.count).toHaveBeenCalled());
+  await screen.findByText(i18n("alert_connectionReconnect"));
+  expect(screen.queryByText(i18n("alert_connectionOffline"))).toBeNull();
+});
+
 // 這一組就是回報的症狀。
 describe("斷線提示：其他 UI 的按鍵必須放行", () => {
   test("設定對話框的輸入框仍能打字", () => {

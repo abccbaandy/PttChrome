@@ -2,7 +2,7 @@
 // 只在 offline-mobile project 跑（Pixel 7 模擬，hasTouch）。唯讀頁本身守在 saved_reader.offline.spec.js。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
-const { loadCassette, bootOffline, replayCassette } = require('../helpers/replay');
+const { loadCassette, bootOffline, replayCassette, installReplay, installOfflineNetwork } = require('../helpers/replay');
 const { startCapture, takeCapture } = require('../helpers/capture');
 const { waitPreviewsSettled, waitDialogSettled } = require('../helpers/layout');
 
@@ -27,6 +27,28 @@ test.describe('手機：存到本機', () => {
       await page.evaluate(() => window.__i18n('saved_done'))
     );
     expect(await takeCapture(page)).toBe('');
+
+    // 之後沒網路時開站（同一個瀏覽器、從頭連不上）：斷線提示 → 清單 → 讀那一篇，一層一層退回來。
+    const off = await page.context().newPage();
+    await installReplay(off, { neverOpen: true });
+    await installOfflineNetwork(off);
+    await off.goto('/');
+    await off.locator('.PageTopAlert').getByRole('button', { name: '看離線文章' }).tap();
+    const row = off.locator('[data-offline-article="stock/1g8znzQ3"]');
+    await expect(row).toContainText('Stock');
+    await expect(off.locator('input[name="offline_search"]')).not.toBeFocused();
+    await row.tap();
+    const first = off.frameLocator('[data-saved-reader] iframe').locator('#mainContainer [data-type="bbsline"]').first();
+    await expect(first).toContainText('作者');
+    await off.waitForFunction(() => !!(window.history.state && window.history.state.pttchromeBackGuard));
+    await off.goBack();
+    await expect(off.locator('[data-saved-reader]')).toHaveCount(0);
+    await expect(row).toBeVisible();
+    await off.waitForFunction(() => !!(window.history.state && window.history.state.pttchromeBackGuard));
+    await off.goBack();
+    await expect(row).toHaveCount(0);
+    await expect(off.locator('.PageTopAlert')).toBeVisible();
+    await expect.poll(() => off.evaluate(() => window.__app.modalShown)).toBe(false);
   });
 
   test('pref 關掉 ⇒「更多」裡沒有這一項', async ({ page }) => {

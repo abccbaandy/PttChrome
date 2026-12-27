@@ -1,0 +1,111 @@
+/* 「離線文章」清單頁（components/OfflineArticles）。全螢幕、恆為暗色（同選取文字頁）。 */
+.offlineArticles {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #1a1b1e;
+  color: #dee2e6;
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  padding-bottom: var(--vv-kb-inset, 0px);
+}
+
+.offlineArticlesHeader {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 4px 0 16px;
+  border-bottom: 1px solid #2c2e33;
+  flex: none;
+}
+
+.offlineArticlesTitle {
+  flex: 1;
+  font-size: 18px;
+  color: #e9ecef;
+}
+
+.offlineArticlesClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #dee2e6;
+  flex: none;
+}
+
+/* 電腦上清單不要拉到整個螢幕寬。 */
+.offlineArticlesSearch,
+.offlineArticlesList {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.offlineArticlesSearch {
+  width: calc(100% - 32px);
+  max-width: 728px;
+  min-height: 44px;
+  margin-block: 12px;
+  padding: 0 12px;
+  border: 1px solid #495057;
+  border-radius: 10px;
+  background: #25262b;
+  color: #e9ecef;
+  font-size: 16px; /* 小於 16px 時手機點進去會放大畫面 */
+  flex: none;
+}
+
+.offlineArticlesList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.offlineArticlesRow {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 1px solid #2c2e33;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.offlineArticlesRow:hover {
+  background: #25262b;
+}
+
+.offlineArticlesRowTitle {
+  font-size: 16px;
+  color: #e9ecef;
+  overflow-wrap: anywhere;
+}
+
+.offlineArticlesRowMeta {
+  font-size: 13px;
+  color: #a6a7ab;
+}
+
+.offlineArticlesEmpty {
+  margin: 32px 16px;
+  color: #a6a7ab;
+  text-align: center;
+}

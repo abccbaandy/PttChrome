@@ -46,6 +46,7 @@ import DesktopToolbar from "../DesktopToolbar";
 import { desktopToolbarGroups } from "../DesktopToolbar/toolbar_items";
 import SelectTextPage from "../SelectTextPage";
 import SavedReaderOverlay from "../SavedReaderOverlay";
+import OfflineArticles from "../OfflineArticles";
 import ArticleFindBar from "../ArticleFind";
 import CommentBar from "../CommentBar";
 import ArticleNav from "../ArticleNav";
@@ -2245,6 +2246,7 @@ export const ContextMenu = ({ pttchrome }) => {
       />
       <SelectTextPage pttchrome={pttchrome} />
       <SavedReaderOverlay pttchrome={pttchrome} />
+      <OfflineArticles pttchrome={pttchrome} />
       <ComposePage pttchrome={pttchrome} />
       <ArticleFindBar pttchrome={pttchrome} />
     </Fragment>
