@@ -493,6 +493,32 @@ RecentArticles.prototype = {
     this._showToast();
   },
 
+  // 唯讀頁（離線讀存過的、看過的文章，saved_articles.js）：整篇已經畫好，直接捲到上次的位置；
+  // 之後捲動停下來照樣記，連上線再開回去也從這裡接著看。
+  followReader: function(key) {
+    if (!this.resumeEnabled()) return;
+    const view = this._core.view;
+    const disp = view.mainDisplay;
+    const line = this.savedLine(key);
+    const top = line == null ? null : view.pageRowTop(line);
+    if (top) {
+      disp.scrollTop = top;
+      this._showToast();
+    }
+    const self = this;
+    disp.addEventListener(
+      'scroll',
+      function() {
+        clearTimeout(self._sampleTimer);
+        self._sampleTimer = setTimeout(function() {
+          const atBottom = disp.scrollTop + disp.clientHeight >= disp.scrollHeight - 1;
+          self._saveLine(key, atBottom ? null : resumeLineOf(view.currentLineIndex()));
+        }, RESUME_SAMPLE_MS);
+      },
+      { passive: true }
+    );
+  },
+
   // 「回到開頭」：收掉還沒落地的還原，捲回頂端。
   backToTop: function() {
     const core = this._core;

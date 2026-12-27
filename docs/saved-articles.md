@@ -73,6 +73,9 @@
 
 - 兩組各看自己的開關（`enableSavedArticles`、`enableReadArticleSearch`），都關才沒有這個入口。
 
+- 提示框另有一顆「接著看：<標題>」：最後看的那一篇（看過的第一筆），不經清單直接打開；自己按登出的不放。
+- 唯讀頁停在上次讀到的地方、捲動停下來也照樣記（`recent_articles.followReader`，pref `resumeRecentArticles`；記在「最近讀過」
+  那一筆，超過 30 篇前的沒有位置）⇒ 線上、離線接著同一個位置看。
 - 點一篇疊唯讀頁（z-index 比清單高），關掉回到清單；Esc、系統返回一次關一層。「前往線上版本」開成功時兩層都收掉。
 - 清單頁在主 bundle、唯讀頁的 `?saved=` 由 Service Worker 給存著的網頁（`docs/open-cache.md`）⇒ 飛航模式下從頭打開也走得完。
   不要把這兩頁改成 lazy chunk：那種檔用到才下載，斷線時可能還沒抓過。

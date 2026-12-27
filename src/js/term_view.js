@@ -2431,7 +2431,7 @@ TermView.prototype = {
     if (!disp || !mc || typeof mc.querySelector !== 'function') return undefined;
     if (this.componentScreen && this.componentScreen.syncRowIndex) this.componentScreen.syncRowIndex();
     var base = Math.floor(row), frac = row - base;
-    var n = (this.buf && this.buf.pageLines ? this.buf.pageLines.length : 0);
+    var n = (this._staticRows || (this.buf && this.buf.pageLines) || []).length;
     var limit = Math.min(n, base + (this.buf ? this.buf.rows : 24));
     for (var r = base; r < limit; ++r) {
       var el = mc.querySelector('[type="bbsrow"][srow="' + r + '"]');

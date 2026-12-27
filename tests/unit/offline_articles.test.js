@@ -18,7 +18,7 @@ function make({ saved = true, read = true, hits = [] } = {}) {
   core.savedArticles.enabled = () => saved;
   core.readArticles = {
     enabled: () => read,
-    list: () => Promise.resolve(READ),
+    list: (n = 99) => Promise.resolve(READ.slice(0, n)),
     count: () => Promise.resolve(READ.length),
     search: vi.fn(() => Promise.resolve(hits)),
   };
@@ -60,15 +60,15 @@ test("打開 ⇒ 先是還沒讀到，再來兩組；存過的那篇不在看過
 });
 
 test("兩組各看自己的開關；都關 ⇒ 沒有篇數、打不開", async () => {
-  expect(await make().offlineArticles.count()).toBe(5);
+  expect(await make().offlineArticles.summary()).toEqual({ count: 5, last: READ[0] });
   const onlyRead = make({ saved: false }).offlineArticles;
-  expect(await onlyRead.count()).toBe(3);
+  expect((await onlyRead.summary()).count).toBe(3);
   onlyRead.open();
   await vi.waitFor(() => expect(boards(onlyRead.state.items.read)).toEqual(["Stock", "Food", "Cat"]));
   expect(onlyRead.state.items.saved).toEqual([]);
-  expect(await make({ read: false }).offlineArticles.count()).toBe(2);
+  expect(await make({ read: false }).offlineArticles.summary()).toEqual({ count: 2, last: null });
   const off = make({ saved: false, read: false }).offlineArticles;
-  expect(await off.count()).toBe(0);
+  expect(await off.summary()).toEqual({ count: 0, last: null });
   expect(off.open()).toBe(false);
 });
 

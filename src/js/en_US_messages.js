@@ -1409,6 +1409,9 @@ export const en_US = {
   "alert_connectionCompose": {
     "message": "Write a post meanwhile"
   },
+  "alert_connectionContinue": {
+    "message": "Continue: "
+  },
   "alert_connectionOffline": {
     "message": "Read offline articles"
   },
