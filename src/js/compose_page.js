@@ -13,6 +13,7 @@ import { boardNameFromKey, parseBoardKey } from './screen_titles';
 import { newDraft, readDrafts, removeDraft, saveDraft, draftIsEmpty } from './compose_drafts';
 import { ComposePost, postProblem, preparePost } from './compose_post';
 import { buildReplyQuote, toggleQuote } from './compose_reply';
+import { currentMail, sameMail } from './compose_mail';
 import { PAGE_STATE } from './screen_model';
 import { i18n } from './i18n';
 
@@ -27,7 +28,7 @@ export function ComposePage(core, deps) {
   // draft：正在寫的那一篇；null ＝停在草稿清單。
   // save：{ result, at }（compose_drafts.saveDraft 的結果）；null ＝這一篇還沒存過。
   // removed：剛刪掉的那一篇（復原用）。
-  // replyTo：開頁當下在讀的那一篇 { board, aid, title }（可以回它）；不在文章裡、認不出是哪一篇 ⇒ null。
+  // replyTo：開頁當下在讀的那一篇 { board, aid, title }、那一封信 { mail, title }（可以回它）；認不出 ⇒ null。
   // post：發文走到哪。null ＝沒在發；{ phase: 'confirm' | 'running' | 'done' | 'failed', message, note }。
   this._state = CLOSED;
   this._timer = null;
@@ -77,6 +78,8 @@ ComposePage.prototype = {
     const buf = core.buf;
     const nav = core.aidNavigation;
     const view = core.view;
+    const mail = currentMail(core);
+    if (mail) return { mail: mail, title: mail.title };
     if (!buf || buf.pageState !== PAGE_STATE.READING || !(buf.pageLines || []).length || !view || !view._articleTitle) return null;
     const own = nav && typeof nav.findLocalPostAid === 'function' ? nav.findLocalPostAid() : null;
     if (!own || !BOARD_RE.test(own.board)) return null;
@@ -94,6 +97,17 @@ ComposePage.prototype = {
     const replyTo = this._replyTarget();
     this._set({ open: true, drafts: drafts, draft: null, replyTo: replyTo, save: null, removed: null });
     if (!drafts.length && !replyTo) this.startNew();
+    return true;
+  },
+
+  // 讀信時按「回信」：直接開這封信的回信；寫到一半的接著寫。認不出是哪一封、功能關掉 ⇒ false，呼叫端照舊送 y。
+  openMailReply: function() {
+    const mail = currentMail(this._core);
+    if (!mail || this._state.open || !this.available()) return false;
+    const kept = this._list().find((d) => !d.postedAt && sameMail(d.mail, mail));
+    this._set({ open: true, drafts: this._list(), draft: null, replyTo: { mail: mail, title: mail.title }, save: null, removed: null });
+    if (kept) this.openDraft(kept.id);
+    else this.startReply();
     return true;
   },
 
@@ -134,7 +148,7 @@ ComposePage.prototype = {
     const t = this._state.replyTo;
     if (!t) return;
     const same = this._replyTarget();
-    if (!same || same.aid !== t.aid) {
+    if (!same || same.aid !== t.aid || (t.mail && !sameMail(same.mail, t.mail))) {
       this._set({ replyTo: null });
       return;
     }
@@ -142,17 +156,18 @@ ComposePage.prototype = {
     const rows = buf.pageLines.map((_, r) => buf.getRowText(r, 0, buf.cols, buf.pageLines));
     const quote = buildReplyQuote(rows, buf.cols).join('\n');
     this._leave();
-    const draft = Object.assign(newDraft(this._now(), { board: t.board }), {
-      title: 'Re: ' + t.title.replace(/^(Re:\s*)+/i, ''),
-      body: quote ? quote + '\n\n' : '',
-      reply: { aid: t.aid, quote: quote }
-    });
+    const draft = Object.assign(
+      newDraft(this._now(), { board: t.board }),
+      { title: 'Re: ' + t.title.replace(/^(Re:\s*)+/i, ''), body: quote ? quote + '\n\n' : '' },
+      t.mail ? { mail: Object.assign({ quote: quote }, t.mail) } : { reply: { aid: t.aid, quote: quote } }
+    );
     this._set({ draft: draft, save: null, removed: null, post: null });
   },
 
   toggleQuote: function() {
     const d = this._state.draft;
-    if (d && d.reply && d.reply.quote) this.edit({ body: toggleQuote(d.body, d.reply.quote) });
+    const from = d && (d.reply || d.mail);
+    if (from && from.quote) this.edit({ body: toggleQuote(d.body, from.quote) });
   },
 
   openDraft: function(id) {
@@ -216,7 +231,9 @@ ComposePage.prototype = {
         if (r.ok) {
           const posted = Object.assign({}, d, { postedAt: this._now() });
           this._save(posted);
-          const message = i18n('compose_posted').replace('#board#', () => d.board.trim());
+          const message = d.mail
+            ? i18n('compose_mailed').replace('#to#', () => d.mail.to)
+            : i18n('compose_posted').replace('#board#', () => d.board.trim());
           this._set({ draft: posted, drafts: this._list(), post: { phase: 'done', message: message, note: '' } });
           return;
         }

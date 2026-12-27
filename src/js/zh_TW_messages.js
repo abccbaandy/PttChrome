@@ -1208,10 +1208,10 @@
     "message": "目前正在處理另一個操作，沒有送出（內容還留著），請稍候再按「插入」。"
   },
   "options_enableComposePage": {
-    "message": "寫文章頁（在自己的頁面先寫好，再發到看板）"
+    "message": "寫文章頁（在自己的頁面先寫好，再發到看板或回信）"
   },
   "tooltip_enableComposePage": {
-    "message": "右鍵選單、手機「更多」和指令面板多一個「寫文章」：看板、種類、標題、內文都先在這一頁寫好，邊寫邊存成草稿，關掉網頁或沒連線都還在；寫好按「發到〇〇板」，確認後替你發出去。"
+    "message": "右鍵選單、手機「更多」和指令面板多一個「寫文章」：看板、種類、標題、內文都先在這一頁寫好，邊寫邊存成草稿，關掉網頁或沒連線都還在；寫好按「發到〇〇板」，確認後替你發出去。手機讀信時按「回信」也會開這一頁。關掉就用 PTT 自己的編輯器。"
   },
   "compose_page": {
     "message": "寫文章"
@@ -1334,7 +1334,7 @@
     "message": "先不要"
   },
   "compose_postBusy": {
-    "message": "正在發文，請稍候…"
+    "message": "正在送出，請稍候…"
   },
   "compose_stepBoard": {
     "message": "正在前往看板…"
@@ -1355,13 +1355,49 @@
     "message": "已發出"
   },
   "compose_failTakeover": {
-    "message": "PTT 停在發文途中的畫面，關掉這一頁就可以自己接手。草稿還在。"
+    "message": "PTT 停在做到一半的畫面，關掉這一頁就可以自己接手。草稿還在。"
   },
   "compose_failKept": {
-    "message": "還沒發出去，草稿還在。"
+    "message": "還沒送出去，草稿還在。"
   },
   "compose_unsure": {
     "message": "存檔的鍵送出去了，但沒等到 PTT 說發文成功。先到看板看看有沒有這一篇，再決定要不要重發。"
+  },
+  "compose_mailPage": {
+    "message": "回信"
+  },
+  "compose_replyMail": {
+    "message": "回這封信：#title#"
+  },
+  "compose_to": {
+    "message": "收信人"
+  },
+  "compose_mailTo": {
+    "message": "寄給 #to#"
+  },
+  "compose_stepMail": {
+    "message": "正在打開回信…"
+  },
+  "compose_confirmMail": {
+    "message": "要把這封「#title#」寄給 #to# 嗎？"
+  },
+  "compose_confirmMailYes": {
+    "message": "寄出去"
+  },
+  "compose_mailed": {
+    "message": "已經寄給 #to# 了。"
+  },
+  "compose_mailedTag": {
+    "message": "已寄出"
+  },
+  "compose_mailUnsure": {
+    "message": "寄出的鍵送出去了，但沒等到 PTT 說寄成功。先問問對方有沒有收到，再決定要不要重寄。"
+  },
+  "compose_needMailOpen": {
+    "message": "要先在信箱打開 #to# 寄來的「#title#」，才能回這封信。"
+  },
+  "compose_failMailTo": {
+    "message": "PTT 要把這封信回給 #to#，跟信上寫的寄件人不一樣，先停下來了。"
   },
   "compose_needBoard": {
     "message": "先填看板的英文名稱。"

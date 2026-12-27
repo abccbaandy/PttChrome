@@ -1212,7 +1212,7 @@ export const en_US = {
     "message": "\"Write a post\" page (write first, then post it to a board)"
   },
   "tooltip_enableComposePage": {
-    "message": "Adds \"Write a post\" to the right-click menu, the mobile More sheet and the command palette: fill in the board, category, title and text on a page of its own. It saves as you type, so drafts survive closing the page or losing the connection. When it is ready, press \"Post\" and confirm to publish it."
+    "message": "Adds \"Write a post\" to the right-click menu, the mobile More sheet and the command palette: fill in the board, category, title and text on a page of its own. It saves as you type, so drafts survive closing the page or losing the connection. When it is ready, press \"Post\" and confirm to publish it. On a phone, \"Reply\" on a mail opens this page too. Turn it off to use PTT's own editor."
   },
   "compose_page": {
     "message": "Write a post"
@@ -1335,7 +1335,7 @@ export const en_US = {
     "message": "Not yet"
   },
   "compose_postBusy": {
-    "message": "Posting, please wait…"
+    "message": "Sending, please wait…"
   },
   "compose_stepBoard": {
     "message": "Opening the board…"
@@ -1356,13 +1356,49 @@ export const en_US = {
     "message": "Posted"
   },
   "compose_failTakeover": {
-    "message": "PTT is still in the middle of posting. Close this page to take over. Your draft is kept."
+    "message": "PTT is still halfway through. Close this page to take over. Your draft is kept."
   },
   "compose_failKept": {
     "message": "Nothing was posted. Your draft is kept."
   },
   "compose_unsure": {
     "message": "The save key was sent, but PTT never confirmed the post. Check the board for it before you post again."
+  },
+  "compose_mailPage": {
+    "message": "Reply"
+  },
+  "compose_replyMail": {
+    "message": "Reply to this mail: #title#"
+  },
+  "compose_to": {
+    "message": "To"
+  },
+  "compose_mailTo": {
+    "message": "Send to #to#"
+  },
+  "compose_stepMail": {
+    "message": "Opening the reply…"
+  },
+  "compose_confirmMail": {
+    "message": "Send \"#title#\" to #to#?"
+  },
+  "compose_confirmMailYes": {
+    "message": "Send"
+  },
+  "compose_mailed": {
+    "message": "Sent to #to#."
+  },
+  "compose_mailedTag": {
+    "message": "Sent"
+  },
+  "compose_mailUnsure": {
+    "message": "The mail was submitted, but PTT never confirmed it. Ask the recipient before sending it again."
+  },
+  "compose_needMailOpen": {
+    "message": "Open \"#title#\" from #to# in your mailbox first, then send this reply."
+  },
+  "compose_failMailTo": {
+    "message": "PTT would send this reply to #to#, who is not the sender shown in the mail, so it stopped."
   },
   "compose_needBoard": {
     "message": "Enter the board name first."

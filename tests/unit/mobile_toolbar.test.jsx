@@ -246,6 +246,24 @@ describe("依畫面的動作（文章／信件／文章列表）", () => {
     expect(byKey("__share")).toBeNull();
   });
 
+  test("回信：先問「寫文章」頁接不接，不接（認不出、功能關掉）才送 y；看板文章的回文不問", () => {
+    const openMailReply = vi.fn(() => true);
+    const press = (context) => {
+      const core = makeCore({ context: { ...ARTICLE, ...context } });
+      core.composePage = { openMailReply };
+      const { unmount } = renderBar(core);
+      fireEvent.click(byKey("__reply"));
+      unmount();
+      return core.view.sendKeyAsUser.mock.calls.length;
+    };
+    expect(press({ mail: true })).toBe(0);
+    openMailReply.mockReturnValue(false);
+    expect(press({ mail: true })).toBe(1);
+    openMailReply.mockClear();
+    expect(press({ mail: false })).toBe(1);
+    expect(openMailReply).not.toHaveBeenCalled();
+  });
+
   // 「分享」：articleCopyLinkRow 開著（預設）⇒ 開子頁（系統分享＋三種複製本篇連結，各帶預覽）；
   // 關著 ⇒ 直接叫系統分享。三列複製原本攤在「更多」主頁，佔掉約 200px。
   const shareShown = () =>
