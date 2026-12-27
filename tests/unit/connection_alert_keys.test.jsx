@@ -83,21 +83,31 @@ test("對話框開著、焦點不在裡面時按 Enter：不重新連線，也�
 });
 
 test("看離線文章：這台有存過才出現，按了打開清單", async () => {
-  const offline = { count: () => Promise.resolve(2), open: vi.fn() };
-  const ui = (o) => (
+  const last = { key: "stock/1g8znzQ3", title: "[新聞] 標題" };
+  const offline = { summary: () => Promise.resolve({ count: 2, last }), open: vi.fn(), read: vi.fn() };
+  const ui = (o, props) => (
     <MantineProvider>
-      <ConnectionAlert onDismiss={onDismiss} offline={o} />
+      <ConnectionAlert onDismiss={onDismiss} offline={o} {...props} />
     </MantineProvider>
   );
   const { unmount } = render(ui(offline));
   fireEvent.click(await screen.findByText(i18n("alert_connectionOffline")));
   expect(offline.open).toHaveBeenCalledTimes(1);
+  // 接著看最後那一篇：不經清單。自己按登出的不放。
+  const cont = () => document.querySelector(".PageTopAlertContinue");
+  expect(cont().textContent).toBe(i18n("alert_connectionContinue") + last.title);
+  fireEvent.click(cont());
+  expect(offline.read).toHaveBeenCalledWith("read", last);
   expect(onDismiss).not.toHaveBeenCalled();
   unmount();
+  const second = render(ui(offline, { loggedOut: true }));
+  await screen.findByText(i18n("alert_connectionOffline"));
+  expect(cont()).toBeNull();
+  second.unmount();
 
-  const none = { count: vi.fn(() => Promise.resolve(0)), open: vi.fn() };
+  const none = { summary: vi.fn(() => Promise.resolve({ count: 0, last: null })) };
   render(ui(none));
-  await vi.waitFor(() => expect(none.count).toHaveBeenCalled());
+  await vi.waitFor(() => expect(none.summary).toHaveBeenCalled());
   await screen.findByText(i18n("alert_connectionReconnect"));
   expect(screen.queryByText(i18n("alert_connectionOffline"))).toBeNull();
 });

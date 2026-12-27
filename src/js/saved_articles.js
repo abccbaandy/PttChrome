@@ -342,5 +342,6 @@ function showReader(core, rec, rows) {
   // 手機底部導覽／App Bar 換成唯讀頁的版本（mobile_toolbar.staticReaderContext）：這一頁不會有
   // screenSettled，自己通知一次。
   if (typeof core._refreshScreenContext === 'function') core._refreshScreenContext();
+  if (core.recentArticles) core.recentArticles.followReader(rec.key);
   return 'shown';
 }

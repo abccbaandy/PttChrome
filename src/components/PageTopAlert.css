@@ -10,7 +10,25 @@
   box-shadow: 0px 0px 20px black;
 }
 
-/* 手機：讓開常駐的頂部 App Bar（MOBILE_APPBAR_PX）。 */
+/* 手機：讓開常駐的頂部 App Bar（MOBILE_APPBAR_PX）與底部工具列（MOBILE_TOOLBAR_PX）。
+   手機橫放時整塊放不下 ⇒ 自己捲，不然最下面的按鈕被工具列蓋住、按不到。 */
 body.mobile-layout .PageTopAlert {
   margin-top: calc(48px + 15px);
+  max-height: calc(
+    100dvh - 48px - 15px - 48px - 8px - var(--safe-bottom, 0px) -
+      var(--kb-inset, 0px)
+  );
+  overflow-y: auto;
+}
+
+/* 「接著看：標題」：標題太長收成一行。內文區是 flex 子項，不准被一整行的標題撐寬。 */
+.PageTopAlert .mantine-Alert-body {
+  min-width: 0;
+}
+
+.PageTopAlertContinueText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

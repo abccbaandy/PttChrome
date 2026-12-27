@@ -133,8 +133,8 @@ export class ReadArticlesStore {
     }
   }
 
-  // 全部的摘要（不含內文），新讀的在前。
-  async list() {
+  // 摘要（不含內文），新讀的在前，最多 limit 篇。
+  async list(limit = Infinity) {
     try {
       const db = await this._open();
       const index = db.transaction('articles', 'readonly').objectStore('articles').index('at');
@@ -144,7 +144,7 @@ export class ReadArticlesStore {
         r.onerror = () => reject(r.error);
         r.onsuccess = () => {
           const cur = r.result;
-          if (!cur) return resolve(out);
+          if (!cur || out.length >= limit) return resolve(out);
           const { key, board, aid, title, at } = cur.value;
           out.push({ key, board, aid, title, at });
           cur.continue();

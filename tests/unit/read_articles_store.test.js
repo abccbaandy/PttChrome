@@ -59,6 +59,7 @@ test("全部的摘要：新讀的在前、不含內文；整筆拿得到、沒�
     { key: "test/1b", board: "Test", aid: "1b", title: "標題1b", at: 2 },
     { key: "test/1a", board: "Test", aid: "1a", title: "標題1a", at: 1 },
   ]);
+  expect((await s.list(1)).map((e) => e.aid)).toEqual(["1b"]);
   expect((await s.get("test/1a")).text).toBe("內文 1a");
   expect(await s.get("test/9z")).toBeNull();
   const none = make({ indexedDB: null });

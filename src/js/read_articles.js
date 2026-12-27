@@ -113,9 +113,9 @@ export class ReadArticles {
     });
   }
 
-  // 離線文章清單頁（offline_articles.js）：全部的摘要，新讀的在前。
-  list() {
-    return this._store.list();
+  // 離線文章清單頁（offline_articles.js）：摘要，新讀的在前。
+  list(limit) {
+    return this._store.list(limit);
   }
 
   // 設定頁的「已記 N 篇」與「清空」。
