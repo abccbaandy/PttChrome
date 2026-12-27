@@ -201,10 +201,18 @@ describe("逐頁往後接", () => {
   const step = (prev, lines) =>
     calc(lines, {}, prev && prev.r.cache, prev && spliceShape(prev.lines, lines));
 
-  test.each([1, 7, 22])("每頁 %i 列：跟整篇重算一樣，快路徑的前綴沿用同一批物件", (size) => {
+  // 每頁 1 列要重算幾百次整篇，拆成工作量差不多的三段：一條跑完在開著 coverage 的忙碌機器上會超過 5 秒。
+  test.each([
+    [1, 0, 0.6],
+    [1, 0.6, 0.82],
+    [1, 0.82, 1],
+    [7, 0, 1],
+    [22, 0, 1],
+  ])("每頁 %i 列（全文的 %f～%f）：跟整篇重算一樣，快路徑的前綴沿用同一批物件", (size, a, b) => {
     let prev = null;
     let fast = 0;
-    for (let end = 10; end <= article.length; end += size) {
+    const last = Math.floor(article.length * b);
+    for (let end = Math.max(10, Math.floor(article.length * a)); end <= last; end += size) {
       const lines = article.slice(0, end);
       const r = step(prev, lines);
       const ref = calc(lines);
@@ -220,7 +228,8 @@ describe("逐頁往後接", () => {
       }
       prev = { lines, r };
     }
-    expect(fast).toBeGreaterThan(0);
+    // 快路徑要等圖文分組定型（掃到推文）才走 ⇒ 只有內文的第一段沒有。
+    if (b > 0.6) expect(fast).toBeGreaterThan(0);
   });
 
   test("上一頁最後一列跟新的一列接起來；沒變的段落是同一個物件", () => {
