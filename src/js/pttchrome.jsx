@@ -1807,9 +1807,11 @@ App.prototype.setTermSize = function(cols, rows) {
     return;
   }
 
+  const resume = this.easyReading ? this.easyReading.planTermResize() : null;
   this.buf.resize(cols, rows);
   if (this.conn) {
     wire.sendWindowSize(this.conn, cols, rows);
+    if (resume) resume();
   }
 };
 

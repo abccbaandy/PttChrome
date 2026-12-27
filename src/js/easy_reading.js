@@ -1,4 +1,5 @@
-import { parseStatusRow, statusSignature } from './string_util';
+import { parseStatusRow, statusRowFits, statusSignature } from './string_util';
+import { rowToText } from './comment_parse';
 import { readEffectivePrefs } from './pref_storage';
 import { ACT_EXIT_ARTICLE } from './mouse_regions';
 import { TRACE } from './util';
@@ -782,7 +783,8 @@ EasyReading.prototype._currentPageSignature = function() {
 // parseStatusRow of the CURRENT bottom row (null off an article page).
 EasyReading.prototype._currentPageStatus = function() {
   const lastRowText = this._termBuf.getRowText(this._termBuf.rows - 1, 0, this._termBuf.cols);
-  return parseStatusRow(lastRowText);
+  const status = parseStatusRow(lastRowText);
+  return statusRowFits(status, this._termBuf.rows) ? status : null;
 };
 
 // Identity of the post currently on screen, from its header rows (作者 / 標題 / 時間).
@@ -1355,6 +1357,39 @@ EasyReading.prototype._scrollToPageRow = function(row) {
 // 對外的跳列入口（文章工具側欄點推文／縮圖）：只捲好讀的視口，不送鍵。
 EasyReading.prototype.scrollToArticleRow = function(row) {
   return this._scrollToPageRow(row);
+};
+
+// 讀文章時終端機改列數（手機轉向、改視窗高度）。PTT 收到新大小只把舊畫面照抄一次
+// （term.c#term_resize 的 redrawwin＋refresh），pmore 要等下一個鍵才照新大小重畫 ⇒ 最後一列
+// 不再是狀態列，好讀會當成「離開文章」拆掉長頁、停在原生畫面。這裡跟在改大小後面送一次
+// `:N` 回到已讀到的地方，pmore 就會重畫，累積照常接下去（落地形狀同 _healAtLine）。
+// 要在 buf.resize **之前**問：改完列數就認不出文章了。回傳改完之後要做的事，沒事回 null。
+EasyReading.prototype.planTermResize = function() {
+  const line = this._view ? this._view._accEndRow : null;
+  if (!this._enabled || this._functionMode || isEasyReadingLive(this) || this._wireBusy() ||
+      this._termBuf.pageState !== PAGE_STATE.READING || !(line >= 1) ||
+      !(this._termBuf.pageLines || []).length)
+    return null;
+  return () => {
+    this._core.debugRecorder?.log('easyReading.termResize', {
+      rows: this._termBuf.rows, accEndRow: line, reverse: !!this._reverse
+    });
+    this.sendCommandAfterUpdate = '';
+    this._deferredPageDownKeys = null;
+    this.easyReadingReachedPageEnd = false;
+    // 一頁就讀完的短文，累積頁帶著舊畫面下半部的空白列；照行號算重疊時會多出這幾列而對不上。
+    let n = this._termBuf.pageLines.length;
+    while (n > line && rowToText(this._termBuf.pageLines[n - 1]).trim() === '') --n;
+    this._termBuf.pageLines = this._termBuf.pageLines.slice(0, n);
+    // 反向讀取的每一步都用一頁的列數算 ⇒ 放掉，從 head 的尾端往下讀完。
+    if (this._reverse) this._abortReverse();
+    else this._seekLine(line);
+    // 畫面上暫時沒有狀態列可當簽章：填一個不會跟任何頁相同的，讓落地那一幀算作回應。
+    if (this._termBuf.easyReadingHealInFlight) {
+      this._inFlightSig = 'term-resize';
+      this._armWatchdog();
+    }
+  };
 };
 
 EasyReading.prototype._needsRealign = function() {

@@ -16,6 +16,7 @@
 //             `endShortfall` 模擬：落地頁的起點比真正的末頁早幾行。
 //   :N        goto-line：`if (i-- > 0) mf_goto(i)`，同樣被 maxdisps 夾住；先畫一幀
 //             「跳至第幾行:」提示（游標停在提示上，不是 park）再落地。
+//   改列數    見 resize()。
 //   Home      mf_goTop；已在第 1 行 ⇒ 零回應。
 //
 // 用法：
@@ -41,8 +42,7 @@ function statusText(S, E, pct) {
 }
 
 function createPmoreSim({ total, wraps = {}, rows = 24, endShortfall = 0, lineText } = {}) {
-  const pageDisp = rows - 1;  // MFDISP_PAGE
-  const navPage = rows - 2;   // MFNAV_PAGE
+  let pageDisp, navPage, endStart;
   const textOf = lineText || ((n) => `article line ${n}`);
   const rowsOfLine = (n) => {
     const w = wraps[n] || 1;
@@ -70,8 +70,14 @@ function createPmoreSim({ total, wraps = {}, rows = 24, endShortfall = 0, lineTe
     return { texts, S: top, E: top - 1 + disped, full };
   };
   // maxdisps：最早的、整頁能一路畫到文末的起點。
-  let endStart = total;
-  while (endStart > 1 && layout(endStart - 1).full) --endStart;
+  const setRows = (n) => {
+    rows = n;
+    pageDisp = rows - 1;  // MFDISP_PAGE
+    navPage = rows - 2;   // MFNAV_PAGE
+    endStart = total;
+    while (endStart > 1 && layout(endStart - 1).full) --endStart;
+  };
+  setRows(rows);
 
   let top = 1;
   const pct = (p) => (p.full ? 100 : Math.min(99, Math.floor((p.E * 100) / total)));
@@ -124,6 +130,15 @@ function createPmoreSim({ total, wraps = {}, rows = 24, endShortfall = 0, lineTe
     throw new Error('pmore_sim: unsupported keys ' + JSON.stringify(keys));
   }
 
+  // 改列數（NAWS）：term.c#term_resize 只 redrawwin＋refresh，把舊畫面照抄進新大小——
+  // 變矮時最後幾列（含狀態列）不見，變高時下面是空的；pmore 等下一個鍵才重畫。
+  function resize(n) {
+    const old = frameAt(top);
+    setRows(n);
+    const texts = Array.from({ length: n }, (_, i) => old.texts[i] || '');
+    return { frames: [{ texts, cursor: { y: Math.min(old.cursor.y, n - 1), x: old.cursor.x } }] };
+  }
+
   function allRows() {
     const out = [];
     for (let n = 1; n <= total; ++n) out.push(...rowsOfLine(n));
@@ -132,11 +147,12 @@ function createPmoreSim({ total, wraps = {}, rows = 24, endShortfall = 0, lineTe
 
   return {
     press,
+    resize,
     allRows,
     screen: () => frameAt(top),
     get top() { return top; },
     set top(t) { top = t; },
-    endStart,
+    get endStart() { return endStart; },
     stats,
     layout,
   };
