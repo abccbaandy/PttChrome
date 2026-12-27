@@ -68,6 +68,30 @@ test.describe('手機：存到本機', () => {
     await off.waitForFunction(() => !!(window.history.state && window.history.state.pttchromeBackGuard));
     await off.goBack();
     await expect(row).toHaveCount(0);
+
+    // 「接著看」最後那一篇：捲到一半關掉，再開停在同一列。
+    const cont = off.locator('.PageTopAlertContinue');
+    await expect(cont).toContainText('黃仁勳');
+    const topRow = (f) => f.evaluate(() => Math.floor(window.__app.view.currentLineIndex()));
+    const reader = () => off.frames().find((f) => /[?&]read=/.test(f.url()));
+    await cont.tap();
+    await expect(first).toContainText('作者');
+    expect(await topRow(reader())).toBe(0);
+    await reader().evaluate(() => {
+      const d = window.__app.view.mainDisplay;
+      d.scrollTop = Math.round((d.scrollHeight - d.clientHeight) / 2);
+    });
+    const half = await topRow(reader());
+    expect(half).toBeGreaterThan(5);
+    await expect
+      .poll(() => off.evaluate(() => Math.floor(window.__app.recentArticles.savedLine('stock/1g8znzQ3'))))
+      .toBe(half);
+    await off.locator('[data-key="__savedReaderClose"]').tap();
+    await cont.tap();
+    await expect(off.frameLocator('[data-saved-reader] iframe').locator('#recentResume')).toBeVisible();
+    expect(await topRow(reader())).toBe(half);
+    await off.locator('[data-key="__savedReaderClose"]').tap();
+    await expect(off.locator('[data-saved-reader]')).toHaveCount(0);
     await expect(off.locator('.PageTopAlert')).toBeVisible();
     await expect.poll(() => off.evaluate(() => window.__app.modalShown)).toBe(false);
   });

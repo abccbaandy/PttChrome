@@ -30,7 +30,8 @@ const modalOpenNow = (isModalOpen) =>
 // onSwitchProtocol(protocol)：建議裡的「改用 SSH／改用 WebSocket」⇒ App 記住新協議並立即重連
 //（docs/ssh.md「失敗提示」）。只有使用者按了才切，不自動切。
 // onCompose：「寫文章」頁沒連線也能寫（js/compose_page.js）；功能關著就不給 ⇒ 沒有這顆鈕。
-// offline：js/offline_articles.js。這台裝置有存過的文章才出現「看離線文章」。
+// offline：js/offline_articles.js。這台裝置有存過或看過的文章才出現「看離線文章」；不是自己登出的，再多一顆
+// 「接著看」最後看的那篇。
 // loggedOut：使用者自己按了登出（App.logout，server 正常關線）⇒ 不是連線失敗，
 // 換成藍色的「已登出」標題，只留重新連線。
 // loginBlocked：斷線前畫面是 PTT 的登入封鎖（js/login_block.js）⇒ 寫明封鎖規則與「本頁自動登入
@@ -139,11 +140,11 @@ export const ConnectionAlert = ({
     return () => window.removeEventListener("keydown", handler, true);
   }, [onDismiss]);
 
-  const [offlineCount, setOfflineCount] = useState(0);
+  const [offlineInfo, setOfflineInfo] = useState(null);
   useEffect(() => {
     if (!offline) return undefined;
     let alive = true;
-    offline.count().then((n) => alive && setOfflineCount(n));
+    offline.summary().then((r) => alive && setOfflineInfo(r));
     return () => {
       alive = false;
     };
@@ -230,7 +231,7 @@ export const ConnectionAlert = ({
                 {i18n("alert_connectionCompose")}
               </Button>
             )}
-            {offlineCount > 0 && (
+            {offlineInfo && offlineInfo.count > 0 && (
               <Button
                 color="gray"
                 variant="subtle"
@@ -240,6 +241,20 @@ export const ConnectionAlert = ({
               </Button>
             )}
           </Group>
+          {offlineInfo && offlineInfo.last && !loggedOut && (
+            <Button
+              className="PageTopAlertContinue"
+              color="gray"
+              variant="default"
+              fullWidth
+              mt="sm"
+              title={offlineInfo.last.title}
+              onClick={() => offline.read("read", offlineInfo.last)}
+            >
+              {i18n("alert_connectionContinue")}
+              {offlineInfo.last.title || "#" + offlineInfo.last.aid}
+            </Button>
+          )}
         </Alert>
       )}
     </Transition>

@@ -45,15 +45,19 @@ export class OfflineArticles {
     return on.saved || on.read;
   }
 
-  /** 有幾篇可以看（斷線提示用：一篇都沒有就不放按鈕）。 */
-  async count() {
+  /**
+   * 斷線提示要的：有幾篇可以看（一篇都沒有就不放按鈕）、最後看的是哪一篇（「接著看」）。
+   * @returns {Promise<{ count: number, last: any }>}
+   */
+  async summary() {
     const on = this._on();
     const { savedArticles, readArticles } = this._core;
-    const n = await Promise.all([
-      on.saved ? savedArticles.list().then((/** @type {any[]} */ l) => l.length) : 0,
+    const [saved, read, last] = await Promise.all([
+      on.saved ? savedArticles.list() : [],
       on.read ? readArticles.count() : 0,
+      on.read ? readArticles.list(1) : [],
     ]);
-    return n[0] + n[1];
+    return { count: saved.length + read, last: last[0] || null };
   }
 
   open() {

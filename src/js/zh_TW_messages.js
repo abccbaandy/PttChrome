@@ -1408,6 +1408,9 @@
   "alert_connectionCompose": {
     "message": "先寫文章"
   },
+  "alert_connectionContinue": {
+    "message": "接著看："
+  },
   "alert_connectionOffline": {
     "message": "看離線文章"
   },

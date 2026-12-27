@@ -14,3 +14,11 @@
 body.mobile-layout .PageTopAlert {
   margin-top: calc(48px + 15px);
 }
+
+/* 「接著看：標題」：標題太長收成一行。 */
+.PageTopAlertContinue .mantine-Button-label {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
