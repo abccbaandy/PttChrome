@@ -74,10 +74,14 @@ function createPmoreSim({ total, wraps = {}, rows = 24, endShortfall = 0, lineTe
     rows = n;
     pageDisp = rows - 1;  // MFDISP_PAGE
     navPage = rows - 2;   // MFNAV_PAGE
+  };
+  // maxdisps 只在開文時算（mf_attach → mf_determinemaxdisps）：改列數後不會重算。
+  const findEnd = () => {
     endStart = total;
     while (endStart > 1 && layout(endStart - 1).full) --endStart;
   };
   setRows(rows);
+  findEnd();
 
   let top = 1;
   const pct = (p) => (p.full ? 100 : Math.min(99, Math.floor((p.E * 100) / total)));
@@ -105,7 +109,7 @@ function createPmoreSim({ total, wraps = {}, rows = 24, endShortfall = 0, lineTe
     stats.keys.push(keys);
     if (keys === '\x1b[6~') {
       const p = layout(top);
-      if (p.full) { ++stats.silent; return null; }
+      if (p.full || top >= endStart) { ++stats.silent; return null; }
       return moveTo(Math.min(top + Math.max(1, p.E - p.S), endStart));
     }
     if (keys === '\x1b[5~') {
@@ -132,6 +136,7 @@ function createPmoreSim({ total, wraps = {}, rows = 24, endShortfall = 0, lineTe
 
   // 改列數（NAWS）：term.c#term_resize 只 redrawwin＋refresh，把舊畫面照抄進新大小——
   // 變矮時最後幾列（含狀態列）不見，變高時下面是空的；pmore 等下一個鍵才重畫。
+  // 能捲到的最後一頁還是照開文時的列數 ⇒ 變矮之後最後幾行讀不到。
   function resize(n) {
     const old = frameAt(top);
     setRows(n);

@@ -1176,7 +1176,8 @@ TermView.prototype = {
         }
       } else if (
         this.useEasyReadingMode &&
-        this.buf.settledPageState === PAGE_STATE.READING &&
+        // 或好讀送的 `:N` 還沒落地（改列數後狀態列暫時不見，見 EasyReading.planTermResize）。
+        (this.buf.settledPageState === PAGE_STATE.READING || this.buf.easyReadingHealInFlight) &&
         this.buf.pageLines.length
       ) {
         // TRANSIENT dip out of pageState 3 while still inside the article. pageState is

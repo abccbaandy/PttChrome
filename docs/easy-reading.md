@@ -108,6 +108,12 @@
   不處理的話好讀當成離開文章：長頁拆掉，停在沒有狀態列的原生畫面。
 - `App.setTermSize` 在 `buf.resize` 之前問 `EasyReading.planTermResize()`，送完 NAWS 接著送 `:<已讀到的行>⏎`
   ⇒ pmore 重畫、累積照常接下去（落地形狀同缺頁自癒）。反向讀取中則放掉反向，從 head 尾端往下讀完。
+- pmore 能捲到的最後一頁（`maxdisps`）只在開文時照當時的列數算一次 ⇒ **變矮之後最後幾行 PTT 自己也到不了**，
+  `End`、`:N`、PageDown 都停在同一頁，狀態列不到 100%，重開文章才恢復。所以：
+  - 還在讀 ⇒ `App.onWindowResize` 等讀完才改列數（`holdTermResize`，最多 8 秒）。
+  - 已讀完 ⇒ 記住讀完了（`_completeLine`），不再看百分比。
+  - 文章正在開的那一刻變矮（攔不到）⇒ 讀到 PTT 到得了的地方，提示使用者重新整理。不替使用者重開文章。
+- 文章正在開的那一刻改：第一頁照舊大小畫、當下還認不出文章 ⇒ 畫面靜止後 `articleLostStatusRow` 認出來再送 `:1⏎`。
 - 照舊大小畫的回應會被夾進新的列數（變矮時中間幾列不見）：狀態列的行數比畫面放得下的多 ⇒ `statusRowFits` 為假，不累積。
 
 ## render 單軌（兩模式同走 `ScreenController`）

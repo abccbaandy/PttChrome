@@ -3368,6 +3368,9 @@
   "notification_deepLinkHandoffTitle": {
     "message": "已在這個分頁開啟連結"
   },
+  "hint_easyReadingResizedTail": {
+    "message": "視窗大小剛變過，PTT 讀不到最後幾行。重新整理這篇就能看完整。"
+  },
   "hint_easyReadingUseBrowserFind": {
     "message": "好讀模式請按 %s 使用瀏覽器搜尋"
   },

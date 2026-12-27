@@ -9,6 +9,8 @@ afterEach(() => {
 });
 
 // 畫面靜止後把線上的回應都收完；pageState 不是 3 的靜止會拆掉長頁（_onScreenSettled）。
+// 視窗變矮：PTT 的最後一頁還是照開文時的列數算的，最後幾行它自己也到不了 ⇒ 還沒讀完就改大小
+// 時只讀得到那裡，並提示使用者重新整理。平常 App 會等讀完才改（holdTermResize）。
 const finish = (h) => {
   for (let i = 0; i < 400 && h.wire.length; ++i) {
     h.step();
@@ -25,8 +27,17 @@ describe.each([
     h.open();
     return h;
   };
-  const whole = (h) => {
+  const whole = (h, unfinished) => {
     finish(h);
+    if (unfinished && to < from) {
+      const hint = vi.spyOn(h.view, "flashListHint");
+      vi.advanceTimersByTime(3000);
+      const got = h.texts().filter(Boolean);
+      expect(got).toEqual(h.expected().slice(0, h.sim.endStart + to - 2));
+      expect(got.length).toBeLessThan(h.expected().length);
+      expect(hint).toHaveBeenCalledTimes(1);
+      return;
+    }
     expect(h.texts().filter(Boolean)).toEqual(h.expected());
     expect(h.er.easyReadingReachedPageEnd).toBe(true);
     expect(h.er._termBuf.easyReadingHealInFlight).toBe(false);
@@ -53,7 +64,7 @@ describe.each([
     h.step();
     expect(h.wire).toEqual([PGDN]);
     h.resize(to);
-    whole(h);
+    whole(h, true);
   });
 
   test("改大小之前按了 End、往上讀到一半：接著讀完，不漏不重複", () => {
@@ -64,7 +75,7 @@ describe.each([
     h.step();
     h.step();
     h.resize(to);
-    whole(h);
+    whole(h, true);
   });
 
   // Enter 已送出、第一頁還沒到就改了大小 ⇒ 第一頁是照舊大小畫的，之後才輪到 PTT 處理新大小。
@@ -87,7 +98,7 @@ describe.each([
     }
     h.step();
     h.er._onScreenSettled();
-    whole(h);
+    whole(h, true);
   });
 
   test("改大小之後馬上按 End", () => {
@@ -95,8 +106,22 @@ describe.each([
     h.step();
     h.resize(to);
     h.key("End");
-    whole(h);
+    whole(h, true);
   });
+});
+
+test("holdTermResize：還在讀就先等，讀完、離開、鏡像原生都不等", () => {
+  const h = setup({ total: 300, rows: 40 });
+  h.open();
+  expect(h.er.holdTermResize()).toBe(true);
+  h.er._functionMode = true;
+  expect(h.er.holdTermResize()).toBe(false);
+  h.er._functionMode = false;
+  finish(h);
+  expect(h.er.holdTermResize()).toBe(false);
+  h.er.easyReadingReachedPageEnd = false;
+  h.buf.pageState = 2;
+  expect(h.er.holdTermResize()).toBe(false);
 });
 
 test("prompt 開著、不在文章裡：不送鍵", () => {

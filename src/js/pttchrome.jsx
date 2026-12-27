@@ -1791,12 +1791,19 @@ App.prototype.onWindowResize = function(opts) {
   if (this.resizer && opts && opts.immediate) {
     this.resizer();
   } else if (this.resizer) {
-    this.resizeTimeout = setTimeout(() => {
+    const start = Date.now();
+    const apply = () => {
+      // 好讀還在讀這篇 ⇒ 讀完再改（最多等 8 秒），理由見 EasyReading.planTermResize。
+      if (this.easyReading && this.easyReading.holdTermResize() && Date.now() - start < 8000) {
+        this.resizeTimeout = setTimeout(apply, 200);
+        return;
+      }
       this.resizeTimeout = null;
       if (this.resizer) {
         this.resizer();
       }
-    }, 500);
+    };
+    this.resizeTimeout = setTimeout(apply, 500);
   } else {
     this.view.fontResize();
   }

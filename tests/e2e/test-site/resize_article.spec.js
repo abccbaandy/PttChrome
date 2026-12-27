@@ -82,33 +82,38 @@ test("讀文章時改視窗高度：讀完、讀到一半、正在開，都還�
     await backToList();
   });
 
+  // 還在讀就改 ⇒ 先讀完才真的改列數（PTT 變矮後到不了最後幾行）。
+  await test.step("讀到一半變矮", async () => {
+    await toArticle();
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => window.__app.buf.pageLines.length > 0);
+    await resize(SHORT);
+    expect(await readWhole(page)).toEqual(whole);
+    await backToList();
+  });
+
   // 伺服器回的資料先扣住，改完大小才放行 ⇒ 第一頁一定是照舊大小畫的。
-  for (const [name, height] of [
-    ["變矮", SHORT],
-    ["變高", TALL],
-  ]) {
-    await test.step(`正在開的時候${name}`, async () => {
-      await toArticle();
-      await page.evaluate(() => {
-        const app = window.__app;
-        const held = [];
-        const own = Object.getOwnPropertyDescriptor(app, "onData");
-        const real = app.onData;
-        app.onData = (d) => held.push(d);
-        window.__release = () => {
-          if (own) Object.defineProperty(app, "onData", own);
-          else delete app.onData;
-          held.forEach((d) => real.call(app, d));
-          return held.length;
-        };
-      });
-      await page.keyboard.press("Enter");
-      await resize(height);
-      expect(await page.evaluate(() => window.__release())).toBeGreaterThan(0);
-      expect(await readWhole(page)).toEqual(whole);
-      await backToList();
+  await test.step("正在開的時候變高", async () => {
+    await toArticle();
+    await page.evaluate(() => {
+      const app = window.__app;
+      const held = [];
+      const own = Object.getOwnPropertyDescriptor(app, "onData");
+      const real = app.onData;
+      app.onData = (d) => held.push(d);
+      window.__release = () => {
+        if (own) Object.defineProperty(app, "onData", own);
+        else delete app.onData;
+        held.forEach((d) => real.call(app, d));
+        return held.length;
+      };
     });
-  }
+    await page.keyboard.press("Enter");
+    await resize(TALL);
+    expect(await page.evaluate(() => window.__release())).toBeGreaterThan(0);
+    expect(await readWhole(page)).toEqual(whole);
+    await backToList();
+  });
 
   await test.step("改完馬上按 End", async () => {
     await toArticle();

@@ -712,7 +712,7 @@ EasyReading.prototype._computeRowState = function() {
   const lastRowNum = this._termBuf.rows - 1;
   const lastRowText = this._termBuf.getRowText(lastRowNum, 0, this._termBuf.cols);
   const lastRowFirstCh = this._termBuf.lines[lastRowNum][0];
-  const status = parseStatusRow(lastRowText);
+  const status = this._currentPageStatus();
   const rowState = nextEasyReadingRowState({
     // P3: progress==100 ⟺ mf_viewedAll(). Authoritative "already at the bottom" signal;
     // the footer colour below stays only as a fallback (see nextEasyReadingRowState).
@@ -784,7 +784,11 @@ EasyReading.prototype._currentPageSignature = function() {
 EasyReading.prototype._currentPageStatus = function() {
   const lastRowText = this._termBuf.getRowText(this._termBuf.rows - 1, 0, this._termBuf.cols);
   const status = parseStatusRow(lastRowText);
-  return statusRowFits(status, this._termBuf.rows) ? status : null;
+  if (!statusRowFits(status, this._termBuf.rows)) return null;
+  // 讀完之後視窗變矮：PTT 的指標到不了最後幾行，百分比不會再是 100（見 planTermResize）。
+  if (status && this._completeLine && status.rowIndexEnd <= this._completeLine)
+    status.pagePercent = 100;
+  return status;
 };
 
 // Identity of the post currently on screen, from its header rows (作者 / 標題 / 時間).
@@ -824,6 +828,7 @@ EasyReading.prototype._resetPagingState = function() {
   this._inFlightKeys = null;
   this._inFlightSentAt = null;
   this._pagingArticleId = null;
+  this._completeLine = null;
   // 待補送的鍵是「這一篇」的：跨文章帶過去就是在新文章上憑空多送一次 PageDown
   // （P4 重複送鍵）。與 _pendingScrollRestore / _pendingEnableOnArticle 同規。
   this._deferredPageDownKeys = null;
@@ -997,6 +1002,10 @@ EasyReading.prototype._maybeSendPageDown = function(keys, recovery) {
     // Bounded escape for a seek PTT never answered: without this the heal gate would
     // stay up forever and the settle teardown could never run again.
     this._termBuf.easyReadingHealInFlight = false;
+    // 文章正在開的那一刻變矮（holdTermResize 攔不到）⇒ 停在這裡是 PTT 到不了，不是掉了鍵。
+    if (d.action === 'giveup' && Date.now() - (this._termResizeAt || 0) < TERM_RESIZE_WATCH_MS &&
+        this._view.flashListHint)
+      this._view.flashListHint(String(i18n('hint_easyReadingResizedTail') || ''), 5000);
   }
   return d.action;
 };
@@ -1421,14 +1430,25 @@ function recoverTermResize(er) {
 // （term.c#term_resize 的 redrawwin＋refresh），pmore 要等下一個鍵才照新大小重畫 ⇒ 最後一列
 // 不再是狀態列，好讀會當成「離開文章」拆掉長頁、停在原生畫面。這裡跟在改大小後面送一次
 // `:N` 回到已讀到的地方，pmore 就會重畫，累積照常接下去（落地形狀同 _healAtLine）。
+// pmore 能捲到的最後一頁（maxdisps）只在開文時照當時的列數算一次 ⇒ 視窗變矮之後，最後幾行
+// **PTT 自己也到不了**，要重開文章才行。所以還在讀的文章先讀完再改（holdTermResize）；已經讀完的
+// 記住讀完了（_completeLine），不再看百分比。
 // 要在 buf.resize **之前**問：改完列數就認不出文章了。回傳改完之後要做的事，沒事回 null。
+EasyReading.prototype.holdTermResize = function() {
+  const buf = this._termBuf;
+  return !!(this._enabled && !this._functionMode && !this.easyReadingReachedPageEnd &&
+    !isEasyReadingLive(this) && buf.pageState === PAGE_STATE.READING && (buf.pageLines || []).length);
+};
+
 EasyReading.prototype.planTermResize = function() {
   const line = this._view ? this._view._accEndRow : null;
   if (!this._enabled || this._functionMode || isEasyReadingLive(this) || this._wireBusy() ||
       this._termBuf.pageState !== PAGE_STATE.READING || !(line >= 1) ||
       !(this._termBuf.pageLines || []).length)
     return null;
+  const complete = this._completeLine || (this.easyReadingReachedPageEnd && !this._reverse ? line : null);
   return () => {
+    this._completeLine = complete;
     this._core.debugRecorder?.log('easyReading.termResize', {
       rows: this._termBuf.rows, accEndRow: line, reverse: !!this._reverse
     });
@@ -1461,6 +1481,16 @@ EasyReading.prototype._realignAfterSeek = function() {
     return;
   // 已有 seek 在途（heal 或上一次 realign）：它落地後指標自然回到 _accEndRow。
   if (this._termBuf.easyReadingHealInFlight) {
+    seek.realigned = true;
+    // 改列數後的重畫不是使用者跳頁，離開 prompt 時不可以捲過去。
+    if (this._completeLine) {
+      seek.scrolled = true;
+      this._maybeSendPageDown(null, false);   // 已經讀完 ⇒ 'done'，當場收掉這筆交易
+    }
+    return;
+  }
+  // 視窗變矮過 ⇒ 指標回不到 _accEndRow（送了只會一直落在同一頁）。整篇都讀完了，不用拉。
+  if (this._completeLine) {
     seek.realigned = true;
     return;
   }
