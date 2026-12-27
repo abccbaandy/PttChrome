@@ -2378,7 +2378,8 @@ App.prototype._applyMobileGeometry = function(surface) {
     fontPx: this.mobileFontPx
   });
   if (!(g.chh > 0)) return false;
-  this.setTermSize(g.cols, g.rows);
+  // 改視窗大小還在等（onWindowResize）⇒ 這裡先不動列數：開文章換版面也走這條，跟著改就搶在好讀讀完之前。
+  this.setTermSize(g.cols, this.resizeTimeout ? this.buf.rows : g.rows);
   view.setMobileSurface(s);
   view.reflowWidth = g.mainWidth;
   view.fixedResize(g.chh);
