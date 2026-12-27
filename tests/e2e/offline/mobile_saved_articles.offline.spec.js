@@ -29,6 +29,8 @@ test.describe('手機：存到本機', () => {
     expect(await takeCapture(page)).toBe('');
 
     // 之後沒網路時開站（同一個瀏覽器、從頭連不上）：斷線提示 → 清單 → 讀那一篇，一層一層退回來。
+    // 看過的也記下來了：清單只列一次，用唯讀頁打開跟存的那份同樣的字、同樣幾張推文卡片。
+    await expect.poll(() => page.evaluate(() => window.__app.readArticles.count()), { timeout: 15000 }).toBe(1);
     const off = await page.context().newPage();
     await installReplay(off, { neverOpen: true });
     await installOfflineNetwork(off);
@@ -40,6 +42,25 @@ test.describe('手機：存到本機', () => {
     await row.tap();
     const first = off.frameLocator('[data-saved-reader] iframe').locator('#mainContainer [data-type="bbsline"]').first();
     await expect(first).toContainText('作者');
+    const shown = async (q) => {
+      const p = await page.context().newPage();
+      await p.goto(`/?${q}=` + encodeURIComponent('stock/1g8znzQ3'));
+      await p.locator('#mainContainer .commentCard').first().waitFor({ state: 'attached' });
+      const got = await p.evaluate(() => {
+        const { buf, view } = window.__app;
+        return {
+          texts: view._staticRows.map((_, r, all) => buf.getRowText(r, 0, buf.cols, all).trimEnd()),
+          cards: document.querySelectorAll('#mainContainer .commentCard').length,
+          links: document.querySelectorAll('#mainContainer a[href]').length,
+          conn: view.conn === undefined,
+        };
+      });
+      await p.close();
+      return got;
+    };
+    const [saved, read] = [await shown('saved'), await shown('read')];
+    expect(saved.cards).toBeGreaterThan(0);
+    expect(read).toEqual(saved);
     await off.waitForFunction(() => !!(window.history.state && window.history.state.pttchromeBackGuard));
     await off.goBack();
     await expect(off.locator('[data-saved-reader]')).toHaveCount(0);

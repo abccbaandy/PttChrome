@@ -51,6 +51,21 @@ test("這次只讀到一半 ⇒ 內文留上次那份，時間更新；沒有標
   expect(await aids(s, ["推文"])).toEqual(["1a"]);
 });
 
+test("全部的摘要：新讀的在前、不含內文；整筆拿得到、沒有就 null", async () => {
+  const s = make();
+  await s.put(rec("1a", 1));
+  await s.put(rec("1b", 2));
+  expect(await s.list()).toEqual([
+    { key: "test/1b", board: "Test", aid: "1b", title: "標題1b", at: 2 },
+    { key: "test/1a", board: "Test", aid: "1a", title: "標題1a", at: 1 },
+  ]);
+  expect((await s.get("test/1a")).text).toBe("內文 1a");
+  expect(await s.get("test/9z")).toBeNull();
+  const none = make({ indexedDB: null });
+  expect(await none.list()).toEqual([]);
+  expect(await none.get("test/1a")).toBeNull();
+});
+
 test("IndexedDB 不能用 ⇒ 不丟例外，記不進去、搜不到", async () => {
   const broken = { open: () => { throw new DOMException("denied", "SecurityError"); } };
   for (const indexedDB of [null, broken]) {

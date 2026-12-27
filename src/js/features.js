@@ -93,7 +93,7 @@ export const READING_FEATURES = Object.freeze([
   { name: 'savedArticles', pref: 'enableSavedArticles', create: (app) => construct(SavedArticles, app), settle: false },
   // 搜尋讀過的文章：好讀看過的文字自動記在 IndexedDB，指令面板打字找得到。
   { name: 'readArticles', pref: 'enableReadArticleSearch', create: (app) => construct(ReadArticles, app) },
-  // 離線文章清單頁：由斷線提示呼叫，沒有 settle。
+  // 離線文章清單頁：由斷線提示呼叫，沒有 settle。看過的文章另外看 enableReadArticleSearch（自己判斷）。
   { name: 'offlineArticles', pref: 'enableSavedArticles', create: (app) => construct(OfflineArticles, app), settle: false },
   // 寬螢幕雙欄閱讀（讀文章時左邊空白列出剛才的文章列表）。
   { name: 'splitReader', pref: 'enableSplitReading', create: (app) => construct(SplitReader, app) },

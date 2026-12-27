@@ -1413,7 +1413,13 @@ export const en_US = {
     "message": "Read offline articles"
   },
   "offline_search": {
-    "message": "Find by title, board or author"
+    "message": "Find by title, board or text"
+  },
+  "offline_saved": {
+    "message": "Saved"
+  },
+  "offline_read": {
+    "message": "Read before"
   },
   "offline_noMatch": {
     "message": "No offline article matches"

@@ -133,6 +133,38 @@ export class ReadArticlesStore {
     }
   }
 
+  // 全部的摘要（不含內文），新讀的在前。
+  async list() {
+    try {
+      const db = await this._open();
+      const index = db.transaction('articles', 'readonly').objectStore('articles').index('at');
+      return await new Promise((resolve, reject) => {
+        const out = [];
+        const r = index.openCursor(null, 'prev');
+        r.onerror = () => reject(r.error);
+        r.onsuccess = () => {
+          const cur = r.result;
+          if (!cur) return resolve(out);
+          const { key, board, aid, title, at } = cur.value;
+          out.push({ key, board, aid, title, at });
+          cur.continue();
+        };
+      });
+    } catch (_e) {
+      return [];
+    }
+  }
+
+  // 整筆紀錄；沒有、讀不到 ⇒ null。
+  async get(key) {
+    try {
+      const db = await this._open();
+      return (await req2promise(db.transaction('articles', 'readonly').objectStore('articles').get(key))) || null;
+    } catch (_e) {
+      return null;
+    }
+  }
+
   async count() {
     try {
       const db = await this._open();
