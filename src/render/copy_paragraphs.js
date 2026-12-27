@@ -4,6 +4,10 @@
 // 同一段（article_paragraphs.js，同手機畫面那一套）才把中間的換行拿掉；對不上就原樣。
 // 手機好讀文章的段落已經在畫面上接好（選取文字裡本來就沒有換行）⇒ 在這裡自然對不上，不會動到。
 import { applyParagraphs, scanRows } from "../js/article_paragraphs";
+import {
+  applyCommentParagraphs,
+  commentParagraphSpans,
+} from "../js/comment_paragraphs";
 import { rowToText } from "../js/comment_parse";
 import { runIsolated } from "../js/event";
 import { readEffectivePrefs } from "../js/pref_storage";
@@ -29,6 +33,7 @@ function markedRows({ lines, annotations, enhance }, texts) {
   );
   const out = Array.from(lines, (_, r) => annotations[r]);
   applyParagraphs(out, lines, facts.slice(pad), 0, new WeakMap());
+  applyCommentParagraphs(out, lines, 0, new WeakMap());
   return out;
 }
 
@@ -42,9 +47,28 @@ function rowOf(node, root) {
 
 const clean = (s) => s.replace(/\u00a0/g, " ").trimEnd();
 
+// 長留言的幾列接成一行：續行前面的縮排或帳號拿掉，第一列的時間與樓號移到最後。
+// got＝那一列選到的字（只有頭尾兩列可能是一部分）。
+function joinComment(rows) {
+  let out = "";
+  let tail = "";
+  rows.forEach(({ line, text, got, span, first }, j) => {
+    const full = clean(text);
+    // 頭一列選的是列尾那一截、最後一列是列首那一截；整列都選到時兩者一樣。
+    const from = j ? 0 : full.length - got.length;
+    const to = from + got.length;
+    const end = rowToText(line.slice(0, span.end)).trimEnd().length;
+    const start = rowToText(line.slice(0, span.start)).length;
+    out += text.slice(Math.max(from, start), Math.min(to, end));
+    if (span.space && j < rows.length - 1) out += " ";
+    if (first) tail = full.slice(Math.max(from, end));
+  });
+  return (out + tail).trimEnd();
+}
+
 /**
  * 選取文字裡同一段的列接起來（純函式）。start／end＝選取頭尾所在的列，null＝不在某一列裡。
- * marked＝逐列標註（段落第一列 `paragraph`＝每一列留幾格，其餘列 `mergedIntoParagraph`）。
+ * marked＝逐列標註（段落第一列 `paragraph`＝每一列留幾格，長留言是 `commentParagraph`＝幾列；其餘列 `mergedIntoParagraph`）。
  */
 export function joinSelectedLines(text, { lines, texts, marked, start, end }) {
   const src = text.split("\n");
@@ -77,9 +101,13 @@ export function joinSelectedLines(text, { lines, texts, marked, start, end }) {
   };
   const to = Math.min(end == null ? lines.length - 1 : end, lines.length - 1);
   for (let head = 0; head <= to; ++head) {
-    const keeps = marked[head] && marked[head].paragraph;
-    if (!keeps) continue;
-    const stop = Math.min(head + keeps.length - 1, to);
+    const a = marked[head];
+    const keeps = a && a.paragraph;
+    const spans =
+      a && a.commentParagraph && commentParagraphSpans(marked, head);
+    if (!keeps && !spans) continue;
+    const count = (keeps || spans).length;
+    const stop = Math.min(head + count - 1, to);
     let r = Math.max(head, start || 0);
     while (r < stop) {
       const i = find(r);
@@ -91,6 +119,22 @@ export function joinSelectedLines(text, { lines, texts, marked, start, end }) {
       while (r + k <= stop && i + k <= last && matches(r + k, i + k)) ++k;
       if (k > 1) {
         while (done < i) out.push(src[done++]);
+        if (spans) {
+          out.push(
+            joinComment(
+              Array.from({ length: k }, (_, j) => ({
+                line: lines[r + j],
+                text: texts[r + j],
+                got: got[i + j],
+                span: spans[r + j - head],
+                first: r + j === head,
+              })),
+            ),
+          );
+          done = i + k;
+          r += k;
+          continue;
+        }
         let joined = "";
         for (let j = 0; j < k - 1; ++j) {
           const row = r + j;
@@ -106,7 +150,7 @@ export function joinSelectedLines(text, { lines, texts, marked, start, end }) {
       }
       r += k;
     }
-    head += keeps.length - 1;
+    head += count - 1;
   }
   if (!done) return text;
   while (done <= last) out.push(src[done++]);

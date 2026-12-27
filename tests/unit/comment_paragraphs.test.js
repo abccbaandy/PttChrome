@@ -2,6 +2,10 @@
 // 切行照 pttbbs 重寫一份（helpers/modern_comment_rows.js#wrapLine），案例對 common/sys/testdata/wrap_rows.txt；拿測試站的留言當樣本，切開再接回來要等於原文。
 import { applyCommentParagraphs, commentRowsJoin } from '../../src/js/comment_paragraphs';
 import { computeAnnotations } from '../../src/js/screen_annotations';
+import { commentParagraphSpans } from '../../src/js/comment_paragraphs';
+import { rowToText } from '../../src/js/comment_parse';
+import { lineCharForRow, lineIndexForRow, pageTextLines } from '../../src/js/select_text_page';
+import { joinSelectedLines } from '../../src/render/copy_paragraphs';
 import { row, seg } from './helpers/screen_fixtures';
 import { headRow, moreRow, pad80, cellWidth, wrapLine, THEME_NAMES } from './helpers/modern_comment_rows';
 import SEED from '../../tools/ptt-test-site/comments.json';
@@ -121,6 +125,66 @@ describe.each(THEME_NAMES)('主題 %s', (th) => {
     let r = compute(lines.slice(0, 4), enhance());
     for (let k = 5; k <= lines.length; ++k) r = compute(lines.slice(0, k), enhance(), r.cache);
     expect(marks(r.annotations)).toEqual(marks(full));
+  });
+
+  // ---- 當文字用：選取文字頁、複製 ----
+  const head = full.findIndex((a) => a && a.commentParagraph); // 第一則長留言
+  const second = full.findIndex((a, i) => i > head && a && a.commentParagraph); // 第二則，前面有短行與空行
+  const before = headRow(th, 'GoodUser', '', T, 2).split('GoodUser')[0] + 'GoodUser';
+  test('選取文字頁：一段一行，帳號在最前、樓號在最後，中間只有內容', () => {
+    const got = pageTextLines(
+      lines.length,
+      (r, c0, c1) => rowToText(lines[r].slice(c0 || 0, c1)),
+      null,
+      null,
+      (r) => (full[r] && full[r].commentParagraph ? commentParagraphSpans(full, r) : null),
+    );
+    expect(got).toHaveLength(lines.length - full.filter((a) => a && a.mergedIntoParagraph).length);
+    const line = got.find((l) => l.row === head);
+    expect(line.text.startsWith(before)).toBe(true);
+    expect(line.text).toMatch(/結束\s+#2$/);
+    expect(line.text).toContain(LONG);
+    // 自己換行之後的那一段：第一列前面照畫面（同沒接的列），沒有樓號可放。
+    expect(got.find((l) => l.row === second).text).toBe(rowToText(lines[second].slice(0, full[second].contentCol)) + LONG);
+    // 長按第三列：捲到那一列的第一個字。
+    const at = got[lineIndexForRow(got, head + 2)];
+    expect(at).toBe(line);
+    expect(line.text.slice(lineCharForRow(line, head + 2)).startsWith(wrapComment(LONG)[2].text)).toBe(true);
+  });
+
+  const texts = lines.map((l) => rowToText(l));
+  // 電腦版：畫面不接，標註是複製當下才算的。
+  const marked = compute(lines, enhance({ commentCards: false })).annotations.slice();
+  applyCommentParagraphs(marked, lines, 0, new WeakMap());
+  const copy = (from, to, a = 0, b = 80) => {
+    const rows = texts.slice(from, to + 1);
+    const end = rows.length - 1;
+    rows[end] = rows[end].slice(0, b);
+    rows[0] = rows[0].slice(a);
+    return joinSelectedLines(rows.join('\n'), { lines, texts, marked, start: from, end: to });
+  };
+  test('複製整則：一段一行，自己換的行、空行照舊，樓號不夾在句子中間', () => {
+    const got = copy(head, second + n).split('\n').map((s) => s.trimEnd());
+    expect(got).toHaveLength(1 + 2 + 1 + 1);
+    expect(got[0]).toContain(LONG);
+    expect(got[0]).toMatch(/#2$/);
+    expect(got[1]).toContain('短行');
+    expect(got[3].endsWith(LONG)).toBe(true);
+  });
+  test('從第一列中間選到第二列中間：頭尾照選的', () => {
+    const a = texts[head].indexOf('留言寫得');
+    const b = texts[head + 1].indexOf(wrapComment(LONG)[1].text) + 5;
+    const got = copy(head, head + 1, a, b);
+    const want = LONG.slice(LONG.indexOf('留言寫得'), wrapComment(LONG)[0].text.length + 5);
+    expect(got.startsWith(want)).toBe(true);
+    expect(got.slice(want.length).trim()).toBe('#2');
+    // 從續行中間開始：沒有樓號。
+    expect(copy(head + 1, head + 2, b - 5, 80)).toBe(wrapComment(LONG).slice(1, 3).map((r) => r.text).join(''));
+  });
+  test('只選到下一列前面的縮排或帳號 ⇒ 不會多出那幾個字', () => {
+    const col = full[head + 1].contentCol;
+    const got = copy(head, head + 1, 0, rowToText(lines[head + 1].slice(0, col)).length);
+    expect(got.replace(/\s+#2\s*$/, '').endsWith(wrapComment(LONG)[0].text)).toBe(true);
   });
   test('黑名單整則藏、只看別人時整則藏；開關關掉、反向讀取接合前不接', () => {
     const none = (e) => expect(compute(lines, e).annotations.some((a) => a && a.commentParagraph)).toBe(false);

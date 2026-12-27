@@ -78,6 +78,17 @@ export function applyCommentParagraphs(result, lines, from, cache) {
   }
 }
 
+/**
+ * 接成一段的留言，每一列在畫面上的哪幾格是這一段的字：第一列從行首（帳號）到內容結尾，其餘只有內容。
+ * 第一列 end 之後是時間與樓號，要整段當文字用的人（選取文字頁、複製）放到段尾。row＝標了 `commentParagraph` 的那一列。
+ * @returns {{ start: number, end: number, space: boolean }[]} space ＝後面要補一格空白
+ */
+export function commentParagraphSpans(annotations, row) {
+  return annotations
+    .slice(row, row + annotations[row].commentParagraph)
+    .map((a, i) => ({ start: i ? a.contentCol : 0, end: a.contentEnd, space: !!a.joinSpace }));
+}
+
 /** 之後往後接新列時最早可能改變的列：最後一列是留言 ⇒ 它可能再接下去（退到段首由 paragraphFrontier 做）。 */
 export function commentParagraphFrontier(result, frontier) {
   const last = result[result.length - 1];

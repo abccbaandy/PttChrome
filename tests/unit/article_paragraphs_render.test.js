@@ -224,6 +224,26 @@ describe("留言", () => {
     );
   });
 
+  test("找字、直接在畫面上選：跨過接合處也連著", () => {
+    const m = mountC(screen("aligned", SEED.comments));
+    const want = SEED.comments[LONG - 1].text;
+    const cut = wrapRows(want)[0].length;
+    const across = want.slice(cut - 4, cut + 4);
+    const hits = scanMatches(m.container, across);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0].range.toString()).toBe(across);
+    expect(hits[0].rowEl.closest("[data-pusher-floor]").getAttribute("data-pusher-floor")).toBe(String(LONG));
+    const texts = cell(m, LONG).closest(".commentParagraph").querySelectorAll(".commentCardText");
+    const range = document.createRange();
+    range.setStartBefore(texts[0]);
+    range.setEndAfter(texts[texts.length - 1]);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    expect(sel.toString().replace(/\u00a0/g, " ").trimEnd()).toBe(want.split("\n")[0]);
+    sel.removeAllRanges();
+  });
+
   test("一頁一頁進來：斷在留言中間再接下去，已經看得到的字不動", () => {
     const lines = screen("simple", SEED.comments.slice(0, LONG));
     const from = lines.length - wrapRows(SEED.comments[LONG - 1].text).length;

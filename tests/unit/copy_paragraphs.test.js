@@ -11,6 +11,7 @@ import { readSelectionText } from "../../src/render/screen_chunk";
 import { systemCopyText } from "../../src/render/quote_fold";
 import { joinSelectedLines } from "../../src/render/copy_paragraphs";
 import { setListenerErrorPolicy } from "../../src/js/event";
+import { headRow, moreRow, wrapRows } from "./helpers/modern_comment_rows";
 
 const PREF_KEY = "pttchrome.pref.v1";
 const easy = SCENARIOS.find((s) => s.name === "article_easy_reading");
@@ -123,6 +124,24 @@ test("只選一列、只跨過段落之間的換行 ⇒ 不改；系統複製照
   expect(systemCopyText(sel, m.container, false)).toBeNull();
   // 推文不接。
   sel = select(m, 13, 0, 14, 3);
+  expect(readSelectionText()).toBe(sel.toString());
+});
+
+test("電腦版的長留言：接成一行，時間與樓號移到最後；兩條複製的路一樣", () => {
+  const T = "12/24 10:00";
+  const text = "這一則留言寫得比較長，" + "所以伺服器會把它切成好幾列，".repeat(8) + "結束";
+  const rows = wrapRows(text).map((t, k) => (k ? moreRow("aligned", "gooduser", t) : headRow("aligned", "gooduser", t, T, 1)));
+  const lines = [...LINES.slice(0, 13), ...rows.map((t) => L(t)), L(headRow("aligned", "amy", "短", T, 2))];
+  const m = mount(lines);
+  const sel = select(m, 13, 0, 13 + rows.length, 20);
+  expect(m.container.querySelector(".commentParagraph")).toBeNull();
+  const got = own();
+  expect(got).toHaveLength(2);
+  expect(got[0].startsWith("gooduser    : " + text)).toBe(true);
+  expect(got[0].slice(14 + text.length).trim()).toMatch(/#1$/);
+  expect(got[1]).toMatch(/^amy +: 短/);
+  expect(tidy(systemCopyText(sel, m.container, false))).toEqual(got);
+  setPref({ copyJoinParagraphs: false });
   expect(readSelectionText()).toBe(sel.toString());
 });
 

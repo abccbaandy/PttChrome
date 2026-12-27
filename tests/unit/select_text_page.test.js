@@ -88,7 +88,7 @@ describe("pageTextLines：畫面列 → 文字", () => {
 
 describe("畫面上接成一段的列併成一行", () => {
   const text = ["檔頭", "上半段", "ends here", "中段接續", "短句", "藏起來"];
-  const rowText = (r, cols) => (text[r] + " ".repeat(20)).slice(0, cols);
+  const rowText = (r, c0, c1) => (text[r] + " ".repeat(20)).slice(c0, c1);
   const keeps = { 1: [3, 10, 0] };
   const lines = pageTextLines(6, rowText, (r) => r === 5, (r) => keeps[r]);
   test("照標註留幾格接起來，別的列照舊", () => {
