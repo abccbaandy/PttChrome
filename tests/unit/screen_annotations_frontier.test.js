@@ -165,6 +165,7 @@ const enhanceFor = (o) => ({
   enableXMention: true,
   mergeSameAuthorComments: o.merge,
   commentCards: o.cards,
+  modernCommentCards: o.cards,
   pageState: 3,
   easyReading: true,
   dropHidden: true,

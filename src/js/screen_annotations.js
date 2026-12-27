@@ -48,6 +48,7 @@ import { applyAiFix, applyAiLink, domainKey, fixKey } from "./url_ai_logic";
 import {
   groupSameAuthorRuns,
   buildMergedCommentChars,
+  applyModernSameAuthor,
 } from "./comment_merge";
 import { parseFunctionKeys } from "./footer_keys";
 import { isBoardBulletMark, isBoardUnreadMark } from "./board_list_parse";
@@ -1103,6 +1104,16 @@ export function computeAnnotations(
     // 反向讀取接合中不收（提案：一律整段展開；接合完 J 消失 ⇒ 快取鍵變 ⇒ 全量重算時才收）。
     if (easyReading && enhance.quoteCollapse && J == null)
       applyQuoteCollapse(result, enhance.quoteExpanded, texts, lines);
+    // 新格式留言：同一個人連續幾則合成一塊（手機卡片，js/comment_merge.js#applyModernSameAuthor）。要在段落之前：
+    // 段落會把標頭列換成新物件。推文篩選中不合併（同上面舊格式那段）。
+    let sameAuthor = null;
+    if (easyReading && mergeSameAuthorComments && !commentFilter && enhance.commentCards && enhance.modernCommentCards) {
+      runIsolated("modernSameAuthor", () => {
+        const cache = (reuse && reuse.sameAuthor) || new WeakMap();
+        applyModernSameAuthor(result, texts, fastFrom, { breakAt: J, eachTime: mergedCommentEachTime !== false, cache });
+        sameAuthor = cache;
+      });
+    }
     // 被切成好幾列的段落接回一段（手機，js/article_paragraphs.js）。放在最後：前面各步標過的列
     // （推文、藏起來的、圖文並排、收起的引言）都不參加。反向讀取接合中不接（同長引言收起：接合完 J 消失 ⇒
     // 全量重算時才接）。出錯 ⇒ 這一幀照原樣一列一列畫。
@@ -1194,6 +1205,7 @@ export function computeAnnotations(
         runByFirstBase,
         wrapCache,
         paragraphs,
+        sameAuthor,
       },
     };
   } else if (pageState === PAGE_LIST || inListContext) {

@@ -435,17 +435,36 @@ export function buildModernCommentCard(o) {
         : null,
     ],
   );
+  // 跟上一則同一個人（comment_merge.applyModernSameAuthor）：不再畫標頭那一行。
+  const follow = o.follow !== undefined && r.contentStart != null;
   let slots = [];
-  const kids = [head];
+  const kids = follow ? [] : [head];
   if (r.contentStart != null) {
     const end =
       trimmedEnd(chars, r.contentStart, r.contentEnd) + (o.joinSpace ? 1 : 0);
     const builder = contentBuilder(o, chars, r.contentStart, end);
+    const text = builder.build();
+    if (follow) {
+      // 樓號與時間靠右浮動在第一行（同舊格式合併塊的每則時間，字畫在 ::before ⇒ 複製、選取不夾到）。
+      const line = text.querySelector('[data-type="bbsline"]') || text;
+      const label = [
+        r.edited ? i18n("commentCard_edited") : "",
+        "#" + r.seq,
+        o.follow,
+      ];
+      line.insertBefore(
+        el("span", {
+          class: "commentCardLineTime commentCardFollowMark",
+          "data-time": label.filter(Boolean).join(" "),
+        }),
+        line.firstChild,
+      );
+    }
     kids.push(
       el(
         "span",
         { class: cx("commentCardText", { commentCardDeleted: r.deleted }) },
-        builder.build(),
+        text,
       ),
     );
     slots = builder.slots;
@@ -459,6 +478,7 @@ export function buildModernCommentCard(o) {
         "data-pusher": o.pusher,
         "data-pusher-floor": o.pusherFloor,
         class: cx("commentCard", "modernCommentCard", {
+          commentCardFollow: follow,
           pusherHighlight: o.pusherHighlight,
           mentionsSelf: o.mentionsSelf,
           newCommentsStart: o.newCommentsStart,

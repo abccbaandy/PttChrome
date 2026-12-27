@@ -71,6 +71,14 @@ End 往回讀接合的那一幀才一次接好：讀者停在文末時由 `botto
 `requestAnimationFrame` 裡會量到離底幾百 px，那是貼底（ResizeObserver）之前、沒有畫出來的值，要用
 `helpers/layout.js#installPaintedFrameProbe` 量。
 
+### 同一個人連續幾則
+
+pref `mergeSameAuthorComments`（跟舊格式同一顆）。`comment_merge.applyModernSameAuthor` 在標頭列標 `modernFollow`，卡片不再畫帳號那一行、
+也沒有分隔線，改在內容第一行右邊寫「#樓號 時:分」（隔天寫日期；`mergedCommentEachTime` 關掉就只有樓號）。
+每則仍是自己的列（`data-pusher-floor` 照舊），所以複製、回覆樓號、跳樓都以一則為單位；長按樓號那一塊等於長按標頭。
+藏起來的黑名單當作不存在；推文篩選中不合併；「新推文」分隔線那一則照樣寫帳號。只有手機卡片，電腦版畫面照 PTT。
+經典醒目的原 PO 留言有好幾行時，第二行起認不出是留言 ⇒ 跟他的下一則不算連續。
+
 ## 選取文字頁
 
 `select_text_page.pageTextLines` 照上一幀的標註把一段併成一行（`row`＝第一列、`starts`＝每一列從第幾個字開始），

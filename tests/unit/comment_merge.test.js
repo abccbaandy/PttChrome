@@ -11,6 +11,7 @@ import {
   groupSameAuthorRuns,
   commentContentCells,
   buildMergedCommentChars,
+  applyModernSameAuthor,
 } from "../../src/js/comment_merge";
 import { parseComment } from "../../src/js/comment_parse";
 
@@ -404,5 +405,81 @@ describe("真實素材（stock-end golden）", () => {
     const rz = runs.find((r) => r.userid === "rz2x");
     expect(rz).toBeDefined();
     expect(rz.rows.length).toBe(7);
+  });
+});
+
+// 新留言系統：不重組，只在標頭列標「跟上一則同一個人」與要寫的時間（畫面在 article_paragraphs_render.test.js）。
+describe("applyModernSameAuthor", () => {
+  const head = (userid, no, time = "", more = {}) => ({
+    ann: { modern: true, userid, contentCol: 5, seq: no, ...more },
+    text: `${userid}: hi  ${time ? time + " " : ""}#${no}`,
+  });
+  const cont = (more = {}) => ({ ann: { modernBody: true, ...more }, text: "→ more" });
+  const text = { ann: undefined, text: "內文" };
+  const run = (rows, opts = {}) => {
+    const result = rows.map((r) => r.ann);
+    applyModernSameAuthor(result, rows.map((r) => r.text), opts.from || 0, {
+      breakAt: opts.breakAt ?? null,
+      eachTime: opts.eachTime ?? true,
+      cache: opts.cache || new WeakMap(),
+    });
+    return result;
+  };
+  const marks = (rows, opts) => run(rows, opts).map((a) => (a && a.modernFollow !== undefined ? a.modernFollow : null));
+
+  test("同一個人的第二則起才標；同一天只寫時:分，隔天寫日期；換人就重來", () => {
+    expect(
+      marks([
+        head("a", 1, "12/24 23:50"),
+        cont(),
+        head("a", 2, "12/24 23:55"),
+        head("a", 3, "12/25/2026 00:05"),
+        head("b", 4, "12/25 00:06"),
+        head("a", 5, "12/25 00:07"),
+      ]),
+    ).toEqual([null, null, "23:55", "12/25 00:05", null, null]);
+  });
+
+  test("放不下時間的那一則只寫樓號，下一則照這一串最後認得的日期比", () => {
+    expect(marks([head("a", 1, "12/24 10:00"), head("a", 2), head("a", 3, "12/24 10:05")])).toEqual([null, "", "10:05"]);
+    expect(marks([head("a", 1), head("a", 2, "12/24 10:05")])).toEqual([null, "12/24 10:05"]);
+  });
+
+  test("藏起來的整則當作不存在；中間隔著內文、從「新推文」開始的、沒有內容的標頭都不標", () => {
+    const h = { hidden: true };
+    expect(marks([head("a", 1), head("b", 2, "", h), cont(h), head("a", 3)])).toEqual([null, null, null, ""]);
+    expect(marks([head("a", 1), text, head("a", 2)])).toEqual([null, null, null]);
+    expect(marks([head("a", 1), head("a", 2, "", { newCommentsStart: true })])).toEqual([null, null]);
+    expect(marks([head("a", 1), head("a", 2, "", { contentCol: undefined })])).toEqual([null, null]);
+  });
+
+  test("關掉「每則標時間」只寫樓號；反向讀取在接合點斷開", () => {
+    const rows = [head("a", 1, "12/24 10:00"), head("a", 2, "12/24 10:05")];
+    expect(marks(rows, { eachTime: false })).toEqual([null, ""]);
+    expect(marks(rows, { breakAt: 1 })).toEqual([null, null]);
+  });
+
+  test("從中間接著算＝從頭算；內容沒變就是同一個物件", () => {
+    const h = { hidden: true };
+    const rows = [
+      text,
+      head("a", 1, "12/24 10:00"),
+      cont(),
+      head("a", 2),
+      head("b", 3, "12/24 10:01", h),
+      cont(h),
+      head("a", 4, "12/24 10:05"),
+      cont(),
+      head("a", 5, "12/24 10:06"),
+      head("b", 6, "12/24 10:07"),
+      head("b", 7, "12/25 10:07"),
+    ];
+    const cache = new WeakMap();
+    const all = run(rows, { cache });
+    for (let from = 1; from < rows.length; ++from) {
+      const result = [...all.slice(0, from), ...rows.slice(from).map((r) => r.ann)];
+      applyModernSameAuthor(result, rows.map((r) => r.text), from, { eachTime: true, cache });
+      result.forEach((a, i) => expect(a, `from ${from} row ${i}`).toBe(all[i]));
+    }
   });
 });

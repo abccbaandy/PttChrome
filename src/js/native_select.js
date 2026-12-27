@@ -33,7 +33,7 @@ export function articleTextRegion(target, { reflow }) {
   if (target.closest('a, button, [role="button"], img, video, iframe, [data-own-contextmenu], [data-own-control]'))
     return null;
   if (!target.closest('#mainContainer [data-type="bbsline"]')) return null;
-  if (target.closest('.commentCardHead')) return 'commentHead';
+  if (target.closest('.commentCardHead, .commentCardFollowMark')) return 'commentHead';
   return target.closest(COMMENT_ROW) ? 'comment' : 'body';
 }
 
