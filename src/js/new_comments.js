@@ -138,12 +138,13 @@ export function postDateOfAid(aid) {
 }
 
 // 記下這篇讀完時的推文數；超過上限丟最久的。
-// info（可省）＝{ score, author, subject, date? }：列表的「+N」用（listNewPush）。
+// info（可省）＝{ score, author, subject, date? }：列表的「+N」用（listNewPush）。score 是 null ＝新留言系統的文章
+//（留言不帶推噓），只能跟「留言數」比。
 export function saveSeen(storage, key, count, now, limit, info) {
   if (!storage || !key) return;
   const all = readAll(storage);
   all[key] = info && info.author && info.subject
-    ? [count, now, info.score | 0, String(info.author).toLowerCase(), info.subject].concat(info.date ? [info.date] : [])
+    ? [count, now, info.score == null ? null : info.score | 0, String(info.author).toLowerCase(), info.subject].concat(info.date ? [info.date] : [])
     : [count, now];
   const keys = Object.keys(all);
   const cap = limit || NEW_COMMENTS_LIMIT;
@@ -157,6 +158,9 @@ export function saveSeen(storage, key, count, now, limit, info) {
   writeJson('newComments', all, storage);
 }
 
+// 文章列表表頭在畫面第幾列（read.c：標題、按鍵說明、表頭）。
+const LIST_HEADER_ROW = 2;
+
 // 列表「+N」的快取鍵（進 annotationsKey）：紀錄的原文或看板一變就換號，整批重算。
 let badgeRevision = 0;
 
@@ -169,16 +173,19 @@ export function listRecommendValue(recommend) {
   return v >= 1 && v <= 99 ? v : null;
 }
 
-// 某一板的紀錄 → [{ author, subject, score, date? }]（只收帶身分的新格式紀錄）。
-export function boardRecords(all, board) {
+// 某一板的紀錄 → [{ author, subject, score, date? }]（只收帶身分的新格式紀錄）。score ＝讀完時的數字，跟列表上
+// 那一欄同一種才比得起來：列表是推噓分 ⇒ 紀錄的推噓分；byComments（留言數）⇒ 讀到第幾則（樓號）。
+export function boardRecords(all, board, byComments) {
   const out = [];
   if (!all || !board) return out;
   const prefix = String(board).toLowerCase() + '/';
   for (const k of Object.keys(all)) {
     if (k.indexOf(prefix) !== 0) continue;
     const e = all[k];
-    if (!Array.isArray(e) || e.length < 5 || typeof e[2] !== 'number' || !e[3] || !e[4]) continue;
-    const r = { author: e[3], subject: e[4], score: e[2] };
+    if (!Array.isArray(e) || e.length < 5 || !e[3] || !e[4]) continue;
+    const score = byComments ? e[0] : e[2];
+    if (typeof score !== 'number') continue;
+    const r = { author: e[3], subject: e[4], score: score };
     if (typeof e[5] === 'string' && e[5]) r.date = e[5];
     out.push(r);
   }
@@ -239,10 +246,23 @@ function articleAuthorOf(core) {
   return view._articleAuthor || null;
 }
 
-// 文章列表的底列是不是新留言系統的（bbs.c 的 cmd bar 用 COMMENT_STR：CONFIG_RATING 時 X 標「留言」）。
-// 新系統的列表數字在沒開評分的板是留言數、開了的是評分，分不出是哪一種 ⇒ 「+N」整個不畫。
-export function isModernListFooter(lastRowText) {
-  return /\(X\)留言/.test(String(lastRowText || ''));
+// 文章列表的底列是不是新留言系統的（bbs.c 的 cmd bar 用 COMMENT_STR：CONFIG_RATING 時 X 標「留言」，舊系統標「推文」）。
+// 底列被提問、訊息蓋住時看不出來 ⇒ null，沿用上一次的判斷。
+export function modernListFooter(lastRowText) {
+  const m = /\(X\)(留言|推文)/.exec(String(lastRowText || ''));
+  return m ? m[1] === '留言' : null;
+}
+
+// 新留言系統的列表數字有兩種，看表頭那一欄的名字（bbs.c#readtitle 的 bbs_coldefs／bbs_coldefs_comments，
+// @ c268dfd）：寫「推」＝評分（推－噓），空白＝留言數（沒開評分的看板，或使用者切成留言數列表）。
+// 留言數就是最後一樓的樓號（nest engine.go#AddComment 的 NumComments ＝ Sequence，刪掉的也算）
+// ⇒ 跟讀完時記的樓號直接相減。舊系統的表頭也是空白，所以只在確定是新系統時才問。
+//   'comments' 留言數；'score' 評分；null 認不出表頭。
+export function modernListNumber(headerText) {
+  const m = /編號(.*?)(?:日 期|價 格)\s*作\s*者\s*文\s*章\s*標\s*題/.exec(String(headerText || ''));
+  if (!m) return null;
+  if (!m[1].trim()) return 'comments';
+  return m[1].trim() === '推' ? 'score' : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -251,7 +271,7 @@ export function NewComments(core, storage) {
   this._core = core;
   this._storage = storage === undefined ? defaultStorage() : storage;
   // 這次執行看過新留言系統的文章（CommentScanner.modern）：列表底列被擠掉「(X)留言」時的退路。
-  this._modernSeen = false;
+  this._modern = false;
   this._reset(null);
   const self = this;
   // 故障停用（docs/feature-isolation.md）：settle 出錯 ⇒ 這次連線不再記推文數、不再標新推文與
@@ -360,7 +380,7 @@ NewComments.prototype = {
     if (inst !== this._inst || head !== this._head || lines.length < this._scanner.scanned) this._reset(head);
     this._inst = inst;
     for (let r = this._scanner.scanned; r < lines.length; ++r) this._scanner.feed(buf.getRowText(r, 0, buf.cols, lines));
-    if (this._scanner.modern) this._modernSeen = true;
+    if (this._scanner.modern) this._modern = true;
     if (this._key) return;
     const view = this._core.view || {};
     const nav = this._core.aidNavigation;
@@ -396,14 +416,17 @@ NewComments.prototype = {
     // 列表每一幀都會問：原文沒變就沿用上次解析的結果（別的分頁寫的也認得出來）。
     const raw = readRaw('newComments', this._storage);
     const lb = String(board).toLowerCase();
+    // 新留言系統：列表是留言數才比得起來（紀錄的樓號）；是評分、或表頭認不出 ⇒ 不畫。
+    const seen = modernListFooter(this._listFooterText());
+    if (seen != null) this._modern = seen;
+    const modern = this._modern;
+    if (modern && modernListNumber(this._rowText(LIST_HEADER_ROW)) !== 'comments') return null;
     let c = this._badgeCache;
-    if (!c || c.raw !== raw || c.board !== lb) {
-      c = this._badgeCache = { raw: raw, board: lb, records: boardRecords(parseAll(raw), lb), rev: ++badgeRevision };
+    if (!c || c.raw !== raw || c.board !== lb || c.modern !== modern) {
+      c = this._badgeCache = { raw: raw, board: lb, modern: modern, records: boardRecords(parseAll(raw), lb, modern), rev: ++badgeRevision };
     }
     const records = c.records;
     if (!records.length) return null;
-    // 新留言系統（issue 578）：列表數字的意思變了（留言數或評分），舊紀錄的推噓分也對不上 ⇒ 不畫。
-    if (this._modernSeen || isModernListFooter(this._listFooterText())) return null;
     return {
       key: lb + '#' + c.rev,
       fn: function(text) {
@@ -412,10 +435,14 @@ NewComments.prototype = {
     };
   },
 
-  _listFooterText: function() {
+  _rowText: function(row) {
     const buf = this._core.buf;
     if (!buf || typeof buf.getRowText !== 'function' || !buf.rows) return '';
-    return buf.getRowText(buf.rows - 1, 0, buf.cols);
+    return buf.getRowText(row, 0, buf.cols);
+  },
+
+  _listFooterText: function() {
+    return this._rowText(((this._core.buf || {}).rows || 0) - 1);
   },
 
   _onSettled: function() {
@@ -434,10 +461,9 @@ NewComments.prototype = {
     const count = this._scanner.count;
     if (!this._key || !count || count === this._saved) return;
     const view = core.view || {};
-    // 新留言系統的文章只記樓數（「以下是新推文」用），不帶身分與推噓分 ⇒ 列表「+N」不會拿它比
-    // （boardRecords 只收帶身分的紀錄）。
-    saveSeen(this._storage, this._key, count, Date.now(), null, this._scanner.modern ? null : {
-      score: this._scanner.score,
+    // 新留言系統的文章沒有推噓分 ⇒ 記 null，舊系統的列表不會拿它比（boardRecords）。
+    saveSeen(this._storage, this._key, count, Date.now(), null, {
+      score: this._scanner.modern ? null : this._scanner.score,
       author: view._articleAuthor,
       subject: subjectKey(view._articleTitle),
       date: this._date

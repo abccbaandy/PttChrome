@@ -20,7 +20,7 @@
 
 讀完過的文章，在文章列表上推文數旁多一個小框「+N」。一樣一個 byte 都不送，不在安全模式名單內。
 
-- **新留言系統不畫**（issue 578）：列表數字在沒開評分的板是留言數、開了的是評分（推－噓），從列表分不出是哪一種，換系統前記的推噓分也對不上 ⇒ 列表底列是「(X)留言」（cmd bar 的 COMMENT_STR，`isModernListFooter`）或這次執行看過新留言系統的文章（底列被擠掉時的退路）就不畫。新留言系統的文章讀完只記樓數（`[樓數, 時間]`，不帶身分與推噓分），`boardRecords` 本來就不收這種紀錄。
+- **新留言系統**（issue 578）：列表的數字有兩種，看表頭「編號」後面那一欄的名字（`bbs.c#readtitle`，`modernListNumber`）：空白＝**留言數**（沒開評分的看板，或使用者自己切成留言數列表），寫「推」＝評分（推－噓，跟留言無關）⇒ 不畫，認不出表頭也不畫。留言數就是最後一樓的樓號（刪掉的也算）⇒ N＝列表的數字 − 讀完時記的樓號，換系統前記的紀錄（第一個欄位本來就是樓數）照樣能用；併進上一則的留言不加樓號，不算新的一則。新系統的文章讀完時推噓分記 `null`，舊系統的列表不會拿它比。是不是新系統看底列：「(X)留言」／「(X)推文」（`modernListFooter`），舊系統的表頭也是空白所以不能只看表頭；底列被提問蓋住時沿用上一次的判斷，這次執行看過新留言系統的文章也算新系統。
 
 - **列表的推文數不是推文則數**：pttbbs `post.c` 改 `.DIR` 的 recommend 是推 +1、噓 -1、→ 不變（上下限 ±100）；`bbs.c#readdoent` 只在 1～99 畫數字，100 以上「爆」，0 與 -1～-10 畫空白，更低是「X…」。所以讀完時另外記下這篇的**推噓分**（`CommentScanner.score`，跟樓層同一個數法，只算 meta 列之後的），N＝列表的數字 − 讀完時的分數，> 0 才顯示。列表上是爆／空白／X／鎖文 ⇒ 不顯示（不精確）。
 - **列表沒有 AID**：紀錄多存作者（檔頭，小寫）＋主題（`long_push_anchor.subjectKey`，去掉 Re:／Fw:），列表那一列用 `listRowIdentity` 比（標題被截成 … 也認），同一板裡對到**剛好一筆**才算；同作者同主題讀過好幾篇、轉錄文（檔頭是原作者）、改過標題的文章都對不上 ⇒ 不顯示。舊格式紀錄（只有推文數）不參與。
@@ -41,4 +41,4 @@
 
 ## 測試
 
-unit：`list_new_push.test.js`（推噓分、列表數字的精確值、比對規則、紀錄格式、listBadge 的 key 與 pref）、`list_new_push_render.test.js`（真瀏覽器：列尾疊放不撐寬、放不下不畫、卡片位置）、`new_comments.test.js`（數法、紀錄存讀與上限、讀完才記、重開找列、換文章、反向讀取、functionMode、pref 關、`applyNewCommentsMark` 的標法、`annotationsKey`）。offline e2e：`new_comments.offline.spec.js`（stock-huang：第一次不標且讀完記下 49；預存 40 ⇒ 第 41 則上緣有線且不蓋上一列、跳到新推文只捲視口不送鍵；從列表點 +N 開文 ⇒ 自己捲過去；沒有新推文不標）、`mobile_list_cards`（真 tap 徽章 ⇒ 開那一篇並記下要跳）。點徽章的決策表在 `new_comments_jump.test.js`，點得到在 `list_new_push_render.test.js`。
+新留言系統的「+N」另有測試站的 `list_new_comments.spec.js`（真的 mbbsd 的表頭與留言數）。unit：`list_new_push.test.js`（推噓分、列表數字的精確值、比對規則、紀錄格式、listBadge 的 key 與 pref）、`list_new_push_render.test.js`（真瀏覽器：列尾疊放不撐寬、放不下不畫、卡片位置）、`new_comments.test.js`（數法、紀錄存讀與上限、讀完才記、重開找列、換文章、反向讀取、functionMode、pref 關、`applyNewCommentsMark` 的標法、`annotationsKey`）。offline e2e：`new_comments.offline.spec.js`（stock-huang：第一次不標且讀完記下 49；預存 40 ⇒ 第 41 則上緣有線且不蓋上一列、跳到新推文只捲視口不送鍵；從列表點 +N 開文 ⇒ 自己捲過去；沒有新推文不標）、`mobile_list_cards`（真 tap 徽章 ⇒ 開那一篇並記下要跳）。點徽章的決策表在 `new_comments_jump.test.js`，點得到在 `list_new_push_render.test.js`。
