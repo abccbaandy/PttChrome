@@ -66,6 +66,12 @@ run bin/nest.ctl import-boards
 step "種子資料"
 run bin/ptt_test_seed user e2ealice "$PTT_TEST_PASS" "愛麗絲"
 run bin/ptt_test_seed user e2ebob "$PTT_TEST_PASS" "鮑伯"
+run bin/ptt_test_seed board Rated "測試" "開放評分的看板"
+{
+  printf '作者: e2ebob (鮑伯) 看板: Rated\n標題: [測試] 評分\n時間: %s\n\nrated body\n\n' "$(LC_ALL=C date '+%a %b %e %T %Y')"
+  printf -- '--\n※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 127.0.0.1\n'
+} | iconv -f UTF-8 -t BIG5 >rated.1
+run bin/post Rated "[測試] 評分" e2ebob rated.1
 run bin/ptt_test_seed board Test "測試" "測試專用看板"
 for i in 1 2 3; do
   title="[測試] 第 $i 篇文章"

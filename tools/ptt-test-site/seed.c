@@ -52,6 +52,9 @@ static int seed_board(const char *name, const char *cls, const char *title)
     strlcpy(b.brdname, name, sizeof(b.brdname));
     strlcpy(b.bclass, cls, sizeof(b.bclass));
     strlcpy(b.desc, title, sizeof(b.desc));
+    // 開放評分（推／噓）的看板，rate_post.spec.js 用；其餘的看板只有留言。
+    if (strcmp(name, "Rated") == 0)
+        b.brdattr |= BRD_SCORE;
     b.gid = 5; // initbbs 的「2...........」（市民廣場）
 
     bof_create_community_t req = { .bbs_board_id = 0, .bbs_header = &b };
