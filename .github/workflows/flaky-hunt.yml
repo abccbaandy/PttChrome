@@ -296,6 +296,10 @@ jobs:
       # 系統映像從 cache 還原（守護 tests/unit/ci_resource_monitor.test.js）。
       - name: Runner resources
         run: node scripts/ci-resource-monitor.mjs start
+      # 下面兩份快取解開好幾 GB，預設寫滿記憶體兩成就要停下來等磁碟 ⇒ 放寬，讓它先留在記憶體（實測映像那份解開的時間減半）。
+      - name: Let cache extraction stay in memory
+        run: sudo sysctl -w vm.dirty_ratio=80 vm.dirty_background_ratio=60 vm.dirty_expire_centisecs=60000
+
       # 開完機、已經閒下來的模擬器（快照＋模擬器本體，scripts/android-avd.mjs），省掉冷開機與等系統閒。
       # key 是那支腳本的雜湊：改了開機參數就重建。沒中時由「Prepare emulator」現建。
       - name: Restore ready emulator
