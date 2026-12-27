@@ -1,6 +1,6 @@
 // 新留言系統的長留言：被 PTT 每 60 格切開的同一行接回來（純函式，無 DOM；docs/article-paragraphs.md「留言」）。
 //
-// 切行規則（pttbbs service/nest/model/commenttext.go#WrapComment／wrapRow，跟 mbbsd 的 mbs_wrap_row 同一套）：
+// 切行規則（pttbbs bof/service/nest/model/commenttext.go#WrapComment／wrapRow，跟 mbbsd 的 mbs_wrap_row 同一套）：
 // 一列放到下一個字會超過 60 格才切、不看單字、不丟字。所以被切開的列只有兩種寬度：60 格，或 59 格（下一個字是全形）。
 // 畫面上看不到列尾的空白 ⇒「再加下一個字剛好 60 格」多半是切在空白上（英文每五六次就有一次），接起來要補一格；
 // 列尾連續兩格以上空白的不接（跟作者自己換行分不出來）。

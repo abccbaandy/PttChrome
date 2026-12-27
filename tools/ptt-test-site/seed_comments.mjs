@@ -3,8 +3,8 @@
 //   node seed_comments.mjs <nest.svc.sock> <看板>
 //
 // 為什麼不用 nest.ctl comment：它的時間一律是現在，而同一個人三分鐘內的下一則會被併進上一則
-//（service/nest/storage/engine.go#AddComment），做不出「同一個人連續幾則」，時間也不固定。
-// 指令格式同 nest.ctl 送的那一份（service/nest/daemon/server.go 的 CREATE_COMMENT 等）；帶 0 ＝ 不指定帳號編號。
+//（bof/service/nest/storage/engine.go#AddComment），做不出「同一個人連續幾則」，時間也不固定。
+// 指令格式同 nest.ctl 送的那一份（bof/service/nest/daemon/server.go 的 CREATE_COMMENT 等）；帶 0 ＝ 不指定帳號編號。
 import fs from 'node:fs';
 import net from 'node:net';
 
