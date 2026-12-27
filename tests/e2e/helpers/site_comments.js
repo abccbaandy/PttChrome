@@ -3,7 +3,7 @@ const SEED = require('../../../tools/ptt-test-site/comments.json');
 
 const cells = (s) => [...s].reduce((n, ch) => n + (ch.charCodeAt(0) < 0x80 ? 1 : 2), 0);
 
-// 一則留言折成幾列：service/nest/model/commenttext.go#WrapComment（一列 60 欄，只在放不下時折，不看字）。
+// 一則留言折成幾列：bof/service/nest/model/commenttext.go#WrapComment（一列 60 欄，只在放不下時折，不看字）。
 const ROW_CELLS = 60;
 function wrap(text) {
   const rows = [];

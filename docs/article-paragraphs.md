@@ -51,7 +51,7 @@ PTT 一列最多顯示 78 格，長段落在畫面上被切成好幾列。手機
 
 ## 留言（`comment_paragraphs.js`）
 
-新留言系統一則最多 15 行，伺服器每 60 格切一次（`service/nest/model/commenttext.go#WrapComment`，不看單字、不丟字）。
+新留言系統一則最多 15 行，伺服器每 60 格切一次（`bof/service/nest/model/commenttext.go#WrapComment`，不看單字、不丟字）。
 同一個開關，只在新格式留言排成卡片時（`mobileModernCommentCards`）有作用。四種留言樣式同一套規則。
 
 `commentRowsJoin(上一列, 下一列)`，兩列要是同一則、下一列認得出是續行：
