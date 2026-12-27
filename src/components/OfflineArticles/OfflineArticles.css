@@ -104,6 +104,33 @@
   color: #a6a7ab;
 }
 
+.offlineArticlesGroup {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #74c0fc;
+}
+
+.offlineArticlesGroup > span {
+  font-weight: 400;
+  color: #a6a7ab;
+}
+
+.offlineArticlesSnippet {
+  font-size: 14px;
+  color: #ced4da;
+  overflow-wrap: anywhere;
+}
+
+.offlineArticlesSnippet mark {
+  background: #664d03;
+  color: #ffe066;
+}
+
 .offlineArticlesEmpty {
   margin: 32px 16px;
   color: #a6a7ab;

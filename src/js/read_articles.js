@@ -113,6 +113,11 @@ export class ReadArticles {
     });
   }
 
+  // 離線文章清單頁（offline_articles.js）：全部的摘要，新讀的在前。
+  list() {
+    return this._store.list();
+  }
+
   // 設定頁的「已記 N 篇」與「清空」。
   count() {
     return this._store.count();
@@ -126,12 +131,12 @@ export class ReadArticles {
     return this._store.clear();
   }
 
-  // 面板打字時呼叫。後一次的搜尋會讓前一次提早停手。
-  search(query) {
+  // 面板、離線文章清單頁打字時呼叫。後一次的搜尋會讓前一次提早停手。
+  search(query, limit = READ_SEARCH_LIMIT) {
     const id = ++this._searchId;
     const terms = this.enabled() ? readQueryTerms(query) : [];
     if (!terms.length) return Promise.resolve([]);
-    return this._store.search(terms, READ_SEARCH_LIMIT, () => id !== this._searchId);
+    return this._store.search(terms, limit, () => id !== this._searchId);
   }
 }
 

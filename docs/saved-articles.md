@@ -68,7 +68,10 @@
 
 ## 連不上時的入口（`offline_articles.js`、`components/OfflineArticles`）
 
-首頁要登入後才走得到，沒網路時只看得到斷線提示 ⇒ 從提示框打開清單頁：列出全部存過的（新的在前），上面一格找標題、看板、作者。
+首頁要登入後才走得到，沒網路時只看得到斷線提示 ⇒ 從提示框打開清單頁：「存過的」與「看過的」（`docs/read-article-search.md`
+「離線打開」）兩組，新的在前，存過的不在看過的再列一次。上面一格找標題、看板、作者；看過的連內文、推文一起找，寫出符合的那一行。
+
+- 兩組各看自己的開關（`enableSavedArticles`、`enableReadArticleSearch`），都關才沒有這個入口。
 
 - 點一篇疊唯讀頁（z-index 比清單高），關掉回到清單；Esc、系統返回一次關一層。「前往線上版本」開成功時兩層都收掉。
 - 清單頁在主 bundle、唯讀頁的 `?saved=` 由 Service Worker 給存著的網頁（`docs/open-cache.md`）⇒ 飛航模式下從頭打開也走得完。

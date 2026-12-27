@@ -18,28 +18,32 @@ import {
   savedExportFileName,
 } from './saved_article_codec';
 import { SavedArticlesStore } from './saved_articles_store';
+import { ReadArticlesStore } from './read_articles_store';
+import { rowsFromText } from './read_article_rows';
 import { HINT_ERROR } from './status_hint';
 import { i18n } from './i18n';
 import { readEffectivePrefs } from './pref_storage';
 import { PAGE_STATE } from './screen_model';
 
 export const SAVED_QUERY_KEY = 'saved';
+// 看過的文章（read_articles.js 記的純文字）也用同一個唯讀頁，只差網址參數與資料來源。
+export const READ_QUERY_KEY = 'read';
 const HINT_MS = 2500;
 
 // 唯讀頁的網址（同一個站、只多一個 query）。base 是目前頁面的網址。
-export function savedReaderUrl(base, key) {
+export function savedReaderUrl(base, key, param = SAVED_QUERY_KEY) {
   const u = new URL(base);
   u.hash = '';
   u.search = '';
-  u.searchParams.set(SAVED_QUERY_KEY, key);
+  u.searchParams.set(param, key);
   return u.toString();
 }
 
 // 這一頁是不是唯讀頁：回傳 key 或 null。key 的形狀＝saved_article_codec.savedArticleKey。
-export function savedReaderKeyFrom(search) {
+export function savedReaderKeyFrom(search, param = SAVED_QUERY_KEY) {
   let v = null;
   try {
-    v = new URLSearchParams(search || '').get(SAVED_QUERY_KEY);
+    v = new URLSearchParams(search || '').get(param);
   } catch (e) {
     return null;
   }
@@ -175,6 +179,20 @@ SavedArticles.prototype = {
     return true;
   },
 
+  // 看過的文章（離線文章清單頁點的；item＝read_articles_store 的摘要）：同一個唯讀頁。
+  openRead: function (item, win) {
+    const w = win || (typeof window !== 'undefined' ? window : null);
+    if (!w || !parseSavedKey(item.key)) return false;
+    this._setReader({
+      key: item.key,
+      url: savedReaderUrl(w.location.href, item.key, READ_QUERY_KEY),
+      board: item.board,
+      aid: item.aid,
+      title: item.title || '',
+    });
+    return true;
+  },
+
   closeReader: function () {
     if (this.reader) this._setReader(null);
   },
@@ -288,7 +306,17 @@ export function staticReaderKey(e, m) {
 export async function bootSavedReader(core, key, store) {
   const s = store || new SavedArticlesStore();
   const rec = await s.get(key);
-  const rows = rec ? decodeRows(rec.body, Object.getPrototypeOf(core.buf.attr)) : null;
+  return showReader(core, rec, rec ? decodeRows(rec.body, Object.getPrototypeOf(core.buf.attr)) : null);
+}
+
+// 同上，看過的文章（`?read=<key>`）：只記了文字，還原成列再畫。
+export async function bootReadReader(core, key, store) {
+  const s = store || new ReadArticlesStore();
+  const rec = await s.get(key);
+  return showReader(core, rec, rec && rec.text ? rowsFromText(rec.text) : null);
+}
+
+function showReader(core, rec, rows) {
   if (typeof document !== 'undefined') {
     document.documentElement.classList.add('savedReader');
     if (rec && rec.title) document.title = rec.title + ' - ' + i18n('saved_readerTitle');
