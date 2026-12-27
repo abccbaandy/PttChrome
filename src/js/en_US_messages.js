@@ -3369,6 +3369,9 @@ export const en_US = {
   "notification_deepLinkHandoffTitle": {
     "message": "Link opened in this tab"
   },
+  "hint_easyReadingResizedTail": {
+    "message": "The window just changed size, so PTT cannot reach the last lines. Refresh this post to read all of it."
+  },
   "hint_easyReadingUseBrowserFind": {
     "message": "In easy reading, press %s to search with the browser"
   },

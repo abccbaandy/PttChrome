@@ -1791,12 +1791,19 @@ App.prototype.onWindowResize = function(opts) {
   if (this.resizer && opts && opts.immediate) {
     this.resizer();
   } else if (this.resizer) {
-    this.resizeTimeout = setTimeout(() => {
+    const start = Date.now();
+    const apply = () => {
+      // 好讀還在讀這篇 ⇒ 讀完再改（最多等 8 秒），理由見 EasyReading.planTermResize。
+      if (this.easyReading && this.easyReading.holdTermResize() && Date.now() - start < 8000) {
+        this.resizeTimeout = setTimeout(apply, 200);
+        return;
+      }
       this.resizeTimeout = null;
       if (this.resizer) {
         this.resizer();
       }
-    }, 500);
+    };
+    this.resizeTimeout = setTimeout(apply, 500);
   } else {
     this.view.fontResize();
   }
@@ -1807,9 +1814,12 @@ App.prototype.setTermSize = function(cols, rows) {
     return;
   }
 
+  const resume = this.easyReading ? this.easyReading.planTermResize() : null;
   this.buf.resize(cols, rows);
   if (this.conn) {
     wire.sendWindowSize(this.conn, cols, rows);
+    if (this.easyReading) this.easyReading.noteTermResize();
+    if (resume) resume();
   }
 };
 
@@ -2368,7 +2378,8 @@ App.prototype._applyMobileGeometry = function(surface) {
     fontPx: this.mobileFontPx
   });
   if (!(g.chh > 0)) return false;
-  this.setTermSize(g.cols, g.rows);
+  // 改視窗大小還在等（onWindowResize）⇒ 這裡先不動列數：開文章換版面也走這條，跟著改就搶在好讀讀完之前。
+  this.setTermSize(g.cols, this.resizeTimeout ? this.buf.rows : g.rows);
   view.setMobileSurface(s);
   view.reflowWidth = g.mainWidth;
   view.fixedResize(g.chh);

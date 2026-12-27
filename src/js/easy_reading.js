@@ -1,4 +1,5 @@
-import { parseStatusRow, statusSignature } from './string_util';
+import { parseStatusRow, statusRowFits, statusSignature } from './string_util';
+import { rowToText } from './comment_parse';
 import { readEffectivePrefs } from './pref_storage';
 import { ACT_EXIT_ARTICLE } from './mouse_regions';
 import { TRACE } from './util';
@@ -711,7 +712,7 @@ EasyReading.prototype._computeRowState = function() {
   const lastRowNum = this._termBuf.rows - 1;
   const lastRowText = this._termBuf.getRowText(lastRowNum, 0, this._termBuf.cols);
   const lastRowFirstCh = this._termBuf.lines[lastRowNum][0];
-  const status = parseStatusRow(lastRowText);
+  const status = this._currentPageStatus();
   const rowState = nextEasyReadingRowState({
     // P3: progress==100 ⟺ mf_viewedAll(). Authoritative "already at the bottom" signal;
     // the footer colour below stays only as a fallback (see nextEasyReadingRowState).
@@ -782,7 +783,12 @@ EasyReading.prototype._currentPageSignature = function() {
 // parseStatusRow of the CURRENT bottom row (null off an article page).
 EasyReading.prototype._currentPageStatus = function() {
   const lastRowText = this._termBuf.getRowText(this._termBuf.rows - 1, 0, this._termBuf.cols);
-  return parseStatusRow(lastRowText);
+  const status = parseStatusRow(lastRowText);
+  if (!statusRowFits(status, this._termBuf.rows)) return null;
+  // 讀完之後視窗變矮：PTT 的指標到不了最後幾行，百分比不會再是 100（見 planTermResize）。
+  if (status && this._completeLine && status.rowIndexEnd <= this._completeLine)
+    status.pagePercent = 100;
+  return status;
 };
 
 // Identity of the post currently on screen, from its header rows (作者 / 標題 / 時間).
@@ -822,6 +828,7 @@ EasyReading.prototype._resetPagingState = function() {
   this._inFlightKeys = null;
   this._inFlightSentAt = null;
   this._pagingArticleId = null;
+  this._completeLine = null;
   // 待補送的鍵是「這一篇」的：跨文章帶過去就是在新文章上憑空多送一次 PageDown
   // （P4 重複送鍵）。與 _pendingScrollRestore / _pendingEnableOnArticle 同規。
   this._deferredPageDownKeys = null;
@@ -995,6 +1002,10 @@ EasyReading.prototype._maybeSendPageDown = function(keys, recovery) {
     // Bounded escape for a seek PTT never answered: without this the heal gate would
     // stay up forever and the settle teardown could never run again.
     this._termBuf.easyReadingHealInFlight = false;
+    // 文章正在開的那一刻變矮（holdTermResize 攔不到）⇒ 停在這裡是 PTT 到不了，不是掉了鍵。
+    if (d.action === 'giveup' && Date.now() - (this._termResizeAt || 0) < TERM_RESIZE_WATCH_MS &&
+        this._view.flashListHint)
+      this._view.flashListHint(String(i18n('hint_easyReadingResizedTail') || ''), 5000);
   }
   return d.action;
 };
@@ -1357,6 +1368,108 @@ EasyReading.prototype.scrollToArticleRow = function(row) {
   return this._scrollToPageRow(row);
 };
 
+// 畫面是文章，但狀態列因為剛改過列數而不在該在的地方（見 planTermResize）：
+//   變高 ⇒ 停在中間某列、下面全空；變矮 ⇒ 舊版面被夾進來（statusRowFits 為假），或整列不見、
+//   只剩文章開頭的「作者／標題」認得出來。
+// 游標要停在最後一欄（pmore 等按鍵時停的位置）：編輯器、輸入框裡一律不算。
+export function articleLostStatusRow({ rows, cols, curX, rowText }) {
+  if (curX !== cols - 1) return false;
+  const last = parseStatusRow(rowText(rows - 1));
+  if (last) return !statusRowFits(last, rows);
+  for (let r = rows - 2; r > 0; --r) {
+    const text = rowText(r);
+    if (!text.trim()) continue;
+    if (parseStatusRow(text)) return true;
+    break;
+  }
+  return /^\s*作者/.test(rowText(0)) && /^\s*標題/.test(rowText(1));
+}
+
+const TERM_RESIZE_RETRIES = 3;
+const TERM_RESIZE_WATCH_MS = 10000;
+
+// 剛改過列數：接下來幾個靜止的畫面要檢查狀態列還在不在（recoverTermResize）。
+EasyReading.prototype.noteTermResize = function() {
+  this._termResizeBudget = TERM_RESIZE_RETRIES;
+  this._termResizeAt = Date.now();
+};
+
+// 改列數落在「文章正在開」的那一刻：改的當下還認不出文章，planTermResize 沒事可做，PTT 的第一頁
+// 卻是照舊大小畫的。畫面靜止後認出來就送 `:N` 請 pmore 重畫。回傳有沒有接手。
+function recoverTermResize(er) {
+  if (!er._termResizeBudget) return false;
+  if (Date.now() - er._termResizeAt > TERM_RESIZE_WATCH_MS) er._termResizeBudget = 0;
+  const buf = er._termBuf;
+  const values = readEffectivePrefs();
+  if (!er._termResizeBudget || er._functionMode || !values.enableEasyReading || pausedByError(er) ||
+      !er._core.connectedUrl.easyReadingSupported)
+    return false;
+  if (buf.easyReadingHealInFlight) return true;   // planTermResize 的那一筆還沒落地
+  if (!articleLostStatusRow({
+    rows: buf.rows, cols: buf.cols, curX: buf.cur_x,
+    rowText: (r) => buf.getRowText(r, 0, buf.cols) || ''
+  })) {
+    if (buf.pageState === PAGE_STATE.READING) er._termResizeBudget = 0;   // 好好的文章：沒事了
+    return false;
+  }
+  if (er._wireBusy()) return false;   // onWireIdle 會再來一次
+  --er._termResizeBudget;
+  const line = er._view ? er._view._accEndRow : null;
+  er._core.debugRecorder?.log('easyReading.termResize', { rows: buf.rows, accEndRow: line, opening: true });
+  if (er._enabled && line >= 1 && (buf.pageLines || []).length && !buf.easyReadingPendingReset)
+    return er._seekLine(line);
+  if (!er._send(':1\r')) return false;
+  er._resetPagingState();
+  buf.pageLines = [];
+  buf.easyReadingPendingReset = true;
+  if (!er._enabled) er._pendingEnableOnArticle = true;
+  return true;
+}
+
+// 讀文章時終端機改列數（手機轉向、改視窗高度）。PTT 收到新大小只把舊畫面照抄一次
+// （term.c#term_resize 的 redrawwin＋refresh），pmore 要等下一個鍵才照新大小重畫 ⇒ 最後一列
+// 不再是狀態列，好讀會當成「離開文章」拆掉長頁、停在原生畫面。這裡跟在改大小後面送一次
+// `:N` 回到已讀到的地方，pmore 就會重畫，累積照常接下去（落地形狀同 _healAtLine）。
+// pmore 能捲到的最後一頁（maxdisps）只在開文時照當時的列數算一次 ⇒ 視窗變矮之後，最後幾行
+// **PTT 自己也到不了**，要重開文章才行。所以還在讀的文章先讀完再改（holdTermResize）；已經讀完的
+// 記住讀完了（_completeLine），不再看百分比。
+// 要在 buf.resize **之前**問：改完列數就認不出文章了。回傳改完之後要做的事，沒事回 null。
+EasyReading.prototype.holdTermResize = function() {
+  const buf = this._termBuf;
+  return !!(this._enabled && !this._functionMode && !this.easyReadingReachedPageEnd &&
+    !isEasyReadingLive(this) && buf.pageState === PAGE_STATE.READING && (buf.pageLines || []).length);
+};
+
+EasyReading.prototype.planTermResize = function() {
+  const line = this._view ? this._view._accEndRow : null;
+  if (!this._enabled || this._functionMode || isEasyReadingLive(this) || this._wireBusy() ||
+      this._termBuf.pageState !== PAGE_STATE.READING || !(line >= 1) ||
+      !(this._termBuf.pageLines || []).length)
+    return null;
+  const complete = this._completeLine || (this.easyReadingReachedPageEnd && !this._reverse ? line : null);
+  return () => {
+    this._completeLine = complete;
+    this._core.debugRecorder?.log('easyReading.termResize', {
+      rows: this._termBuf.rows, accEndRow: line, reverse: !!this._reverse
+    });
+    this.sendCommandAfterUpdate = '';
+    this._deferredPageDownKeys = null;
+    this.easyReadingReachedPageEnd = false;
+    // 一頁就讀完的短文，累積頁帶著舊畫面下半部的空白列；照行號算重疊時會多出這幾列而對不上。
+    let n = this._termBuf.pageLines.length;
+    while (n > line && rowToText(this._termBuf.pageLines[n - 1]).trim() === '') --n;
+    this._termBuf.pageLines = this._termBuf.pageLines.slice(0, n);
+    // 反向讀取的每一步都用一頁的列數算 ⇒ 放掉，從 head 的尾端往下讀完。
+    if (this._reverse) this._abortReverse();
+    else this._seekLine(line);
+    // 畫面上暫時沒有狀態列可當簽章：填一個不會跟任何頁相同的，讓落地那一幀算作回應。
+    if (this._termBuf.easyReadingHealInFlight) {
+      this._inFlightSig = 'term-resize';
+      this._armWatchdog();
+    }
+  };
+};
+
 EasyReading.prototype._needsRealign = function() {
   const seek = this._termBuf.easyReadingSeekBack;
   return !!(seek && !seek.realigned);
@@ -1368,6 +1481,16 @@ EasyReading.prototype._realignAfterSeek = function() {
     return;
   // 已有 seek 在途（heal 或上一次 realign）：它落地後指標自然回到 _accEndRow。
   if (this._termBuf.easyReadingHealInFlight) {
+    seek.realigned = true;
+    // 改列數後的重畫不是使用者跳頁，離開 prompt 時不可以捲過去。
+    if (this._completeLine) {
+      seek.scrolled = true;
+      this._maybeSendPageDown(null, false);   // 已經讀完 ⇒ 'done'，當場收掉這筆交易
+    }
+    return;
+  }
+  // 視窗變矮過 ⇒ 指標回不到 _accEndRow（送了只會一直落在同一頁）。整篇都讀完了，不用拉。
+  if (this._completeLine) {
     seek.realigned = true;
     return;
   }
@@ -1475,6 +1598,7 @@ EasyReading.prototype._onScreenSettled = function() {
   // 畫面本來就是即時鏡像，沒有累積長頁要重讀。
   if (this._notePmorePrefScreen() && this._enabled && this._functionMode)
     this._pmorePrefSeen = true;
+  if (recoverTermResize(this)) return;
   if (!this._enabled) {
     // 導航落地當下判不出來（游標還沒 park 之類）才會留下這個一次性旗標，只在這裡
     // 重試這一次就丟掉 —— 不做重試迴圈。見 ensureEnabledOnArticle。
@@ -1977,6 +2101,7 @@ EasyReading.prototype._wireBusy = function() {
 // 多評估一次是安全的：真正要不要送鍵由 nextPageDownDecision 決定（functionMode／
 // 非完整幀／已 100%／同一頁簽章未過 grace 全都不送），不可能違反 P4。
 EasyReading.prototype.onWireIdle = function(opts) {
+  if (recoverTermResize(this)) return;
   const keys =
     this._deferredPageDownKeys || (opts && opts.force ? '\x1b[6~' : null);
   if (!keys) return;

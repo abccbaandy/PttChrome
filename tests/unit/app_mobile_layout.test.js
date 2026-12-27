@@ -190,6 +190,37 @@ describe('App 手機模式：終端機尺寸', () => {
     expect(app.setTermSize.mock.calls.slice(sizeCalls).every(([c, r]) => c === 80 && r === rows)).toBe(true);
   });
 
+  // REGRESSION：視窗變矮後半秒內開文章，換成文章版面時就搶先改了列數 ⇒ PTT 讀不到最後幾行。
+  test('改視窗大小：好讀還在讀就等讀完才改列數；中間換版面也不可以搶先改', () => {
+    vi.useFakeTimers();
+    try {
+      const app = makeApp('on');
+      app.applyMobileLayout();
+      app.onValuesPrefChange(synced);
+      const rows = app.buf.rows;
+      let reading = true;
+      app.easyReading = { holdTermResize: () => reading };
+      app.getWindowInnerBounds = () => ({ width: 390, height: 440 });
+      app.onWindowResize();
+      app._applyMobileGeometry('article');
+      vi.advanceTimersByTime(3000);
+      expect(app.buf.rows).toBe(rows);
+      reading = false;
+      vi.advanceTimersByTime(200);
+      expect(app.buf.rows).toBeLessThan(rows);
+      expect(app.resizeTimeout).toBeNull();
+
+      // 讀不完也只等 8 秒
+      reading = true;
+      app.getWindowInnerBounds = () => ({ width: 390, height: 750 });
+      app.onWindowResize();
+      vi.advanceTimersByTime(9000);
+      expect(app.buf.rows).toBe(rows);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('pref mobileFontSize：手機上改字級 ⇒ 列數跟著重算、文章字級跟著變；沒變不重套', () => {
     const app = makeApp('on');
     app.applyMobileLayout();

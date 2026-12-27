@@ -365,6 +365,13 @@ export function parseStatusRow(str) {
   return null;
 };
 
+// 狀態列說的行數比畫面放得下的還多 ⇒ 這一幀是照**改列數之前**的大小畫的（視窗剛變矮：改大小的
+// 通知還沒到 PTT，它回的舊版面被夾進新的列數，內容缺了中間）。這種幀不能拿來累積。
+export function statusRowFits(status, rows) {
+  return !status || status.rowIndexEnd == null ||
+    status.rowIndexEnd - status.rowIndexStart + 1 <= rows - 1;
+}
+
 // pmore 的 ASCII 動畫詢問列（pmore.c PMORE_MSG_MOVIE_DETECTED，畫在 b_lines 取代
 // 狀態列）。這張畫面**也是文章 pager**——開文的落地判斷要認它，否則等到逾時。
 // 但它停在 vkey()：除了 n／↑／←／q，任何鍵（含 PgDn、空白、Enter）都會開始播放

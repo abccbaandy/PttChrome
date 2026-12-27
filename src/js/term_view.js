@@ -15,7 +15,7 @@ import { trailingPx } from './reading_record';
 import { runIsolated } from './event';
 import { i18n } from './i18n';
 import { setTimer, TRACE } from './util';
-import { textCellWidth, parseStatusRow, statusSignature, normalizePasteText, parseStatusUserid } from './string_util';
+import { textCellWidth, parseStatusRow, statusRowFits, statusSignature, normalizePasteText, parseStatusUserid } from './string_util';
 import { rowToText, articleHeaderRow, articleContextFromScreen, articleBylineFromScreen, findPageOverlap, resolvePageOverlap, decideAccumulateBranch, classifyPageTransition, isShortPageGrowth, decideReverseBranch, resolveJoinOverlap, locateScreenInPage, pageArticleNums, isPinnedListRow, parseListArticleNumLoose, hasServerCursorMark, COMMENT_TYPE_FILTER_PREFIX, FilterChipCounter, userIdAsWritten } from './comment_parse';
 import { mergeListPage, flattenListBuffer, evictListBuffer, listGrowthDir, listNumRange, isHiddenListRow, pinnedRowKey, MAX_LIST_ROWS, MAX_LIST_TOTAL_ROWS, isLastReadStyledListRow, normalizeLastReadListRow, paintLastReadListRow, subjectOfListRow } from './list_session';
 import { labelListCursor, pruneListToSegment, LIST_HEADER_ROWS } from './list_window';
@@ -1176,7 +1176,8 @@ TermView.prototype = {
         }
       } else if (
         this.useEasyReadingMode &&
-        this.buf.settledPageState === PAGE_STATE.READING &&
+        // 或好讀送的 `:N` 還沒落地（改列數後狀態列暫時不見，見 EasyReading.planTermResize）。
+        (this.buf.settledPageState === PAGE_STATE.READING || this.buf.easyReadingHealInFlight) &&
         this.buf.pageLines.length
       ) {
         // TRANSIENT dip out of pageState 3 while still inside the article. pageState is
@@ -3582,6 +3583,7 @@ TermView.prototype = {
     // row numbers (rowIndexStart/End) that drive de-duplication — see resolvePageOverlap.
     var lastRowText = this.buf.getRowText(this.buf.rows-1, 0, this.buf.cols);
     var result = parseStatusRow(lastRowText);
+    var fits = statusRowFits(result, this.buf.rows);
     // COMPLETE-RESPONSE GATE (pmore invariant P6, docs/pttbbs-screen-protocol.md §13).
     // pfterm ends every server response with a cursor park at (rows-1, cols-1)
     // (fterm_rawcursor → fterm_rawmove_opt), and it patches the footer per CELL — so a
@@ -3593,7 +3595,7 @@ TermView.prototype = {
     // render-only below (pageLines untouched → the view simply keeps showing the last
     // accumulated state, no flicker). Same predicate the paging state machine uses
     // (easy_reading.nextEasyReadingRowState), so both agree on what "settled" means.
-    var complete = this.buf.cur_y === this.buf.rows - 1 &&
+    var complete = fits && this.buf.cur_y === this.buf.rows - 1 &&
                    this.buf.cur_x === this.buf.cols - 1;
     var newRows = this.buf.lines.slice(0, -1); // drop the status row
     // Only the last `newRows.length` accumulated rows can overlap, so map just
