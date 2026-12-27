@@ -230,6 +230,7 @@ test("回信：寫著收信人、標題鎖住，沒有看板和種類；按「�
   expect([field("to").value, field("to").readOnly]).toEqual(["bob", true]);
   expect([field("title").value, field("title").readOnly]).toEqual(["Re: 週末", true]);
   expect([field("board"), field("kind")]).toEqual([null, null]);
+  expect(document.querySelector(".composePageTitle").textContent).toBe(i18n("compose_mailPage"));
   expect(document.activeElement).toBe(field("body"));
 
   type("body", "好啊");

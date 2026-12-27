@@ -444,7 +444,9 @@ const Page = ({ pttchrome, ctl, state }) => {
       style={{ zIndex: COMPOSE_PAGE_Z_INDEX }}
     >
       <div className="composePageHeader">
-        <span className="composePageTitle">{i18n("compose_page")}</span>
+        <span className="composePageTitle">
+          {i18n(draft && draft.mail ? "compose_mailPage" : "compose_page")}
+        </span>
         <span className="composePageStatus" role="status">
           {draft && !draftIsEmpty(draft) && save && save.result === "ok"
             ? saveText(save)

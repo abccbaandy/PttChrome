@@ -107,7 +107,8 @@
   flex: 1 1 280px;
 }
 
-.composePageField[data-field="board"] input {
+.composePageField[data-field="board"] input,
+.composePageField[data-field="to"] input {
   width: 150px;
 }
 
@@ -358,12 +359,14 @@
 
 @media (max-width: 600px) {
   .composePageField[data-field="board"],
+  .composePageField[data-field="to"],
   .composePageField[data-field="kind"] {
     flex: 1 1 0;
     min-width: 0;
   }
 
   .composePageField[data-field="board"] input,
+  .composePageField[data-field="to"] input,
   .composePageField[data-field="kind"] input {
     flex: 1;
     width: 0;

@@ -1364,6 +1364,9 @@ export const en_US = {
   "compose_unsure": {
     "message": "The save key was sent, but PTT never confirmed the post. Check the board for it before you post again."
   },
+  "compose_mailPage": {
+    "message": "Reply"
+  },
   "compose_replyMail": {
     "message": "Reply to this mail: #title#"
   },

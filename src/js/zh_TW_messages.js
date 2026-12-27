@@ -1363,6 +1363,9 @@
   "compose_unsure": {
     "message": "存檔的鍵送出去了，但沒等到 PTT 說發文成功。先到看板看看有沒有這一篇，再決定要不要重發。"
   },
+  "compose_mailPage": {
+    "message": "回信"
+  },
   "compose_replyMail": {
     "message": "回這封信：#title#"
   },
