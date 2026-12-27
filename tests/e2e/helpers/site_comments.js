@@ -97,6 +97,25 @@ const readParagraphs = async (page) => {
   return all.filter((o) => !gone(o.floor));
 };
 
+// 手機卡片：同一個人緊接著的下一則不再寫帳號，右邊標樓號與時間（docs/article-paragraphs.md「同一個人連續幾則」）。
+// 種子每 5 分鐘一則、都在同一天。經典醒目的原 PO 第二行起認不出是留言 ⇒ 隔著內文，不算連續。
+// 帳號加第一列的字太長時 PTT 只寫樓號、不寫時間（mbbsd/comments.c#comment_render_modern_header）。
+function followMarks(theme) {
+  const idCells = { 單純易讀: (u) => u.length + 2, 對齊顯示: () => 14, 經典醒目: (u) => (u === SEED.author ? 0 : u.length + 5), 經典批兔: (u) => u.length + 4 };
+  const start = new Date(SEED.firstAt).getTime();
+  return SEED.comments.flatMap((c, i) => {
+    const prev = SEED.comments[i - 1];
+    if (!prev || prev.user !== c.user) return [];
+    if (theme === '經典醒目' && prev.user === SEED.author && wrap(prev.text).length > 1) return [];
+    const at = new Date(start + i * SEED.everySeconds * 1000 + 8 * 3600e3).toISOString().slice(11, 16);
+    const floor = `#${i + 1}`;
+    const room = 80 - idCells[theme](c.user) - cells(wrap(shownText(c))[0]) - floor.length - 2;
+    return [room >= 11 ? `${floor} ${at}` : floor];
+  });
+}
+const readFollowMarks = (page) =>
+  page.evaluate(() => [...document.querySelectorAll('#mainContainer .commentCardFollowMark')].map((n) => n.getAttribute('data-time')));
+
 // 某個人有幾則（篩選列上的數字也是這樣數）。
 const countBy = (user) => SEED.comments.filter((c) => c.user === user).length;
 
@@ -106,4 +125,4 @@ const menuItem = async (page, key) => {
   return page.locator(`[data-cmenu="${key}"]`).or(page.locator('.DropdownMenu').getByText(text, { exact: true }));
 };
 
-module.exports = { SEED, THEMES, expectedRows, paragraphTexts, readParagraphs, readCommentRows, countBy, menuItem };
+module.exports = { SEED, THEMES, expectedRows, paragraphTexts, readParagraphs, followMarks, readFollowMarks, readCommentRows, countBy, menuItem };

@@ -540,6 +540,14 @@ body.mobile-layout #mainContainer ::selection,
 .main.mobileReflow #mainContainer span[type="bbsrow"].commentCard.commentCardCont.mentionsSelf {
   box-shadow: inset 3px 0 0 #3f9a63;
 }
+/* 同一個人連續的下一則（js/comment_merge.js#applyModernSameAuthor）：不畫分隔線，只留一點間距。 */
+.main.mobileReflow #mainContainer span[type="bbsrow"].commentCard.modernCommentCard.commentCardFollow {
+  padding-block: 2px 0;
+  box-shadow: none;
+}
+.main.mobileReflow #mainContainer span[type="bbsrow"].commentCard.modernCommentCard.commentCardFollow.mentionsSelf {
+  box-shadow: inset 3px 0 0 #3f9a63;
+}
 /* 長留言接回一段（js/comment_paragraphs.js）：每一列還是自己的 bbsrow，排成行內。間距、分隔線、左緣色條、
    底色改由整段的區塊畫（列是行內元素，裡面又有標頭那個區塊，畫不出來）。class 重複寫是為了蓋過上面卡片的規則。 */
 .main.mobileReflow #mainContainer .articleParagraph.commentParagraph.commentParagraph span[type="bbsrow"].commentCard {
@@ -564,6 +572,13 @@ body.mobile-layout #mainContainer ::selection,
 }
 .main.mobileReflow #mainContainer .commentParagraph.commentParagraphHead:has(> .mentionsSelf) {
   box-shadow: inset 3px 0 0 #3f9a63, inset 0 1px 0 #333;
+}
+.main.mobileReflow #mainContainer .commentParagraph.commentParagraphHead.commentParagraphFollow {
+  padding-block: 2px 0;
+  box-shadow: none;
+}
+.main.mobileReflow #mainContainer .commentParagraph.commentParagraphHead.commentParagraphFollow:has(> .mentionsSelf) {
+  box-shadow: inset 3px 0 0 #3f9a63;
 }
 .commentParagraph:has(> .pusherHighlight) {
   background-color: #000080;
@@ -1310,6 +1325,11 @@ span.listCard[data-board-unread="none"]:not(
 #mainContainer.commentSpacing > .screenChunk > .commentParagraphHead,
 #mainContainer.commentSpacing > .screenChunk > .mergedCommentBlock {
   margin-top: round(0.55em, 1px);
+}
+/* 同一個人連續的下一則（手機卡片）跟上一則是同一塊 ⇒ 也不留。 */
+#mainContainer.commentSpacing > .screenChunk > span[type="bbsrow"][data-pusher].commentCardFollow,
+#mainContainer.commentSpacing > .screenChunk > .commentParagraphHead.commentParagraphFollow {
+  margin-top: 0;
 }
 #mainContainer.commentSpacing > .screenChunk > .mergedCommentBlock span[type="bbsrow"] {
   line-height: round(1.3em, 1px);

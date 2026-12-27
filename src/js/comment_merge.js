@@ -257,3 +257,59 @@ export function buildMergedCommentChars(lines, run, opts) {
       lastInfo.time.indexOf(' '),
   };
 }
+
+// ---- 新留言系統（一則好幾列、每則有自己的樓號）----
+// 不重組 cell（舊格式那套靠「一則一列」）：同一個人緊接著的下一則，標頭列標 modernFollow，卡片就不再畫帳號，
+// 改在內容第一行右邊寫樓號與時間（render/comment_card.js）。只有手機卡片這樣畫；電腦版畫面照 PTT。
+const MODERN_STAMP_RE = /(\d{2}\/\d{2})(?:\/\d{4})? (\d{2}:\d{2}) +#~?\d+\s*$/;
+
+/**
+ * 標出 [from, 結尾) 裡「跟上一則同一個人」的標頭列：`modernFollow`＝要寫的時間（同一天只寫時:分，沒有時間就是空字串）。
+ * 黑名單藏起來的整則當作不存在（同 groupSameAuthorRuns）；中間隔著不是留言的列就斷開。
+ * 只寫 result[row]；結果只由前面的列決定 ⇒ 往後接新列時前綴不變。
+ * @param {any[]} result
+ * @param {string[]} texts
+ * @param {number} from
+ * @param {{ breakAt?: number | null, eachTime: boolean, cache: WeakMap<object, any> }} opts
+ *   breakAt：反向讀取的接合點，前後兩則在文章裡不相鄰。cache：同一個標註物件沿用上次標好的（節點才不會重建）。
+ */
+export function applyModernSameAuthor(result, texts, from, { breakAt = null, eachTime, cache }) {
+  const isHead = (a) => !!(a && a.modern && a.userid);
+  let user = null; // 上一則看得到的是誰
+  let day = null; // 這一串最後一個認得出的日期
+  const see = (row) => {
+    const m = MODERN_STAMP_RE.exec(texts[row] || '');
+    if (m) day = m[1];
+    return m;
+  };
+  // 從 from 往回找到這一串的狀態（留言中間的列與藏起來的跳過）。
+  for (let r = from - 1; r >= 0; --r) {
+    const a = result[r];
+    if (!a || !(a.modern || a.modernBody)) break;
+    if (a.hidden || !isHead(a)) continue;
+    if (user === null) user = a.userid;
+    if (a.userid !== user || see(r) || a.modernFollow === undefined) break;
+  }
+  for (let row = from; row < result.length; ++row) {
+    if (row === breakAt) user = day = null;
+    const a = result[row];
+    if (!a || !(a.modern || a.modernBody)) {
+      user = day = null;
+      continue;
+    }
+    if (a.hidden || !isHead(a)) continue;
+    const same = a.userid === user && a.contentCol != null && !a.newCommentsStart;
+    if (a.userid !== user) day = null;
+    user = a.userid;
+    const prevDay = day;
+    const m = see(row);
+    if (!same) continue;
+    const stamp = m && eachTime ? (m[1] === prevDay ? m[2] : `${m[1]} ${m[2]}`) : '';
+    let hit = cache.get(a);
+    if (!hit || hit.modernFollow !== stamp) {
+      hit = { ...a, modernFollow: stamp };
+      cache.set(a, hit);
+    }
+    result[row] = hit;
+  }
+}

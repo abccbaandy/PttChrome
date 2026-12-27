@@ -21,7 +21,7 @@ const {
   THEMES,
   expectedRows,
   paragraphTexts,
-  readParagraphs,
+  readParagraphs, followMarks, readFollowMarks,
   readCommentRows,
   countBy,
   menuItem,
@@ -161,6 +161,11 @@ async function checkPhone(page, theme, i) {
   await usePhone(page, 839);
   await openFromTop(page);
   expect.soft(await readParagraphs(page), `${theme}：手機，每一段的字`).toEqual(want);
+  expect.soft(await readFollowMarks(page), `${theme}：手機，同一個人連續幾則`).toEqual(followMarks(theme));
+  if (i === 0) {
+    await page.locator('#mainContainer [data-pusher-floor="2"]').first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.screenshot({ path: 'test-results/test-site-shots/comments-phone-same.jpg', type: 'jpeg', quality: 70 });
+  }
   const long = SEED.comments.findIndex((c) => c.text.startsWith('上禮拜剛帶')) + 1;
   await page.locator(`#mainContainer [data-pusher-floor="${long}"]`).first().evaluate((el) => el.scrollIntoView({ block: 'start' }));
   await page.screenshot({ path: `test-results/test-site-shots/comments-phone-${i + 1}.jpg`, type: 'jpeg', quality: 70 });
@@ -168,6 +173,7 @@ async function checkPhone(page, theme, i) {
   await usePhone(page, 440); // 矮一點，一頁列數少，按 End 時才真的還有沒讀到的頁
   await openFromEnd(page);
   expect.soft(await readParagraphs(page), `${theme}：手機，從文末讀進來`).toEqual(want);
+  expect.soft(await readFollowMarks(page), `${theme}：手機，從文末讀進來，同一個人連續幾則`).toEqual(followMarks(theme));
   await backToList(page);
 }
 

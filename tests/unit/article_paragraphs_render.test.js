@@ -7,6 +7,7 @@ import mainCss from "../../src/css/main.css?raw";
 import { mountScreen, unmountAll } from "./helpers/mount_screen";
 import { row, seg, link, color, SCENARIOS } from "./helpers/screen_fixtures";
 import { scanMatches } from "../../src/js/article_find";
+import { rowToText } from "../../src/js/comment_parse";
 import { commentCardCopyText } from "../../src/render/comment_card";
 import { headRow, moreRow, pad80, cellWidth, wrapRows, THEME_NAMES } from "./helpers/modern_comment_rows";
 import SEED from "../../tools/ptt-test-site/comments.json";
@@ -259,6 +260,102 @@ describe("留言", () => {
       expect(Math.abs(after[1] - before[1]), `斷在第 ${cut} 列`).toBeLessThan(1);
       unmountAll();
     }
+  });
+
+  // 同一個人連續幾則（comment_merge.applyModernSameAuthor）：第二則起不再畫帳號那一行，右邊寫樓號與時間。
+  describe("同一個人連續幾則合成一塊", () => {
+    const withMerge = (lines, over = {}) => {
+      const p = cprops(lines);
+      return {
+        ...p,
+        enhance: {
+          ...p.enhance,
+          mergeSameAuthorComments: true,
+          mergedCommentEachTime: true,
+          ...over,
+        },
+      };
+    };
+    const marks = (m) =>
+      [...m.container.querySelectorAll(".commentCardFollow")].map((n) =>
+        n.querySelector(".commentCardFollowMark").getAttribute("data-time"),
+      );
+    const RUNS = [4, 5, 17, 23]; // 種子裡 dave 連三則、原 PO 連兩則、carol88 連兩則
+
+    test.each(THEME_NAMES)(
+      "樣式 %s：第二則起標樓號與時間，字一個都沒少；關掉合併就照舊",
+      (th) => {
+        const lines = screen(th, SEED.comments);
+        const off = withMerge(lines, { mergeSameAuthorComments: false });
+        const m = mountC(lines);
+        m.update(off);
+        const before = paragraphs(m);
+        expect(marks(m)).toEqual([]);
+        m.update(withMerge(lines));
+        // 經典醒目的原 PO 第二行起認不出是留言 ⇒ 中間隔著內文，不算連續。
+        expect(marks(m)).toEqual(
+          RUNS.filter((n) => !(th === "classic" && n === 17)).map((n) =>
+            lines.some((l) => rowToText(l).trimEnd().endsWith(`${T} #${n}`))
+              ? `#${n} 10:00`
+              : `#${n}`,
+          ),
+        );
+        expect(paragraphs(m)).toEqual(before);
+        m.update(withMerge(lines, { mergedCommentEachTime: false }));
+        expect(marks(m)[0]).toBe("#4");
+        m.update(withMerge(lines, { commentFilter: "dave" }));
+        expect(marks(m)).toEqual([]);
+        m.update(off);
+        expect(marks(m)).toEqual([]);
+      },
+    );
+
+    test("樓號與時間跟第一行字同一行、靠右，兩則之間沒有分隔線；複製只拿到那一則", () => {
+      const lines = screen("simple", SEED.comments);
+      const m = mountC(lines);
+      m.update(withMerge(lines));
+      const card = cell(m, 4);
+      expect(card.querySelector(".commentCardHead")).toBeNull();
+      const mark = card
+        .querySelector(".commentCardFollowMark")
+        .getBoundingClientRect();
+      const first = charRect(card.querySelector(".commentCardText"), false);
+      expect(Math.abs(mark.top - first.top)).toBeLessThan(6);
+      expect(card.getBoundingClientRect().right - mark.right).toBeLessThan(2);
+      expect(getComputedStyle(card).boxShadow).toBe("none");
+      expect(getComputedStyle(cell(m, 3)).boxShadow).not.toBe("none");
+      const text = SEED.comments[3].text;
+      expect(commentCardCopyText(card)).toEqual({
+        line: text,
+        all: text,
+        count: 1,
+      });
+      // 上一則緊接著，中間不多出空的一行。
+      expect(
+        card.getBoundingClientRect().top -
+          cell(m, 3).getBoundingClientRect().bottom,
+      ).toBeLessThan(1);
+    });
+
+    test("接成一段的長留言也一樣；黑名單藏掉中間的人就連起來", () => {
+      const long = SEED.comments[LONG - 1];
+      const talk = [
+        { user: "amy", text: "短的" },
+        { user: "dave", text: "插話" },
+        { user: "amy", text: long.text },
+      ];
+      const lines = screen("aligned", talk);
+      const m = mountC(lines);
+      m.update(withMerge(lines, { blacklist: new Set(["dave"]) }));
+      expect(marks(m)).toEqual(["#3"]); // 第一列寫滿，PTT 自己就沒寫時間
+      const block = cell(m, 3).closest(".commentParagraph");
+      expect(block.classList.contains("commentParagraphFollow")).toBe(true);
+      expect(getComputedStyle(block).boxShadow).toBe("none");
+      const mark = block
+        .querySelector(".commentCardFollowMark")
+        .getBoundingClientRect();
+      expect(Math.abs(mark.top - charRect(block, false).top)).toBeLessThan(6);
+    });
   });
 
   test("一段中間那一列有圖片連結：預覽排在那一列下面，後面的字照樣看得到", () => {

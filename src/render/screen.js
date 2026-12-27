@@ -1238,7 +1238,8 @@ export class ScreenController {
         {
           class:
             "articleParagraph commentParagraph" +
-            (ann.modern ? " commentParagraphHead" : ""),
+            (ann.modern ? " commentParagraphHead" : "") +
+            (ann.modernFollow !== undefined ? " commentParagraphFollow" : ""),
         },
         rows,
       );
@@ -1644,6 +1645,7 @@ export class ScreenController {
       pusher: ann.pusher,
       pusherCont: ann.pusherCont,
       pusherFloor: ann.seq,
+      follow: ann.modernFollow,
       pusherHighlight: isPusherHighlighted(ann, this._selectedPusher),
       authorIdStart: ann.authorIdStart,
       authorIdBare: ann.authorIdBare,
