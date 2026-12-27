@@ -76,6 +76,9 @@ End 往回讀接合的那一幀才一次接好：讀者停在文末時由 `botto
 `select_text_page.pageTextLines` 照上一幀的標註把一段併成一行（`row`＝第一列、`starts`＝每一列從第幾個字開始），
 所以跟著 `mobileJoinParagraphs`。長按開頁捲到那一列在段落裡的位置，不是段首。
 
+長留言用 `comment_paragraphs.commentParagraphSpans`：續行前面的縮排或帳號不放，第一列右邊的時間與樓號移到這一行最後
+（夾在句子中間就選不出完整的一句）。複製同一套。
+
 ## 複製（`render/copy_paragraphs.js`）
 
 pref `copyJoinParagraphs`（預設開）：畫面不變，複製出來的字同一段中間不帶換行。
@@ -84,6 +87,8 @@ pref `copyJoinParagraphs`（預設開）：畫面不變，複製出來的字同�
   手機工具列、快速搜尋）與 `quote_fold.systemCopyText`（瀏覽器選單與系統選字列的 `copy` 事件；電腦版沒有東西要接就照原生）。
 - 把 `Selection.toString()` 的每一行對回畫面的列（`container.__copyRows` 給上一幀的 lines 與標註），連續兩行都對得上、
   而且標註說是同一段，才拿掉中間的換行。頭尾兩行可以只選到一部分。對不上、出錯 ⇒ 原樣。
+- 長留言也接，電腦版的畫面沒接、標註是複製當下才算的（`markedRows`）。手機關掉 `mobileJoinParagraphs` 時留言是卡片，
+  選到的字跟畫面的列對不上 ⇒ 一列一行；長按「複製推文」不受影響。
 - 有作用的畫面：好讀長頁、存到本機的唯讀頁、原生 24 列的文章（認 pmore 狀態列；跨頁的段落只接得到這一頁）。
   列表、選單、編輯器不動。
 - 「複製（包含 ANSI 顏色）」不接：那是要貼回 PTT 的。
