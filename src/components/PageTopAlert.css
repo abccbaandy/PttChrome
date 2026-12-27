@@ -15,9 +15,13 @@ body.mobile-layout .PageTopAlert {
   margin-top: calc(48px + 15px);
 }
 
-/* 「接著看：標題」：標題太長收成一行。 */
-.PageTopAlertContinue .mantine-Button-label {
-  display: block;
+/* 「接著看：標題」：標題太長收成一行。內文區是 flex 子項，不准被一整行的標題撐寬。 */
+.PageTopAlert .mantine-Alert-body {
+  min-width: 0;
+}
+
+.PageTopAlertContinueText {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

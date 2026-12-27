@@ -72,6 +72,9 @@ test.describe('手機：存到本機', () => {
     // 「接著看」最後那一篇：捲到一半關掉，再開停在同一列。
     const cont = off.locator('.PageTopAlertContinue');
     await expect(cont).toContainText('黃仁勳');
+    // 標題比框長：收成一行，不把提示框撐破。
+    const box = await off.locator('.PageTopAlert').evaluate((el) => [el.scrollWidth - el.clientWidth, el.querySelector('.PageTopAlertContinueText').scrollWidth > 0]);
+    expect(box).toEqual([0, true]);
     const topRow = (f) => f.evaluate(() => Math.floor(window.__app.view.currentLineIndex()));
     const reader = () => off.frames().find((f) => /[?&]read=/.test(f.url()));
     await cont.tap();

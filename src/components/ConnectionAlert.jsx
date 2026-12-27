@@ -251,8 +251,10 @@ export const ConnectionAlert = ({
               title={offlineInfo.last.title}
               onClick={() => offline.read("read", offlineInfo.last)}
             >
-              {i18n("alert_connectionContinue")}
-              {offlineInfo.last.title || "#" + offlineInfo.last.aid}
+              <span className="PageTopAlertContinueText">
+                {i18n("alert_connectionContinue")}
+                {offlineInfo.last.title || "#" + offlineInfo.last.aid}
+              </span>
             </Button>
           )}
         </Alert>
