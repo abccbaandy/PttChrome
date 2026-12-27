@@ -1,0 +1,87 @@
+// 連自己架的 PTT（docs/ptt-test-site.md）：新留言系統的文章列表「+N」（docs/new-comments.md）。
+// 讀完一篇有兩則留言的文章，別人再留三則 ⇒ 列表那一列標「+3」；點「+3」開文就跳到第三則。
+// offline 的列表是測試餵的；這裡守的是真的 mbbsd：表頭怎麼寫、數字是不是留言數、跟樓號對不對得上。
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const { test, expect } = require('@playwright/test');
+const { autoLoginBoot, applyPrefs, gotoBoard, pressAndSettle, readScreen, waitEasyReadingComplete, waitScreenIdle, attachConsole } = require('../helpers/ptt');
+
+const SITE = process.env.PTT_TEST_HOME || '/tmp/ptt-test-site';
+const nest = (...args) => execFileSync(path.join(SITE, 'bin/nest.ctl'), args, { cwd: SITE, timeout: 30000, encoding: 'utf8' });
+const pageState = (page) => page.evaluate(() => window.__app.buf.pageState);
+const badge = (page) => page.locator('.listNewPush:visible');
+const shot = async (page, name) => {
+  await page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
+  console.log(`--- ${name} ---\n${await readScreen(page)}\n---`);
+};
+
+async function openLast(page) {
+  await pressAndSettle(page, 'End');
+  await pressAndSettle(page, 'Enter');
+  await expect.poll(() => pageState(page)).toBe(3);
+  expect((await waitEasyReadingComplete(page, { timeout: 20000 })).reachedEnd).toBe(true);
+}
+async function backToList(page) {
+  for (let i = 0; i < 4 && (await pageState(page)) !== 2; i++) await pressAndSettle(page, 'ArrowLeft');
+  await expect.poll(() => pageState(page)).toBe(2);
+}
+
+test('列表「+N」：讀過之後別人又留了三則 ⇒ 標 +3，點了開文並跳到第一則新的', async ({ page }) => {
+  test.setTimeout(150000);
+  const logs = attachConsole(page);
+  try {
+    await autoLoginBoot(page);
+    await gotoBoard(page, 'Test');
+    // 自己發一篇：有「※ 文章網址」才認得出是哪一篇。
+    await page.evaluate(() => window.__app.composePage.open());
+    const fresh = page.locator('[data-key="__composeNew"]');
+    if (await fresh.count()) await fresh.click();
+    await page.locator('input[name="compose_board"]').fill('Test');
+    await page.locator('input[name="compose_kind"]').fill('閒聊');
+    await page.locator('input[name="compose_title"]').fill('週末去哪裡玩');
+    await page.locator('textarea[name="compose_body"]').fill(Array.from({ length: 40 }, (_, i) => `想到的地方 ${i + 1}`).join('\n'));
+    await page.locator('[data-key="__composePost"]').click();
+    await page.locator('[data-key="__composePostYes"]').click();
+    await expect(page.locator('[data-post-phase="done"]')).toBeVisible({ timeout: 60000 });
+    await page.keyboard.press('Escape');
+    await backToList(page);
+
+    await openLast(page);
+    const file = /bbs\/Test\/(M\.\d+\.A\.[0-9A-F]+)\.html/.exec(await page.locator('#mainContainer').textContent())[1];
+    const say = (user, text) => console.log(nest('comment', `${file}@Test`, user, text).trim());
+    await backToList(page);
+    say('e2ebob', '去海邊');
+    say('amy', '山上比較涼');
+    console.log(nest('sync-dir', 'Test').trim());
+
+    await openLast(page);
+    await expect(page.locator('#mainContainer')).toContainText('山上比較涼');
+    await backToList(page);
+    await expect(badge(page)).toHaveCount(0);
+
+    say('dave', '河邊烤肉');
+    say('carol88', '在家睡覺');
+    say('e2ebob', '看電影');
+    console.log(nest('sync-dir', 'Test').trim());
+    await pressAndSettle(page, 'F5');
+    await expect(badge(page)).toHaveAttribute('data-new-push', '+3', { timeout: 15000 });
+    // 列表捲動過，徽章還是要在自己那一列上（render/row.js 的 .listNewPushLine）。
+    await expect(badge(page)).toBeInViewport();
+    await shot(page, 'list-new-comments');
+
+    await page.setViewportSize({ width: 412, height: 839 });
+    await page.waitForFunction(() => window.__app.view.innerBounds.height === 839 && !window.__app.resizeTimeout);
+    await applyPrefs(page, { mobileLayout: 'on' });
+    await waitScreenIdle(page);
+    await expect(badge(page)).toHaveAttribute('data-new-push', '+3', { timeout: 15000 });
+    await shot(page, 'list-new-comments-phone');
+
+    await badge(page).click();
+    await expect.poll(() => pageState(page)).toBe(3);
+    await expect(page.locator('.newCommentsStart')).toBeInViewport({ timeout: 20000 });
+    await expect(page.locator('.newCommentsStart')).toContainText('dave');
+    await shot(page, 'list-new-comments-jump');
+  } finally {
+    logs.dump && logs.dump();
+  }
+});

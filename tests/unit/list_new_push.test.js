@@ -17,7 +17,7 @@ import {
   listNewPush,
   listRecommendValue,
   postDateOfAid,
-  isModernListFooter,
+  modernListNumber,
 } from "../../src/js/new_comments";
 import { annotationsKey } from "../../src/js/screen_annotate_cache";
 
@@ -226,27 +226,59 @@ describe("listBadge：term_view 畫文章列表時問", () => {
   });
 });
 
-// issue 578 第 3 批：新留言系統的列表數字在沒開評分的板是留言數、開了的是評分（分不出是哪一種），
-// 舊紀錄的推噓分也對不上 ⇒ 「+N」整個不畫。
-describe("listBadge：新留言系統不畫 +N（issue 578）", () => {
-  const record = (st) => saveSeen(st, "test/AAA", 4, 1, null, { score: 2, author: "alice", subject: "[閒聊] 測試" });
-  test("列表底列是「(X)留言」⇒ null；「(X)推文」照畫", () => {
+// 新留言系統（issue 578）的列表數字有兩種：沒開評分的看板是留言數、開了的是評分。表頭那一欄寫「推」的是評分
+// （bbs.c#readtitle）。留言數＝最後一樓的樓號 ⇒ 跟紀錄的樓號比；評分跟留言無關 ⇒ 不畫。
+describe("listBadge：新留言系統", () => {
+  const COMMENTS = "   編號    日 期 作  者       文  章  標  題                             人氣:1 ";
+  const SCORE = "   編號  推日 期 作  者       文  章  標  題                             人氣:1 ";
+  const NEW_FOOT = " 文章列表  (^P)發表 (y)回應 (X)留言 (d)刪除 (→)閱讀 (b)進板  (←)離開 (h)說明  ";
+  const OLD_FOOT = NEW_FOOT.replace("留言", "推文");
+  const badgeOn = (st, header, footer) => {
+    const rows = { 2: header, 23: footer };
+    const buf = { rows: 24, cols: 80, addEventListener: () => {}, getRowText: (r) => rows[r] || "" };
+    return new NewComments({ buf }, st).listBadge("Test");
+  };
+  // 讀到第 4 則，推噓分 2。
+  const record = (score) => {
     const st = memStorage();
-    record(st);
-    let last = " 文章列表  (^P)發表 (y)回應 (X)留言 (d)刪除 (→)閱讀 (b)進板  (←)離開 (h)說明  ";
-    const core = { buf: { rows: 24, cols: 80, addEventListener: () => {}, getRowText: (r) => (r === 23 ? last : "") } };
-    const nc = new NewComments(core, st);
-    expect(nc.listBadge("Test")).toBeNull();
-    last = " 文章列表  (^P)發表 (y)回應 (X)推文 (d)刪除 (→)閱讀 (b)進板  (←)離開 (h)說明  ";
-    expect(nc.listBadge("Test")).not.toBeNull();
-    expect(isModernListFooter(" (y)回應 (X)留言 ")).toBe(true);
+    saveSeen(st, "test/AAA", 4, 1, null, { score, author: "alice", subject: "[閒聊] 測試" });
+    return st;
+  };
+  const row = (n) => listRow(1, n, "alice", "[閒聊] 測試");
+
+  test("留言數的列表：N＝留言數 − 讀到第幾則；換系統前後記的都算", () => {
+    for (const st of [record(2), record(null)]) {
+      const b = badgeOn(st, COMMENTS, NEW_FOOT);
+      expect(b.fn(row("7"))).toBe(3);
+      expect(b.fn(row("4"))).toBeNull();
+      expect(b.fn(row("爆"))).toBeNull();
+    }
   });
-  test("這次看過新留言系統的文章 ⇒ 底列認不出也不畫", () => {
-    const st = memStorage();
-    record(st);
-    const nc = new NewComments({ buf: { addEventListener: () => {} } }, st);
-    expect(nc.listBadge("Test")).not.toBeNull();
-    nc._modernSeen = true;
-    expect(nc.listBadge("Test")).toBeNull();
+  test("評分的列表、表頭認不出 ⇒ 不畫", () => {
+    expect(badgeOn(record(2), SCORE, NEW_FOOT)).toBeNull();
+    expect(badgeOn(record(2), "", NEW_FOOT)).toBeNull();
+  });
+  test("舊系統照舊比推噓分（表頭也是空白，不可以當成留言數）；新系統記的那篇不比", () => {
+    expect(badgeOn(record(2), COMMENTS, OLD_FOOT).fn(row("7"))).toBe(5);
+    expect(badgeOn(record(null), COMMENTS, OLD_FOOT)).toBeNull();
+  });
+  test("同一個板從舊系統換成新系統 ⇒ key 換掉，整批重算", () => {
+    const st = record(2);
+    let foot = OLD_FOOT;
+    const buf = { rows: 24, cols: 80, addEventListener: () => {}, getRowText: (r) => (r === 2 ? COMMENTS : r === 23 ? foot : "") };
+    const nc = new NewComments({ buf }, st);
+    const a = nc.listBadge("Test");
+    foot = NEW_FOOT;
+    const b = nc.listBadge("Test");
+    expect(b.key).not.toBe(a.key);
+    // 底列被提問蓋住 ⇒ 沿用上一次的判斷，不可以回頭拿推噓分去比留言數。
+    foot = "搜尋標題: ";
+    expect(nc.listBadge("Test").key).toBe(b.key);
+    expect(nc.listBadge("Test").fn(row("7"))).toBe(3);
+  });
+  test("表頭：價格列表、人氣欄不影響判斷", () => {
+    expect(modernListNumber("   編號    價 格 作  者       文  章  標  題")).toBe("comments");
+    expect(modernListNumber("   編號  推價 格 作  者       文  章  標  題")).toBe("score");
+    expect(modernListNumber("   編號   看  板       類別   中  文   敘  述")).toBeNull();
   });
 });
