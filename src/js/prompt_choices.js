@@ -12,6 +12,12 @@
 //              「▲ 回應至 (F)看板 (Q)取消？[F] 」
 //              「▲ 無法回應至看板。 改回應至 (M)作者信箱 (Q)取消？[Q] 」
 //              整句比對（表 REPLY_PROMPTS），一個字不同就不出現。
+//   choice     其他一句話的選擇題（表 FIXED_PROMPTS，整句比對；轉寄那題中間有地址，用 FORWARD_PROMPT_RE）：
+//              edit.c#edit_quote_into 引用原文、#check_quote 引言超過八成、#restore_backup 未完成的文章、
+//              #write_tmpbuf／區塊存檔「暫存檔已有資料」；bbs.c#cross_post、mail.c#mail_cross_post 轉錄
+//              （L＝不轉信，現在用不到，不放）、bbs.c#b_mark_read_unread 已讀未讀、#report_post 檢舉兩題
+//              （COMMENT_STR 新舊系統不同）；mail.c#mailbox_reply 群組信件、#forward_file 轉寄地址；
+//              board.c#board_cmd_sort 我的最愛排序；talk.c 找人聊天。
 //   editorSave mbbsd/edit.c#write_file：vs_hdr("檔案處理")、row 1「[S]發文 (T)改標題 (A)放棄 (E)繼續
 //              (R/W/D)讀寫刪暫存檔」、getdata(2, 0, "確定要儲存檔案嗎？ ", ans, 2, LCECHO)。
 //              upstream be3ce30 起 V 也是存檔，row 1 寫成「[S/V]發文」⇒ 新舊兩種都認（送的仍是 s）。
@@ -55,6 +61,86 @@ const REPLY_PROMPTS = Object.freeze([
     def: 'q'
   }
 ]);
+
+const FIXED_PROMPTS = Object.freeze([
+  {
+    text: '請問要引用原文嗎(Y/N/All/Repost)？[Y]',
+    title: '要引用原文嗎',
+    items: [['y', '引用'], ['n', '不引用'], ['a', '引用整篇'], ['r', '原文照貼']],
+    def: 'y'
+  },
+  {
+    text: '(E)繼續編輯 (W)強制寫入？[E]',
+    title: '引言超過 80%',
+    items: [['e', '繼續編輯'], ['w', '強制寫入']],
+    def: 'e'
+  },
+  {
+    text: '您有一篇文章尚未完成，(S)寫入暫存檔 (Q)算了？[S]',
+    title: '您有一篇文章尚未完成',
+    items: [['s', '寫入暫存檔'], ['q', '算了']],
+    def: 's'
+  },
+  {
+    text: '暫存檔已有資料 (A)附加 (W)覆寫 (Q)取消？[A]',
+    title: '暫存檔已有資料',
+    items: [['a', '附加'], ['w', '覆寫'], ['q', '取消']],
+    def: 'a'
+  },
+  {
+    text: '暫存檔已有資料 (A)附加 (W)覆寫 (Q)取消？[W]',
+    title: '暫存檔已有資料',
+    items: [['a', '附加'], ['w', '覆寫'], ['q', '取消']],
+    def: 'w'
+  },
+  {
+    text: '(S/L)發文 (Q)取消？[Q]',
+    title: '確定要轉錄嗎',
+    items: [['s', '發文'], ['q', '取消']],
+    def: 'q'
+  },
+  {
+    text: '設定所有文章 (U)未讀 (V)已讀 (W)前已讀後未讀 (Q)取消？[Q]',
+    title: '設定所有文章',
+    items: [['u', '未讀'], ['v', '已讀'], ['w', '前已讀後未讀'], ['q', '取消']],
+    def: 'q'
+  },
+  ...['留言', '推文'].map((c) => ({
+    text: '檢舉: (1)這篇文章 (2)文章中的' + c + ' [q]取消:',
+    title: '檢舉',
+    items: [['1', '這篇文章'], ['2', '文章中的' + c], ['q', '取消']],
+    def: 'q'
+  })),
+  {
+    text: '類別: (1)違反板規 (2)違反站規 (3)廣告或騷擾 (4)其他 [q]取消:',
+    title: '檢舉類別',
+    items: [['1', '違反板規'], ['2', '違反站規'], ['3', '廣告或騷擾'], ['4', '其他'], ['q', '取消']],
+    def: 'q'
+  },
+  {
+    // 沒有預設答案：只按 ⏎ 會再問一次。
+    text: '請問要回信給原發信者(r)還是全部的人(a)，或離開(q) [r/a/q]?',
+    title: '回信給誰',
+    items: [['r', '原發信者'], ['a', '全部的人'], ['q', '離開']],
+    def: null
+  },
+  {
+    text: '排序方式 (1)按照板名排序 (2)按照類別排序 ==> [0]取消',
+    title: '排序方式',
+    items: [['1', '按照板名'], ['2', '按照類別'], ['0', '取消']],
+    def: '0'
+  },
+  {
+    text: '要和對方 (T)水球訊息聊天(F)五子棋(C)象棋(N)取消?[N]',
+    title: '要和對方',
+    items: [['t', '水球訊息聊天'], ['f', '五子棋'], ['c', '象棋'], ['n', '取消']],
+    def: 'n'
+  }
+]);
+
+// 轉寄到 Email：大寫 Y 那種是自己註冊的信箱（預設寄），小寫是上次用的別的地址（預設不寄）。
+// n ⇒ PTT 接著問要寄到哪裡。
+const FORWARD_PROMPT_RE = /^(確定轉寄給 \[.+\]) 嗎\((Y\/N\/Q\)？\[Y\]|y\/N\/q\)？\[N\])$/;
 
 const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 
@@ -186,6 +272,31 @@ function recognize(facts) {
       title: prompt.replace(/\s*\(.*$/, '').replace(/^▲\s*/, ''),
       titleKey: '',
       items: r.items.map((p) => item(p[0], p[1], { isDefault: p[0] === r.def }))
+    };
+  }
+
+  for (const r of FIXED_PROMPTS) {
+    if (prompt !== r.text) continue;
+    return {
+      kind: 'choice',
+      title: r.title,
+      titleKey: '',
+      items: r.items.map((p) => item(p[0], p[1], { isDefault: p[0] === r.def }))
+    };
+  }
+
+  const fw = FORWARD_PROMPT_RE.exec(prompt);
+  if (fw) {
+    const own = fw[2][0] === 'Y';
+    return {
+      kind: 'choice',
+      title: fw[1],
+      titleKey: '',
+      items: [
+        item('y', '轉寄', { isDefault: own }),
+        item('n', '換地址', { isDefault: !own }),
+        item('q', '取消')
+      ]
     };
   }
 

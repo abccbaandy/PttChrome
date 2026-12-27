@@ -24,6 +24,7 @@ import articlePromptsFx from "./fixtures/ptt_src_screens/article_prompts.json";
 import articleListFx from "./fixtures/ptt_src_screens/article_list.json";
 import aidMissFx from "./fixtures/ptt_src_screens/aid_miss.json";
 import activitySlowFx from "./fixtures/ptt_src_screens/activity_slow.json";
+import markReadPromptFx from "./fixtures/ptt_src_screens/mark_read_prompt.json";
 import boardNoteFx from "./fixtures/ptt_src_screens/board_note.json";
 
 beforeAll(() => loadBig5Tables());
@@ -350,5 +351,58 @@ describe("投票提問（boardPoll）", () => {
     ]);
     expect(parsePollList(["本看板正在進行以下投票：", "", ""])).toBeNull();
     expect(parsePollList(["本看板正在進行以下投票：", "多一列", "(1) 甲"])).toBeNull();
+  });
+});
+
+// 一句話的選擇題（FIXED_PROMPTS、轉寄）。字樣抄自 upstream pttbbs（出處在 prompt_choices.js 檔頭），
+// 畫面＝清空後在指定列印提問＋空的輸入欄（vgetstring 的反白格）。
+describe("一句話的選擇題", () => {
+  const ALL = { mobilePromptChoices: true, mobilePromptKeyboard: true, mobileAnyKeyContinue: true };
+  const askScreen = (row, prompt) => {
+    const buf = new TermBuf(80, 24);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    new AnsiParser(buf).feed(u2b(`\x1b[2J\x1b[${row + 1};1H${prompt}\x1b[0;7m   \x1b[m\x1b[3D`));
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    return buf;
+  };
+  const CASES = [
+    [22, "請問要引用原文嗎(Y/N/All/Repost)？[Y] ", "要引用原文嗎", ["Y 引用*", "N 不引用", "A 引用整篇", "R 原文照貼"]],
+    [12, "(E)繼續編輯 (W)強制寫入？[E] ", "引言超過 80%", ["E 繼續編輯*", "W 強制寫入"]],
+    [1, "您有一篇文章尚未完成，(S)寫入暫存檔 (Q)算了？[S] ", "您有一篇文章尚未完成", ["S 寫入暫存檔*", "Q 算了"]],
+    [22, "暫存檔已有資料 (A)附加 (W)覆寫 (Q)取消？[A] ", "暫存檔已有資料", ["A 附加*", "W 覆寫", "Q 取消"]],
+    [22, "暫存檔已有資料 (A)附加 (W)覆寫 (Q)取消？[W] ", "暫存檔已有資料", ["A 附加", "W 覆寫*", "Q 取消"]],
+    [2, "(S/L)發文 (Q)取消？[Q] ", "確定要轉錄嗎", ["S 發文", "Q 取消*"]],
+    [23, "檢舉: (1)這篇文章 (2)文章中的留言 [q]取消: ", "檢舉", ["1 這篇文章", "2 文章中的留言", "Q 取消*"]],
+    [23, "檢舉: (1)這篇文章 (2)文章中的推文 [q]取消: ", "檢舉", ["1 這篇文章", "2 文章中的推文", "Q 取消*"]],
+    [23, "類別: (1)違反板規 (2)違反站規 (3)廣告或騷擾 (4)其他 [q]取消: ", "檢舉類別",
+      ["1 違反板規", "2 違反站規", "3 廣告或騷擾", "4 其他", "Q 取消*"]],
+    [2, "請問要回信給原發信者(r)還是全部的人(a)，或離開(q) [r/a/q]? ", "回信給誰", ["R 原發信者", "A 全部的人", "Q 離開"]],
+    [23, "排序方式 (1)按照板名排序 (2)按照類別排序 ==> [0]取消 ", "排序方式", ["1 按照板名", "2 按照類別", "0 取消*"]],
+    [4, "要和對方 (T)水球訊息聊天(F)五子棋(C)象棋(N)取消?[N] ", "要和對方", ["T 水球訊息聊天", "F 五子棋", "C 象棋", "N 取消*"]],
+    [23, "確定轉寄給 [me@example.com] 嗎(Y/N/Q)？[Y] ", "確定轉寄給 [me@example.com]", ["Y 轉寄*", "N 換地址", "Q 取消"]],
+    [23, "確定轉寄給 [old@example.com] 嗎(y/N/q)？[N] ", "確定轉寄給 [old@example.com]", ["Y 轉寄", "N 換地址*", "Q 取消"]],
+  ];
+
+  test.each(CASES)("第 %i 列「%s」", (row, prompt, title, items) => {
+    const buf = askScreen(row, prompt);
+    const c = promptPanelFromBuf(buf, ALL);
+    expect(c.kind).toBe("choice");
+    expect(c.title).toBe(title);
+    expect(summary(c)).toEqual(items);
+    expect(c.items.every((i) => i.enter && i.send.length === 1)).toBe(true);
+    expect(c.anchor).toBe(row < 12 ? "top" : "bottom");
+    // 改一個字就不認，退回開鍵盤輸入；欄裡已經有字就不出選項。
+    expect(promptPanelFromBuf(askScreen(row, prompt.replace("(", "（")), ALL).kind).toBe("typeInput");
+    typeInField(buf, "y");
+    expect(promptPanelFromBuf(buf, ALL)?.kind).not.toBe("choice");
+  });
+
+  test("設定所有文章已讀未讀：upstream 產的畫面", () => {
+    const c = promptChoicesFromBuf(screenAt(markReadPromptFx, "prompt"));
+    expect(c.title).toBe("設定所有文章");
+    expect(summary(c)).toEqual(["U 未讀", "V 已讀", "W 前已讀後未讀", "Q 取消*"]);
   });
 });
