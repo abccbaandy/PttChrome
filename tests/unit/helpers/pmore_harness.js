@@ -138,6 +138,7 @@ export function setup(simOpts) {
     buf.lineChangeds = new Array(rows).fill(true);
     buf.cur_y = Math.min(buf.cur_y, rows - 1);
     wire.push({ naws: rows });
+    er.noteTermResize();
     if (resume) resume();
   };
   const open = () => deliverFrame(sim.screen());

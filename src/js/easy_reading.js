@@ -1359,6 +1359,64 @@ EasyReading.prototype.scrollToArticleRow = function(row) {
   return this._scrollToPageRow(row);
 };
 
+// 畫面是文章，但狀態列因為剛改過列數而不在該在的地方（見 planTermResize）：
+//   變高 ⇒ 停在中間某列、下面全空；變矮 ⇒ 舊版面被夾進來（statusRowFits 為假），或整列不見、
+//   只剩文章開頭的「作者／標題」認得出來。
+// 游標要停在最後一欄（pmore 等按鍵時停的位置）：編輯器、輸入框裡一律不算。
+export function articleLostStatusRow({ rows, cols, curX, rowText }) {
+  if (curX !== cols - 1) return false;
+  const last = parseStatusRow(rowText(rows - 1));
+  if (last) return !statusRowFits(last, rows);
+  for (let r = rows - 2; r > 0; --r) {
+    const text = rowText(r);
+    if (!text.trim()) continue;
+    if (parseStatusRow(text)) return true;
+    break;
+  }
+  return /^\s*作者/.test(rowText(0)) && /^\s*標題/.test(rowText(1));
+}
+
+const TERM_RESIZE_RETRIES = 3;
+const TERM_RESIZE_WATCH_MS = 10000;
+
+// 剛改過列數：接下來幾個靜止的畫面要檢查狀態列還在不在（recoverTermResize）。
+EasyReading.prototype.noteTermResize = function() {
+  this._termResizeBudget = TERM_RESIZE_RETRIES;
+  this._termResizeAt = Date.now();
+};
+
+// 改列數落在「文章正在開」的那一刻：改的當下還認不出文章，planTermResize 沒事可做，PTT 的第一頁
+// 卻是照舊大小畫的。畫面靜止後認出來就送 `:N` 請 pmore 重畫。回傳有沒有接手。
+function recoverTermResize(er) {
+  if (!er._termResizeBudget) return false;
+  if (Date.now() - er._termResizeAt > TERM_RESIZE_WATCH_MS) er._termResizeBudget = 0;
+  const buf = er._termBuf;
+  const values = readEffectivePrefs();
+  if (!er._termResizeBudget || er._functionMode || !values.enableEasyReading || pausedByError(er) ||
+      !er._core.connectedUrl.easyReadingSupported)
+    return false;
+  if (buf.easyReadingHealInFlight) return true;   // planTermResize 的那一筆還沒落地
+  if (!articleLostStatusRow({
+    rows: buf.rows, cols: buf.cols, curX: buf.cur_x,
+    rowText: (r) => buf.getRowText(r, 0, buf.cols) || ''
+  })) {
+    if (buf.pageState === PAGE_STATE.READING) er._termResizeBudget = 0;   // 好好的文章：沒事了
+    return false;
+  }
+  if (er._wireBusy()) return false;   // onWireIdle 會再來一次
+  --er._termResizeBudget;
+  const line = er._view ? er._view._accEndRow : null;
+  er._core.debugRecorder?.log('easyReading.termResize', { rows: buf.rows, accEndRow: line, opening: true });
+  if (er._enabled && line >= 1 && (buf.pageLines || []).length && !buf.easyReadingPendingReset)
+    return er._seekLine(line);
+  if (!er._send(':1\r')) return false;
+  er._resetPagingState();
+  buf.pageLines = [];
+  buf.easyReadingPendingReset = true;
+  if (!er._enabled) er._pendingEnableOnArticle = true;
+  return true;
+}
+
 // 讀文章時終端機改列數（手機轉向、改視窗高度）。PTT 收到新大小只把舊畫面照抄一次
 // （term.c#term_resize 的 redrawwin＋refresh），pmore 要等下一個鍵才照新大小重畫 ⇒ 最後一列
 // 不再是狀態列，好讀會當成「離開文章」拆掉長頁、停在原生畫面。這裡跟在改大小後面送一次
@@ -1510,6 +1568,7 @@ EasyReading.prototype._onScreenSettled = function() {
   // 畫面本來就是即時鏡像，沒有累積長頁要重讀。
   if (this._notePmorePrefScreen() && this._enabled && this._functionMode)
     this._pmorePrefSeen = true;
+  if (recoverTermResize(this)) return;
   if (!this._enabled) {
     // 導航落地當下判不出來（游標還沒 park 之類）才會留下這個一次性旗標，只在這裡
     // 重試這一次就丟掉 —— 不做重試迴圈。見 ensureEnabledOnArticle。
@@ -2012,6 +2071,7 @@ EasyReading.prototype._wireBusy = function() {
 // 多評估一次是安全的：真正要不要送鍵由 nextPageDownDecision 決定（functionMode／
 // 非完整幀／已 100%／同一頁簽章未過 grace 全都不送），不可能違反 P4。
 EasyReading.prototype.onWireIdle = function(opts) {
+  if (recoverTermResize(this)) return;
   const keys =
     this._deferredPageDownKeys || (opts && opts.force ? '\x1b[6~' : null);
   if (!keys) return;

@@ -1811,6 +1811,7 @@ App.prototype.setTermSize = function(cols, rows) {
   this.buf.resize(cols, rows);
   if (this.conn) {
     wire.sendWindowSize(this.conn, cols, rows);
+    if (this.easyReading) this.easyReading.noteTermResize();
     if (resume) resume();
   }
 };
