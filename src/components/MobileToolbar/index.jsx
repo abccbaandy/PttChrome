@@ -767,7 +767,12 @@ export const MobileToolbar = ({
           i18n(
             context.mail ? "mobileToolbar_replyMail" : "mobileToolbar_reply",
           ),
-          () => sendAction("reply"),
+          () => {
+            // 讀信：回信開「寫文章」頁（compose_page.js）；它認不出這封信或功能關掉時照舊送 y。
+            if (context.mail && pttchrome.composePage?.openMailReply?.())
+              return;
+            sendAction("reply");
+          },
         );
       case "editorSave":
         // P57：送之前再看一次本幀（工具列的 context 是上一次 settle 算的；這中間使用者可能

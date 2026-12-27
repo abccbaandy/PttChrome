@@ -3,12 +3,13 @@
 // 替使用者走一次 PTT 自己的發文流程，每一步都等畫面真的變成下一張才送下一個鍵：
 //   aid_navigation.startBoard（到看板） → ^P → 種類 → 標題 → 編輯器貼內文 → ^X → s → 簽名檔 → 「順利貼出佈告」
 // 回文（draft.reply）只有前半不同：startBoard 停在 #AID 那一篇 → y → 回應至看板 → 採用原標題 → 不引用（引言已經在內文裡）。
-// 畫面與字樣都出自 upstream mbbsd/bbs.c#do_post_article、edit.c#write_file／addsignature。
+// 回信（draft.mail）不去任何地方，只從正在讀的那封信出發：y → 採用原標題 → 不引用 → 同一段編輯器 → 「已順利寄出」。
+// 畫面與字樣都出自 upstream mbbsd/bbs.c#do_post_article、mail.c#mail_reply／mail_ui_send、edit.c#write_file／addsignature。
 //
 // 四條規則：
 //   1. **認不出就停，不猜**：每一步只認自己那幾張畫面，其他的（匿名板問 ID、連署板…）停在 PTT 給的畫面、
 //      說明停在哪，讓使用者自己接手。逾時不盲送 \f 探路（同長推文）：發文途中的畫面多半是一鍵就生效的提問。
-//   2. **成功只認 PTT 自己說的「順利貼出佈告」**：bbs.c 只有真的寫進看板之後才印這句。
+//   2. **成功只認 PTT 自己說的「順利貼出佈告」**（信是「已順利寄出」）：只有真的寫進去之後才印這句。
 //   3. 存檔的 s 送出之後沒等到結果（斷線、逾時）⇒ 不知道有沒有發出去，照實說，不可以說「沒發出」讓使用者重發。
 //   4. 標題先看輸入欄裡真的是完整的標題才按 Enter（PTT 會默默截掉放不下的）；內文送完先看編輯器的行號對得上才存檔。
 
@@ -22,6 +23,7 @@ import { holdWireWhile, wireLeaseHint } from './wire_lease';
 import { disconnectedNow, promptPendingNow, PROMPT_PENDING_HINT } from './serialized_op_gate';
 import { BOARD_RE } from './aid_codec';
 import { hasOwnText, tooMuchQuote } from './compose_reply';
+import { currentMail, sameMail } from './compose_mail';
 import { i18n } from './i18n';
 
 const KEY_REPLY = 'y';
@@ -75,19 +77,21 @@ export function preparePost(draft) {
     kind: one(draft.kind).replace(/^\[|\]$/g, ''),
     title: one(draft.title),
     replyAid: (draft.reply && draft.reply.aid) || '',
-    lines: body ? body.split('\n').flatMap(splitLongLine) : []
+    lines: body ? body.split('\n').flatMap(splitLongLine) : [],
+    ...(draft.mail ? { mail: draft.mail } : {})
   };
 }
 
 // 還不能發的原因（i18n key）；可以發回 null。
 export function postProblem(p) {
-  if (!BOARD_RE.test(p.board)) return 'compose_needBoard';
+  if (!p.mail && !BOARD_RE.test(p.board)) return 'compose_needBoard';
   if (!p.title) return 'compose_needTitle';
   if (!p.lines.length) return 'compose_needBody';
   if (!hasOwnText(p.lines)) return 'compose_needOwnText';
-  if (tooMuchQuote(p.lines)) return 'compose_tooMuchQuote';
-  // 回文的標題由 PTT 自己帶（太長也是它截）。
-  if (p.replyAid) return null;
+  // 信的引言再多 PTT 也不擋（edit.c#write_file：EDITFLAG_KIND_SENDMAIL 不檢查）。
+  if (!p.mail && tooMuchQuote(p.lines)) return 'compose_tooMuchQuote';
+  // 回文、回信的標題由 PTT 自己帶（太長也是它截）。
+  if (p.replyAid || p.mail) return null;
   if (textCellWidth((p.kind ? '[' + p.kind + '] ' : '') + p.title) > POST_TITLE_COLS) return 'compose_titleTooLong';
   return null;
 }
@@ -137,6 +141,9 @@ export function classifyPostScreen(f) {
     if (!PAUSE_RE.test(last)) return { kind: 'other' };
     if (rows.some((t) => t.indexOf('順利貼出佈告') >= 0)) return { kind: 'posted' };
     const msg = parseVmsgText(last);
+    if (msg === '信件已寄出') return { kind: 'mailEnd' };
+    // mail.c#mail_reply：原因印在上面，底列只說「放棄寄信。」。
+    if (msg === '放棄寄信。') return { kind: 'denied', message: (rows[2] || '').trim() || msg };
     return msg ? { kind: 'denied', message: msg } : { kind: 'other' };
   }
   const prompt = f.prompt.trim();
@@ -148,11 +155,16 @@ export function classifyPostScreen(f) {
   // bbs.c#do_generalboardreply、do_reply_title；edit.c#edit_quote_into。
   if (/^▲ 回應至 \(F\)看板 .*\[F\]$/.test(prompt)) return { kind: 'replyTo' };
   if (prompt === '採用原標題[Y/n]?') return { kind: 'replyTitle' };
-  if (prompt === '請問要引用原文嗎(Y/N/All/Repost)？[Y]') return { kind: 'quote' };
+  if (prompt === '請問要引用原文嗎(Y/N/All/Repost)？[Y]') {
+    const to = rows.map((t) => /^收信人: (\S+)/.exec(t)).find(Boolean);
+    return { kind: 'quote', to: to ? to[1] : '' };
+  }
   if (prompt === '標題：') return { kind: 'title', field: f.field };
-  if (prompt === '確定要儲存檔案嗎？' && rows[0].indexOf('檔案處理') >= 0 && /^\s*[[(]S(?:\/V)?[\])]發文/.test(rows[1]))
+  if (prompt === '確定要儲存檔案嗎？' && rows[0].indexOf('檔案處理') >= 0 && /^\s*[[(]S(?:\/V)?[\])]發[文信]/.test(rows[1]))
     return { kind: 'save' };
   if (prompt.indexOf('請選擇簽名檔') === 0) return { kind: 'signature' };
+  // mail.c#hold_mail：信真的送出去了才問這一題。
+  if (/^已順利寄出，是否自存底稿\(Y\/N\)？\[[YN]\]$/.test(prompt)) return { kind: 'mailed' };
   return { kind: 'ask', prompt: prompt };
 }
 
@@ -180,6 +192,7 @@ ComposePost.prototype = {
     }
     const run = { post: p, onProgress: onProgress, onEnd: onEnd, inEditor: false, sent: false, bm: null };
     this._run = run;
+    if (p.mail) return this._driveMail();
     onProgress('compose_stepBoard');
     const started = this._core.aidNavigation.startBoard(p.board, p.replyAid ? { aid: p.replyAid } : null, (r) => {
       if (this._run !== run) return;
@@ -198,7 +211,25 @@ ComposePost.prototype = {
     // 人在 PTT 的編輯器裡（自己正在寫）：替他按 ← 出不去，還會移動他的游標。
     if (core.buf.isEditorScreenNow()) return i18n('compose_inEditor');
     if (promptPendingNow(core)) return PROMPT_PENDING_HINT;
+    if (p.mail && !sameMail(currentMail(core), p.mail))
+      return i18n('compose_needMailOpen').replace('#to#', () => p.mail.to).replace('#title#', () => p.mail.title);
     return wireLeaseHint(core);
+  },
+
+  // 正在讀的就是要回的那封信（_refuse 確認過）：好讀切到原生鏡像，直接按 y。
+  _driveMail: function() {
+    const run = this._run;
+    this.active = true;
+    this._core.easyReading._enterFunctionMode();
+    run.onProgress('compose_stepMail');
+    this._step(KEY_REPLY, ['replyTitle'], () =>
+      this._step('\r', ['quote'], (s) => {
+        // 檔頭寫的寄件人不一定是 PTT 要回的人（別人轉寄來的信）⇒ 還沒寫任何字就停。
+        if (s.to.toLowerCase() !== run.post.mail.to.toLowerCase())
+          return this._fail(i18n('compose_failMailTo').replace('#to#', () => s.to), { takeover: true });
+        this._openEditor('n\r');
+      })
+    );
   },
 
   // 已經在目標板的文章列表：接手線路，兩種列表好讀都停泊成原生鏡像（同 aid_navigation._begin）。
@@ -314,29 +345,47 @@ ComposePost.prototype = {
     this._run.onProgress('compose_stepSave');
     this._step(KEY_CTRL_X, ['save'], () => {
       this._run.sent = true;
-      this._step('s\r', ['signature', 'posted'], (s) => this._afterSave(s), { timeoutMs: SAVE_TIMEOUT_MS });
+      const sent = this._run.post.mail ? 'mailed' : 'posted';
+      const done = () => (this._run.post.mail ? this._mailed() : this._posted());
+      this._step(
+        's\r',
+        ['signature', sent],
+        (s) => {
+          if (s.kind === sent) return done();
+          // 簽名檔照使用者自己在 PTT 的預設（方括號裡那個）。
+          this._step('\r', [sent], done, { timeoutMs: SAVE_TIMEOUT_MS });
+        },
+        { timeoutMs: SAVE_TIMEOUT_MS }
+      );
     });
-  },
-
-  _afterSave: function(s) {
-    if (s.kind === 'posted') return this._posted();
-    // 簽名檔照使用者自己在 PTT 的預設（方括號裡那個）。
-    this._step('\r', ['posted'], () => this._posted(), { timeoutMs: SAVE_TIMEOUT_MS });
   },
 
   // 已經發出去了：收掉「請按任意鍵繼續」回到列表。這一步失敗也不影響結果。
   _posted: function() {
+    this._run.posted = true;
+    this._finishing(KEY_ANY, (facts) => facts.kind === 'clean-list', () => this._end({ ok: true }));
+  },
+
+  // 已經寄出去了：要不要自存底稿照使用者在 PTT 的預設，再收掉「信件已寄出」回到信箱。
+  _mailed: function() {
+    this._run.posted = true;
+    this._finishing('\r', (facts) => classifyPostScreen(this._facts(facts)).kind === 'mailEnd', () =>
+      this._finishing(KEY_ANY, (facts) => classifyPostScreen(this._facts(facts)).kind !== 'mailEnd', () => this._end({ ok: true }))
+    );
+  },
+
+  // 結果已經確定之後的收尾鍵：等不到也算成功。
+  _finishing: function(keys, landed, next) {
     const run = this._run;
-    run.posted = true;
     const end = () => this._run === run && this._end({ ok: true });
     this._core.commandQueue.enqueue({
       kind: 'compose-post',
-      keys: KEY_ANY,
+      keys: keys,
       probe: false,
       timeoutMs: STEP_TIMEOUT_MS,
       hardTimeoutMs: STEP_HARD_MS,
-      expect: (snapshot, facts) => facts.kind === 'clean-list',
-      onDone: end,
+      expect: (snapshot, facts) => landed(facts),
+      onDone: () => this._run === run && next(),
       onFail: end,
       onFlushed: end
     });
@@ -356,7 +405,7 @@ ComposePost.prototype = {
     if (disconnectedNow(this._core)) message = i18n('compose_failDisconnected');
     this._end({
       ok: false,
-      message: run.sent ? i18n('compose_unsure') : message,
+      message: run.sent ? i18n(run.post.mail ? 'compose_mailUnsure' : 'compose_unsure') : message,
       unsure: run.sent,
       takeover: !!(opts && opts.takeover) && !disconnectedNow(this._core)
     });

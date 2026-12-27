@@ -173,6 +173,63 @@ describe('ComposePage', () => {
     });
   });
 
+  describe('回正在讀的那封信', () => {
+    const head = (who = 'bob (鮑伯)', time = 'Sun Dec 27 14:00:00 2026') => [' 作者  ' + who, ' 標題  Re: 週末', ' 時間  ' + time];
+    const reading = (c, rows, context = 'mail') => {
+      const all = rows.concat('─'.repeat(39), '一起去嗎', '--', '※ 發信站: 批踢踢實業坊(ptt.cc)');
+      Object.assign(c._core.buf, {
+        pageState: 3,
+        pageLines: all.map(() => ({})),
+        getRowText: (r) => all[r] || '',
+        pagerContext: () => context,
+      });
+      c._core.view = { _articleTitle: 'Re: 週末' };
+      return c;
+    };
+    const mail = { to: 'bob', title: 'Re: 週末', time: 'Sun Dec 27 14:00:00 2026' };
+
+    test('按「回信」直接開好：收信人、標題、引言；寫到一半關掉，再按一次接著寫；寄出去的不接', () => {
+      const c = reading(make(), head());
+      expect(c.openMailReply()).toBe(true);
+      const quote = '※ 引述《bob (鮑伯)》之銘言：\n: 一起去嗎';
+      expect(c.state.draft).toMatchObject({ board: '', title: 'Re: 週末', body: quote + '\n\n', mail: { ...mail, quote } });
+      expect(c.state.draft.reply).toBeUndefined();
+      c.toggleQuote();
+      c.edit({ body: '好啊' });
+      c.close();
+      expect(readDrafts()[0]).toMatchObject({ body: '好啊', mail: { ...mail, quote } });
+
+      expect(c.openMailReply()).toBe(true);
+      expect(c.state.draft.body).toBe('好啊');
+      c._save({ ...c.state.draft, postedAt: 9 });
+      c.close();
+      c.openMailReply();
+      expect(c.state.draft.body).toBe(quote + '\n\n');
+    });
+
+    test('從選單開頁先給「回這封信」；別封信的草稿不會被當成這一封', () => {
+      const c = reading(make(), head());
+      c.openMailReply();
+      c.edit({ body: '好啊' });
+      c.close();
+      reading(c, head('bob (鮑伯)', 'Mon Dec 28 09:00:00 2026'));
+      c.open();
+      expect(c.state).toMatchObject({ draft: null, replyTo: { mail: { ...mail, time: 'Mon Dec 28 09:00:00 2026' }, title: 'Re: 週末' } });
+      c.close();
+      c.openMailReply();
+      expect(c.state.draft.body).toContain('引述');
+    });
+
+    test('站外的信、系統信、轉寄來的文章、不是在讀信、功能關掉 ⇒ 不接手（照舊送 y）', () => {
+      for (const who of ['foo@example.com (Foo)', '[系統]', 'bob (鮑伯)              看板  Test']) expect(reading(make(), head(who)).openMailReply()).toBe(false);
+      expect(reading(make(), head(), 'reading').openMailReply()).toBe(false);
+      const c = reading(make(), head());
+      c.available = () => false;
+      expect(c.openMailReply()).toBe(false);
+      expect(c.state.open).toBe(false);
+    });
+  });
+
   test('認不出看板 ⇒ 留白', () => {
     const c = make('【主功能表】              批踢踢實業坊');
     c.open();

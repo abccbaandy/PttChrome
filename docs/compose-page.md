@@ -1,6 +1,6 @@
 # 「寫文章」頁
 
-動 `src/js/compose_page.js`、`src/js/compose_drafts.js`、`src/js/compose_post.js`、`src/components/ComposePage/` 前先讀。
+動 `src/js/compose_page.js`、`src/js/compose_mail.js`、`src/js/compose_drafts.js`、`src/js/compose_post.js`、`src/components/ComposePage/` 前先讀。
 
 在自己的頁面把看板、種類、標題、內文寫好，邊寫邊存成草稿：不必先進 PTT 的編輯器，沒連線也能寫，寫到一半
 關掉網頁字還在。寫好按「發到〇〇板」，確認之後替使用者走一次 PTT 的發文流程；也可以「複製內文」自己貼。
@@ -11,7 +11,8 @@
 |---|---|
 | `compose_drafts.js` | 草稿的讀寫與上限、`bodyStats`（幾行、哪幾行會折行） |
 | `compose_page.js` | 控制器：開著哪一篇、存了沒、清單、復原刪除 |
-| `compose_reply.js` | 回文的引言：照 PTT 的規則從好讀累積頁做出來、引言比例 |
+| `compose_mail.js` | 回信：現在讀的是哪一封、還是不是同一封 |
+| `compose_reply.js` | 回文、回信的引言：照 PTT 的規則從好讀累積頁做出來、引言比例 |
 | `compose_post.js` | 發到看板：送鍵序列、發文途中的畫面分類 `classifyPostScreen`、送之前的整理 `preparePost` |
 | `components/ComposePage` | 全螢幕頁（portal 到 body，恆為暗色，規則同選取文字頁） |
 | pref | `enableComposePage`（預設開，設定 → 一般） |
@@ -57,11 +58,11 @@
 - 送的字先經 `preparePost`：濾掉 PTT 畫不出來的字、Tab 與不換行空白這類換成一般空白、超過編輯器一行上限的長行先斷開（不然行號對不上）。
 - 線路：到看板那段由 `aidNavigation` 佔著，之後由 `composePost`（`wire_lease.SESSION_WIRE_RANK`）；兩種列表好讀停泊成原生鏡像，
   收尾經 `recordFor(core).releaseExternal()` 交回。逾時不送 `\f` 探路：途中多半是一鍵就生效的提問。
-- 不做：顏色碼、範本、寄信、選簽名檔。
+- 不做：顏色碼、範本、選簽名檔、寄一封新的信（#84 第 2 步）。
 
 ## 回文
 
-在好讀文章裡開這一頁，清單最上面多一顆「回這一篇」。認不出是哪一篇（站內信、原生畫面、轉錄文、沒有文章網址）⇒ 沒有這顆，
+在好讀文章裡開這一頁，清單最上面多一顆「回這一篇」。認不出是哪一篇（原生畫面、轉錄文、沒有文章網址）⇒ 沒有這顆，
 原生的 `y` 照舊。
 
 - **走 PTT 自己的回文**，不是發一篇標題叫「Re:」的新文章：鎖回文的板、已結案的文章照樣擋得住。
@@ -73,9 +74,29 @@
 - PTT 存檔時會擋引言超過八成的文章（`check_quote`），這裡送之前就先說；只有引言沒有自己的字也不送。
 - 看板與標題鎖住（PTT 自己帶）。草稿多一個 `reply: { aid, quote }`，之後再打開照樣回到那一篇。
 
+## 回信（`compose_mail.js`）
+
+讀站內信時，手機底部的「回信」直接開這一頁（`openMailReply`）；電腦從右鍵選單、指令面板開，清單最上面是「回這封信」。
+收信人、標題、引言先帶好，寫完按「寄給〇〇」，確認後照 `mail.c#mail_reply` 走：
+
+| 送出 | 等到 | 其他結果 |
+|---|---|---|
+| `y` | 採用原標題 | 「無法回信。」「已找不到此使用者。」「信箱已滿」⇒ 按掉、把那句話給使用者；群組信問回給誰、帳號被重新註冊過的警告 ⇒ 停手 |
+| Enter | 不引用原文那一題，上面寫著「收信人: 〇〇」 | 收信人跟信上的寄件人不同 ⇒ 停手；**免費封數用完要付 Ptt 幣 ⇒ 停手，由使用者自己答** |
+| `n` | 空白的編輯器，之後同發到看板 | |
+| `^X` → `s`（→ 簽名檔） | 「已順利寄出，是否自存底稿」＝成功 | 按了 `s` 沒回音 ⇒ 說「不確定」 |
+| Enter（底稿照使用者在 PTT 的預設） | 「信件已寄出」⇒ 按掉，停在信箱 | |
+
+- **只從正在讀的那封信出發**：信沒有網址，信箱的編號刪一封就全變，沒有可靠的方法跳回去。草稿存的是寄件人、標題、時間，
+  之後再寄要先打開同一封（三樣都一樣），不是那封 ⇒ 一個鍵都不送，說要先打開哪一封。
+- **認不出就不接手**，照舊送 `y` 用原生的：站外寄來的信（PTT 回法不同，多一個一鍵就生效的確認）、系統信、檔頭寫著看板的
+  （轉寄來的文章，檔頭是原作者，PTT 會回給轉寄的人）、原生畫面。
+- 同一封信寫到一半關掉，再按「回信」會接著寫；已經寄出去的不接，開新的。寄出去的留在清單當底稿（PTT 預設不留）。
+- 關掉 `enableComposePage` ⇒ 「回信」照舊送 `y`。
+
 ## 測試
 
 - unit：`compose_reply.test.js`（引言）、`compose_drafts.test.js`（存取、上限、別的分頁）、`compose_page.test.js`（控制器：什麼時候存、存不進去、復原）、
   `compose_page_ui.test.jsx`（畫面）、`compose_post.test.js`（照原始碼的畫面走完整段發文、每一種停手）。
 - offline e2e：`compose_page.offline.spec.js`（指令面板開頁、真鍵盤打字不漏給 PTT、重新整理後草稿還在、斷線提示框開頁）。
-- 測試站：`tests/e2e/test-site/compose_post.spec.js` 真的發一篇、回一篇，重開看到內文（`docs/ptt-test-site.md`）。
+- 測試站：`tests/e2e/test-site/compose_post.spec.js` 真的發一篇、回一篇，重開看到內文；`mail_reply.spec.js` 真的回一封信（`docs/ptt-test-site.md`）。

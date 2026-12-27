@@ -221,6 +221,27 @@ test("預覽：畫的是真的會送出去的字，切回來內文與游標都�
   expect(field("body").selectionStart).toBe(2);
 });
 
+test("回信：寫著收信人、標題鎖住，沒有看板和種類；按「寄給」先問一次", () => {
+  const app = mount();
+  act(() => app.composePage.close());
+  const rows = [" 作者  bob (鮑伯)", " 標題  週末", " 時間  x", "─".repeat(39), "原文"];
+  Object.assign(app.buf, { pageState: 3, cols: 80, pageLines: rows, getRowText: (r) => rows[r] || "", pagerContext: () => "mail" });
+  act(() => void app.composePage.openMailReply());
+  expect([field("to").value, field("to").readOnly]).toEqual(["bob", true]);
+  expect([field("title").value, field("title").readOnly]).toEqual(["Re: 週末", true]);
+  expect([field("board"), field("kind")]).toEqual([null, null]);
+  expect(document.activeElement).toBe(field("body"));
+
+  type("body", "好啊");
+  expect(key("composePost").textContent).toBe("寄給 bob");
+  fireEvent.click(key("composePost"));
+  const ask = document.querySelector('[data-post-phase="confirm"]').textContent;
+  expect(ask).toContain("「Re: 週末」寄給 bob");
+  expect(key("composePostYes").textContent).toBe(i18n("compose_confirmMailYes"));
+  fireEvent.click(key("composeDrafts"));
+  expect(document.querySelector(".composePageItemMeta").textContent).toContain("寄給 bob");
+});
+
 test("回文：看板與標題鎖住、沒有種類，游標停在引言後面，引言一鍵拿掉再放回", () => {
   const app = mount();
   act(() => app.composePage.close());

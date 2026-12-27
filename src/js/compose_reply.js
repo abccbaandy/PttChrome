@@ -9,8 +9,9 @@ const HEADER_RULE_RE = /^\s*─{10,}/;
 const QUOTE_HEAD_RE = /^※ 引述《.*》之銘言：$/;
 
 // 檔頭第一列「 作者  id (暱稱)        看板  Test」→「id (暱稱)」（edit.c#quote_author 取到最後一個「)」）。
+// 站內信的檔頭沒有看板。
 export function quoteAuthor(row0) {
-  const m = /^\s*作者[:：]?\s+(.+)\s+看板[:：]?\s+\S+\s*$/.exec(row0 || '');
+  const m = /^\s*作者[:：]?\s+(.+?)(?:\s+看板[:：]?\s+\S+)?\s*$/.exec(row0 || '');
   if (!m) return '';
   const name = m[1].trim();
   const end = name.lastIndexOf(')');

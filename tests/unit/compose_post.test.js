@@ -137,7 +137,7 @@ function setup(ptt) {
   const run = (draft) => {
     const steps = [];
     const onEnd = vi.fn();
-    parser.feed(u2b(at(0, '【主功能表】')));
+    if (!draft?.mail) parser.feed(u2b(at(0, '【主功能表】')));
     post.start({ board: 'Test', kind: '心得', title: '洗冷氣', body: '第一行\n\n第三行', ...draft }, (k) => steps.push(k), onEnd);
     if (core.landBoard) {
       parser.feed(u2b(at(0, '看板《Test》')));
@@ -295,6 +295,116 @@ test('匿名板存檔時問 ID ⇒ 停在那一題讓使用者自己答；確定
   const r = setup(ptt).run().result();
   expect(r).toMatchObject({ ok: false, unsure: false, takeover: true });
   expect(r.message).toContain('使用原ID');
+});
+
+// mail.c#mail_reply → mail_ui_send → edit.c → hold_mail → mail_ui_send_result
+describe('回信', () => {
+  const mail = { to: 'bob', title: 'Re: 週末', time: 'Sun Dec 27 14:00:00 2026', quote: '' };
+  const draft = { board: '', kind: '', title: 'Re: 週末', body: '好啊', mail };
+  const MAIL =
+    CLEAR + at(0, ' 作者  bob (鮑伯)') + at(1, ' 標題  Re: 週末') + at(2, ' 時間  Sun Dec 27 14:00:00 2026') + at(4, '一起去嗎') +
+    at(23, '  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~06 行   (y)回信 (h)說明 (←)離開 ');
+  const vmsg = (t) => at(23, ` ◆ ${t}                      [按任意鍵繼續]`);
+  const mailPtt = (over, to = 'bob') =>
+    fakePtt({
+      screens: {
+        replyTitle: () => CLEAR + at(0, '【回  信】') + at(3, '原標題: Re: 週末') + ask(4, '採用原標題[Y/n]? ', 3),
+        quote: () => at(5, '收信人: ' + to) + at(6, '標  題: Re: 週末') + ask(22, '請問要引用原文嗎(Y/N/All/Repost)？[Y] ', 3),
+        save: () =>
+          CLEAR + at(0, '【 檔案處理 】') + at(1, '[S/V]發信 (T)改標題 (A)放棄 (E)繼續 (R/W/D)讀寫刪暫存檔') +
+          at(4, '注意：您即將 寄出 私人信件') + ask(2, '確定要儲存檔案嗎？ ', 2),
+        mailed: () => CLEAR + ask(22, '已順利寄出，是否自存底稿(Y/N)？[N] ', 3),
+        mailEnd: () => CLEAR + vmsg('信件已寄出'),
+        mailbox: () => CLEAR + at(0, '【郵件選單】') + '\x1b[4;1H',
+      },
+      on: {
+        list: (k, go) => (k === 'y' ? go('replyTitle') : undefined),
+        replyTitle: (k, go) => (k === '\r' ? go('quote') : undefined),
+        quote: (k, go) => (k === 'n\r' ? go('editor') : undefined),
+        save: (k, go) => (k === 's\r' ? go('mailed') : undefined),
+        mailed: (k, go) => (k === '\r' ? go('mailEnd') : undefined),
+        mailEnd: (k, go) => (k === ' ' ? go('mailbox') : undefined),
+        ...over,
+      },
+    });
+  const reading = (ptt, screen = MAIL) => {
+    const s = setup(ptt);
+    s.core.easyReading = { _enterFunctionMode: vi.fn() };
+    s.show(screen);
+    s.core.buf.pageState = 3;
+    s.core.buf.pageLines = s.core.buf.lines.slice();
+    return s;
+  };
+
+  test('從正在讀的那封信出發，不換看板；看到「已順利寄出」才算成功，底稿照使用者的預設', () => {
+    const ptt = mailPtt();
+    const s = reading(ptt);
+    const r = s.run(draft);
+    expect(r.result()).toEqual({ ok: true });
+    expect(ptt.log).toEqual(['y', '\r', 'n\r', '好啊', '\x18', 's\r', '\r', ' ']);
+    expect(ptt.state()).toBe('mailbox');
+    expect(s.core.easyReading._enterFunctionMode).toHaveBeenCalled();
+    expect(s.core.aidNavigation.startBoard).not.toHaveBeenCalled();
+    expect(s.post.active).toBe(false);
+  });
+
+  test('有設簽名檔也走得完', () => {
+    const ptt = mailPtt({ save: (k, go) => go('signature'), signature: (k, go) => go('mailed') });
+    expect(reading(ptt).run(draft).result()).toEqual({ ok: true });
+  });
+
+  test('現在讀的不是那封信（別封、沒在讀信、轉寄來的文章）⇒ 一個鍵都不送', () => {
+    const screens = [
+      MAIL.replace('14:00:00', '14:00:01'),
+      MAIL.replace('bob (鮑伯)', 'amy (艾咪)'),
+      MAIL.replace('(y)回信', '(y)回應'),
+      MAIL.replace('bob (鮑伯)', 'bob (鮑伯)              看板  Test'),
+    ];
+    for (const screen of screens) {
+      const ptt = mailPtt();
+      const r = reading(ptt, screen).run(draft).result();
+      expect(r.ok).toBe(false);
+      expect(r.message).toContain('bob');
+      expect(ptt.log).toEqual([]);
+    }
+  });
+
+  test('PTT 要回的人跟信上寫的不一樣（別人轉寄來的信）⇒ 還沒寫字就停', () => {
+    const ptt = mailPtt({}, 'carol');
+    const r = reading(ptt).run(draft).result();
+    expect(r).toMatchObject({ ok: false, takeover: true, unsure: false });
+    expect(r.message).toContain('carol');
+    expect(ptt.log).toEqual(['y', '\r']);
+  });
+
+  test('免費封數用完要付錢 ⇒ 停在那一題讓使用者自己答，不替他花錢', () => {
+    const fee = '今日免費額度(225封)已滿，寄此封信需 5 Ptt幣，確定繼續？[y/N] ';
+    const ptt = mailPtt({ replyTitle: () => ask(22, fee, 3) });
+    const r = reading(ptt).run(draft).result();
+    expect(r).toMatchObject({ ok: false, takeover: true, unsure: false });
+    expect(r.message).toContain('需 5 Ptt幣');
+    expect(ptt.log).toEqual(['y', '\r']);
+  });
+
+  test('PTT 說不能寄 ⇒ 把原因給使用者，按掉訊息', () => {
+    const cases = [
+      [() => CLEAR + vmsg('無法回信。'), '無法回信。'],
+      [() => CLEAR + at(2, '已找不到此使用者。') + vmsg('放棄寄信。'), '已找不到此使用者。'],
+      [() => CLEAR + vmsg('使用者 [bob] 信箱已滿，無法收信'), '使用者 [bob] 信箱已滿，無法收信'],
+    ];
+    for (const [list, message] of cases) {
+      const s = reading(mailPtt({ list }));
+      expect(s.run(draft).result()).toEqual({ ok: false, message, unsure: false, takeover: false });
+      expect(s.core.sendMachineBytes).toHaveBeenCalledWith(' ');
+    }
+  });
+
+  test('按了寄出之後沒回音 ⇒ 說不確定，不可以說沒寄出', () => {
+    const ptt = mailPtt({ save: (k) => (k === 's\r' ? null : undefined) });
+    const r = reading(ptt).run(draft);
+    vi.advanceTimersByTime(120000);
+    expect(r.result()).toMatchObject({ ok: false, unsure: true, message: i18n('compose_mailUnsure') });
+  });
 });
 
 describe('回文', () => {

@@ -54,7 +54,9 @@ const DraftList = ({ ctl, state }) => (
         data-key="__composeReply"
         onClick={() => ctl.startReply()}
       >
-        {fill("compose_reply", { title: state.replyTo.title })}
+        {fill(state.replyTo.mail ? "compose_replyMail" : "compose_reply", {
+          title: state.replyTo.title,
+        })}
       </button>
     )}
     <button
@@ -98,9 +100,11 @@ const DraftList = ({ ctl, state }) => (
           </span>
           <span className="composePageItemMeta">
             {[
-              d.board,
+              d.mail ? fill("compose_mailTo", { to: d.mail.to }) : d.board,
               dayClock(d.at),
-              d.postedAt ? i18n("compose_postedTag") : "",
+              d.postedAt
+                ? i18n(d.mail ? "compose_mailedTag" : "compose_postedTag")
+                : "",
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -130,7 +134,8 @@ const PostPanel = ({ ctl, draft, post }) => (
     {post.phase === "confirm" ? (
       <>
         <span>
-          {fill("compose_confirm", {
+          {fill(draft.mail ? "compose_confirmMail" : "compose_confirm", {
+            to: draft.mail ? draft.mail.to : "",
             board: draft.board.trim(),
             title: (draft.kind ? `[${draft.kind}] ` : "") + draft.title.trim(),
           })}
@@ -157,7 +162,7 @@ const PostPanel = ({ ctl, draft, post }) => (
             data-key="__composePostYes"
             onClick={() => ctl.confirmPost()}
           >
-            {i18n("compose_confirmYes")}
+            {i18n(draft.mail ? "compose_confirmMailYes" : "compose_confirmYes")}
           </button>
         </span>
       </>
@@ -181,7 +186,8 @@ const Editor = ({ pttchrome, ctl, state }) => {
   const [copied, setCopied] = useState(false);
   const [preview, setPreview] = useState(false);
   const mobile = !!pttchrome.mobile;
-  const reply = draft.reply;
+  // 回文、回信：看板（收信人）與標題由那一篇決定（PTT 自己帶）。
+  const reply = draft.reply || draft.mail;
 
   // 剛開這一篇：電腦直接游標就位（回文＝引言後面；看板還沒填就停在看板，否則標題）。手機不搶，鍵盤會蓋掉半頁。
   useEffect(() => {
@@ -244,7 +250,6 @@ const Editor = ({ pttchrome, ctl, state }) => {
         .join(" "),
     [draft.title, draft.body],
   );
-  // 回文的看板與標題由那一篇決定（PTT 自己帶）。
   const field = (key) => ({
     name: "compose_" + key,
     value: draft[key],
@@ -258,22 +263,29 @@ const Editor = ({ pttchrome, ctl, state }) => {
       setTimeout(() => setCopied(false), COPIED_MS);
     });
   };
-  const focusBoard = !draft.board;
+  const focusBoard = !draft.board && !draft.mail;
   // 看板填好之後不可以把焦點搬走 ⇒ 只在換一篇的時候決定（上面的 effect 只看 draft.id）。
   return (
     <>
       <div className="composePageBody composePageEditor">
         <div className="composePageFields">
-          <label className="composePageField" data-field="board">
-            <span>{i18n("compose_board")}</span>
-            <input
-              ref={focusBoard ? firstRef : null}
-              autoCapitalize="none"
-              autoComplete="off"
-              spellCheck={false}
-              {...field("board")}
-            />
-          </label>
+          {draft.mail ? (
+            <label className="composePageField" data-field="to">
+              <span>{i18n("compose_to")}</span>
+              <input name="compose_to" value={draft.mail.to} readOnly />
+            </label>
+          ) : (
+            <label className="composePageField" data-field="board">
+              <span>{i18n("compose_board")}</span>
+              <input
+                ref={focusBoard ? firstRef : null}
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                {...field("board")}
+              />
+            </label>
+          )}
           {!reply && (
             <label className="composePageField" data-field="kind">
               <span>{i18n("compose_kind")}</span>
@@ -390,9 +402,11 @@ const Editor = ({ pttchrome, ctl, state }) => {
           disabled={!!post && post.phase !== "failed"}
           onClick={() => ctl.askPost()}
         >
-          {draft.board.trim()
-            ? fill("compose_post", { board: draft.board.trim() })
-            : i18n("compose_postNoBoard")}
+          {draft.mail
+            ? fill("compose_mailTo", { to: draft.mail.to })
+            : draft.board.trim()
+              ? fill("compose_post", { board: draft.board.trim() })
+              : i18n("compose_postNoBoard")}
         </button>
       </div>
     </>
