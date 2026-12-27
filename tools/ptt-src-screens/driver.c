@@ -688,7 +688,7 @@ static void inject_waterballs(void)
 #endif
 
 #if HAS_GEM_SVC == 1
-// upstream 74023bbe 起精華區只在 gem.svc（service/gem，Go）：mbbsd/gem.c 的列表與文章都經
+// upstream 74023bbe 起精華區只在 gem.svc（bof/service/gem，Go）：mbbsd/gem.c 的列表與文章都經
 // common/bbs/gem.c 問它，man/ 下的檔案只剩 gem.ctl import 的來源。seed 照舊寫 man/（E 列），
 // 種完由 start_gem_svc 起一個 upstream 自己的 gem.svc（generate.sh 編好、經 PTT_SRC_GEM_SVC 傳進來），
 // 用 gem_root_import 匯入有精華區的看板（＝gem.ctl import），再補上文摘（gem_digest_add）。

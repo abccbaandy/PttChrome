@@ -350,7 +350,7 @@ describe('agent_parse.parseArticleLines：87c3a1f3 之後', () => {
 });
 
 // ── upstream ea9fe3d6 之後（CONFIRMED @ pttbbs ea9fe3d6）──────────────────────────────
-//   檔案：service/nest/storage/engine.go#FormatCommentBlock
+//   檔案：bof/service/nest/storage/engine.go#FormatCommentBlock
 //     "RS[*][-|!]id|[~]N|MM/DD/YYYY HH:MM|[ip]|第一行" ＋ 續行 "RS[*]+id|內容"（RS＝0x1e）
 //     刪除：- ＝「留言已刪除」、! ＝「留言已移除」或「留言已移除 (原因)」
 //   畫面：mbbsd/comments.c#comment_render_modern_header／print_more_prefix
