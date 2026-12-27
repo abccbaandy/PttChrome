@@ -237,6 +237,16 @@ describe("pushGateFacts", () => {
 describe("新留言系統的 % 是評分（issue 578）", () => {
   const RATING_ROW =
     "  瀏覽 第 1/2 頁 ( 45%)  目前顯示: 第 1~23 行 (y)回應(X)留言(%)評分(←)離開(h)說明 ";
+  // 測試站實際的底列（80 欄）：放不下的「(%)評分」被丟掉了，還是新系統。
+  test("狀態列只剩「(X)留言」⇒ 一樣不攔 %，X 照攔", () => {
+    const o = {
+      prefs: { enableLongPush: true, pushKeyOpensLongPush: true },
+      pageState: 3,
+      lastRowText: "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~23 行      (y)回應(X)留言 (←)離開(h)說明 ",
+    };
+    expect(shouldInterceptPushKey({ ...o, key: "%" })).toBe(false);
+    expect(shouldInterceptPushKey({ ...o, key: "X" })).toBe(true);
+  });
   test("狀態列寫著「評分」⇒ 不攔 %，X 照攔", () => {
     expect(shouldInterceptPushKey(base({ key: "%", lastRowText: RATING_ROW }))).toBe(false);
     expect(shouldInterceptPushKey(base({ key: "X", lastRowText: RATING_ROW }))).toBe(true);
