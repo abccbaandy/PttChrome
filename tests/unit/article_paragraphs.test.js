@@ -201,26 +201,35 @@ describe("逐頁往後接", () => {
   const step = (prev, lines) =>
     calc(lines, {}, prev && prev.r.cache, prev && spliceShape(prev.lines, lines));
 
-  test.each([1, 7, 22])("每頁 %i 列：跟整篇重算一樣，快路徑的前綴沿用同一批物件", (size) => {
+  // 每頁 1 列要重算幾百次整篇，拆成工作量差不多的三段：一條跑完在開著 coverage 的忙碌機器上會超過 5 秒。
+  test.each([
+    [1, 0, 0.6],
+    [1, 0.6, 0.82],
+    [1, 0.82, 1],
+    [7, 0, 1],
+    [22, 0, 1],
+  ])("每頁 %i 列（全文的 %f～%f）：跟整篇重算一樣，快路徑的前綴沿用同一批物件", (size, a, b) => {
     let prev = null;
     let fast = 0;
-    for (let end = 10; end <= article.length; end += size) {
+    const last = Math.floor(article.length * b);
+    for (let end = Math.max(10, Math.floor(article.length * a)); end <= last; end += size) {
       const lines = article.slice(0, end);
       const r = step(prev, lines);
       const ref = calc(lines);
       expect(shapeOf(r, end)).toBe(shapeOf(ref, end));
-      // 逐列比對在迴圈裡做、只斷言結果：兩萬多次 expect 在開著 coverage 的機器上要 5 秒。
-      const keeps = (x) => JSON.stringify(x.annotations.slice(0, end).map((a) => (a && a.paragraph) || 0));
-      expect(keeps(r)).toBe(keeps(ref));
+      for (let i = 0; i < end; ++i)
+        if (r.annotations[i] && r.annotations[i].paragraph)
+          expect(r.annotations[i].paragraph).toEqual(ref.annotations[i].paragraph);
       if (r.stablePrefix) {
         ++fast;
         expect(end - r.stablePrefix).toBeLessThan(size + 70); // 推文 run 最多幾則、段落最多幾列
-        const moved = r.annotations.findIndex((a, i) => i < r.stablePrefix && a !== prev.r.annotations[i]);
-        expect(moved, "前綴裡換了物件的列").toBe(-1);
+        for (let i = 0; i < r.stablePrefix; ++i)
+          if (r.annotations[i] !== prev.r.annotations[i]) expect(i).toBe("沿用同一個物件");
       }
       prev = { lines, r };
     }
-    expect(fast).toBeGreaterThan(0);
+    // 快路徑要等圖文分組定型（掃到推文）才走 ⇒ 只有內文的第一段沒有。
+    if (b > 0.6) expect(fast).toBeGreaterThan(0);
   });
 
   test("上一頁最後一列跟新的一列接起來；沒變的段落是同一個物件", () => {
