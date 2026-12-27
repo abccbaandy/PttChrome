@@ -122,7 +122,7 @@ upstream `bbs.c#comment` 的 CONFIG_NEST 分支與 `vtuikit.c#vtextarea`（畫�
 - 收尾（`_enqueueAbort`）改看整個畫面：新的輸入列／確認列要看底列的上一列。
 - 列表上（P90）：按 X 直接是空的單行輸入列 ⇒ `listPushTarget` 回 `arrowOnly`＋`modern`（留言不帶推噓，跟只有 → 同一條路），
   `coverRows`＝line prompt 佔的列數，推文列整塊蓋住；說明由推文列自己寫（i18n `commentBar_modernNotice`）。
-- `%`：狀態列寫著「評分」（`read_post_cmds` 的 `(%)評分`）⇒ `shouldInterceptPushKey` 不攔 %，照原生評分。
+- `%`：狀態列寫著「評分」或「(X)留言」（`read_post_cmds`；80 欄時「(%)評分」常常放不下）⇒ `shouldInterceptPushKey` 不攔 %，照原生評分。
 - **一則多行**（第 2 批）：分則改用 `splitModernCommentSpans`（段落整段放進一則，`mbs_wrap_row` 的折法算列數，
   每則 ≤ 15 列；一段本身超過 15 列才依 (60－1)×15 bytes 切，網址／標點規則同 `splitPushSpans`）。一列放得下
   （`fitsModernLine`：沒換行、≤ 60 欄，塞滿又以全形結尾的不算）走單行模式；其餘 **Tab → 看到文字區才打字**

@@ -58,10 +58,11 @@ export function atPagerStatusRow(lastRowText) {
   return !!parseStatusRow(lastRowText || '');
 }
 
-// 文章的狀態列有沒有新留言系統的「(%)評分」（bbs.c#read_post_cmds：CONFIG_RATING 時 '%' 的標籤）。
-// 寬度不夠時 cmd bar 會丟掉低優先的按鍵、連「評分」一起不見 ⇒ 那時照舊攔（X 跟 % 舊系統同義）。
+// 文章的狀態列是不是新留言系統的（bbs.c#read_post_cmds：CONFIG_RATING 時 '%' 標「評分」、X 標「留言」）。
+// 80 欄放不下時 cmd bar 會丟掉優先度低的「(%)評分」，只剩「(X)留言」⇒ 兩種都認；只看「評分」的話，
+// 開放評分的看板按 % 會打開長推文，使用者沒有辦法評分。
 export function isRatingFooter(lastRowText) {
-  return String(lastRowText || '').indexOf('評分') >= 0;
+  return /評分|\(X\)留言/.test(String(lastRowText || ''));
 }
 
 // key：鍵盤傳 e.key，功能鍵按鈕傳 keyBytes，IME 傳上字的文字——三條入口同一個判準。
@@ -72,7 +73,7 @@ export function shouldInterceptPushKey(opts) {
   if (!isPushKey(o.key)) return false;
   if (o.ctrlKey || o.altKey || o.metaKey) return false;
   // 新留言系統（CONFIG_RATING）的 % 是**評分**，不是推文（bbs.c#read_post_cmds 的 '%' 標「評分」，
-  // 開放評分的看板走 vote_post_prompt）⇒ 狀態列寫著「評分」時不攔 %，照原生送出。
+  // 開放評分的看板走 vote_post_prompt，沒開放的就是留言）⇒ 不攔 %，照原生送出。
   if (o.key === '%' && isRatingFooter(o.lastRowText)) return false;
   const prefs = o.prefs || {};
   // 新開關從屬於 enableLongPush：longPushAvailable 第一項就是總開關，關掉總開關時
