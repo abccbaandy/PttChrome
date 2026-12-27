@@ -209,14 +209,14 @@ describe("逐頁往後接", () => {
       const r = step(prev, lines);
       const ref = calc(lines);
       expect(shapeOf(r, end)).toBe(shapeOf(ref, end));
-      for (let i = 0; i < end; ++i)
-        if (r.annotations[i] && r.annotations[i].paragraph)
-          expect(r.annotations[i].paragraph).toEqual(ref.annotations[i].paragraph);
+      // 逐列比對在迴圈裡做、只斷言結果：兩萬多次 expect 在開著 coverage 的機器上要 5 秒。
+      const keeps = (x) => JSON.stringify(x.annotations.slice(0, end).map((a) => (a && a.paragraph) || 0));
+      expect(keeps(r)).toBe(keeps(ref));
       if (r.stablePrefix) {
         ++fast;
         expect(end - r.stablePrefix).toBeLessThan(size + 70); // 推文 run 最多幾則、段落最多幾列
-        for (let i = 0; i < r.stablePrefix; ++i)
-          if (r.annotations[i] !== prev.r.annotations[i]) expect(i).toBe("沿用同一個物件");
+        const moved = r.annotations.findIndex((a, i) => i < r.stablePrefix && a !== prev.r.annotations[i]);
+        expect(moved, "前綴裡換了物件的列").toBe(-1);
       }
       prev = { lines, r };
     }

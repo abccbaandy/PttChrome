@@ -49,6 +49,15 @@ async function moveToArticle(page) {
   await pressAndSettle(page, 'ArrowDown');
 }
 
+// 18 秒內連開同一篇第 11 次，PTT 會先問「要直接進入實況模式看新留言嗎？」、不開文章（mbbsd/livepost.c#live_check_repeat）。
+// 這支測試一種樣式開四次，機器快的時候就撞上；中間開一次別篇，次數就從頭算。
+async function resetLiveRepeat(page) {
+  await pressAndSettle(page, 'Home');
+  await pressAndSettle(page, 'Enter');
+  await expect.poll(() => pageState(page)).toBe(3);
+  await backToList(page);
+}
+
 async function openFromTop(page) {
   await moveToArticle(page);
   await pressAndSettle(page, 'Enter');
@@ -194,6 +203,7 @@ test('留言區：四種樣式都認得出每一則；從文末讀回來也一�
       // 最後一種再按一次就回到第一種：帳號上的設定留給後面的 spec 用。
       await nextTheme(page);
       await backToList(page);
+      if (i === 1) await resetLiveRepeat(page); // 四種共 16 次 ⇒ 前後各 8 次
       console.log(`${theme} ${Date.now() - startedAt}ms`);
     }
   } catch (e) {
