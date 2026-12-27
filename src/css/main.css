@@ -1775,6 +1775,11 @@ span {
 #mainContainer .listCard .listNewPush {
   display: inline-block;
 }
+/* 定位要以自己那一列為準：列表是在 .listBodyView 裡捲的（它沒有定位），absolute 往外找到 .main 就不跟著捲，
+   捲動過的列表上徽章會離開它的列、跑到畫面外。 */
+#mainContainer .listNewPushLine {
+  position: relative;
+}
 #mainContainer span[data-type="bbsline"] > .listNewPush {
   position: absolute;
   transform: translateX(calc(-100% - 0.5em));

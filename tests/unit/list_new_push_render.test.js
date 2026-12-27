@@ -52,6 +52,29 @@ describe("原生列", () => {
     expect(hit && hit.closest(".listNewPush")).not.toBeNull();
   });
 
+  // 列表好讀的列在 .listBodyView 裡捲，它跟列都沒有定位、外層 .main 是 relative（同產品的 DOM）。
+  test("列表捲動過 ⇒ 徽章還在自己那一列上", () => {
+    const rows = Array.from({ length: 60 }, (_, i) =>
+      buildRow({ chars: listRow("someone", "□ [心得] 短標題"), row: i, forceWidth: 16, listNewPush: i === 50 ? 3 : 0 }).node
+    );
+    const box = document.createElement("div");
+    box.className = "listBodyView";
+    box.style.cssText = "height: 200px; overflow: hidden auto;";
+    for (const r of rows) {
+      const wrap = document.createElement("div");
+      wrap.appendChild(r);
+      box.appendChild(wrap);
+    }
+    mount(box);
+    box.scrollTop = 100000;
+    expect(box.scrollTop).toBeGreaterThan(500);
+    const line = rows[50].querySelector('[data-type="bbsline"]').getBoundingClientRect();
+    const b = rows[50].querySelector(".listNewPush").getBoundingClientRect();
+    expect(Math.abs(b.top + b.height / 2 - (line.top + line.height / 2))).toBeLessThan(line.height / 2);
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    expect(hit && hit.closest(".listNewPush")).not.toBeNull();
+  });
+
   test("標題寫到最後幾格 ⇒ 不畫（不蓋字）", () => {
     const chars = row(seg(" 350024 + 2 6/14 someone      □ " + "x".repeat(80)));
     const node = mount(buildRow({ chars, row: 5, forceWidth: 16, listNewPush: 3 }).node);
