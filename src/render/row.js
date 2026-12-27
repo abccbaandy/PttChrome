@@ -183,7 +183,10 @@ export function buildRow({
   // （標題沒寫到最後 NEW_PUSH_TAIL_CELLS 格）時疊在列尾；放不下就不顯示。
   if (listNewPush && tailIsBlank(chars, NEW_PUSH_TAIL_CELLS)) {
     const line = findBbsLine(content);
-    if (line) line.appendChild(listNewPushBadge(listNewPush));
+    if (line) {
+      line.classList.add("listNewPushLine");
+      line.appendChild(listNewPushBadge(listNewPush));
+    }
   }
 
   return {
