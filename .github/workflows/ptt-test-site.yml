@@ -63,6 +63,8 @@ jobs:
           cache: yarn
       # 編 upstream 佔開站的大半 ⇒ 編好的站整個存起來（還沒建站、沒有資料），同一個 upstream 版本只編一次。
       # 每天的排程在 dev 上存，之後的 PR 都拿得到。鍵要含所有影響編譯結果的檔（build.sh 檔頭）。
+      # PR 沒有現在這版就用最近編好的那版（PR 驗的是網頁；upstream 最新版壞了也不擋 PR），排程與手動跑一定用最新版。
+      # 手動在 dev 上跑一次，之後的 PR 就換成最新版。
       - name: Find the upstream version (pttbbs main HEAD)
         run: |
           sha=$(git ls-remote https://github.com/ptt/pttbbs.git HEAD | cut -f1)
@@ -74,7 +76,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.PTT_TEST_HOME }}
-          key: ptt-test-site-${{ env.UPSTREAM }}-${{ hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c') }}
+          key: ptt-test-site-built-${{ hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c') }}-${{ env.UPSTREAM }}
+          restore-keys: ${{ github.event_name == 'pull_request' && format('ptt-test-site-built-{0}-', hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c')) || '' }}
       # runner 沒有中文字型，截圖會整片方框。兩件互不相干，一起做。
       - name: Install packages and a CJK font
         run: |
@@ -83,7 +86,7 @@ jobs:
           yarn install --immutable
           wait "$apt" || { cat /tmp/apt.log; exit 1; }
       - name: Clone upstream pttbbs
-        if: steps.site.outputs.cache-hit != 'true'
+        if: steps.site.outputs.cache-matched-key == ''
         run: |
           git init -q "$RUNNER_TEMP/pttbbs"
           git -C "$RUNNER_TEMP/pttbbs" fetch -q --depth 1 https://github.com/ptt/pttbbs.git "$UPSTREAM"
@@ -92,7 +95,7 @@ jobs:
       # 用找的，不寫死路徑：upstream 搬過目錄（2026-12-27 service/ → bof/service/），整個 job 紅在 setup-go。
       - name: Locate upstream go.mod (nest.svc)
         id: gomod
-        if: steps.site.outputs.cache-hit != 'true'
+        if: steps.site.outputs.cache-matched-key == ''
         run: |
           m=$(find "$RUNNER_TEMP/pttbbs" -path '*/.git' -prune -o -path '*/nest/main.go' -print | head -1)
           [ -n "$m" ] || { echo "upstream 裡找不到 nest/main.go"; exit 1; }
@@ -101,14 +104,14 @@ jobs:
           ls "$d/go.mod"
           echo "file=$d/go.mod" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v7
-        if: steps.site.outputs.cache-hit != 'true'
+        if: steps.site.outputs.cache-matched-key == ''
         with:
           go-version-file: ${{ steps.gomod.outputs.file }}
           cache: false # 它的 key 只看 go.sum，upstream 改了程式也不會重存；下一步自己存
       # upstream 換了版本時少編一些：它的 makefile 看到 ccache 就會用，沒有這個版本就用最近的。
       # 不存 ~/go/pkg/mod：setup-go 已經在裡面放了唯讀的檔，還原會失敗，連帶存不回去。
       - uses: actions/cache@v6
-        if: steps.site.outputs.cache-hit != 'true'
+        if: steps.site.outputs.cache-matched-key == ''
         with:
           path: |
             /tmp/ccache
@@ -116,11 +119,11 @@ jobs:
           key: ptt-test-site-objects-${{ env.UPSTREAM }}-${{ hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c') }}
           restore-keys: ptt-test-site-objects-
       - name: Build upstream
-        if: steps.site.outputs.cache-hit != 'true'
+        if: steps.site.outputs.cache-matched-key == ''
         run: sh tools/ptt-test-site/build.sh "$RUNNER_TEMP/pttbbs"
       # 要在建站之前存：建站之後就有密碼與資料了。五格同時存同一個鍵，只有一格會成功，其餘是警告。
       - name: Save the built site
-        if: steps.site.outputs.cache-hit != 'true'
+        if: steps.site.outputs.cache-matched-key == ''
         uses: actions/cache/save@v6
         with:
           path: ${{ env.PTT_TEST_HOME }}

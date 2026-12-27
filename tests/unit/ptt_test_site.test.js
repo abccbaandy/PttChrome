@@ -46,7 +46,9 @@ describe('測試站', () => {
     const yml = read('.github/workflows/ptt-test-site.yml');
     const at = (s) => (expect(yml).toContain(s), yml.indexOf(s));
     expect(at('actions/cache/save@')).toBeLessThan(at('name: Start the test site'));
-    expect(yml).toContain("key: ptt-test-site-${{ env.UPSTREAM }}-${{ hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c') }}");
+    expect(yml).toContain("key: ptt-test-site-built-${{ hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c') }}-${{ env.UPSTREAM }}");
+    // 退而求其次只給 PR：每天那輪要是拿了舊版，就沒有人在測 upstream 最新版了。鍵的前半照樣是編譯用的檔。
+    expect(yml).toMatch(/restore-keys: \$\{\{ github\.event_name == 'pull_request' && format\('ptt-test-site-built-\{0\}-', hashFiles\('tools\/ptt-test-site\/build\.sh', 'tools\/ptt-test-site\/seed\.c'\)\) \|\| '' \}\}/);
     expect(read('tools/ptt-test-site/build.sh')).not.toContain('PTT_TEST_PASS');
   });
 });
