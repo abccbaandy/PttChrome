@@ -24,28 +24,38 @@ async function tapMine(page, name) {
   await shot(page, name);
 }
 
-// 電腦與手機版面在同一次登入裡各點一次（每多登入一次，「功能」那格就慢十幾秒）。
+// 文章列表（游標停在「留言區」那一篇）→ 文章 → 「我的留言」。
+async function openMine(page) {
+  await pressAndSettle(page, 'Enter');
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  await page.locator('#t').focus();
+  await page.keyboard.press('Shift+E');
+  await expect.poll(() => rowText(page, 0), { timeout: 10000 }).toContain('我的留言');
+}
+
+// 電腦與手機版面在同一次登入裡做（每多登入一次，「功能」那格就慢十幾秒）。
 test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', async ({ page }) => {
   test.setTimeout(90000);
   await autoLoginBoot(page);
   await gotoBoard(page, 'Test');
   await pressAndSettle(page, 'Home');
   await pressAndSettle(page, 'ArrowDown');
-  await pressAndSettle(page, 'Enter');
-  await waitEasyReadingComplete(page, { timeout: 20000 });
-  await page.locator('#t').focus();
-  await page.keyboard.press('Shift+E');
-  await expect.poll(() => rowText(page, 0), { timeout: 10000 }).toContain('我的留言');
-  await waitScreenIdle(page);
+  await openMine(page);
   await tapMine(page, 'my-comments-edit');
 
-  // 單行輸入按 ^C 直接放棄，回到清單。
+  // 單行輸入按 ^C 直接放棄，回到清單；清單按 ← 回文章列表。
   await page.keyboard.press('Control+c');
   await expect.poll(() => rowText(page, -1), { timeout: 10000 }).toContain('(Enter)修改');
+  await pressAndSettle(page, 'ArrowLeft');
+  await expect.poll(() => state(page), { timeout: 10000 }).toBe(2);
   await page.setViewportSize({ width: 412, height: 839 });
   await page.waitForFunction(() => window.__app.view.innerBounds.height === 839 && !window.__app.resizeTimeout);
   await applyPrefs(page, { mobileLayout: 'on' });
   await expect(page.locator('body')).toHaveClass(/mobile-layout/);
+  await openMine(page);
   await tapMine(page, 'my-comments-mobile-edit');
+  // 放棄之後再點同一則，還是開始改。
+  await page.keyboard.press('Control+c');
+  await tapMine(page, 'my-comments-mobile-again');
   await page.keyboard.press('Control+c');
 });
