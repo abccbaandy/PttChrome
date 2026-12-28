@@ -47,6 +47,8 @@ describe("bug issue template", () => {
     "options_debugMode_title",
     "options_debugMode",
     "options_bgDebugRecord",
+    "unknownScreens_title",
+    "unknownScreens_save",
     "debugRecord_start",
     "debugRecord_stop",
     "debugRecord_save",

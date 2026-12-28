@@ -178,6 +178,8 @@ export const DEFAULT_PREFS = {
   // 舊 key bgDebugRecord（預設關）不沿用：開過設定頁的人都存著當時的預設值 false，翻預設對他們無效
   //（同 cursorRowBackground 的註解）。
   enableBgRecord: true,
+  // 認不出的畫面（js/unknown_screens.js）：文章裡像留言、卻認不出來的那一頁記在這台裝置，設定裡可以存檔。
+  enableUnknownScreens: true,
   // 重新整理（docs/screen-refresh.md）：F5／⌘R 在看板列表、文章列表、文章裡改成
   // 重整 PTT 畫面（其他畫面照舊交給瀏覽器）。瀏覽器網址列旁的重新整理按鈕頁面攔不到。
   refreshKeyIntercept: true,

@@ -149,6 +149,7 @@ export const FEATURE_SETTING = {
   "安全模式：全部用原生": "nativeSafeMode",
   右鍵選單精簡: "enableInputHelper",
   "Debug 錄製模式": "enableBgRecord",
+  認不出的畫面會留一份: "enableUnknownScreens",
   "AI agent 操作（實驗性）": null,
 };
 

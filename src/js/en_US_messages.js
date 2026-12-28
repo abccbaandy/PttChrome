@@ -918,6 +918,33 @@ export const en_US = {
   "options_bgDebugRecord_desc": {
     "message": "Continuously records the last 3 minutes of connection traffic in the background (kept in memory only, never uploaded, without passwords or verification codes). When a hard-to-reproduce bug happens, use \"Save last 3 min\" in the \"⋯\" tools or type \"record\" in the command palette to save what just happened."
   },
+  "options_enableUnknownScreens": {
+    "message": "Keep screens we could not recognize"
+  },
+  "tooltip_enableUnknownScreens": {
+    "message": "After a PTT update, comments may look different and floor numbers or the blacklist stop working. When on, a page with rows that look like comments but are not recognized is kept on this device (up to 10 pages); save it as a file below to attach to a report. Nothing is uploaded and no extra keys are sent to PTT; mails and messages are never kept."
+  },
+  "unknownScreens_empty": {
+    "message": "No unrecognized screens so far"
+  },
+  "unknownScreens_title": {
+    "message": "Unrecognized screens"
+  },
+  "unknownScreens_row": {
+    "message": "{0}, {1} comment rows"
+  },
+  "unknownScreens_save": {
+    "message": "Save"
+  },
+  "unknownScreens_clear": {
+    "message": "Clear all"
+  },
+  "unknownScreens_clearConfirm": {
+    "message": "Clear them? This cannot be undone"
+  },
+  "unknownScreens_note": {
+    "message": "The file holds that page as shown, including other people's IDs and comments; your own ID is masked. Sharing it is up to you."
+  },
   "mergeImageCaption_on": {
     "message": "Merge captions (image above)"
   },

@@ -7,6 +7,7 @@
 //      從整頁畫面（關鍵幀）開始、含存檔前的收發；存完照樣繼續錄
 //   5) 登入畫面打的帳號密碼不在存下來的檔裡
 //   6) 關掉會記住：重新整理後仍關著
+//   7) 認不出來的留言留一份，在設定裡存檔、清掉
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { hoverFloatTools } = require('../helpers/real_input');
@@ -270,5 +271,39 @@ test.describe('Debug 錄製模式（offline）', () => {
     expect(sent).toContain('xxxxxxx\r');
     expect(sent).toContain('after');
     expect(sent).not.toContain('hunter2');
+  });
+
+  // 留言換了樣子（帳號後面不再是冒號）認不出來 ⇒ 記下那一頁；在設定裡存檔、清掉（docs/unknown-screens.md）。
+  test('文章裡認不出來的留言留一份：設定裡存檔、按兩下全部清掉', async ({ page }) => {
+    await boot(page);
+    const comments = [1, 2, 3, 4].map((n) => `reader${n}| hi`.padEnd(66) + `01/09 10:0${n} #${n}`);
+    // 「作者 op 看板 Test」「標題 [公告] 改版」「時間 …」「瀏覽 第 1/1 頁 (100%) 目前顯示: 第 01~22 行」（Big5）
+    const rows = {
+      1: ' \xa7@\xaa\xcc  op (op)                                    \xac\xdd\xaaO  Test',
+      2: ' \xbc\xd0\xc3D  [\xa4\xbd\xa7i] \xa7\xef\xaa\xa9',
+      3: ' \xae\xc9\xb6\xa1  Fri Jan  8 10:00:00 2027',
+      24: '  \xc2s\xc4\xfd \xb2\xc4 1/1 \xad\xb6 (100%)  \xa5\xd8\xabe\xc5\xe3\xa5\xdc: \xb2\xc4 01~22 \xa6\xe6',
+    };
+    comments.forEach((c, i) => (rows[8 + i] = c));
+    await feedRaw(page, '\x1b[H\x1b[2J' + Object.entries(rows).map(([r, s]) => `\x1b[${r};1H${s}`).join(''));
+    await waitScreenSettled(page);
+    await expect.poll(() => page.evaluate(() => window.__app.unknownScreens.list().length)).toBe(1);
+
+    await openAboutTab(page);
+    const list = page.locator('[data-unknown-screens]');
+    await expect(list.locator('li')).toHaveCount(1);
+    await expect(list.locator('li')).toContainText('Test');
+    const [download] = await Promise.all([page.waitForEvent('download'), list.locator('li button').click()]);
+    expect(download.suggestedFilename()).toMatch(/^ptt-unknown-.*\.json$/);
+    const json = await readDownload(download);
+    expect(json.meta.unknownScreen).toMatchObject({ board: 'Test', rows: 4 });
+    expect(Buffer.from(json.events[0].data, 'base64').toString('latin1')).toContain('reader4| hi');
+
+    const clear = page.locator('[data-unknown-screens-clear]');
+    await clear.click();
+    await expect(clear).toHaveText(await label(page, 'unknownScreens_clearConfirm'));
+    await clear.click();
+    await expect(list).toHaveAttribute('data-unknown-screens', '0');
+    expect(await page.evaluate(() => window.__app.unknownScreens.list())).toEqual([]);
   });
 });
