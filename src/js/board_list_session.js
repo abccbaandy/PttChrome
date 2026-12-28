@@ -919,7 +919,7 @@ BoardListSession.prototype = {
     // 單一個使用者按的鍵才收後面接著按的（list_type_ahead.js），同 list_session。
     const collects = !Array.isArray(bytes) && !(opts && opts.kind);
     const finish = function(synced) {
-      const typed = self._typeAhead.take();
+      const typed = collects ? self._typeAhead.take() : '';
       if (typed && synced) steps[0] = { ...steps[0], keys: steps[0].keys + typed };
       self._enterNative();
       self._enqueuePassthroughStep(steps, 0);

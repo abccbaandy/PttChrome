@@ -1679,7 +1679,7 @@ ListSession.prototype = {
     // 單一個使用者按的鍵才收後面接著按的（list_type_ahead.js）；貼上、IME、多步序列不收。
     const collects = !Array.isArray(bytes) && !(opts && opts.kind);
     const finish = function(synced) {
-      const typed = self._typeAhead.take();
+      const typed = collects ? self._typeAhead.take() : '';
       if (typed && synced) steps[0] = { ...steps[0], keys: steps[0].keys + typed };
       self._enterFunctionMode(); // native excursion: flush + drop cache (inv. 15)
       // The key goes through the QUEUE, not raw conn.send: the sync leg's own
