@@ -11,11 +11,16 @@ const shot = (page, name) =>
 
 // 清單上的第一則：點下去要開始改（單行的留言先開單行輸入，多行的直接開文字區）。
 async function tapMine(page, name) {
-  await expect.poll(() => state(page), { timeout: 10000 }).toBe(1);
+  // 編輯時清單的列都還在 ⇒ 看底列回來了沒有才算回到清單。
+  await expect.poll(() => rowText(page, -1), { timeout: 10000 }).toContain('(Enter)修改');
+  await waitScreenIdle(page);
+  expect(await state(page)).toBe(1);
   expect(await rowText(page, 2)).toMatch(/^>\s+\d+ e2ealice/);
-  const box = await page.locator('#mainContainer [data-type="bbsline"]').nth(2).boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect.poll(() => kind(page), { timeout: 10000 }).toMatch(/^(input|textArea)$/);
+  // locator.click 會等那一列不再移動（剛換版面時還在排）。
+  await page.locator('#mainContainer [data-type="bbsline"]').nth(2).click();
+  await expect
+    .poll(async () => `${await kind(page)}：${await rowText(page, -1)}`, { timeout: 10000 })
+    .toMatch(/^(input|textArea)：/);
   await shot(page, name);
 }
 
@@ -36,11 +41,11 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
 
   // 單行輸入按 ^C 直接放棄，回到清單。
   await page.keyboard.press('Control+c');
-  await expect.poll(() => kind(page), { timeout: 10000 }).toBe(null);
+  await expect.poll(() => rowText(page, -1), { timeout: 10000 }).toContain('(Enter)修改');
   await page.setViewportSize({ width: 412, height: 839 });
   await page.waitForFunction(() => window.__app.view.innerBounds.height === 839 && !window.__app.resizeTimeout);
   await applyPrefs(page, { mobileLayout: 'on' });
-  await waitScreenIdle(page);
+  await expect(page.locator('body')).toHaveClass(/mobile-layout/);
   await tapMine(page, 'my-comments-mobile-edit');
   await page.keyboard.press('Control+c');
 });
