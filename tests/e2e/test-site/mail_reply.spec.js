@@ -3,7 +3,7 @@
 // unit 的 PTT 是照原始碼寫的假貨；這裡守的是真的 mbbsd：信件檔頭與底列認不認得、每一題的字樣、信真的到了信箱。
 const { test, expect } = require('@playwright/test');
 const { scrollIntoViewStable } = require('../helpers/layout');
-const { SEED, menuItem } = require('../helpers/site_comments');
+const { SEED } = require('../helpers/site_comments');
 const { autoLoginBoot, applyPrefs, gotoBoard, pressAndSettle, readScreen, waitEasyReadingComplete, waitScreenIdle } = require('../helpers/ptt');
 
 const pageState = (page) => page.evaluate(() => window.__app.buf.pageState);
@@ -69,9 +69,10 @@ test('文章裡在帳號上按右鍵「寄信給」：寄完回到同一篇，�
     return { x: r.left + (Number(el.getAttribute('data-pusher-id-col')) + 2) * window.__app.view.chw, y: r.top + r.height / 2 };
   }, row);
   await page.mouse.click(at.x, at.y, { button: 'right' });
-  await expect(await menuItem(page, 'mailAuthor')).toBeVisible();
+  const item = page.locator('.DropdownMenu').getByRole('menuitem').filter({ hasText: "寄信給 'e2ealice'" });
+  await waitScreenIdle(page);
   await shot(page, 'mail-new-menu');
-  await (await menuItem(page, 'mailAuthor')).click();
+  await item.click();
   await expect(page.locator('input[name="compose_to"]')).toHaveValue('e2ealice');
   await page.locator('input[name="compose_title"]').fill('關於你的留言');
   await page.locator('textarea[name="compose_body"]').fill('想請教一下\n\n謝謝');
