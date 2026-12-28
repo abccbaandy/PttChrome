@@ -146,11 +146,15 @@
 #endif
 
 // 實況推文的排版函式：upstream f72c44a5 把 comments.c 的 FormatCommentString 搬進 bof、改名
-// bof_files_format_comment（參數與輸出相同）。LIVE_FMT 1＝新名、0＝舊名。
+// bof_files_format_comment，之後又改名 bof_format_comment_line（參數與輸出都相同）。
+// LIVE_FMT 2＝bof_format_comment_line、1＝bof_files_format_comment、0＝FormatCommentString。
 #ifndef LIVE_FMT
 #define LIVE_FMT -1
 #endif
-#if LIVE_FMT == 1
+#if LIVE_FMT == 2
+#include "bof_storage.h"
+#define FormatCommentString bof_format_comment_line
+#elif LIVE_FMT == 1
 #include "bof_files.h"
 #define FormatCommentString bof_files_format_comment
 #endif

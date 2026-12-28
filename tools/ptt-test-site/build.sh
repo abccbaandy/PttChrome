@@ -62,6 +62,7 @@ make -C "$P" -j"$(nproc)" all >"$LOG" 2>&1 || make -C "$P" all >>"$LOG" 2>&1 || 
 make -C "$P" install >>"$LOG" 2>&1 || fail "make install 失敗"
 make -C "$P/sample" install BBSHOME="$SITE" >>"$LOG" 2>&1 || fail "sample install 失敗"
 # 借 upstream 編 util 工具的那條規則編種子程式：旗標、lib 順序都是它的。
-make -C "$P/util" CPROG_WITH_UTIL_BUILD=ptt_test_seed ptt_test_seed >>"$LOG" 2>&1 || fail "種子程式編不過"
+# 型別不合的指標要當錯誤：upstream 換參數型別時只有警告，種出來的是壞資料，紅在很後面才看得到。
+EXT_CFLAGS="$EXT_CFLAGS -Werror=incompatible-pointer-types -Werror=int-conversion" make -C "$P/util" CPROG_WITH_UTIL_BUILD=ptt_test_seed ptt_test_seed >>"$LOG" 2>&1 || fail "種子程式編不過"
 cp "$P/util/ptt_test_seed" "$SITE/bin/"
 git -C "$P" rev-parse --short HEAD >"$SITE/.ptt-test-site"
