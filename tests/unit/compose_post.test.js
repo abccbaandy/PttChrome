@@ -22,6 +22,8 @@ import { serializedOpHint } from '../../src/js/serialized_op_gate';
 import { setupI18n, i18n } from '../../src/js/i18n';
 import { loadBig5Tables } from './helpers/load_big5_tables';
 import replyFx from './fixtures/ptt_src_screens/reply_prompt.json';
+import { MAIL_LIST_ROWS } from './fixtures/mail_list_rows';
+import { MAIN_MENU_ROWS } from './fixtures/main_menu_rows';
 
 beforeAll(() => {
   setupI18n();
@@ -404,6 +406,150 @@ describe('回信', () => {
     const r = reading(ptt).run(draft);
     vi.advanceTimersByTime(120000);
     expect(r.result()).toMatchObject({ ok: false, unsure: true, message: i18n('compose_mailUnsure') });
+  });
+});
+
+// menu.c#ZA_Select → mail.c#m_read → m_send → mail_ui_send（docs/compose-page.md「寫一封新的信」）
+describe('寫一封新的信', () => {
+  const mail = { to: 'bob', title: '', time: '', quote: '', fresh: true };
+  const draft = { board: '', kind: '', title: '週末', body: '一起去海邊嗎', mail };
+  const vmsg = (t) => at(23, ` ◆ ${t}                      [按任意鍵繼續]`);
+  const all = (rows) => CLEAR + rows.map((t, r) => at(r, t)).join('');
+  const LIST = CLEAR + at(0, '【板主：sysop】   測試   看板《Test》') + at(23, ' 文章選讀  (y)回應(X)推文 ');
+  const ARTICLE =
+    CLEAR + at(0, ' 作者  amy (艾咪)                 看板  Test') + at(1, ' 標題  [心得] 洗冷氣') + at(4, '內文') +
+    at(23, '  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~06 行  (y)回應(X/%)推文(h)說明(←)離開 ');
+  // from：出發時停在哪；o.empty ＝信箱是空的；o.to(k) ＝按下 Enter 之後 PTT 真的收下的帳號。
+  const newMailPtt = (from, o = {}) => {
+    let to = '';
+    let title = '';
+    const head = (rest) => CLEAR + at(0, '【 站內寄信 】') + rest;
+    const ptt = fakePtt({
+      screens: {
+        behind: () => LIST,
+        za: () => at(23, ' 快速切換  (b)文章列表 (c)分類 (t)熱門 (f)我的最愛 (m)信箱 (←)離開 '),
+        mailbox: () => all(MAIL_LIST_ROWS),
+        empty: () => vmsg('您沒有來信'),
+        mainMenu: () => all(MAIN_MENU_ROWS),
+        mailMenu: () => CLEAR + at(0, '【電子郵件】') + at(14, '                     > (S)end          站內寄信'),
+        mailTo: () => head(ask(1, '請輸入使用者代號: ', 13, to)),
+        mailTitle: () =>
+          head(at(1, `請輸入使用者代號: ${o.to || to}《個人名片》${to} 目前沒有名片`) + ask(2, '主題：', 60, title)),
+        save: () =>
+          CLEAR + at(0, '【 檔案處理 】') + at(1, '[S/V]發信 (T)改標題 (A)放棄 (E)繼續 (R/W/D)讀寫刪暫存檔') +
+          ask(2, '確定要儲存檔案嗎？ ', 2),
+        mailed: () => CLEAR + ask(22, '已順利寄出，是否自存底稿(Y/N)？[N] ', 3),
+        mailEnd: () => CLEAR + vmsg('信件已寄出'),
+      },
+      on: {
+        list: (k, go) => {
+          if (from === 'mailbox') return k === '\x10' ? go('mailTo') : undefined;
+          if (from === 'article') return k === '\x1b[D' ? go('behind') : undefined;
+          return k === '\x1a' ? go('za') : undefined;
+        },
+        behind: (k, go) => (k === '\x1a' ? go('za') : undefined),
+        za: (k, go) => (k === 'm' ? go(o.empty ? 'empty' : 'mailbox') : undefined),
+        empty: (k, go) => (k === ' ' ? go('mainMenu') : undefined),
+        mainMenu: (k, go) => (k === 'm\r' ? go('mailMenu') : undefined),
+        mailMenu: (k, go) => (k === 's\r' ? go('mailTo') : undefined),
+        mailbox: (k, go) => (k === '\x10' ? go('mailTo') : undefined),
+        mailTo: (k, go) => {
+          if (k === '\r') return o.refuse ? CLEAR + vmsg(o.refuse) : go('mailTitle');
+          if (o.refuse && k === ' ') return go('mailbox');
+          to += k;
+          return go('mailTo');
+        },
+        mailTitle: (k, go) => {
+          if (k === '\r') return go('editor');
+          title += o.cut ? k.slice(0, o.cut) : k;
+          return go('mailTitle');
+        },
+        save: (k, go) => (k === 's\r' ? go('mailed') : undefined),
+        mailed: (k, go) => (k === '\r' ? go('mailEnd') : undefined),
+        mailEnd: (k, go) => (k === ' ' ? go('mailbox') : undefined),
+      },
+    });
+    const s = setup(ptt);
+    s.core.easyReading = { _enterFunctionMode: vi.fn() };
+    Object.assign(s.core.aidNavigation, { startResume: vi.fn(() => true), currentPostAid: () => ({ board: 'Test', aid: '1abcDEFG' }) });
+    s.show(from === 'mailbox' ? all(MAIL_LIST_ROWS) : from === 'article' ? ARTICLE : from === 'mainMenu' ? all(MAIN_MENU_ROWS) : LIST);
+    // 閱讀紀錄（量真的好讀畫面，守在 reading_record.test.js）：這裡只看領了哪一張、之後交給誰。
+    const pos = { board: 'Test', lineIndex: 12, atBottom: false };
+    s.core.readingRecord = {
+      begin: vi.fn((feature) => ({ feature, article: from === 'article' ? pos : null, list: from === 'list' ? { board: '看板《Test》', mode: 'plain', cursorNum: 7 } : null })),
+      end: vi.fn(),
+      releaseExternal: vi.fn(),
+    };
+    return { ...s, ptt };
+  };
+  const TAIL = ['一起去海邊嗎', '\x18', 's\r', '\r', ' '];
+  const FORM = ['bob', '\r', '週末', '\r'];
+
+  test('在信箱：直接 ^P，寄完停在信箱，不去別的地方', () => {
+    const s = newMailPtt('mailbox');
+    const r = s.run(draft);
+    expect(r.result()).toEqual({ ok: true });
+    expect(s.ptt.log).toEqual(['\x10', ...FORM, ...TAIL]);
+    expect(s.core.readingRecord.begin).not.toHaveBeenCalled();
+    expect(s.core.aidNavigation.startResume).not.toHaveBeenCalled();
+    expect(s.core.readingRecord.releaseExternal).toHaveBeenCalled();
+  });
+
+  test('在文章裡：← 離開 → ^Z m 到信箱；寄完回到那一篇', () => {
+    const s = newMailPtt('article');
+    expect(s.run(draft).result()).toEqual({ ok: true });
+    expect(s.ptt.log).toEqual(['\x1b[D', '\x1a', 'm', '\x10', ...FORM, ...TAIL]);
+    expect(s.core.listSession.beginExternalNavigation).toHaveBeenCalledWith({ fromIdle: true });
+    expect(s.core.aidNavigation.startResume).toHaveBeenCalledTimes(1);
+    expect(s.core.aidNavigation.startResume.mock.calls[0][0]).toMatchObject({
+      kind: 'article', board: 'Test', aid: '1abcDEFG', before: '寄信前', bookmark: { feature: 'compose-mail' },
+    });
+  });
+
+  test('信箱是空的（^Z m 進不去）⇒ 改走主功能表的「站內寄信」', () => {
+    const s = newMailPtt('mainMenu', { empty: true });
+    expect(s.run(draft).result()).toEqual({ ok: true });
+    expect(s.ptt.log).toEqual(['\x1a', 'm', ' ', 'm\r', 's\r', ...FORM, ...TAIL]);
+    expect(s.core.aidNavigation.startResume).not.toHaveBeenCalled(); // 主功能表沒有可以回的位置
+  });
+
+  test('PTT 說不能寄給這個人 ⇒ 按掉、把那句話給使用者，回到出發的地方', () => {
+    const s = newMailPtt('article', { refuse: '這裡沒有這個人啦！' });
+    const r = s.run(draft).result();
+    expect(r).toEqual({ ok: false, message: '這裡沒有這個人啦！', unsure: false, takeover: false });
+    expect(s.ptt.log.at(-1)).toBe(' ');
+    expect(s.core.sendMachineBytes).not.toHaveBeenCalled();
+    expect(s.core.aidNavigation.startResume).toHaveBeenCalledTimes(1);
+  });
+
+  test('PTT 收下的不是這個人 ⇒ 還沒寫字就停，留給使用者，不走開', () => {
+    const s = newMailPtt('article', { to: 'bobby' });
+    expect(s.run(draft).result()).toMatchObject({ ok: false, takeover: true, unsure: false, message: i18n('compose_failTo') });
+    expect(s.ptt.log.at(-1)).toBe('\r');
+    expect(s.core.aidNavigation.startResume).not.toHaveBeenCalled();
+  });
+
+  test('標題被截掉 ⇒ 不按 Enter', () => {
+    const s = newMailPtt('mailbox', { cut: 1 });
+    const r = s.run(draft);
+    vi.advanceTimersByTime(60000);
+    expect(r.result()).toMatchObject({ ok: false, takeover: true, message: i18n('compose_failTitle') });
+    expect(s.ptt.log.at(-1)).toBe('週末');
+  });
+
+  test('收信人、標題不對 ⇒ 一個鍵都不送', () => {
+    const cases = [
+      [{ mail: { ...mail, to: '' } }, 'compose_needTo'],
+      [{ mail: { ...mail, to: 'foo@example.com' } }, 'compose_needTo'],
+      [{ title: ' ' }, 'compose_needTitle'],
+      [{ title: '長'.repeat(30) }, 'compose_mailTitleTooLong'],
+    ];
+    for (const [over, key] of cases) {
+      const s = newMailPtt('mailbox');
+      expect(s.run({ ...draft, ...over }).result()).toMatchObject({ ok: false, message: i18n(key) });
+      expect(s.ptt.log).toEqual([]);
+    }
+    expect(postProblem(preparePost({ ...draft, title: '長'.repeat(29) }))).toBe(null);
   });
 });
 

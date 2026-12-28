@@ -93,7 +93,7 @@ test.describe('手機信件列表卡片', () => {
   });
 
   // P59（pref mobileMailListTools，預設開）：按鍵說明列收起；底部導覽第 1 格搜尋（標題／作者）、
-  // 第 2 格寫信（^P，mail.c#mail_comms）、到底送 End（read.c 共用的 KEY_END）。
+  // 第 2 格寫信（開「寫文章」頁）、到底送 End（read.c 共用的 KEY_END）。
   test('P59：說明列收起；底部導覽搜尋／寫信／到底', async ({ page }) => {
     const byKey = (k) => page.locator(`[data-key="${k}"]`);
     await drawMailList(page);
@@ -107,8 +107,11 @@ test.describe('手機信件列表卡片', () => {
 
     await startCapture(page);
     await byKey('__mailCompose').tap();
-    await expect.poll(() => peekCapture(page)).toContain('\x10');
-    expect(await takeCapture(page)).toBe('\x10');
+    // 先在「寫文章」頁寫，還沒按寄出之前一個鍵都不送（docs/compose-page.md「寫一封新的信」）
+    await expect(page.locator('input[name="compose_to"]')).toBeEditable();
+    await byKey('__composeClose').tap();
+    await expect(byKey('__composePage')).toHaveCount(0);
+    expect(await takeCapture(page)).toBe('');
 
     await startCapture(page);
     await byKey('__end').tap();

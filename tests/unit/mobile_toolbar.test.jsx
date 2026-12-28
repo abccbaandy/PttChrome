@@ -239,6 +239,20 @@ describe("依畫面的動作（文章／信件／文章列表）", () => {
     expect(core.view.sendKeyAsUser).toHaveBeenCalledTimes(1);
   });
 
+  test("信件列表的寫信先開「寫文章」頁，開得了就不送 ^P；功能關掉（回 false）照舊送", () => {
+    const core = makeCore({ context: { mailList: true, search: [] } });
+    core.buf = { isMailListScreen: () => true, isPromptPending: () => false };
+    let on = true;
+    core.composePage = { openNewMail: vi.fn(() => on) };
+    renderBar(core);
+    fireEvent.click(byKey("__mailCompose"));
+    expect(core.composePage.openNewMail).toHaveBeenCalledWith("");
+    expect(core.view.sendKeyAsUser).not.toHaveBeenCalled();
+    on = false;
+    fireEvent.click(byKey("__mailCompose"));
+    expect(core.view.sendKeyAsUser).toHaveBeenLastCalledWith("p", { altKey: true });
+  });
+
   test("信件 pager：只有回信（label 換成回信），沒有推／分享", () => {
     renderBar(makeCore({ context: { ...ARTICLE, push: false, share: false, threadNav: false, mail: true } }));
     expect(byKey("__reply").textContent).toBe(i18n("mobileToolbar_replyMail"));

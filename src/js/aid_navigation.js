@@ -499,7 +499,7 @@ AidNavigation.prototype = {
       this._history.abort();
       this._updateBackButton();
       if (hint) this._hint(hint, 6000);
-      else this._hint('回到斷線前的位置失敗：' + msg + '（已停在原生畫面）', 0, HINT_ERROR);
+      else this._hint('回到' + this._run.before + '的位置失敗：' + msg + '（已停在原生畫面）', 0, HINT_ERROR);
       this._endRun({ ok: false, error: msg });
       return;
     }
@@ -900,6 +900,7 @@ AidNavigation.prototype = {
   //   文章（plan.aid）：s<板> → #<aid> → ⏎，落地依決策表 'reconnect-resume' 還原列。
   //   列表（plan.num 可省）：s<板> → `<編號>⏎`（游標回到斷線前那篇）→ 停在列表，
   //     列表好讀 rebuild 時還原視野。
+  // plan.before（可省）：提示裡怎麼稱呼那個位置，預設「斷線前」；寄完信回來是「寄信前」（compose_post.js）。
   // dir 'resume'：不碰返回堆疊（斷線時 reset 已經清空，重放錨的 getkeep 也跟著死了）。
   startResume: function(plan, onEnd) {
     if (this.active || !plan || !plan.board) return false;
@@ -910,8 +911,9 @@ AidNavigation.prototype = {
     );
     run.external = true;
     run.bookmark = plan.bookmark || { feature: 'reconnect-resume' };
+    run.before = plan.before || '斷線前';
     this._resuming = true;
-    const label = plan.fromOpen ? '回到上次的地方' : '回到斷線前的位置';
+    const label = plan.fromOpen ? '回到上次的地方' : '回到' + run.before + '的位置';
     this.opHint = label + '，請稍候…';
     this._hint(label + '：' + plan.board + (plan.aid ? ' #' + plan.aid : ' 看板') + '…', PROGRESS_HINT_MS);
     this._begin(run);
@@ -954,7 +956,7 @@ AidNavigation.prototype = {
       });
     rr.releaseExternal();
     this._updateBackButton();
-    this._hint(msg || '已回到斷線前的位置：' + run.target.board + ' 看板', msg ? 6000 : 2000, level);
+    this._hint(msg || '已回到' + run.before + '的位置：' + run.target.board + ' 看板', msg ? 6000 : 2000, level);
     this._endRun({ ok: outcome === 'done' });
   },
 
@@ -2168,7 +2170,7 @@ AidNavigation.prototype = {
           self._finishResumeAtList(
             run,
             'fail',
-            '找不到斷線前的文章 #' + aid + '（可能已被刪除），已停在 ' + run.target.board + ' 列表',
+            '找不到' + run.before + '的文章 #' + aid + '（可能已被刪除），已停在 ' + run.target.board + ' 列表',
             HINT_ERROR
           );
           return;
@@ -2267,7 +2269,7 @@ AidNavigation.prototype = {
       // 原列）。好讀的還原是請求，累積到位才套用。
       recordFor(this._core).end(run.bookmark, 'done', { only: 'article' });
       this._updateBackButton();
-      this._hint('已回到斷線前的文章', 1500);
+      this._hint('已回到' + run.before + '的文章', 1500);
     } else if (run.dir === 'reopen') {
       this.opHint = null;
       // 決策表 'aid-board-pick' cancel：回原列（好讀的還原是請求，累積到位才套用）。

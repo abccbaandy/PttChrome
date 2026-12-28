@@ -243,6 +243,32 @@ test("回信：寫著收信人、標題鎖住，沒有看板和種類；按「�
   expect(document.querySelector(".composePageItemMeta").textContent).toContain("寄給 bob");
 });
 
+test("寫一封新的信：收信人、標題自己填，沒有看板與種類；沒填收信人按寄出當場說", () => {
+  const app = mount();
+  act(() => app.composePage.close());
+  act(() => void app.composePage.openNewMail(""));
+  expect(document.querySelector(".composePageTitle").textContent).toBe(i18n("compose_newMail"));
+  expect([field("board"), field("kind"), key("composeQuote")]).toEqual([null, null, null]);
+  expect([field("to").readOnly, field("title").readOnly]).toEqual([false, false]);
+  expect(document.activeElement).toBe(field("to"));
+
+  type("title", "週末");
+  type("body", "一起去嗎");
+  expect(key("composePost").textContent).toBe(i18n("compose_mailNoTo"));
+  fireEvent.click(key("composePost"));
+  expect(document.querySelector('[data-post-phase="failed"]').textContent).toContain(i18n("compose_needTo"));
+  type("to", "bob");
+  expect(field("to").value).toBe("bob");
+  expect(key("composePost").textContent).toBe("寄給 bob");
+  fireEvent.click(key("composePost"));
+  expect(document.querySelector('[data-post-phase="confirm"]').textContent).toContain("「週末」寄給 bob");
+
+  // 清單也開得了：先看草稿，再寫另一封。
+  fireEvent.click(key("composeDrafts"));
+  fireEvent.click(key("composeNewMail"));
+  expect([field("to").value, field("body").value]).toEqual(["", ""]);
+});
+
 test("回文：看板與標題鎖住、沒有種類，游標停在引言後面，引言一鍵拿掉再放回", () => {
   const app = mount();
   act(() => app.composePage.close());

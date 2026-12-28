@@ -93,6 +93,10 @@ describe("決策表", () => {
     ["compose-post", "done", "none", "none", "none"],
     ["compose-post", "cancel", "none", "none", "none"],
     ["compose-post", "fail", "none", "none", "none"],
+    // 寄一封新的信：寄完回到出發的文章／列表，落地同斷線重連
+    ["compose-mail", "done", "auto", "origin", "none"],
+    ["compose-mail", "cancel", "none", "none", "none"],
+    ["compose-mail", "fail", "none", "origin", "none"],
     ["split-open", "done", "none", "none", "none"],
     ["split-open", "cancel", "none", "none", "none"],
     ["split-open", "fail", "none", "none", "none"],

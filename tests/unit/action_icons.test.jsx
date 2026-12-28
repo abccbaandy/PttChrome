@@ -56,6 +56,7 @@ const ALL_ON = {
   articleLinkEnabled: true,
   articleLinkRow: true,
   longPushEnabled: true,
+  composeEnabled: true,
   inputHelperEnabled: true,
   liveArticleHelperEnabled: true,
   imageUploadEnabled: true,

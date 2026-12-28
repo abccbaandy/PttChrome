@@ -2514,6 +2514,17 @@ describe("startResume（斷線重連後回到原處）", () => {
     expect(h.hints[h.hints.length - 1]).toContain("已回到斷線前的文章");
   });
 
+  test("寄完信回來（plan.before）：提示寫「寄信前」，不說斷線；找不到原文也一樣", () => {
+    const h = resumeHarness();
+    h.nav.startResume({ ...articlePlan(ARTICLE), before: "寄信前" });
+    settle(h.queue, facts("clean-list", { boardName: "c_chat" }));
+    settle(h.queue, facts("clean-list", { boardName: "c_chat", cursorRowNum: 353218, curY: 10 }));
+    settle(h.queue, facts("article"));
+    expect(h.hints.join()).toContain("回到寄信前的位置");
+    expect(h.hints[h.hints.length - 1]).toContain("已回到寄信前的文章");
+    expect(h.hints.join()).not.toContain("斷線");
+  });
+
   test("一般跳文不會從 idle 停泊列表 session（fromIdle 只給回到原處）", () => {
     const h = resumeHarness();
     h.nav.startExternal("1gIeu-3A", "C_Chat");

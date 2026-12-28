@@ -30,6 +30,7 @@ import {
   IconCommand,
   IconSettings,
   IconPencil,
+  IconMail,
   IconSearch,
   IconShare,
 } from "@tabler/icons-react";
@@ -45,6 +46,7 @@ export const ACTION_ICONS = {
   addAuthorBlacklist: IconBan,
   addAuthorFollow: IconStar,
   removeAuthorFollow: IconStarOff,
+  mailAuthor: IconMail,
   addTitleBlacklist: IconBan,
   addTitleFollow: IconStar,
   removeTitleFollow: IconStarOff,

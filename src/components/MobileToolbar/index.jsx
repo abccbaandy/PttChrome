@@ -799,6 +799,7 @@ export const MobileToolbar = ({
       case "mailCompose":
         // P59：信件列表的「寫信」送 ^P。送之前再看一次本幀：還在信件列表、沒有 prompt 開著
         // （工具列的 context 是上一次 settle 算的，^P 打進輸入欄就不是寄信了）。
+        // 先開「寫文章」頁寫（compose_page.js）；功能關掉才照舊送 ^P。
         return navBtn(
           "__mailCompose",
           IconPencilPlus,
@@ -808,6 +809,7 @@ export const MobileToolbar = ({
             if (!buf) return;
             const screen = screenOf(buf);
             if (!screen.mailList || screen.promptPending) return;
+            if (pttchrome.composePage?.openNewMail?.("")) return;
             sendAction("mailCompose");
           },
         );

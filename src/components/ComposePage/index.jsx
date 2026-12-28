@@ -70,6 +70,14 @@ const DraftList = ({ ctl, state }) => (
     >
       {i18n("compose_new")}
     </button>
+    <button
+      type="button"
+      className="composePageBtn pttRipple"
+      data-key="__composeNewMail"
+      onClick={() => ctl.startNewMail("")}
+    >
+      {i18n("compose_newMail")}
+    </button>
     {state.removed && (
       <div className="composePageNote" role="status">
         <span>{i18n("compose_removed")}</span>
@@ -100,7 +108,11 @@ const DraftList = ({ ctl, state }) => (
           </span>
           <span className="composePageItemMeta">
             {[
-              d.mail ? fill("compose_mailTo", { to: d.mail.to }) : d.board,
+              d.mail
+                ? d.mail.to
+                  ? fill("compose_mailTo", { to: d.mail.to })
+                  : i18n("compose_mailNoTo")
+                : d.board,
               dayClock(d.at),
               d.postedAt
                 ? i18n(d.mail ? "compose_mailedTag" : "compose_postedTag")
@@ -186,8 +198,9 @@ const Editor = ({ pttchrome, ctl, state }) => {
   const [copied, setCopied] = useState(false);
   const [preview, setPreview] = useState(false);
   const mobile = !!pttchrome.mobile;
-  // 回文、回信：看板（收信人）與標題由那一篇決定（PTT 自己帶）。
-  const reply = draft.reply || draft.mail;
+  // 回文、回信：看板（收信人）與標題由那一篇決定（PTT 自己帶）。新的信都自己填。
+  const freshMail = !!draft.mail && !!draft.mail.fresh;
+  const reply = draft.reply || (freshMail ? null : draft.mail);
 
   // 剛開這一篇：電腦直接游標就位（回文＝引言後面；看板還沒填就停在看板，否則標題）。手機不搶，鍵盤會蓋掉半頁。
   useEffect(() => {
@@ -263,7 +276,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
       setTimeout(() => setCopied(false), COPIED_MS);
     });
   };
-  const focusBoard = !draft.board && !draft.mail;
+  const focusBoard = draft.mail ? !draft.mail.to : !draft.board;
   // 看板填好之後不可以把焦點搬走 ⇒ 只在換一篇的時候決定（上面的 effect 只看 draft.id）。
   return (
     <>
@@ -272,7 +285,17 @@ const Editor = ({ pttchrome, ctl, state }) => {
           {draft.mail ? (
             <label className="composePageField" data-field="to">
               <span>{i18n("compose_to")}</span>
-              <input name="compose_to" value={draft.mail.to} readOnly />
+              <input
+                ref={freshMail && focusBoard ? firstRef : null}
+                name="compose_to"
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={i18n("compose_toHint")}
+                value={draft.mail.to}
+                readOnly={running || !freshMail}
+                onChange={(e) => ctl.editTo(e.target.value)}
+              />
             </label>
           ) : (
             <label className="composePageField" data-field="board">
@@ -286,7 +309,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
               />
             </label>
           )}
-          {!reply && (
+          {!reply && !draft.mail && (
             <label className="composePageField" data-field="kind">
               <span>{i18n("compose_kind")}</span>
               <input
@@ -403,7 +426,9 @@ const Editor = ({ pttchrome, ctl, state }) => {
           onClick={() => ctl.askPost()}
         >
           {draft.mail
-            ? fill("compose_mailTo", { to: draft.mail.to })
+            ? draft.mail.to
+              ? fill("compose_mailTo", { to: draft.mail.to })
+              : i18n("compose_mailNoTo")
             : draft.board.trim()
               ? fill("compose_post", { board: draft.board.trim() })
               : i18n("compose_postNoBoard")}
@@ -445,7 +470,13 @@ const Page = ({ pttchrome, ctl, state }) => {
     >
       <div className="composePageHeader">
         <span className="composePageTitle">
-          {i18n(draft && draft.mail ? "compose_mailPage" : "compose_page")}
+          {i18n(
+            !draft || !draft.mail
+              ? "compose_page"
+              : draft.mail.fresh
+                ? "compose_newMail"
+                : "compose_mailPage",
+          )}
         </span>
         <span className="composePageStatus" role="status">
           {draft && !draftIsEmpty(draft) && save && save.result === "ok"
