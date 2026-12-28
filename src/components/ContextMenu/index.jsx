@@ -280,13 +280,9 @@ const menuHandlerByEventKey = {
       type: "arrow",
       text: commentReplyPrefix(replyCommentTarget, replyCommentFloor),
     }),
-  // 修改自己的留言（docs/comment-edit.md）：讀原文、開輸入框；開不起來就說原因。
-  editComment: (pttchrome, { editCommentFloor }) => {
-    const session = pttchrome.commentEdit;
-    const blocked = session.blocked();
-    if (blocked) return pttchrome.view.flashListHint(i18n(blocked), 5000);
-    session.open({ floor: editCommentFloor, userid: pttchrome.view._selfId });
-  },
+  // 修改、刪除自己的留言（docs/comment-edit.md）：開框；開不起來就說原因。
+  editComment: (pttchrome, state) => openCommentEdit(pttchrome, state, false),
+  deleteComment: (pttchrome, state) => openCommentEdit(pttchrome, state, true),
   // 推文篩選（P29）：只改顯示，view 負責重畫與把點的那一列放回原位。
   filterCommentUser: (pttchrome, { commentFilterTarget: t }) =>
     t && pttchrome.view.setCommentFilter(t.pusher, false, t.row),
@@ -471,6 +467,20 @@ function commentFilterTargetOf(pttchrome, prefs, normalEnabled, rowElement) {
 
 // 長推文接不下來時說明原因。忙碌是等一下就好的一般提示；其餘要使用者自己動手才行 ⇒ 用失敗級
 // （關掉狀態提示的人也看得到）、多留一會。
+function openCommentEdit(pttchrome, { editCommentFloor }, deleting) {
+  const session = pttchrome.commentEdit;
+  const blocked = session.blocked();
+  if (blocked) {
+    pttchrome.view.flashListHint(i18n(blocked), 5000);
+    return;
+  }
+  session.open({
+    floor: editCommentFloor,
+    userid: pttchrome.view._selfId,
+    deleting,
+  });
+}
+
 function flashLongPushBlocked(pttchrome, resume) {
   const key = longPushBlockedKey(
     pttchrome.longPush?.preflightBlock?.(),
@@ -2227,6 +2237,7 @@ export const ContextMenu = ({ pttchrome }) => {
         state={commentEdit}
         onCancel={() => pttchrome.commentEdit.cancel()}
         onSend={(text) => pttchrome.commentEdit.send(text)}
+        onDelete={() => pttchrome.commentEdit.remove()}
         onCopy={onLongPushCopyRest}
         mobile={mobile}
         pttchrome={pttchrome}

@@ -48,10 +48,10 @@
     "message": "修改這則留言"
   },
   "options_enableCommentEdit": {
-    "message": "留言選單的「修改這則留言」"
+    "message": "留言選單的「修改、刪除這則留言」"
   },
   "tooltip_enableCommentEdit": {
-    "message": "新留言系統可以改自己的留言。在自己的留言上按右鍵（手機長按）選「修改這則留言」，原文會填進輸入框，改好按送出。會替你按 6 到 8 個鍵；關掉就用 PTT 原本的方式（文章裡按 E）。"
+    "message": "新留言系統可以修改、刪除自己的留言。在自己的留言上按右鍵（手機長按）：「修改」會把原文填進輸入框，改好按送出；「刪除」會先問一次。會替你按 6 到 8 個鍵；關掉就用 PTT 原本的方式（文章裡按 E）。"
   },
   "commentEdit_title": {
     "message": "修改留言 ##n#"
@@ -63,7 +63,7 @@
     "message": "留言內容"
   },
   "commentEdit_opening": {
-    "message": "正在讀取原本的內容…"
+    "message": "正在 PTT 上找這則留言…"
   },
   "commentEdit_send": {
     "message": "送出"
@@ -72,25 +72,40 @@
     "message": "複製內容"
   },
   "commentEdit_busy": {
-    "message": "正在修改留言，請稍候…"
+    "message": "正在處理你的留言，請稍候…"
   },
   "commentEdit_tooLong": {
     "message": "太長了，PTT 一則留言最多 #n# 行（一行 30 個中文字）。"
   },
   "commentEdit_errNoEdit": {
-    "message": "PTT 沒有給修改：這個看板可能不能改留言，或你目前不能在這裡留言。"
+    "message": "PTT 沒有反應：這個看板可能不能修改或刪除留言，或你目前不能在這裡留言。"
   },
   "commentEdit_errNotFound": {
     "message": "在 PTT 的「我的留言」裡找不到這一則，可能已經刪掉了。請重新打開文章再試。"
   },
   "commentEdit_errScreen": {
-    "message": "PTT 的畫面跟預期的不一樣，先停下來，留言沒有改。"
+    "message": "PTT 的畫面跟預期的不一樣，先停下來，留言沒有動。"
   },
   "commentEdit_errTyped": {
     "message": "打進 PTT 的內容跟你寫的不一樣，沒有送出。"
   },
   "commentEdit_errUnsure": {
-    "message": "沒有等到 PTT 的回答，不確定有沒有改成功。請看一下那則留言，不要直接再送一次。"
+    "message": "沒有等到 PTT 的回答，不確定有沒有完成。請看一下那則留言，不要直接再做一次。"
+  },
+  "cmenu_deleteComment": {
+    "message": "刪除這則留言"
+  },
+  "commentDelete_title": {
+    "message": "刪除留言 ##n#"
+  },
+  "commentDelete_titleError": {
+    "message": "留言 ##n# 沒有刪除"
+  },
+  "commentDelete_ask": {
+    "message": "確定要刪除這則留言嗎？刪掉就救不回來。"
+  },
+  "commentDelete_yes": {
+    "message": "刪除"
   },
   "cmenu_replyComment": {
     "message": "回覆"

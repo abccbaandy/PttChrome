@@ -13,7 +13,7 @@ beforeAll(() => {
 });
 afterEach(cleanup);
 const mount = (state, props = {}) => {
-  const p = { onSend: vi.fn(), onCancel: vi.fn(), onCopy: vi.fn(), ...props };
+  const p = { onSend: vi.fn(), onDelete: vi.fn(), onCancel: vi.fn(), onCopy: vi.fn(), ...props };
   const ui = (s) => (
     <MantineProvider env="test">
       <CommentEditModal state={s} {...p} />
@@ -45,6 +45,15 @@ describe("修改留言的輸入框", () => {
     fireEvent.change(box, { target: { value: "行\n".repeat(16) } });
     expect(send.disabled).toBe(true);
     expect(screen.getByText(i18n("commentEdit_tooLong").replace("#n#", "15"))).toBeTruthy();
+  });
+  it("刪除：看得到是哪一則，按刪除才算；取消不算", () => {
+    const m = mount({ ...base, phase: "confirm", deleting: true, text: "第一行 / 第二行" });
+    expect(screen.getByTestId("commentDeleteText").textContent).toBe("第一行 / 第二行");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: i18n("longPushModal_cancel") }));
+    expect(m.onDelete).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("commentDeleteYes"));
+    expect(m.onDelete).toHaveBeenCalledTimes(1);
   });
   it("沒改成：原因照顯示，字可以複製", () => {
     const m = mount({ ...base, phase: "error", text: "我的字", message: "抱歉, 禁止留言", fromPtt: true });

@@ -28,7 +28,7 @@ async function backToList(page) {
 }
 
 test('列表「+N」：讀過之後別人又留了三則 ⇒ 標 +3，點了開文並跳到第一則新的', async ({ page }) => {
-  test.setTimeout(180000);
+  test.setTimeout(210000);
   const logs = attachConsole(page);
   try {
     await autoLoginBoot(page);
@@ -102,6 +102,20 @@ test('列表「+N」：讀過之後別人又留了三則 ⇒ 標 +3，點了開�
     await expect(page.locator('#mainContainer')).toContainText('帶泳衣', { timeout: 20000 });
     await expect(page.locator('#mainContainer')).not.toContainText('我選河邊');
     await shot(page, 'comment-edit-phone-done');
+
+    // 再刪掉：先看到是哪一則，按了才刪（自己的留言只有這一則 ⇒ 刪完 PTT 直接回列表）。
+    await waitEasyReadingComplete(page, { timeout: 20000 });
+    await mine.click({ button: 'right' });
+    await menuItem(page, 'deleteComment').then((l) => l.click());
+    await expect(page.getByTestId('commentDeleteText')).toHaveText('改去海邊 / 帶泳衣', { timeout: 20000 });
+    await shot(page, 'comment-delete-phone');
+    await page.getByTestId('commentDeleteYes').click();
+    await expect(page.getByTestId('commentDeleteText')).toHaveCount(0, { timeout: 30000 });
+    await expect.poll(() => pageState(page)).toBe(3);
+    await expect(page.locator('#mainContainer')).toContainText('留言已刪除', { timeout: 20000 });
+    await expect(page.locator('#mainContainer')).not.toContainText('帶泳衣');
+    await expect(page.locator('#mainContainer')).toContainText('看電影');
+    await shot(page, 'comment-delete-phone-done');
   } finally {
     logs.dump && logs.dump();
   }

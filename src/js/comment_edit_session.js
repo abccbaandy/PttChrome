@@ -1,5 +1,5 @@
-// 修改自己的留言（新留言系統）：替使用者走完「文章 E → 我的留言 → 那一則 → 文字區」，原文交給輸入框，
-// 按送出才換掉內容。規則、畫面序列、為什麼這樣停手見 docs/comment-edit.md；畫面判讀在 comment_edit.js。
+// 修改、刪除自己的留言（新留言系統）：替使用者走完「文章 E → 我的留言 → 那一則 → 文字區」，原文交給輸入框，
+// 按送出才換掉內容。刪除走同一條路到那一則為止，問過使用者才送 d。規則、畫面序列、為什麼這樣停手見 docs/comment-edit.md；畫面判讀在 comment_edit.js。
 //
 // 輸入框開著時 PTT 就停在文字區（使用者還沒按送出，什麼都沒改）⇒ 整段 active 都是 true，線路歸我們。
 // 每一步都看到預期的畫面才走下一步；任何一步不對就照原路退回文章，使用者打的字留在框裡。
@@ -17,7 +17,7 @@ import { disconnectedNow, promptPendingNow, serializedOpHint } from './serialize
 import { LIVE_REPEAT_DECLINE } from './open_prompt';
 import { KEY_ABORT, KEY_DISMISS } from './screen_dismiss';
 import { waterballGuardKey } from './waterball_row';
-import { classifyEditScreen, commentListRows, readArea, sameContent, stepToFloor, tidyComment } from './comment_edit';
+import { classifyEditScreen, commentListRows, isGoneText, readArea, sameContent, stepToFloor, tidyComment } from './comment_edit';
 
 const KEY_LEFT = '\x1b[D';
 const KEY_PGUP = '\x1b[5~';
@@ -33,7 +33,7 @@ export function CommentEditSession(core, view, termBuf, queue) {
   this._termBuf = termBuf;
   this._queue = queue;
   this.active = false;
-  // 框的狀態（null＝沒開）：{ phase: 'opening'|'editing'|'sending'|'closing'|'error', floor, text, message, fromPtt }
+  // 框的狀態（null＝沒開）：{ phase: 'opening'|'editing'|'confirm'|'sending'|'closing'|'error', floor, deleting, text, message, fromPtt }
   this.state = null;
   this.onChange = null;
   this._reset();
@@ -44,6 +44,7 @@ CommentEditSession.prototype = {
   _reset: function() {
     this._floor = 0;
     this._userid = '';
+    this._deleting = false;
     this._original = '';
     this._paras = 0;
     this._anchor = null;
@@ -56,7 +57,7 @@ CommentEditSession.prototype = {
   },
 
   _emit: function(patch) {
-    this.state = patch && Object.assign({ floor: this._floor, text: null, message: '', fromPtt: false }, patch);
+    this.state = patch && Object.assign({ floor: this._floor, deleting: this._deleting, text: null, message: '', fromPtt: false }, patch);
     if (this.onChange) this.onChange(this.state);
   },
 
@@ -71,11 +72,13 @@ CommentEditSession.prototype = {
     return null;
   },
 
-  open: function({ floor, userid }) {
+  // deleting：true＝刪除（停在 'confirm' 等使用者按刪除），否則是修改。
+  open: function({ floor, userid, deleting }) {
     if (this.blocked()) return false;
     this._reset();
     this._floor = floor;
     this._userid = userid;
+    this._deleting = !!deleting;
     this.active = true;
     // 書籤與標頭要在切到原生鏡像之前取（同 LongPushSession._prologue）。
     this._bookmark = recordFor(this._core).begin('long-push', { view: this._view, buf: this._termBuf });
@@ -146,7 +149,11 @@ CommentEditSession.prototype = {
     const list = commentListRows(this._facts.rowTexts, this._facts.rows);
     const next = stepToFloor(list, this._floor, this._userid);
     if (!next || ++this._pages > MAX_LIST_STEPS) return this._error(i18n('commentEdit_errNotFound'));
-    if (next.here) return this._openArea();
+    if (next.here) {
+      const mine = list.find((r) => r.current);
+      if (isGoneText(mine.text)) return this._error(i18n('commentEdit_errNotFound'));
+      return this._deleting ? this._emit({ phase: 'confirm', text: mine.text }) : this._openArea();
+    }
     const before = JSON.stringify(list);
     this._step({
       keys: next.keys,
@@ -225,12 +232,42 @@ CommentEditSession.prototype = {
     });
   },
 
+  // 使用者在確認框按了刪除。游標還停在給他看的那一則才送 d；PTT 自己會再問一次，由我們答 y。
+  remove: function() {
+    if (!this.active || !this.state || this.state.phase !== 'confirm') return;
+    const text = this.state.text;
+    const now = commentListRows(this._liveRows(), this._termBuf.rows).find((r) => r.current);
+    if (!now || now.floor !== this._floor || now.text !== text) return this._error(i18n('commentEdit_errScreen'));
+    this._emit({ phase: 'sending', text: text });
+    this._step({
+      keys: 'd',
+      accept: (s) => s.kind === 'deleteConfirm' || s.kind === 'notice',
+      done: (s) => {
+        if (s.kind === 'notice') return this._error(s.message, true);
+        this._step({
+          keys: 'y\r',
+          commits: true,
+          accept: (t) => t.kind === 'notice',
+          done: (t) => (/已刪除。/.test(t.message) ? this._back({ hint: t.message }) : this._error(t.message, true)),
+          failKey: 'commentEdit_errUnsure'
+        });
+      }
+    });
+  },
+
+  _liveRows: function() {
+    const buf = this._termBuf;
+    const out = [];
+    for (let y = 0; y < buf.rows; ++y) out.push(buf.getRowText(y, 0, buf.cols));
+    return out;
+  },
+
   // 取消（輸入框的取消鈕）。開到一半：等這一步回來再退；送出途中不給取消；錯誤框：關掉。
   cancel: function() {
     if (!this.state) return;
     if (this.state.phase === 'error') return this._emit(null);
     if (this.state.phase === 'opening') this._cancelled = true;
-    if (this.state.phase === 'editing') this._back(null);
+    if (this.state.phase === 'editing' || this.state.phase === 'confirm') this._back(null);
   },
 
   _errorState: function(message, fromPtt) {
@@ -252,8 +289,7 @@ CommentEditSession.prototype = {
 
   _backStep: function(factsKind) {
     const buf = this._termBuf;
-    const rowTexts = [];
-    for (let y = 0; y < buf.rows; ++y) rowTexts.push(buf.getRowText(y, 0, buf.cols));
+    const rowTexts = this._liveRows();
     const now = classifyEditScreen(rowTexts, buf.rows);
     const inArticle = atPagerStatusRow(rowTexts[buf.rows - 1]);
     const onList = now.kind === 'other' && factsKind === 'clean-list';
@@ -262,6 +298,7 @@ CommentEditSession.prototype = {
       ownChoice: 'q\r',
       areaConfirm: 'q\r',
       giveUp: 'y\r',
+      deleteConfirm: 'n\r',
       area: KEY_ABORT,
       line: KEY_ABORT,
       list: KEY_LEFT,

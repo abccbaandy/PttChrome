@@ -273,7 +273,7 @@ export const App = function() {
     openCommentMenu: at => this.openContextMenuAt?.(at)
   });
   this.longPush = new LongPushSession(this, this.view, this.buf, this.commandQueue);
-  // 修改自己的留言（新留言系統，docs/comment-edit.md）：框開著的時候 PTT 停在修改畫面，線路都是它的。
+  // 修改、刪除自己的留言（新留言系統，docs/comment-edit.md）：框開著的時候 PTT 停在修改畫面，線路都是它的。
   this.commentEdit = new CommentEditSession(this, this.view, this.buf, this.commandQueue);
   // 一鍵登出（手機按鍵列）：走 Goodbye → y → 任意鍵，由 server 自己關線。同一條
   // CommandQueue、同樣以 `active` 擋使用者輸入（serialized_op_gate）。

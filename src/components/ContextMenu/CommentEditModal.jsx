@@ -13,14 +13,15 @@ import { stripNonBig5 } from "../../js/long_push";
 import { EDIT_MAX_ROWS, editRows, tidyComment } from "../../js/comment_edit";
 import MobileSheet from "../MobileSheet";
 
-// 修改自己的留言（docs/comment-edit.md）。state 由 CommentEditSession 推上來：
-//   opening 讀原文｜editing 使用者在改｜sending／closing 送出與退回文章｜error 沒改成，字留在框裡給複製
+// 修改、刪除自己的留言（docs/comment-edit.md）。state 由 CommentEditSession 推上來：
+//   opening 讀原文｜editing 使用者在改｜confirm 刪除前問一次｜sending／closing 送出與退回文章｜error 沒改成，字留在框裡給複製
 const fill = (id, map) => i18n(id).replace(/#(\w+)#/g, (all, k) => map[k] ?? all);
 
 export const CommentEditModal = ({
   state,
   onCancel,
   onSend,
+  onDelete,
   onCopy,
   mobile,
   pttchrome,
@@ -43,7 +44,9 @@ export const CommentEditModal = ({
   const failed = phase === "error";
   const tooLong = parsed.rows > EDIT_MAX_ROWS;
   const canSend = editing && !parsed.empty && !tooLong;
-  const rest = failed ? state.text || "" : "";
+  const deleting = !!state && !!state.deleting;
+  const asking = deleting && (phase === "confirm" || busy);
+  const rest = failed && !deleting ? state.text || "" : "";
 
   const submit = (event) => {
     event.preventDefault();
@@ -75,7 +78,24 @@ export const CommentEditModal = ({
       {phase === "opening" && (
         <Text size="sm">{i18n("commentEdit_opening")}</Text>
       )}
-      {(editing || busy) && (
+      {asking && (
+        <>
+          <Text size="sm">{i18n("commentDelete_ask")}</Text>
+          <Text
+            size="sm"
+            data-testid="commentDeleteText"
+            style={{
+              whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere",
+              borderLeft: "3px solid var(--mantine-color-dimmed)",
+              paddingLeft: 8,
+            }}
+          >
+            {state.text}
+          </Text>
+        </>
+      )}
+      {!deleting && (editing || busy) && (
         <Textarea
           data-autofocus
           name="commentEditText"
@@ -124,7 +144,17 @@ export const CommentEditModal = ({
       <Button variant="default" disabled={busy} onClick={onCancel}>
         {i18n(failed ? "longPushError_close" : "longPushModal_cancel")}
       </Button>
-      {(editing || busy) && (
+      {asking && (
+        <Button
+          color="red"
+          data-testid="commentDeleteYes"
+          loading={busy}
+          onClick={onDelete}
+        >
+          {i18n("commentDelete_yes")}
+        </Button>
+      )}
+      {!deleting && (editing || busy) && (
         <Button type="submit" form={formId} disabled={!canSend} loading={busy}>
           {i18n("commentEdit_send")}
         </Button>
@@ -137,7 +167,7 @@ export const CommentEditModal = ({
     </form>
   );
   const title = state
-    ? fill(failed ? "commentEdit_titleError" : "commentEdit_title", {
+    ? fill((deleting ? "commentDelete" : "commentEdit") + (failed ? "_titleError" : "_title"), {
         n: state.floor,
       })
     : "";
