@@ -60,6 +60,7 @@ import {
   isBrowserClipboardEvent
 } from './term_keyboard';
 import { decideUserBytes, PASS, SWALLOW } from './list_user_bytes';
+import { TypeAhead, TYPE_AHEAD_DROPPED_HINT } from './list_type_ahead';
 import { u2b, ansiHalfColorConv, normalizePasteText } from './string_util';
 import { clickableColStart } from './mouse_regions';
 import { LEFT_ARROW } from './function_key_plan';
@@ -287,6 +288,7 @@ export function BoardListSession(core, view, termBuf, queue) {
 
   this.state = 'idle';
   this._variant = null; // 'fav' | 'class'（編號空間的別名守門）
+  this._typeAhead = new TypeAhead();
   this._selectedNum = null; // 游標選的看板編號
   this._serverNum = null; // server 真游標所在的編號（null＝不確定）
   this._topNum = null; // 捲動錨：視口頂那一列的編號
@@ -666,6 +668,11 @@ BoardListSession.prototype = {
     const altRemap = isAltRemapEvent(e) ? altRemapCharCode(e) : null;
     if (clipboard || (e.altKey && altRemap === null) || e.metaKey) return;
 
+    // 只是在等游標對好、下一步就要送使用者按的鍵 ⇒ 記著一起送（list_type_ahead.js）。
+    if (this.state === 'functionMode' && this._renderMode === 'frozen' && this._typeAhead.add(e)) {
+      e.preventDefault();
+      return;
+    }
     if (this._busyHint()) {
       e.preventDefault();
       return;
@@ -909,13 +916,19 @@ BoardListSession.prototype = {
     });
     this.state = r.next;
     const self = this;
-    const finish = function() {
+    // 單一個使用者按的鍵才收後面接著按的（list_type_ahead.js），同 list_session。
+    const collects = !Array.isArray(bytes) && !(opts && opts.kind);
+    const finish = function(synced) {
+      const typed = collects ? self._typeAhead.take() : '';
+      if (typed && synced) steps[0] = { ...steps[0], keys: steps[0].keys + typed };
       self._enterNative();
       self._enqueuePassthroughStep(steps, 0);
-      if (hint && self._view.flashListHint) self._view.flashListHint(hint, 4000);
+      const shown = typed && !synced ? TYPE_AHEAD_DROPPED_HINT : hint;
+      if (shown && self._view.flashListHint) self._view.flashListHint(shown, 4000);
     };
     if (this._selectedNum != null && !this._serverCursorAt(this._selectedNum)) {
       this._freezeForTransaction();
+      if (collects) this._typeAhead.open();
       // opts.syncFailHint：同步沒落地就不送（右鍵加入／移出我的最愛）。鍵盤直接按的鍵維持
       // 照送（使用者自己按的，原生鏡像會讓他看到結果）。
       const syncFailHint = opts && opts.syncFailHint;
@@ -923,11 +936,15 @@ BoardListSession.prototype = {
         ? function() {
             self._degradeToNative(syncFailHint);
           }
-        : finish;
-      this._enqueueCursorSyncJump('native-sync-jump', finish, onSyncFail);
+        : function() {
+            finish(false);
+          };
+      this._enqueueCursorSyncJump('native-sync-jump', function() {
+        finish(true);
+      }, onSyncFail);
       return;
     }
-    finish();
+    finish(true);
   },
 
   // 多步序列的凍結版（opts.resumeOnLanding，pref enableListNativeAutoResume 開著才走）：
@@ -1465,6 +1482,7 @@ BoardListSession.prototype = {
   // ---- 交易 ------------------------------------------------------------------
 
   _freezeForTransaction: function() {
+    this._typeAhead.close(); // 上一次凍結沒收尾的（queue 被 flush）不可以帶到這一次
     this._breakScroll();
     this._queue.flushPendingKind(BRD_CMD_PREFIX);
     this._renderMode = 'frozen';

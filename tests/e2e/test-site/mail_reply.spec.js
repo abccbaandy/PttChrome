@@ -92,10 +92,10 @@ test('文章裡在帳號上按右鍵「寄信給」：寄完離開信箱、回�
 
   await pressAndSettle(page, 'ArrowLeft');
   // 列表好讀接管中：像使用者一樣按鍵，直接塞 byte 會跟它自己的讀取混在一起。
-  // 列表會先把 PTT 的游標對回選取列再送 ^Z，那一腿也會讓畫面變 ⇒ 看到「快速切換」才按 m（太早按會被吃掉）。
-  await pressAndSettle(page, 'Control+z');
-  await expect.poll(() => page.evaluate(() => window.__app.buf.getRowText(window.__app.buf.rows - 1, 0, 40))).toContain('快速切換');
-  await pressAndSettle(page, 'm');
+  // 連著按，不等「快速切換」出現：列表先把 PTT 的游標對回選取列再送 ^Z，那段時間按的 m 不可以掉。
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('m');
+  await expect.poll(() => page.evaluate(() => window.__app.buf.isMailListScreen()), { timeout: 15000 }).toBe(true);
   await shot(page, 'mail-new-mailbox');
   await openLastMail(page);
   await expect(page.locator('#mainContainer')).toContainText('關於你的留言');
