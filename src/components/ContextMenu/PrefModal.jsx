@@ -96,6 +96,7 @@ import {
   normalizeMobileFontPx,
 } from "../../js/mobile_layout";
 import { PrefSearchBox } from "./PrefSearchBox";
+import { UnknownScreensList } from "./UnknownScreensList";
 import {
   prefItem,
   prefRequiresChain,
@@ -2604,6 +2605,15 @@ export const PrefModal = ({
                 >
                   {i18n("options_bgDebugRecord")}
                 </PrefCheckbox>
+                <PrefCheckbox
+                  name="enableUnknownScreens"
+                  checked={values.enableUnknownScreens}
+                  onChange={onCheckboxChange}
+                  description={i18n("tooltip_enableUnknownScreens")}
+                >
+                  {i18n("options_enableUnknownScreens")}
+                </PrefCheckbox>
+                <UnknownScreensList unknownScreens={pttchrome?.unknownScreens} />
               </PrefAnchor>
               <PrefAnchor anchorKey="section:about_new_title">
                 <Title order={5}>{i18n("about_new_title")}</Title>

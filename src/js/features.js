@@ -38,6 +38,7 @@ import { EditorInput } from './editor_input';
 import { ComposePage } from './compose_page';
 import { MailThread } from './mail_thread';
 import { NextArticle } from './next_article';
+import { UnknownScreens } from './unknown_screens';
 import { MessageInbox } from './message_inbox';
 import { NewComments } from './new_comments';
 import { ArticleNav } from './article_nav';
@@ -153,6 +154,8 @@ export const LATE_PERIPHERAL_FEATURES = Object.freeze([
   // 電腦版工具列（終端機右邊空白的一欄按鈕）。建構時訂閱側欄、稍後閱讀與收件匣的變化 ⇒ 排在它們後面
   // （settle 派發順序無所謂：它們一變就會通知）。
   { name: 'desktopToolbar', pref: 'enableDesktopToolbar', create: (app) => construct(DesktopToolbar, app) },
+  // PTT 改版後認不出來的留言：把那一頁記在這台裝置，設定裡可以存檔。不改畫面、不送鍵。
+  { name: 'unknownScreens', pref: 'enableUnknownScreens', create: (app) => construct(UnknownScreens, app) },
 ]);
 
 /** 所有宣告表（給守護測試逐一對）。 */

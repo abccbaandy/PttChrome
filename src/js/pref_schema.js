@@ -1206,6 +1206,12 @@ export const PREF_SEARCH_ITEMS = [
       titleKey: "options_bgDebugRecord",
       tooltipKey: "options_bgDebugRecord_desc",
     },
+    {
+      key: "enableUnknownScreens",
+      type: "check",
+      titleKey: "options_enableUnknownScreens",
+      tooltipKey: "tooltip_enableUnknownScreens",
+    },
   ]),
   ...inSection("about", "about_new_title", null, []),
 ];

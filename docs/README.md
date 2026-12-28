@@ -62,6 +62,7 @@
 - [`editor-input.md`](editor-input.md)：編輯器輸入框：送法＝貼上漏斗、stripNonBig5、只在 pageState 6；動 editor_input.js 前先讀
 - [`compose-page.md`](compose-page.md)：「寫文章」頁：草稿怎麼存、發到看板與回信的每一步等什麼畫面、什麼時候停手；動 compose_page.js、compose_mail.js、compose_drafts.js、compose_post.js、components/ComposePage 前先讀
 - [`mail-thread.md`](mail-thread.md)：跟同一個人的信排成一串：對方的信從哪裡來、怎麼對回信箱那一列、什麼時候送鍵；動 mail_thread.js、components/MailThread 前先讀
+- [`unknown-screens.md`](unknown-screens.md)：PTT 改版後認不出來的留言留一份在這台裝置：什麼時候記、不記哪些、存檔格式；動 unknown_screens.js 前先讀
 - [`open-cache.md`](open-cache.md)：開站快取 Service Worker：只快取帶 hash 檔、網頁 network-first、ignoreVary、換 build 才清、開關移除；動 public/sw.js 或 open_cache.js 前先讀
 - [`ssh.md`](ssh.md)：SSH 連線：載體依 scheme 選／瀏覽器端自寫 SSH client（WebCrypto、host key 指紋表）／relay 合約與目的地寫死 ptt.cc:22／協議 pref 本機專屬／失敗時改用另一協議／APK /ssh 管線；動 transport.js、src/js/ssh/**、tools/ssh-relay、proxy/ssh-relay-worker 前先讀
 - [`board-tabs.md`](board-tabs.md)：看板分頁；動 board_tabs.js、components/BoardTabs 前先讀

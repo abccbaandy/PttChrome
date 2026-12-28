@@ -917,6 +917,33 @@
   "options_bgDebugRecord_desc": {
     "message": "在背景持續錄下最近 3 分鐘的連線資料（只存在記憶體，不會上傳，密碼與驗證碼不會錄進去）。遇到難重現的 bug 時，按「⋯」裡的「存下最近 3 分鐘」或在指令面板輸入「錄製」，就能把剛剛發生的經過存成錄製檔。"
   },
+  "options_enableUnknownScreens": {
+    "message": "記下認不出的畫面"
+  },
+  "tooltip_enableUnknownScreens": {
+    "message": "PTT 改版後，文章裡的留言可能換了樣子，樓號、黑名單就會沒作用。打開時，看到像留言但認不出來的一頁，就記在這台裝置（最多 10 頁），下面可以存成檔案附在回報裡。不會上傳，也不會多送按鍵給 PTT；信件、水球不記。"
+  },
+  "unknownScreens_empty": {
+    "message": "還沒有記到認不出的畫面"
+  },
+  "unknownScreens_title": {
+    "message": "認不出的畫面"
+  },
+  "unknownScreens_row": {
+    "message": "{0} 板，{1} 列留言"
+  },
+  "unknownScreens_save": {
+    "message": "存檔"
+  },
+  "unknownScreens_clear": {
+    "message": "全部清掉"
+  },
+  "unknownScreens_clearConfirm": {
+    "message": "確定清掉？清掉就找不回來"
+  },
+  "unknownScreens_note": {
+    "message": "檔案裡是那一頁的樣子，包括別人的帳號和留言；你自己的帳號會遮掉。要不要給出去由你決定。"
+  },
   "mergeImageCaption_on": {
     "message": "圖文並排（上圖下文）"
   },

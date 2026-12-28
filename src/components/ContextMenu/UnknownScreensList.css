@@ -1,0 +1,30 @@
+.UnknownScreens ul {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.UnknownScreens li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.UnknownScreens li > span {
+  min-width: 0;
+}
+
+.UnknownScreens li small {
+  display: block;
+  overflow: hidden;
+  color: var(--mantine-color-dimmed);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.UnknownScreens li button {
+  flex: none;
+}
