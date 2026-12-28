@@ -147,11 +147,18 @@
 
 // 實況推文的排版函式：upstream f72c44a5 把 comments.c 的 FormatCommentString 搬進 bof、改名
 // bof_files_format_comment，之後又改名 bof_format_comment_line（參數與輸出都相同）。
-// LIVE_FMT 2＝bof_format_comment_line、1＝bof_files_format_comment、0＝FormatCommentString。
+// LIVE_FMT 3＝同 2 但吐 UTF-8（6d6938c 起 libbof 一律 UTF-8，畫面還是 Big5 ⇒ 要自己轉）、
+// 2＝bof_format_comment_line、1＝bof_files_format_comment、0＝FormatCommentString。
 #ifndef LIVE_FMT
 #define LIVE_FMT -1
 #endif
-#if LIVE_FMT == 2
+#if LIVE_FMT == 3
+#include "bof_charset.h"
+#ifndef UTF8_TO_MB
+#error "LIVE_FMT 3 needs UTF8_TO_MB"
+#endif
+#endif
+#if LIVE_FMT == 2 || LIVE_FMT == 3
 #include "bof_storage.h"
 #define FormatCommentString bof_format_comment_line
 #elif LIVE_FMT == 1
@@ -435,6 +442,11 @@ int __wrap_ipc_read_packet(int fd, ipc_hdr_t *hdr, void *payload_buf, size_t buf
     SNPRINTF(tail, " %s", LIVE_DATE());
     char formatted[STRLEN * 2];
     FormatCommentString(formatted, sizeof(formatted), 0, myid, maxlength, msg, tail);
+#if LIVE_FMT == 3
+    char shown[sizeof(formatted)];
+    UTF8_TO_MB(formatted, shown, sizeof(shown));
+    STRLCPY(formatted, shown);
+#endif
     // post.c 送出前去掉行尾換行（ipc_pub 那段）。
     size_t len = strlen(formatted);
     while (len > 0 && (formatted[len - 1] == '\n' || formatted[len - 1] == '\r'))

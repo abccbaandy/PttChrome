@@ -272,8 +272,12 @@ test.describe('Android App：長按文章的字直接選字（真觸控）', () 
       expect(JSON.parse(shared)).toBe(raw.replace(/\u00a0/g, ' ').replace(/ +$/gm, ''));
       // 收掉分享面板，回到 App。
       await expect.poll(() => inFront(device), { timeout: 15000 }).not.toBe(apk.pkg);
-      await keyevent(device, 'KEYCODE_BACK');
-      await expect.poll(() => inFront(device), { timeout: 15000 }).toBe(apk.pkg);
+      // 面板還在滑上來時按返回會被系統丟掉 ⇒ 還在就再按；隔 2 秒，收到一半時多按的那一下會落到 App。
+      await expect.poll(async () => {
+        const front = await inFront(device);
+        if (front !== apk.pkg) await keyevent(device, 'KEYCODE_BACK');
+        return front;
+      }, { timeout: 15000, intervals: [2000] }).toBe(apk.pkg);
       await expectNoKeys(page);
     });
 

@@ -1445,6 +1445,7 @@ pmore 只在 `comments_start`（檔案最後一個 `※ ` 開頭行之後）且 
   - 畫面（`comments.c#comment_render_modern_header`／`print_more_prefix`）：標頭列同 87c3a1f3；**經典醒目**前面多
     `推 `（刪除的也是「推」，變灰），續行是 `→ id: 內容`；**單純易讀**續行重複 `id: `（灰色）；**對齊顯示**續行照舊空白縮到 14 格。
     01dc2b11 起預設主題是單純易讀、存在 `userec_t.comment_theme`（設定頁順序：單純易讀／對齊顯示／經典醒目）。
+    3b106c6（2026-12-28）起預設改成**對齊顯示**，順序是 對齊顯示／經典醒目／經典批兔／單純易讀 ⇒ 測試不可以假設從哪一種開始。
   - client 認法：標頭可帶 `推 ` 前綴（此時不可再補空白）；續行吃「這一則的字首」（`→ id: `／`id: `，跟標頭列同寬 ⇒ 內容欄同 bodyCol）
     或空白縮排。由 `ptt_src_screens/modern_comments.json`（現行 seed）守。
 - **0c3e3973（11/28）主題再調（新舊都吃）**：`print_more_prefix` 在主題沒有續行 id 色（`color_commenter_more`／`_op`

@@ -23,7 +23,7 @@ function wrap(text) {
 const shownText = (c) => (c.deleted ? '留言已刪除' : c.removed ? `留言已移除 (${c.removed})` : c.text);
 
 // 留言樣式：mbbsd/comments.c 的 comment_themes（照文章裡按 o、c 輪替的順序）。
-const THEMES = ['單純易讀', '對齊顯示', '經典醒目', '經典批兔'];
+const THEMES = ['單純易讀', '對齊顯示', '經典醒目', '經典批兔']; // 從哪一種開始、照什麼順序換由 PTT 決定
 
 /**
  * 這個樣式下每一列應該認成什麼：[{ floor, user, cont, text }]。

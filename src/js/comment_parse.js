@@ -215,7 +215,7 @@ export function isBlacklistableUserId(id) {
 // - 畫面（comments.c#comment_render_modern_header）：標頭列同上；經典醒目前面多 mark_first「推 」
 //   （刪除的也是「推」，只是變灰）。續行（print_more_prefix）不再是空白縮排而是重複 id：
 //   單純易讀「id: 內容」（id 灰色）、經典醒目「→ id: 內容」；對齊顯示沒有續行色 ⇒ 照舊空白縮到內容欄。
-//   01dc2b11 起預設主題是單純易讀。
+//   01dc2b11 起預設主題是單純易讀；3b106c6（2026-12-28）起是對齊顯示（四種都認，跟預設哪一種無關）。
 // 續行的字首（contPrefix）跟標頭列一起決定，只接同一則的 id ⇒ 下一則的標頭列（有 [N]）不會被吃成續行。
 // upstream 0c3e3973（11/28）再調主題（CONFIRMED，同樣新舊都吃）：print_more_prefix 在主題沒有續行 id 色時
 // 不印 id，改成「→ 」＋空白補到內容欄 —— 單純易讀全部續行、經典醒目原PO 的續行都是這樣；
