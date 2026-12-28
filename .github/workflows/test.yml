@@ -312,7 +312,8 @@ jobs:
   #（失敗全帶 [android-env]）—— 2 也是紅，判讀見 docs/ci-troubleshooting.md。
   # 不重試：斷言紅一次都不能吞；環境類的已知源（ANR／GPU 當機對話框）fixture 已處理。
   # 實測（spike 20 輪）開機 81–128s、整個 job 約 3 分，與其他 job 平行，牆鐘時間不變。
-  # 拆五片（各開一台模擬器）：android 是整輪 CI 的牆鐘，每片固定要付還原快照等約 1 分 20 秒。哪一條分到哪一片
+  # 拆四片（各開一台模擬器）：每片固定要付還原快照等約 1 分鐘；第五片省的時間比不上多佔一個位子讓別的 job
+  # 多排隊（帳號同時約 20 個 job，docs/android-e2e.md「CI」）。哪一條分到哪一片
   # 照時間算（scripts/android-shards.mjs），不是 Playwright 自己的切法。
   test-e2e-android-shard:
     runs-on: ubuntu-latest
@@ -321,7 +322,7 @@ jobs:
       # 同 offline shard：一片紅不砍另一片。
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
@@ -458,7 +459,7 @@ jobs:
           ANDROID_E2E_APK: ${{ github.workspace }}/android/app/build/outputs/apk/debug/app-debug.apk
           # 每個 test.step 花幾秒也印出來：時間花在哪、紅在哪一段，log 直接看得到。
           PLAYWRIGHT_LIST_PRINT_STEPS: "1"
-        run: node scripts/run-android-e2e.mjs --headless --shard=${{ matrix.shard }}/5
+        run: node scripts/run-android-e2e.mjs --headless --shard=${{ matrix.shard }}/4
 
       - name: Runner resources report
         if: always()
