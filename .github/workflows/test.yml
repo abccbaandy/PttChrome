@@ -11,8 +11,13 @@ jobs:
   # 理由同下方 e2e job（不跑 playwright install）。
   # 兩個 vitest project 各一個 job：都是吃 CPU 的，擠在同一台要 170～230 秒，分開後各約 110～165 秒
   #（docs/ci-troubleshooting.md「CI 耗時」）。漏一格＝那個 project 靜默不跑（守護 ci_playwright_container.test.js）。
+  # 等 test-integration（約 1 分鐘）讓出機器才跑：帳號同時約 20 個 job，動到測試站的 PR 開頭會擠滿，
+  # 讓要跑 3 分鐘的 offline 片先拿到機器（這兩個 1～2 分鐘，晚開始也不會是最後一個）。
+  # `!cancelled()` 不能省：test-integration 紅時沒有它會 skipped；playwright-version 紅時下面的
+  # container 版本是空的，照樣會紅。
   test-unit-project:
-    needs: playwright-version
+    needs: [playwright-version, test-integration]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
