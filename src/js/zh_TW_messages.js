@@ -318,6 +318,9 @@
   "longPushModal_modernNote": {
     "message": "新留言系統：一則最多 15 行，長文會盡量併成一則送出；留言不帶推噓，要評分請在文章裡按 %。"
   },
+  "longPushModal_modernNoteMobile": {
+    "message": "新留言系統：一則最多 15 行，長文會盡量併成一則送出；留言不帶推噓。"
+  },
   "longPushModal_preflightNoBoo": {
     "message": "本板禁止噓文。"
   },
@@ -2731,6 +2734,15 @@
   "tooltip_mobileMailNav": {
     "message": "讀信時「更多」最上面兩顆：上一封、下一封，點了就送 PTT 讀信時的 b、f（跟電腦上自己按一樣）。到第一封或最後一封時 PTT 自己會停。"
   },
+  "options_mobileRating": {
+    "message": "手機文章的「更多」加「評分」（新留言系統）"
+  },
+  "tooltip_mobileRating": {
+    "message": "PTT 換成新留言系統後，留言不再帶推或噓，要另外評分。開放評分的看板，文章的「更多」多一顆「評分」，點了就替你按 %，再從底部選推、噓、取消評分或看明細。評完 PTT 會回到文章列表。"
+  },
+  "mobileToolbar_rate": {
+    "message": "評分"
+  },
   "mobileToolbar_navGroupMail": {
     "message": "信件"
   },
@@ -2862,6 +2874,18 @@
   },
   "tooltip_mobilePostInfoActions": {
     "message": "在列表按 Q 看文章資訊時，「繼續」前面多三顆：複製 PTT 網址、複製文章代碼、叫出系統分享。只讀畫面上的文章代碼，不替你按鍵。"
+  },
+  "promptChoices_rating": {
+    "message": "您覺得這篇文章"
+  },
+  "promptChoices_unrate": {
+    "message": "取消評分"
+  },
+  "promptChoices_rateDetails": {
+    "message": "評分明細"
+  },
+  "promptChoices_rateNone": {
+    "message": "不評了"
   },
   "promptChoices_postType": {
     "message": "選擇文章種類"

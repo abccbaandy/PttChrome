@@ -11,6 +11,8 @@ import {
   hasHelpHint,
   staticReaderContext,
   mobileToolbarContext,
+  ratedBoardFromFacts,
+  sendRateKey,
 } from "../../src/js/mobile_toolbar";
 import { KeyMap } from "../../src/js/term_keyboard";
 import { promptChoices } from "../../src/js/prompt_choices";
@@ -27,6 +29,61 @@ const READ_ROW =
 const MAIL_ROW =
   "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~18 行  (y)回信 (h)說明 (←/q)離開 ";
 const LIST = { 0: " 【板主:none】看板《Test》", 23: " 文章選讀  (y)回應(X)推文(^X)轉錄 " };
+
+// 新留言系統的評分：只有文章列表的表頭看得出這塊板開不開放。
+describe("評分（rate）", () => {
+  const HEAD = "   編號  推日 期 作  者       文  章  標  題                             人氣:1 ";
+  const HEAD_PLAIN = "   編號    日 期 作  者       文  章  標  題                             人氣:1 ";
+  const list = (row2, row0 = LIST[0]) => frame({ ...LIST, 0: row0, 2: row2 });
+  const MODERN = "  瀏覽 第 1/2 頁 ( 45%)  目前顯示: 第 1~23 行 (y)回應(X)留言  (←)離開(h)說明 ";
+  const rate = (last, opts, facts = {}) =>
+    toolbarContextFromFacts({ ...frame({ 23: last }), ...facts }, 3, { rating: true, articleBoard: "Test", ...opts }).rate;
+
+  test("列表表頭寫「推」⇒ 記下板名；空白 ⇒ 清掉；別的畫面沿用", () => {
+    expect(ratedBoardFromFacts(list(HEAD), null)).toBe("Test");
+    expect(ratedBoardFromFacts(list(HEAD_PLAIN), "Test")).toBeNull();
+    expect(ratedBoardFromFacts(frame({ 23: MODERN }), "Test", "Test")).toBe("Test");
+    expect(ratedBoardFromFacts({ ...list(HEAD_PLAIN), inputField: true }, "Test")).toBe("Test");
+  });
+  test("標題列的《板名》被看板描述擠掉 ⇒ 進了文章換成那篇的看板", () => {
+    const rated = ratedBoardFromFacts({ ...list(HEAD, " 【板主:none】很長很長的看板描述"), listOwner: "article-list" }, null);
+    expect(rated).toBe("");
+    expect(ratedBoardFromFacts(frame({ 23: MODERN }), rated, null)).toBe("");
+    expect(ratedBoardFromFacts(frame({ 23: MODERN }), rated, "LoL")).toBe("LoL");
+  });
+  test("同一塊開放評分的看板、新留言系統的文章才給", () => {
+    expect(rate(MODERN, { ratedBoard: "test" })).toBe(true);
+    expect(rate(MODERN, { ratedBoard: "Other" })).toBe(false);
+    expect(rate(MODERN, { ratedBoard: null })).toBe(false);
+    expect(rate(MODERN, { ratedBoard: "Test", rating: false })).toBe(false);
+    expect(rate(READ_ROW, { ratedBoard: "Test" })).toBe(false); // 舊系統：% 是推文
+    expect(rate(MAIL_ROW, { ratedBoard: "Test" })).toBe(false);
+    expect(rate(MODERN, { ratedBoard: "Test" }, { inputField: true })).toBe(false);
+    expect(rate(MODERN, { ratedBoard: "Test" }, { pagerFromEssence: true })).toBe(false);
+  });
+  test("只有 ratedBoard 變了也算不同（不然下一次拿到舊的）", () => {
+    expect(sameToolbarContext({ ...EMPTY_TOOLBAR_CONTEXT, ratedBoard: "Test" }, EMPTY_TOOLBAR_CONTEXT)).toBe(false);
+    expect(sameToolbarContext({ ...EMPTY_TOOLBAR_CONTEXT, rate: true }, EMPTY_TOOLBAR_CONTEXT)).toBe(false);
+  });
+  test("sendRateKey：用本幀再驗一次，是就只送 %，不是就不送", () => {
+    const core = (last) => ({
+      mobile: true,
+      _screenContext: { ...EMPTY_TOOLBAR_CONTEXT, ratedBoard: "Test" },
+      view: { _articleBoard: "Test", sendKeyAsUser: vi.fn() },
+      // 畫面種類的其他判準（實況、編輯器…）一律答「不是」。
+      buf: new Proxy(
+        { rows: ROWS, cols: 80, cur_x: 79, cur_y: 23, pageState: 3, getRowText: (y) => (y === 23 ? last : "") },
+        { get: (t, k) => (k in t ? t[k] : /^is[A-Z]/.test(String(k)) ? () => false : undefined) },
+      ),
+    });
+    const ok = core(MODERN);
+    expect(sendRateKey(ok)).toBe(true);
+    expect(ok.view.sendKeyAsUser.mock.calls).toEqual([["%"]]);
+    const no = core("搜尋標題: ");
+    expect(sendRateKey(no)).toBe(false);
+    expect(no.view.sendKeyAsUser).not.toHaveBeenCalled();
+  });
+});
 
 // 存到本機的唯讀頁（view._staticRows）：沒有連線 ⇒ 只留到底與閱讀工具，App Bar 是那篇的標題。
 describe("唯讀頁（staticReaderContext）", () => {

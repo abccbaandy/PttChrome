@@ -159,7 +159,7 @@ export function saveSeen(storage, key, count, now, limit, info) {
 }
 
 // 文章列表表頭在畫面第幾列（read.c：標題、按鍵說明、表頭）。
-const LIST_HEADER_ROW = 2;
+export const LIST_HEADER_ROW = 2;
 
 // 列表「+N」的快取鍵（進 annotationsKey）：紀錄的原文或看板一變就換號，整批重算。
 let badgeRevision = 0;

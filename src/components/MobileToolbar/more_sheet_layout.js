@@ -13,6 +13,7 @@ export const MORE_GRID_KEYS = [
   "__share",
   "__readLater",
   "__longPush",
+  "__rate",
   "__select",
   "__selectText",
   "__findText",
@@ -43,6 +44,7 @@ export const MORE_GRID_LABEL_KEYS = {
   __paste: "mobileMoreShort_paste",
   __commandPalette: "mobileMoreShort_commandPalette",
   __longPush: "mobileMoreShort_longPush",
+  __rate: "mobileToolbar_rate",
   __compose: "mobileMoreShort_compose",
   // 「稍後閱讀」已收過時換成 mobileMoreShort_removeReadLater（項目自帶 short，MobileToolbar）。
   __readLater: "mobileMoreShort_readLater",
@@ -68,6 +70,7 @@ export const ARTICLE_GRID_ORDER = [
   "__share",
   "__readLater",
   "__longPush",
+  "__rate",
   "__findText",
   "__articleInfo",
   "__selectText",

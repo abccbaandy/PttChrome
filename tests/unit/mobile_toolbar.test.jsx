@@ -579,6 +579,19 @@ describe("依畫面的動作（文章／信件／文章列表）", () => {
     expect(byKey("__mailNav")).toBeNull();
   });
 
+  test("更多：開放評分的文章有「評分」；別的文章沒有", async () => {
+    renderBar(makeCore({ context: { ...ARTICLE, rate: true } }));
+    await openMore();
+    expect(byKey("__rate").getAttribute("aria-label")).toBe(i18n("mobileToolbar_rate"));
+    fireEvent.click(byKey("__rate"));
+    await sheetClosed();
+  });
+  test("更多：沒開放評分 ⇒ 沒有「評分」", async () => {
+    renderBar(makeCore({ context: ARTICLE }));
+    await openMore();
+    expect(byKey("__rate")).toBeNull();
+  });
+
   // P56：「前一篇」「下一篇」不再被拆到兩列；同一組的前／下在同一列，箭頭標方向。
   test("更多：文章導覽兩列成對——同主題（首篇｜前篇｜下篇）、看板（前一篇｜下一篇）", async () => {
     renderBar(makeCore({ context: ARTICLE }));
