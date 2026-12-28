@@ -9,8 +9,20 @@ const kind = (page) => page.evaluate(() => window.__app.buf.promptKind());
 const shot = (page, name) =>
   page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
 
-// 「留言區」那一篇（種子裡有 e2ealice 的留言）→ E。
-async function openMyComments(page) {
+// 清單上的第一則：點下去要開始改（單行的留言先開單行輸入，多行的直接開文字區）。
+async function tapMine(page, name) {
+  await expect.poll(() => state(page), { timeout: 10000 }).toBe(1);
+  expect(await rowText(page, 2)).toMatch(/^>\s+\d+ e2ealice/);
+  const box = await page.locator('#mainContainer [data-type="bbsline"]').nth(2).boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(() => kind(page), { timeout: 10000 }).toMatch(/^(input|textArea)$/);
+  await shot(page, name);
+}
+
+// 電腦與手機版面在同一次登入裡各點一次（每多登入一次，「功能」那格就慢十幾秒）。
+test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', async ({ page }) => {
+  test.setTimeout(90000);
+  await autoLoginBoot(page);
   await gotoBoard(page, 'Test');
   await pressAndSettle(page, 'Home');
   await pressAndSettle(page, 'ArrowDown');
@@ -20,42 +32,15 @@ async function openMyComments(page) {
   await page.keyboard.press('Shift+E');
   await expect.poll(() => rowText(page, 0), { timeout: 10000 }).toContain('我的留言');
   await waitScreenIdle(page);
-  expect(await state(page)).toBe(1);
-  expect(await rowText(page, 2)).toMatch(/^>\s+\d+ e2ealice/);
-}
-const myRow = (page) => page.locator('#mainContainer [data-type="bbsline"]').nth(2);
+  await tapMine(page, 'my-comments-edit');
 
-async function giveUp(page) {
+  // 單行輸入按 ^C 直接放棄，回到清單。
   await page.keyboard.press('Control+c');
-  await waitScreenIdle(page);
-  if ((await kind(page)) === 'input') {
-    await page.keyboard.type('y');
-    await page.keyboard.press('Enter');
-  }
-}
-
-test('電腦：文章裡按 E，點自己的留言就開始改', async ({ page }) => {
-  test.setTimeout(90000);
-  await autoLoginBoot(page);
-  await openMyComments(page);
-  const box = await myRow(page).boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect.poll(() => kind(page), { timeout: 10000 }).toMatch(/^(input|textArea)$/);
-  await shot(page, 'my-comments-edit');
-  await giveUp(page);
-});
-
-test('手機：點一下自己的留言就開始改', async ({ page }) => {
-  test.setTimeout(90000);
-  await autoLoginBoot(page);
+  await expect.poll(() => kind(page), { timeout: 10000 }).toBe(null);
   await page.setViewportSize({ width: 412, height: 839 });
   await page.waitForFunction(() => window.__app.view.innerBounds.height === 839 && !window.__app.resizeTimeout);
   await applyPrefs(page, { mobileLayout: 'on' });
-  await openMyComments(page);
-  await shot(page, 'my-comments-mobile');
-  const box = await myRow(page).boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect.poll(() => kind(page), { timeout: 10000 }).toMatch(/^(input|textArea)$/);
-  await shot(page, 'my-comments-mobile-edit');
-  await giveUp(page);
+  await waitScreenIdle(page);
+  await tapMine(page, 'my-comments-mobile-edit');
+  await page.keyboard.press('Control+c');
 });
