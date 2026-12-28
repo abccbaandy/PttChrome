@@ -38,7 +38,10 @@ async function openLastMail(page) {
   await waitScreenIdle(page);
   await pressAndSettle(page, 'End');
   await pressAndSettle(page, 'Enter');
-  await expect.poll(() => pageState(page)).toBe(3);
+  await expect.poll(() => pageState(page)).toBe(3).catch(async (e) => {
+    await shot(page, 'mail-open-failed');
+    throw e;
+  });
   await waitEasyReadingComplete(page, { timeout: 20000 });
 }
 
@@ -88,7 +91,10 @@ test('文章裡在帳號上按右鍵「寄信給」：寄完離開信箱、回�
   await expect(page.locator('#mainContainer')).toContainText(SEED.title);
 
   await pressAndSettle(page, 'ArrowLeft');
-  await page.evaluate(() => window.__app.conn.convSend('\x1am'));
+  // 列表好讀接管中：像使用者一樣按鍵，直接塞 byte 會跟它自己的讀取混在一起。
+  await pressAndSettle(page, 'Control+z');
+  await pressAndSettle(page, 'm');
+  await shot(page, 'mail-new-mailbox');
   await openLastMail(page);
   await expect(page.locator('#mainContainer')).toContainText('關於你的留言');
   await expect(page.locator('#mainContainer')).toContainText('想請教一下');
