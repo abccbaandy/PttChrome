@@ -26,7 +26,7 @@ import { isFooterWaterball, isMenuUnderWaterball } from './waterball_row';
 import { isMailListFooter, isMailListRows, mailHeaderRow, MAIL_HEADER_SCAN_ROWS } from './mail_list';
 import { isEssenceItemRow, isEssenceListFooter, isEssenceMouseFooter, isEssenceListRows, ESSENCE_HEADER_SCAN_ROWS } from './essence_list';
 import { CLASS_ROOT_FIRST_ROW, isClassRootFooter, isClassRootRows } from './class_root';
-import { footerCaption, footerSelectCaption, isArticleListFooter, isBoardListFooter, isEditorFooter } from './screen_captions';
+import { footerCaption, footerSelectCaption, isArticleListFooter, isBoardListFooter, isCommentListScreen, isEditorFooter } from './screen_captions';
 import {
   ARCHIVE_LIST,
   BOARD_LIST,
@@ -1585,6 +1585,14 @@ TermBuf.prototype = {
     // mouse_regions 的 mailHeaderRow）。認不出 ⇒ 照舊走下面。
     if (this.isMailListScreen()) {
       this.pageState = PAGE_STATE.MENU; // MENU（信件列表）
+      this.pagerFromEssence = false;
+      return;
+    }
+
+    // 文章裡按 E 的「我的留言」：同樣認不出 ⇒ 黏在 3（文章），點留言變成翻頁、不能修改。項目從第 2 列開始，
+    // 2（文章列表）會擋掉它 ⇒ 定成 1，空白列、標題列由 _isNonItemRow 擋。
+    if (isCommentListScreen(this.getRowText(1, 0, cols), lastRowText)) {
+      this.pageState = PAGE_STATE.MENU;
       this.pagerFromEssence = false;
       return;
     }
