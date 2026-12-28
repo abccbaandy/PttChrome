@@ -1,0 +1,151 @@
+/* 「跟某個人的信」頁（components/MailThread）。全螢幕、恆為暗色（同離線文章清單）。 */
+.mailThread {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #1a1b1e;
+  color: #dee2e6;
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mailThreadHeader {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 4px 0 16px;
+  border-bottom: 1px solid #2c2e33;
+  flex: none;
+}
+
+.mailThreadTitle {
+  flex: 1;
+  font-size: 18px;
+  color: #e9ecef;
+}
+
+.mailThreadClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #dee2e6;
+  flex: none;
+}
+
+.mailThreadScroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+/* 電腦上不要拉到整個螢幕寬。 */
+.mailThreadNote,
+.mailThreadList,
+.mailThreadActions {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+.mailThreadNote {
+  margin-block: 12px 0;
+  padding: 0 16px;
+  font-size: 13px;
+  color: #a6a7ab;
+}
+
+.mailThreadList {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  margin-block: 0;
+  padding: 16px;
+  list-style: none;
+}
+
+.mailThreadItem {
+  box-sizing: border-box;
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 4px 14px 14px;
+  background: #2c2e33;
+}
+
+.mailThreadMine {
+  align-self: flex-end;
+  border-radius: 14px 4px 14px 14px;
+  background: #1c4a6e;
+}
+
+.mailThreadMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 14px;
+  font-size: 13px;
+  color: #c1c2c5;
+  overflow-wrap: anywhere;
+}
+
+.mailThreadText {
+  margin-top: 6px;
+  font-size: 16px;
+  line-height: 1.55;
+  color: #f1f3f5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.mailThreadUnread {
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #74c0fc;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mailThreadActions {
+  display: flex;
+  gap: 10px;
+  padding: 10px 16px;
+  flex: none;
+}
+
+.mailThreadActions > button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #495057;
+  border-radius: 10px;
+  background: #25262b;
+  color: #e9ecef;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.mailThreadActions > .mailThreadWrite {
+  border-color: #1971c2;
+  background: #1864ab;
+}

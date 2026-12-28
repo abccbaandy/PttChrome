@@ -31,6 +31,7 @@ import {
   IconSettings,
   IconPencil,
   IconMail,
+  IconMailOpened,
   IconSearch,
   IconShare,
 } from "@tabler/icons-react";
@@ -79,6 +80,7 @@ export const ACTION_ICONS = {
   share: IconShare,
   longPush: IconMessages,
   compose: IconPencil,
+  mailThread: IconMailOpened,
   inputHelper: IconForms,
   liveArticleHelper: IconBroadcast,
   uploadImage: IconPhotoUp,
