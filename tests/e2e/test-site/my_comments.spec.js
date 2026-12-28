@@ -16,8 +16,10 @@ async function tapMine(page, name) {
   await waitScreenIdle(page);
   expect(await state(page)).toBe(1);
   expect(await rowText(page, 2)).toMatch(/^>\s+\d+ e2ealice/);
-  // locator.click 會等那一列不再移動（剛換版面時還在排）。
-  await page.locator('#mainContainer [data-type="bbsline"]').nth(2).click();
+  // locator.click 會等那一列不再移動（剛換版面時還在排）。要給位置：預設點的地方落在左邊的離開帶。
+  const row = page.locator('#mainContainer [data-type="bbsline"]').nth(2);
+  const box = await row.boundingBox();
+  await row.click({ position: { x: box.width / 2, y: box.height / 2 } });
   await expect
     .poll(async () => `${await kind(page)}：${await rowText(page, -1)}`, { timeout: 10000 })
     .toMatch(/^(input|textArea)：/);
