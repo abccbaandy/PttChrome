@@ -345,3 +345,37 @@ describe("PTT 的登入封鎖畫面（login_block.js）", () => {
     expect(al._app.debugRecorder.log).toHaveBeenCalledWith("autoLogin.suspended");
   });
 });
+
+// 使用者在主功能表馬上按了鍵（不到一次輪詢的時間）：主功能表一閃而過，輪詢沒看到就會繼續代按「按任意鍵」。
+describe("畫面靜止時也看一次登入完了沒", () => {
+  const PAUSE = " ◆ 留言已修改。                                     [按任意鍵繼續]";
+  function watching(overrides) {
+    const listeners = [];
+    const al = makeLogin(overrides);
+    al._done = false;
+    al._app.buf = { addEventListener: (type, fn) => listeners.push([type, fn]) };
+    al._watchSettle();
+    al._watchSettle(); // 每次連線 start() 都會叫，只掛一條
+    expect(listeners.map((l) => l[0])).toEqual(["screenSettled"]);
+    return { al, settle: (screen) => ((al.__screen = screen), listeners[0][1]()) };
+  }
+
+  test("主功能表一靜止就收手，之後的「按任意鍵」留給使用者", () => {
+    const { al, settle } = watching({ _sentUser: true, _sentPass: true });
+    settle("【主功能表】                 批踢踢實業坊");
+    expect(al.__stopped).toBe(true);
+    expect(al.__migrated).toBe(true);
+    al.__screen = PAUSE;
+    al._poll();
+    expect(al.__sent).toEqual([]);
+  });
+
+  test("還在登入的畫面不收手；上一條連線的殘影不算", () => {
+    const { al, settle } = watching({ _sentUser: true, _sentPass: true });
+    settle("請按任意鍵繼續");
+    expect(al.__stopped).toBe(false);
+    al._residue = true;
+    settle("【主功能表】                 批踢踢實業坊");
+    expect(al.__stopped).toBe(false);
+  });
+});

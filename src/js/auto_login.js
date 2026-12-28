@@ -327,6 +327,7 @@ AutoLogin.prototype.start = async function() {
   this._otpPromise = null;
   this._lastActionAt = 0;
   this._deadline = Date.now() + MAX_DURATION_MS;
+  this._watchSettle();
   this._poll();
 };
 
@@ -466,6 +467,33 @@ AutoLogin.prototype._handleOtp = function(screen) {
   return true;
 };
 
+// 登入完了就收手，回傳有沒有收。輪詢每 POLL_MS 才看一次：主功能表一閃而過（使用者馬上按了鍵）就會漏看，
+// 之後到 _deadline 為止 PTT 每一則「按任意鍵」都被我們按掉、使用者看不到 ⇒ 畫面每次靜止也問一次（_watchSettle）。
+AutoLogin.prototype._finishIfLoggedIn = function(screen) {
+  // Reached the main menu → login finished, detach.
+  // 密碼要是我們送的才存：帳號選擇器開著（start 還沒開始輪詢）或等密碼時，使用者可能自己登入完，
+  // 手上這組從沒驗證過（可能是錯的、或別的帳號）。
+  //
+  // 超額信箱：登入後 PTT 不進主功能表，vmsg「…超出上限, 請整理」後直接 m_read() 進信件列表，
+  // 遠超上限時離開又 vmsg 再進（mbbsd.c#check_mailbox_quota；upstream babcbce 把門檻從 50 倍
+  // 降到 15 倍）。進了信件列表＝登入已完成、之後是使用者自己在操作 ⇒ 收手，不再代按「任意鍵」
+  // （不然那則提醒使用者看不到，也會跟使用者自己按的鍵重複送）。
+  if (!MAIN_MENU.some(m => screen.includes(m)) &&
+      !(this._sentPass && isMailListRows(screen.split('\n')))) return false;
+  if (this._sentPass) this._maybeMigrate();
+  this.stop();
+  return true;
+};
+
+AutoLogin.prototype._watchSettle = function() {
+  const buf = this._app.buf;
+  if (this._watching || !buf || !buf.addEventListener) return;
+  this._watching = true;
+  buf.addEventListener('screenSettled', () => {
+    if (!this._done && !this._residue && this._app.connectState === 1) this._finishIfLoggedIn(this._readScreen());
+  });
+};
+
 AutoLogin.prototype._tick = function() {
   if (this._app.connectState !== 1) return;
   // 新連線還沒清畫面：畫面是殘影，不判斷也不送鍵；只認這條連線自己送來的封鎖訊息。
@@ -482,24 +510,7 @@ AutoLogin.prototype._tick = function() {
     return;
   }
 
-  // Reached the main menu → login finished, detach.
-  // 密碼要是我們送的才存：帳號選擇器開著（start 還沒開始輪詢）或等密碼時，使用者可能自己登入完，
-  // 手上這組從沒驗證過（可能是錯的、或別的帳號）。
-  if (MAIN_MENU.some(m => screen.includes(m))) {
-    if (this._sentPass) this._maybeMigrate();
-    this.stop();
-    return;
-  }
-
-  // 超額信箱：登入後 PTT 不進主功能表，vmsg「…超出上限, 請整理」後直接 m_read() 進信件列表，
-  // 遠超上限時離開又 vmsg 再進（mbbsd.c#check_mailbox_quota；upstream babcbce 把門檻從 50 倍
-  // 降到 15 倍）。進了信件列表＝登入已完成、之後是使用者自己在操作 ⇒ 收手，不再代按「任意鍵」
-  // （不然那則提醒使用者看不到，也會跟使用者自己按的鍵重複送）。
-  if (this._sentPass && isMailListRows(screen.split('\n'))) {
-    this._maybeMigrate();
-    this.stop();
-    return;
-  }
+  if (this._finishIfLoggedIn(screen)) return;
 
   // Throttle repeatable prompts so a slow screen transition isn't double-answered.
   if (Date.now() - this._lastActionAt < ACTION_COOLDOWN_MS) return;
