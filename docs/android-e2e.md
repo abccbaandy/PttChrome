@@ -36,7 +36,7 @@
 | `scripts/run-android-e2e.mjs` | `yarn test:e2e:android`：找／建 AVD、開機、跑、分類 exit 0/1/2、自己開的自己關 |
 | `scripts/android-avd.mjs` | 模擬器的建立／開機／關機；`prepare`＝CI 的快照（還原不了就現建） |
 | `scripts/android-e2e-needed.mjs` | `--if-changed[=base]` 的檔案名單（預設 base `origin/dev`） |
-| `.github/workflows/test.yml` job `test-e2e-android-shard`（五片）＋收斂 job `test-e2e-android` | CI：每次都跑，還原快照＋`--headless --shard=N/5` |
+| `.github/workflows/test.yml` job `test-e2e-android-shard`（四片）＋收斂 job `test-e2e-android` | CI：每次都跑，還原快照＋`--headless --shard=N/4` |
 | 守護 | `tests/unit/android_e2e.test.js`、`tests/unit/e2e_offline_no_network.test.js`「android e2e：OS 層斷網」 |
 
 ## 跑法
