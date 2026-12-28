@@ -485,6 +485,12 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_commentReplyMenu",
     },
     {
+      key: "enableCommentEdit",
+      type: "check",
+      titleKey: "options_enableCommentEdit",
+      tooltipKey: "tooltip_enableCommentEdit",
+    },
+    {
       key: "enableCommentFilter",
       type: "check",
       titleKey: "options_enableCommentFilter",

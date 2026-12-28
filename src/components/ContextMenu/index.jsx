@@ -15,6 +15,7 @@ import { useMobile } from "../useMobile";
 import TitleBlacklistModal from "./TitleBlacklistModal";
 import LongPushProgressModal from "./LongPushProgressModal";
 import LongPushErrorModal from "./LongPushErrorModal";
+import CommentEditModal from "./CommentEditModal";
 import AidBoardChoiceModal from "./AidBoardChoiceModal";
 import { PAGE_STATE } from "../../js/screen_model";
 
@@ -114,6 +115,7 @@ import {
 } from "../../js/preview_targets";
 import { pushMaxBytes } from "../../js/long_push";
 import { longPushAvailable, longPushBlockedKey } from "../../js/long_push_gate";
+import { commentEditTarget } from "../../js/comment_edit";
 import { clearDraft, writeDraft } from "../../js/long_push_draft";
 import {
   inputHelperSendAllowed,
@@ -278,6 +280,13 @@ const menuHandlerByEventKey = {
       type: "arrow",
       text: commentReplyPrefix(replyCommentTarget, replyCommentFloor),
     }),
+  // 修改自己的留言（docs/comment-edit.md）：讀原文、開輸入框；開不起來就說原因。
+  editComment: (pttchrome, { editCommentFloor }) => {
+    const session = pttchrome.commentEdit;
+    const blocked = session.blocked();
+    if (blocked) return pttchrome.view.flashListHint(i18n(blocked), 5000);
+    session.open({ floor: editCommentFloor, userid: pttchrome.view._selfId });
+  },
   // 推文篩選（P29）：只改顯示，view 負責重畫與把點的那一列放回原位。
   filterCommentUser: (pttchrome, { commentFilterTarget: t }) =>
     t && pttchrome.view.setCommentFilter(t.pusher, false, t.row),
@@ -538,6 +547,8 @@ const initialState = {
   // 長按／右鍵的推文是誰推的（「回覆這則」；推文列沒出現或開關關掉 ⇒ null）。
   replyCommentTarget: null,
   replyCommentFloor: null,
+  // 自己的留言（新留言系統）：樓號 | null。
+  editCommentFloor: null,
   // 推文篩選（P29）：{ pusher, op, row, active } | null。
   commentFilterTarget: null,
   // 列表好讀模式下，右鍵那一列可不可以做「前已讀後未讀」（{ num } / null）。
@@ -653,6 +664,17 @@ export const ContextMenu = ({ pttchrome }) => {
   // 長推文的兩層都算 modal：輸入框要收鍵盤（同標題黑名單），送出中的進度遮罩更
   // 是**必須**——整段序列都在程式化地按 PTT 的鍵，使用者這時打字會插進 X → 型別
   // → 內容 的中間，pttbbs 的 typeahead 會把中間那幀吞掉（command_queue.js 檔頭）。
+  // 修改留言的輸入框：狀態在 session（選單的 state 每次開關都會整份重設）。
+  const [commentEdit, setCommentEdit] = useState(null);
+  useEffect(() => {
+    const session = pttchrome.commentEdit;
+    if (!session) return undefined;
+    session.onChange = setCommentEdit;
+    return () => {
+      session.onChange = null;
+    };
+  }, [pttchrome]);
+
   const modalOpen =
     state.showsSettings ||
     state.showsTitleBlacklist ||
@@ -661,7 +683,8 @@ export const ContextMenu = ({ pttchrome }) => {
     state.showsPalette ||
     !!state.aidChoice ||
     !!state.longPushProgress ||
-    !!state.longPushError;
+    !!state.longPushError ||
+    !!commentEdit;
   useEffect(() => {
     pttchrome.setModalOpen("contextMenu", modalOpen);
   }, [pttchrome, modalOpen]);
@@ -924,6 +947,19 @@ export const ContextMenu = ({ pttchrome }) => {
       const replyCommentFloor =
         replyCommentTarget && rowElement.getAttribute("data-pusher-floor");
 
+      const editCommentFloor = normalEnabled
+        ? commentEditTarget({
+            el: rowElement,
+            selfId: pttchrome.view._selfId,
+            prefs,
+            facts: {
+              pageState: pttchrome.buf.pageState,
+              lastRowText,
+              pagerFromEssence: !!pttchrome.buf.pagerFromEssence,
+            },
+          })
+        : null;
+
       // 「前已讀後未讀」（列表好讀）：只要列號，可行與否由 listSession 判定
       // ——它一併擋掉非 active／非 buffer、header 列、空白列與置底文。
       const markReadTarget =
@@ -961,6 +997,7 @@ export const ContextMenu = ({ pttchrome }) => {
         titleFollowKeyword,
         replyCommentTarget,
         replyCommentFloor,
+        editCommentFloor,
         commentFilterTarget: commentFilterTargetOf(
           pttchrome,
           prefs,
@@ -2040,6 +2077,7 @@ export const ContextMenu = ({ pttchrome }) => {
     boardMarkReadTarget,
     boardFavTarget,
     replyCommentTarget,
+    editCommentFloor,
     commentFilterTarget,
     readLaterTarget,
     saveLocalEnabled,
@@ -2105,6 +2143,7 @@ export const ContextMenu = ({ pttchrome }) => {
         titleBlacklistText={blacklistTitleTarget}
         titleFollowKeyword={titleFollowKeyword}
         replyCommentTarget={replyCommentTarget}
+        editCommentFloor={editCommentFloor}
         commentFilterTarget={commentFilterTarget}
         readLaterTarget={readLaterTarget}
         saveLocalEnabled={saveLocalEnabled}
@@ -2183,6 +2222,14 @@ export const ContextMenu = ({ pttchrome }) => {
         onHide={onLongPushErrorHide}
         onCopy={onLongPushCopyRest}
         onResumeRest={onLongPushResumeRest}
+      />
+      <CommentEditModal
+        state={commentEdit}
+        onCancel={() => pttchrome.commentEdit.cancel()}
+        onSend={(text) => pttchrome.commentEdit.send(text)}
+        onCopy={onLongPushCopyRest}
+        mobile={mobile}
+        pttchrome={pttchrome}
       />
       <Suspense fallback={null}>
         <SearchModal

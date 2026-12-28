@@ -548,6 +548,9 @@ export const DEFAULT_PREFS = {
   // 長按／右鍵推文的選單多一項「回覆這則」：推文列切成 →、預填「帳號 」。只預填、不送鍵
   // ⇒ 不在安全模式名單（安全模式下推文列不出現，這一項也跟著不出現）。
   commentReplyMenu: true,
+  // 右鍵／長按自己的留言多一項「修改這則留言」（js/comment_edit_session.js，新留言系統才有）。會替使用者送鍵
+  // ⇒ 在安全模式名單內。
+  enableCommentEdit: true,
   // 推文篩選（js/comment_filter.js）：長按／右鍵推文多「只看這個人的推文」「只看原 PO」，
   // 其他推文收成「略過 N 則」。只改顯示、不送鍵 ⇒ 不在安全模式名單。
   enableCommentFilter: true,
@@ -654,6 +657,7 @@ export const NATIVE_SAFE_MODE_KEYS = Object.freeze([
   "searchKeyOpensModal",
   "pushKeyOpensLongPush",
   "enableCommentBar",
+  "enableCommentEdit",
   "enableEditorInput"
 ]);
 

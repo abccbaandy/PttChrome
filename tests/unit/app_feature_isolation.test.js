@@ -40,6 +40,7 @@ function fakeApp() {
     boardNoteSkip: inert(),
     helpMenu: inert(),
     longPush: inert(),
+    commentEdit: inert(),
     deepLinkController: inert(),
     messageInbox: { reset: vi.fn() },
     cancelMbTimer() {},

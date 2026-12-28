@@ -51,7 +51,7 @@ AID 跳文、長推文、登出、略過進板畫面、兩種列表的凍結交�
 （`holdWireWhile(core, owner, hintOf)`），閘門每次現算。`hintOf` 是各 session 模組 export 的
 `xxxWireHint(session)`（長推文看 `active` 不看 `busy`：armed 時使用者在打字；略過進板只看 `busy`：arm 等待期不擋）。
 
-- 名次固定在 `SESSION_WIRE_RANK`（AID → 長推文 → 登出 → 略過進板），排在 `acquireWire` 的使用權前面；沒有名次的 owner 直接丟。
+- 名次固定在 `SESSION_WIRE_RANK`（AID → 長推文 → 修改留言 → 登出 → 略過進板），排在 `acquireWire` 的使用權前面；沒有名次的 owner 直接丟。
 - **列表好讀／看板列表平滑捲動的凍結交易**（開文、稍後閱讀、前已讀後未讀、離開…）排在使用權**後面**：搜尋、重新整理在列表上
   就是交給凍結交易跑，提示要說使用者按的那件事。鍵盤分派用 `{ exceptLists: true }` 略過它們，交給列表自己的 `onKeyDown`
   （吞鍵＋同一句提示，另外放行複製、作廢忙時點的那一下）。其他入口（外部連結、AID 跳文、找未讀…）照樣看得到。

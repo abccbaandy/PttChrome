@@ -44,6 +44,54 @@ export const en_US = {
   "cmenu_copyLinkUrl": {
     "message": "Copy link address"
   },
+  "cmenu_editComment": {
+    "message": "Edit this comment"
+  },
+  "options_enableCommentEdit": {
+    "message": "\"Edit this comment\" in the comment menu"
+  },
+  "tooltip_enableCommentEdit": {
+    "message": "With the new comment system you can edit your own comments. Right-click (long-press on a phone) your comment and pick \"Edit this comment\": the original text is filled in, change it and send. This presses 6 to 8 keys for you; turn it off to use PTT's own way (press E in the article)."
+  },
+  "commentEdit_title": {
+    "message": "Edit comment ##n#"
+  },
+  "commentEdit_titleError": {
+    "message": "Comment ##n# was not changed"
+  },
+  "commentEdit_label": {
+    "message": "Comment"
+  },
+  "commentEdit_opening": {
+    "message": "Reading the original text…"
+  },
+  "commentEdit_send": {
+    "message": "Send"
+  },
+  "commentEdit_copy": {
+    "message": "Copy text"
+  },
+  "commentEdit_busy": {
+    "message": "Editing a comment, please wait…"
+  },
+  "commentEdit_tooLong": {
+    "message": "Too long: a PTT comment holds at most #n# lines of 60 columns."
+  },
+  "commentEdit_errNoEdit": {
+    "message": "PTT did not offer editing: this board may not allow it, or you cannot comment here now."
+  },
+  "commentEdit_errNotFound": {
+    "message": "This comment is not in PTT's list of your comments; it may have been deleted. Reopen the article and try again."
+  },
+  "commentEdit_errScreen": {
+    "message": "PTT showed an unexpected screen, so this stopped. The comment was not changed."
+  },
+  "commentEdit_errTyped": {
+    "message": "What PTT received differs from your text, so it was not sent."
+  },
+  "commentEdit_errUnsure": {
+    "message": "PTT did not answer, so it is not certain the comment was changed. Check the comment before sending again."
+  },
   "cmenu_replyComment": {
     "message": "Reply to"
   },

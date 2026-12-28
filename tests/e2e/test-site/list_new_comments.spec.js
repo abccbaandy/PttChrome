@@ -5,6 +5,7 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { test, expect } = require('@playwright/test');
 const { autoLoginBoot, applyPrefs, gotoBoard, pressAndSettle, readScreen, waitEasyReadingComplete, waitScreenIdle, attachConsole } = require('../helpers/ptt');
+const { menuItem } = require('../helpers/site_comments');
 
 const SITE = process.env.PTT_TEST_HOME || '/tmp/ptt-test-site';
 const nest = (...args) => execFileSync(path.join(SITE, 'bin/nest.ctl'), args, { cwd: SITE, timeout: 30000, encoding: 'utf8' });
@@ -27,7 +28,7 @@ async function backToList(page) {
 }
 
 test('列表「+N」：讀過之後別人又留了三則 ⇒ 標 +3，點了開文並跳到第一則新的', async ({ page }) => {
-  test.setTimeout(150000);
+  test.setTimeout(180000);
   const logs = attachConsole(page);
   try {
     await autoLoginBoot(page);
@@ -81,6 +82,26 @@ test('列表「+N」：讀過之後別人又留了三則 ⇒ 標 +3，點了開�
     await expect(page.locator('.newCommentsStart')).toBeInViewport({ timeout: 20000 });
     await expect(page.locator('.newCommentsStart')).toContainText('dave');
     await shot(page, 'list-new-comments-jump');
+
+    // 自己的文章裡改自己的留言（手機長按，docs/comment-edit.md）：PTT 會先問要改文章還是留言。
+    await backToList(page);
+    say('e2ealice', '我選河邊');
+    console.log(nest('sync-dir', 'Test').trim());
+    await openLast(page);
+    const mine = page.locator('[data-pusher="e2ealice"][data-pusher-floor]').last();
+    await expect(mine).toContainText('我選河邊');
+    await mine.click({ button: 'right' });
+    await menuItem(page, 'editComment').then((l) => l.click());
+    const edit = page.locator('textarea[name="commentEditText"]');
+    await expect(edit).toHaveValue('我選河邊', { timeout: 20000 });
+    await shot(page, 'comment-edit-phone');
+    await edit.fill('改去海邊\n帶泳衣');
+    await page.locator('[data-sheet="commentEdit"] button[type="submit"]').click();
+    await expect(edit).toHaveCount(0, { timeout: 30000 });
+    await expect.poll(() => pageState(page)).toBe(3);
+    await expect(page.locator('#mainContainer')).toContainText('帶泳衣', { timeout: 20000 });
+    await expect(page.locator('#mainContainer')).not.toContainText('我選河邊');
+    await shot(page, 'comment-edit-phone-done');
   } finally {
     logs.dump && logs.dump();
   }

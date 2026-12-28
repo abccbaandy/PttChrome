@@ -102,7 +102,7 @@ export const termInvColors = [
 
 // 白底黑字（PTT 的反白）。getFg/getBg 已把 invert 攤平 ⇒ 兩種編碼（ESC[0;7m 與
 // 直接送 fg=0/bg=7）都認得。isCursorOnInputField 用它認輸入欄。
-function isReversedCell(ch) {
+export function isReversedCell(ch) {
   return !!ch && ch.getFg() === 0 && ch.getBg() === 7;
 }
 
