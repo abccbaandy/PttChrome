@@ -21,6 +21,7 @@ const {
   offlineExternalUrls,
 } = require('../helpers/replay');
 const { waitPreviewsSettled } = require('../helpers/layout');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { GONE_PREFIX, GONE_ORIGIN, DEFAULT_SLOW_IMAGE_MS } = require('../helpers/offline_images');
 
 const IMAGE_EXT_RE = /\.(?:jpe?g|png|gif|webp|bmp|apng|avif)(?:$|[?#:])/i;
@@ -226,15 +227,12 @@ test.describe('行內開圖：圖片載入情境（離線重放）', () => {
       })
       .toBeGreaterThan(0);
 
-    await page.evaluate(() => {
-      window.__keySent = [];
-      window.__stubWSSent = (s) => window.__keySent.push(s);
-    });
+    await startCapture(page);
     // 真鍵盤（瀏覽器生成 keydown → #t 的 listener → term_view.onKeyDown）。
     await page.locator('#t').focus();
     await page.keyboard.press('ArrowLeft');
     await expect
-      .poll(() => page.evaluate(() => window.__keySent.join('')), {
+      .poll(() => peekCapture(page), {
         message: '圖片載入不得卡住終端機的送鍵路徑',
         timeout: 2000,
       })

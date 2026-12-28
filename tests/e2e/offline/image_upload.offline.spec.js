@@ -8,6 +8,7 @@
 //   - 多檔一次插入、面板的「插入」鈕走同一條路
 const { test, expect } = require('@playwright/test');
 const { installReplay, waitConnected, waitScreenSettled } = require('../helpers/replay');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { dragFiles, dropFiles: realDropFiles } = require('../helpers/real_input');
 
 const uploadJson = (id) =>
@@ -48,15 +49,7 @@ async function stubUploadApi(page) {
   });
 }
 
-// client 送出的 bytes 全部收進 window.__sent（replay stub 的既有 hook）。
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
+// client 送出的 bytes 全部收進 window.__sentLog（replay stub 的既有 hook）。
 
 // 把最後一列畫成 PTT 的推文輸入列。型別符刻意用**推**而不是 →：bbs.c#recommend 的
 // prompt 是 ctype[type]（推／噓／→），而按 1.值得推薦 是最常走的路；判斷式只認 →

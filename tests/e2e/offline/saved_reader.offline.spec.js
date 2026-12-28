@@ -8,6 +8,7 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayCassette } = require('../helpers/replay');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { waitPreviewsSettled } = require('../helpers/layout');
 
 const article = loadCassette('stock-huang');
@@ -193,13 +194,10 @@ test.describe('離線文章', () => {
     // 系統返回（真 popstate）＝關掉唯讀頁，不送 ←。
     await openFromPalette();
     await page.waitForFunction(() => !!(window.history.state && window.history.state.pttchromeBackGuard));
-    await page.evaluate(() => {
-      window.__sent = [];
-      window.__stubWSSent = (x) => window.__sent.push(x);
-    });
+    await startCapture(page);
     await page.goBack();
     await expect(overlay).toHaveCount(0);
-    expect(await page.evaluate(() => (window.__sent || []).join(''))).not.toContain('\x1b[D');
+    expect(await peekCapture(page)).not.toContain('\x1b[D');
     expect(popups).toBe(0);
   });
 

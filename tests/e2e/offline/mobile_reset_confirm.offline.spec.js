@@ -7,6 +7,7 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline, feedRaw, waitScreenSettled } = require('../helpers/replay');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { waitRectStable, waitDialogSettled } = require('../helpers/layout');
 
 const MINE = {
@@ -85,16 +86,13 @@ test('系統返回只收確認視窗；按下去名單留著、開關回預設�
   await page.setViewportSize({ width: 412, height: 840 });
   await openConfirm(page);
   await page.waitForFunction(() => !!(window.history.state && window.history.state.pttchromeBackGuard));
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
+  await startCapture(page);
   await page.goBack();
   await expect(page.locator('.PrefResetConfirm')).toHaveCount(0);
   await expect(page.locator('.PrefModal [data-pref-category-back]')).toContainText(
     await label(page, 'options_ai')
   );
-  expect(await page.evaluate(() => window.__sent.join(''))).not.toContain('\x1b[D');
+  expect(await peekCapture(page)).not.toContain('\x1b[D');
   expect(await stored(page)).toMatchObject(MINE);
 
   await page.locator('.PrefModal__Grid__Col--right__Reset').tap();

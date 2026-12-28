@@ -3,15 +3,8 @@
 // 真按鍵驗得出來（手捏 KeyboardEvent 不會觸發瀏覽器的重新載入）。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
-
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 
 // 文章列表一整幀（指紋同 mobile_toolbar.offline.spec.js）。
 async function drawArticleList(page) {

@@ -11,6 +11,7 @@ const ptt = require('../helpers/ptt');
 const { installReplay, waitConnected, feedRaw, waitScreenSettled } = require('../helpers/replay');
 const { rightClickSelectedText, hoverFloatTools } = require('../helpers/real_input');
 const { waitRectStable, elementUnder } = require('../helpers/layout');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { isResizeObserverLoopMessage } = require('../helpers/resize_observer_guard');
 
 // locale 無關的 label 查詢（dev build 暴露 window.__i18n）。
@@ -347,19 +348,16 @@ test.describe('UI 行為（offline，跨 bootstrap 版本守門）', () => {
     await page.goto('/');
     await waitConnected(page);
     await openInputHelper(page);
-    await page.evaluate(() => {
-      window.__sent = [];
-      window.__stubWSSent = (d) => window.__sent.push(d);
-    });
+    await startCapture(page);
     const dialog = page.locator('.InputHelperModal__Dialog');
     await dialog.getByText(await label(page, 'colorHelperSend'), { exact: true }).click();
-    expect(await page.evaluate(() => window.__sent)).toEqual([]);
+    expect(await page.evaluate(() => window.__sentLog)).toEqual([]);
     await expect(page.locator('.ListHint')).toContainText(await label(page, 'inputHelper_colorNotEditing'));
     await dialog.getByRole('button', { name: await label(page, 'symTitle') }).click();
     await page.getByRole('menuitem', { name: await label(page, 'symTitle_general') }).click();
     await dialog.getByText('，', { exact: true }).first().click();
     await expect(page.locator('.ListHint')).toContainText(await label(page, 'inputHelper_textNotTyping'));
-    expect(await page.evaluate(() => window.__sent)).toEqual([]);
+    expect(await page.evaluate(() => window.__sentLog)).toEqual([]);
   });
 
   // 對照組：編輯器裡（upstream pttbbs 產的 editor.json）照樣送 ^U[…m。
@@ -377,13 +375,10 @@ test.describe('UI 行為（offline，跨 bootstrap 版本守門）', () => {
     await page.locator('.DropdownMenu').first()
       .getByText(await label(page, 'cmenu_showInputHelper'), { exact: true }).click();
     await expect(page.locator('.InputHelperModal__ColorList')).toBeVisible();
-    await page.evaluate(() => {
-      window.__sent = [];
-      window.__stubWSSent = (d) => window.__sent.push(d);
-    });
+    await startCapture(page);
     await page.locator('.InputHelperModal__Dialog')
       .getByText(await label(page, 'colorHelperSend'), { exact: true }).click();
-    await expect.poll(() => page.evaluate(() => window.__sent.join(''))).toContain('\x15[');
+    await expect.poll(() => peekCapture(page)).toContain('\x15[');
   });
 
   // ===== 基本 UI 不變式：換任何 UI 庫／CSS 都該維持，故以行為斷言守門 =====

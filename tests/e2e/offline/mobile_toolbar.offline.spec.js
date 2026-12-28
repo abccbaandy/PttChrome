@@ -5,6 +5,7 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { findCassettes, bootOffline, replayCassette, waitScreenSettled } = require('../helpers/replay');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { waitRectStable, waitDialogSettled } = require('../helpers/layout');
 
 const articles = findCassettes('article');
@@ -13,14 +14,6 @@ const inputMode = (page) => page.evaluate(() => document.getElementById('t').get
 const focusedIsT = (page) => page.evaluate(() => document.activeElement === document.getElementById('t'));
 const scrollTop = (page) => page.evaluate(() => window.__app.view.mainDisplay.scrollTop);
 const byKey = (page, k) => page.locator(`[data-key="${k}"]`);
-
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 
 // 文章列表一整幀（指紋同 article_search.offline.spec.js）。
 async function drawArticleList(page) {

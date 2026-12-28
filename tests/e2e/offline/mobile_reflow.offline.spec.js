@@ -6,6 +6,7 @@
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { findCassette, bootOffline, replayCassette } = require('../helpers/replay');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { waitPreviewsSettled, scrollIntoViewStable, waitDialogSettled, waitRectStable } = require('../helpers/layout');
 
 const article = findCassette('article');
@@ -321,10 +322,7 @@ test.describe('長按選單（觸控 contextmenu）', () => {
     expect(pusher, '找不到推文列').toBeTruthy();
     await expect.poll(() => page.evaluate(() => window.__app.commentBar.state.available)).toBe(true);
     await expect(page.locator('#commentBar')).toHaveCount(0);
-    await page.evaluate(() => {
-      window.__sent = [];
-      window.__stubWSSent = (s) => window.__sent.push(s);
-    });
+    await startCapture(page);
     await longPress(page, COMMENT_LINE);
     const item = menu(page).locator('[data-cmenu="replyComment"]');
     // data-pusher 是小寫過的；選單與預填照推文上顯示的大小寫。
@@ -339,7 +337,7 @@ test.describe('長按選單（觸控 contextmenu）', () => {
     await expect(input).toBeFocused();
     await expect(input).toHaveValue(shown + ' ');
     await expect(page.locator('#commentBar [data-comment-type="arrow"]')).toHaveAttribute('aria-checked', 'true');
-    expect(await page.evaluate(() => (window.__sent || []).join(''))).toBe('');
+    expect(await peekCapture(page)).toBe('');
   });
 
   // 症狀（使用者回報）：手機叫不出快速搜尋。選取模式關時長按選到的字在開選單前就被清掉，

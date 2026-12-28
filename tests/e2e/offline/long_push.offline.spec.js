@@ -1,6 +1,6 @@
 // 長推文一鍵發送的端到端行為：真瀏覽器、真右鍵選單、真渲染、真 CommandQueue，
 // 只有 WebSocket 是 stub（installReplay）——「server 回什麼」由測試逐幀餵進
-// App.onData，「client 送了什麼」從 stub WS 的 window.__sent 讀回來。
+// App.onData，「client 送了什麼」從 stub WS 的 window.__sentLog 讀回來。
 //
 // unit（tests/unit/long_push_flow.test.js）已經把狀態機的鍵序釘死了，這裡守的是
 // unit 碰不到的那半段：
@@ -17,6 +17,7 @@ const {
   imeCommit,
   pasteText,
 } = require('../helpers/real_input');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 
 // pmore 的底部狀態列＝「這頁是文章」的決定性指紋（term_buf.setPageState → 3）。
 // 含「回應」⇒ currstat == READING ⇒ 按 X 推得到文（string_util 的說明）。
@@ -153,15 +154,6 @@ async function drawLastRow(page, text) {
   // settle 是 50ms 的安靜窗，等它 dispatch 之後 CommandQueue 才判得到這一幀。
   await waitScreenSettled(page, { 23: text });
 }
-
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 
 // 期望值也用頁面裡那份轉碼表算，才不會在測試裡手抄 Big5 bytes。
 const toBig5 = (page, s) =>
@@ -592,7 +584,7 @@ test.describe('長推文一鍵發送（離線）', () => {
       // 第二輪的 X 前面**不可以**多一個 ESC：上一輪用 Escape 關輸入框，那一下是按給
       // modal 的，不准漏到終端機（modal_key_gate.js；以前會漏 ⇒ 這裡曾經放寬成
       // `/^?X$/`）。
-      const sent = await page.evaluate(() => window.__sent);
+      const sent = await page.evaluate(() => window.__sentLog);
       expect(sent[0]).toBe('X');
       expect(sent.filter((b) => b.indexOf('X') >= 0)).toHaveLength(1);
       expect(sent.join('')).not.toContain('%');

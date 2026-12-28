@@ -7,6 +7,7 @@ const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { findCassette, loadCassette, bootOffline, replayCassette, replayListCassette } = require('../helpers/replay');
 const { touchDrag } = require('../helpers/real_input');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { waitRectStable, waitScrollStable } = require('../helpers/layout');
 
 const article = findCassette('article');
@@ -44,14 +45,11 @@ test.describe('手機工具列：到底 ⇄ 到頂', () => {
     await expect(endBtn(page)).toHaveAttribute('data-mode', 'top');
     await expect(endBtn(page)).toHaveText('到頂');
 
-    await page.evaluate(() => {
-      window.__sent = [];
-      window.__stubWSSent = (s) => window.__sent.push(s);
-    });
+    await startCapture(page);
     await endBtn(page).tap();
     await expect.poll(() => page.evaluate(() => window.__app.view.mainDisplay.scrollTop)).toBe(0);
     await expect(endBtn(page)).toHaveAttribute('data-mode', 'end');
-    expect(await page.evaluate(() => (window.__sent || []).join(''))).toBe('');
+    expect(await peekCapture(page)).toBe('');
   });
 
   // 回歸：文末往上拉一點 ⇒「到底」（End ⇒ bottom_stick 黏在文末）⇒「到頂」：捲上去途中內容一長高
