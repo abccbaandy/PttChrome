@@ -713,6 +713,13 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_mobileMailNav",
     },
     {
+      key: "mobileRating",
+      type: "check",
+      shownIf: "mobileLayoutOn",
+      titleKey: "options_mobileRating",
+      tooltipKey: "tooltip_mobileRating",
+    },
+    {
       key: "mobileMailListTools",
       type: "check",
       shownIf: "mobileLayoutOn",

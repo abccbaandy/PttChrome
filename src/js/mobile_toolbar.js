@@ -17,6 +17,10 @@
 //            同表 'pager_common_cmds'。
 //   mailNav：P104（pref mobileMailNav）。mail（讀信的 pager）時「更多」最上面的上一封／下一封，送 b／f
 //            （mbbsd/more.c#more_list_nav_cmds，mail.c#mail_read 掛這層）。認不出讀信就不出現。
+//   rate   ：手機評分（pref mobileRating）。看板文章、底列是新留言系統（isRatingFooter），而且這塊板開放評分
+//            ⇒「更多」的「評分」送 %（bbs.c#vote_post）。開不開放只有文章列表的表頭看得出來（數字那一欄叫「推」，
+//            new_comments.modernListNumber），文章底列不行（沒開放的看板按 % 就是留言，照樣寫「評分」）
+//            ⇒ 看到列表時記下板名（ratedBoard），進了同一塊板的文章才給。沒看過列表就不給。
 //   post   ：文章列表（列表好讀 session 持有，或 《看板》＋文章列表 footer），送 Ctrl+P
 //            （mbbsd/bbs.c 的 bbs_cmd_new_post）。游標在輸入欄（prompt 開著）時不給。
 //   unreadJump：文章列表（同 post 的判準），「更多」裡的「跳到第一篇未讀」（unread_jump.js）。
@@ -51,7 +55,9 @@
 // 判準刻意不看 enableLongPush：推鈕送的是 X，長推文關掉時就是 PTT 原生推文。
 
 import { parsePagerFooterContext } from './string_util';
-import { atPagerStatusRow } from './long_push_gate';
+import { atPagerStatusRow, isRatingFooter } from './long_push_gate';
+import { LIST_HEADER_ROW, modernListNumber } from './new_comments';
+import { parseBoardName } from './screen_titles';
 import { availableSearchKinds, searchGateFacts } from './article_search';
 import { boardListContextKind, classifyBoardListScreen } from './board_list_parse';
 import { refreshTargetFromFacts, homeDashboardShown } from './screen_refresh';
@@ -69,7 +75,7 @@ export const EMPTY_TOOLBAR_CONTEXT = Object.freeze({
   push: false, reply: false, mail: false, share: false, threadNav: false, mailNav: false, post: false,
   unreadJump: false, markAllRead: false, boardTools: false, help: false, contentTools: false, refresh: false, end: false,
   editor: false, editorSave: false, mailList: false, readOnly: false, endReached: null, search: [], appBar: EMPTY_APP_BAR,
-  choices: null
+  choices: null, rate: false, ratedBoard: null
 });
 
 // 送鍵表：key 是 term_view.sendKeyAsUser 的 keyName（單字元或 KeyMap 裡的具名鍵），
@@ -78,6 +84,7 @@ export const EMPTY_TOOLBAR_CONTEXT = Object.freeze({
 export const TOOLBAR_KEYS = Object.freeze({
   push: { key: MOBILE_KEYPAD_PUSH_KEY },
   reply: { key: 'y' },
+  rate: { key: '%' },
   post: { key: 'p', mods: { altKey: true } },
   // ^P：信件列表的「寄信」（同 post 走 Alt remap）。
   mailCompose: { key: 'p', mods: { altKey: true } },
@@ -157,7 +164,19 @@ function isArticleList(facts) {
   return facts.listOwner === OWNER_ARTICLE_LIST || boardListContextKind(facts) === 'article-list';
 }
 
-// opts：appBarFromFacts 的 opts（pageState 以外的 articleTitle／articleBoard／prev）。
+// 最近看到的文章列表是不是開放評分的看板。回板名、''（開放、但標題列的《板名》被看板描述擠掉）或 null（沒有）。
+// 只有文章列表的表頭看得出來 ⇒ 別的畫面沿用上一次；'' 進了文章就換成那篇的看板。
+export function ratedBoardFromFacts(facts, prev, articleBoard) {
+  const before = prev === undefined ? null : prev;
+  if (!facts || facts.inputField) return before;
+  const number = isArticleList(facts) ? modernListNumber((facts.rowTexts || [])[LIST_HEADER_ROW]) : null;
+  if (number) return number === 'score' ? parseBoardName(facts.rowTexts[0]) || '' : null;
+  return before === '' && articleBoard ? articleBoard : before;
+}
+
+const sameBoard = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+
+// opts：appBarFromFacts 的 opts（pageState 以外的 articleTitle／articleBoard／prev）；ratedBoard ＝上一次的。
 export function toolbarContextFromFacts(facts, pageState, opts) {
   if (!facts) return EMPTY_TOOLBAR_CONTEXT;
   const last = (facts.rowTexts || [])[facts.rows - 1] || '';
@@ -173,6 +192,7 @@ export function toolbarContextFromFacts(facts, pageState, opts) {
   const lists = !facts.inputField && (isArticleList(facts) || !!classifyBoardListScreen(facts));
   const menu = boardListContextKind(facts) === 'menu';
   const mailList = !facts.inputField && !!facts.mailListTools;
+  const ratedBoard = ratedBoardFromFacts(facts, o.ratedBoard, article ? o.articleBoard : null);
   return {
     push: article,
     reply: pager && !essence,
@@ -200,7 +220,9 @@ export function toolbarContextFromFacts(facts, pageState, opts) {
     mailList: mailList,
     search: availableSearchKinds(facts),
     appBar: appBarFromFacts(facts, { ...(opts || {}), pageState: pageState }),
-    choices: o.choices || null
+    choices: o.choices || null,
+    rate: article && !!o.rating && isRatingFooter(last) && sameBoard(ratedBoard, o.articleBoard),
+    ratedBoard: ratedBoard
   };
 }
 
@@ -244,6 +266,8 @@ export function mobileToolbarContext(core) {
     editorSave: editorSave,
     boardTools: !!readEffectivePrefs().mobileBoardTools,
     mailNav: !!readEffectivePrefs().mobileMailNav,
+    rating: !!readEffectivePrefs().mobileRating,
+    ratedBoard: core && core._screenContext ? core._screenContext.ratedBoard : null,
     // 推文提問由推文列接手（P90／P91）時不出提問選項：兩個疊在一起，點面板會繞過推文列送鍵。
     choices:
       core && core.buf && !(core.commentBar && core.commentBar.takesOverListPrompt && core.commentBar.takesOverListPrompt())
@@ -255,8 +279,16 @@ export function mobileToolbarContext(core) {
   return endReached ? { ...ctx, endReached: endReached } : ctx;
 }
 
+// 手機的「評分」（「更多」與長推文輸入框共用）：替使用者按 %，PTT 的評分選單由提問面板接（prompt_choices.js）。
+// 按下時用本幀再算一次，不是開放評分的文章就不送。
+export function sendRateKey(core) {
+  if (!mobileToolbarContext(core).rate) return false;
+  core.view.sendKeyAsUser(TOOLBAR_KEYS.rate.key);
+  return true;
+}
+
 const FLAGS = [
-  'push', 'reply', 'mail', 'share', 'threadNav', 'mailNav', 'post', 'unreadJump', 'markAllRead', 'boardTools', 'help', 'contentTools', 'refresh', 'end',
+  'rate', 'push', 'reply', 'mail', 'share', 'threadNav', 'mailNav', 'post', 'unreadJump', 'markAllRead', 'boardTools', 'help', 'contentTools', 'refresh', 'end',
   'editor', 'editorSave', 'mailList', 'readOnly'
 ];
 
@@ -264,6 +296,7 @@ export function sameToolbarContext(a, b) {
   if (!a || !b) return a === b;
   for (const f of FLAGS) if (!!a[f] !== !!b[f]) return false;
   return (a.endReached || null) === (b.endReached || null) &&
+    (a.ratedBoard ?? null) === (b.ratedBoard ?? null) &&
     (a.search || []).join(',') === (b.search || []).join(',') &&
     promptChoicesSig(a.choices) === promptChoicesSig(b.choices) &&
     sameAppBar(a.appBar || EMPTY_APP_BAR, b.appBar || EMPTY_APP_BAR);

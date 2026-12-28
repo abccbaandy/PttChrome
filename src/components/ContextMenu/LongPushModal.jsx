@@ -28,6 +28,7 @@ import {
   PUSH_TYPE_COLOR,
 } from "../../js/long_push";
 import { readDraft, writeDraft, clearDraft } from "../../js/long_push_draft";
+import { mobileToolbarContext, sendRateKey } from "../../js/mobile_toolbar";
 import MobileSheet from "../MobileSheet";
 
 // 長推文輸入框：使用者打一大段話，這裡即時算出「會被切成幾則」與「有哪些字
@@ -213,6 +214,11 @@ export const LongPushModal = ({
   // 沒有型別選單（傳統推文模式的「3.只留言」選單除外，commentOnly）。
   const modern = !!(preflight && preflight.modern);
   const showTypes = !modern || !!preflight.commentOnly;
+  const canRate = !!mobile && modern && mobileToolbarContext(pttchrome).rate;
+  const onRate = () => {
+    onHide();
+    sendRateKey(pttchrome);
+  };
   const parsed = useMemo(() => {
     const { text, dropped } = stripNonBig5(value);
     return {
@@ -357,7 +363,22 @@ export const LongPushModal = ({
       {/* 探過路就用畫面上的事實取代那句「90 秒內連推會改成 →」的推測。 */}
       {modern ? (
         <Text size="xs" c="dimmed" data-testid="longPushModernNote">
-          {i18n("longPushModal_modernNote")}
+          {i18n(
+            mobile
+              ? "longPushModal_modernNoteMobile"
+              : "longPushModal_modernNote",
+          )}
+          {/* 手機沒有 % 鍵：開放評分的看板直接給按鈕（字已經存進草稿）。 */}
+          {canRate && (
+            <Button
+              size="compact-xs"
+              variant="subtle"
+              data-testid="longPushRate"
+              onClick={onRate}
+            >
+              {i18n("mobileToolbar_rate")}
+            </Button>
+          )}
         </Text>
       ) : preflight && preflight.degraded ? (
         <Alert color="yellow" variant="light" data-testid="longPushArrowNote">

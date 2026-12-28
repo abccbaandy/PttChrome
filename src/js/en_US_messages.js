@@ -318,6 +318,9 @@ export const en_US = {
   "longPushModal_modernNote": {
     "message": "New comment system: up to 15 lines per comment, so long text is sent as few comments as possible. Comments carry no push/boo; press % in the article to rate."
   },
+  "longPushModal_modernNoteMobile": {
+    "message": "New comment system: up to 15 lines per comment, so long text is sent as few comments as possible. Comments carry no push/boo."
+  },
   "longPushModal_preflightNoBoo": {
     "message": "This board does not allow boo."
   },
@@ -2732,6 +2735,15 @@ export const en_US = {
   "tooltip_mobileMailNav": {
     "message": "While reading mail, the top of More gets Previous and Next. Each sends PTT's own mail-reading key (b, f), same as pressing it on a computer. PTT stops by itself at the first or last mail."
   },
+  "options_mobileRating": {
+    "message": "\"Rate\" in the mobile article's More sheet (new comment system)"
+  },
+  "tooltip_mobileRating": {
+    "message": "With PTT's new comment system, comments carry no push or boo; you rate separately. On boards that allow rating, More gets a Rate button. It presses % for you, then you pick push, boo, clear or details at the bottom. PTT returns to the article list afterwards."
+  },
+  "mobileToolbar_rate": {
+    "message": "Rate"
+  },
   "mobileToolbar_navGroupMail": {
     "message": "Mail"
   },
@@ -2863,6 +2875,18 @@ export const en_US = {
   },
   "tooltip_mobilePostInfoActions": {
     "message": "When you press Q on a list to see a post's info, three buttons appear before \"Continue\": copy the PTT URL, copy the post code, or open the system share sheet. Reads the code already on screen; never presses keys for you."
+  },
+  "promptChoices_rating": {
+    "message": "Rate this article"
+  },
+  "promptChoices_unrate": {
+    "message": "Clear rating"
+  },
+  "promptChoices_rateDetails": {
+    "message": "Details"
+  },
+  "promptChoices_rateNone": {
+    "message": "Not now"
   },
   "promptChoices_postType": {
     "message": "Post category"

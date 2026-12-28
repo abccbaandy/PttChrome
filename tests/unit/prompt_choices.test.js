@@ -266,6 +266,42 @@ describe("promptPanelFromBuf（P61＋P62＋P63）", () => {
 
 // mbbsd/poll.c 的投票提問（upstream 26cf84ab）：進板畫面之後問要不要投票。
 // 畫面照 PTT 實際送的位元組組（poll_list 的清單＋getdata 的 4 格反白欄，游標停在欄首）。
+// 新留言系統按 %（bbs.c#vote_post_prompt）：不是輸入欄，vkey 收一個鍵。
+describe("評分選單（mobileRating）", () => {
+  const ALL = { mobilePromptChoices: true, mobilePromptKeyboard: true, mobileAnyKeyContinue: true, mobileRating: true };
+  const bufWith = (last) => ({
+    rows: 24,
+    cols: 80,
+    cur_y: 23,
+    inputFieldText: () => null,
+    getRowText: (y) => (y === 23 ? last : ""),
+  });
+  const FULL = "您覺得這篇文章 1.值得推薦(推) 2.不喜歡(噓) 0.取消評分 V.評分明細 [1]? ";
+  const sends = (last, prefs = ALL) => {
+    const p = promptPanelFromBuf(bufWith(last), prefs);
+    return p && p.items.map((i) => i.send);
+  };
+
+  test("推、噓、取消評分、明細、不評了：各送一個字、不補 ⏎，沒有預設", () => {
+    const p = promptPanelFromBuf(bufWith(FULL), ALL);
+    expect(p).toMatchObject({ kind: "rating", anchor: "bottom", titleKey: "promptChoices_rating" });
+    expect(p.items.map((i) => i.send)).toEqual(["1", "2", "0", "v", "\x03"]);
+    expect(p.items.some((i) => i.enter || i.isDefault)).toBe(false);
+  });
+  test("禁噓的看板沒有噓；從評分明細再評分沒有明細", () => {
+    expect(sends(FULL.replace("2.不喜歡(噓) ", ""))).toEqual(["1", "0", "v", "\x03"]);
+    expect(sends(FULL.replace("V.評分明細 ", ""))).toEqual(["1", "2", "0", "\x03"]);
+  });
+  test("字樣不同、舊的推文類型選單、設定關掉 ⇒ 不出現", () => {
+    expect(sends(FULL.replace("0.取消評分", "0.算了"))).toBeNull();
+    expect(sends("您覺得這篇文章 1.值得推薦 2.給它噓聲 3.只加→註解 [1]? ")).toBeNull();
+    expect(sends(FULL, { ...ALL, mobileRating: false })).toBeNull();
+  });
+  test("「按任意鍵繼續」關掉也照樣出現", () => {
+    expect(sends(FULL, { mobileRating: true })).toHaveLength(5);
+  });
+});
+
 describe("投票提問（boardPoll）", () => {
   const ALL = { mobilePromptChoices: true, mobilePromptKeyboard: true, mobileAnyKeyContinue: true };
   const ROWS = 47;

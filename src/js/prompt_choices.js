@@ -33,6 +33,11 @@
 //   yesNo      vtuikit.c#vans／getdata 的是非題，提示結尾是 [y/N]、[Y/n]、(y/N)、(Y/N)？[N] 這幾種
 //              寫法（mbbsd 全部的 y/n 提示都是這個格式；例 xyz.c 離站「您確定要離開【 … 】嗎(Y/N)？[N]」）。
 //
+//   rating     mbbsd/bbs.c#vote_post_prompt（新留言系統，開放評分的看板按 %；pref mobileRating）：底列
+//              「您覺得這篇文章 1.值得推薦(推) 2.不喜歡(噓) 0.取消評分 V.評分明細 [1]? 」整句比對，禁噓的看板
+//              沒有 2、從評分明細裡再評分沒有 V。它不是輸入欄，是 vkey 收一個鍵 ⇒ 送單一個字、不補 ⏎。
+//              ⏎ 與空白在這裡都是「推」⇒ 不標預設，免得以為是「下一步」；「不評了」送 ^C。
+//
 // 面板放哪：anchor 'bottom'（提問在下半部）⇒ 終端機整個往上排、讓出面板高度（同按鍵面板），提問列
 // 才不會被蓋；'top'（提問在上半部，例：編輯器檔案處理在第 2 列）⇒ 不讓位，面板只蓋到下半部，
 // 否則往上排會把提問推進 App Bar 後面。
@@ -370,7 +375,20 @@ export function promptChoicesFromBuf(buf) {
 // 一律「認得的選擇題 > 打字欄 > 按任意鍵」：輸入欄開著時底列的字可能剛好像 pressanykey，游標在不在
 // 欄位裡才是確定的（resolveDismiss 也是輸入欄優先）。
 
-// prefs：{ mobilePromptChoices, mobilePromptKeyboard, mobileAnyKeyContinue }。
+const RATING_MENU_RE = /^您覺得這篇文章 1\.值得推薦\(推\) (2\.不喜歡\(噓\) )?0\.取消評分 (V\.評分明細 )?\[1\]\?$/;
+
+function ratingPanel(lastRowText) {
+  const m = RATING_MENU_RE.exec(norm(lastRowText));
+  if (!m) return null;
+  const items = [item('1', '推', { enter: false })];
+  if (m[1]) items.push(item('2', '噓', { enter: false }));
+  items.push(item('0', '', { labelKey: 'promptChoices_unrate', enter: false }));
+  if (m[2]) items.push(item('v', '', { labelKey: 'promptChoices_rateDetails', enter: false }));
+  items.push(item(KEY_ABORT, '', { key: '', labelKey: 'promptChoices_rateNone', enter: false }));
+  return { kind: 'rating', title: '', titleKey: 'promptChoices_rating', anchor: 'bottom', items: items };
+}
+
+// prefs：{ mobilePromptChoices, mobilePromptKeyboard, mobileAnyKeyContinue, mobileRating }。
 export function promptPanelFromBuf(buf, prefs) {
   const p = prefs || {};
   if (!buf || typeof buf.inputFieldText !== 'function') return null;
@@ -382,7 +400,10 @@ export function promptPanelFromBuf(buf, prefs) {
     }
     return p.mobilePromptKeyboard ? typeInputPanel(facts) : null;
   }
-  if (!p.mobileAnyKeyContinue || typeof buf.getRowText !== 'function') return null;
+  if (typeof buf.getRowText !== 'function') return null;
+  const rating = p.mobileRating ? ratingPanel(buf.getRowText(buf.rows - 1, 0, buf.cols)) : null;
+  if (rating) return rating;
+  if (!p.mobileAnyKeyContinue) return null;
   const d = resolveDismiss({
     cursorOnInputField: false,
     lastRowText: buf.getRowText(buf.rows - 1, 0, buf.cols)

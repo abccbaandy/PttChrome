@@ -223,6 +223,18 @@ PTT 問「選一個」時，底部導覽上方浮出可點選項（`MobileToolba
     （文章內文貼了同樣字樣＋vmsg 底列不會被誤認），突變守護在 `parse_failure_degrade.test.js`。
 - 兩者都照 P61 送前用本幀再認一次（sig 含 `action` 與送不送 ⏎）。
 
+### 評分（pref `mobileRating`，預設開；新留言系統）
+
+新留言系統的留言不帶推噓，推／噓要在文章裡按 %，手機沒有這個鍵。
+- **入口**：文章「更多」的「評分」（`mobile_toolbar.rate`）與長推文輸入框說明後面的「評分」，兩個都走 `sendRateKey`（本幀再驗一次，只送 %）。
+- **只在開放評分的看板**：文章底列分不出來（沒開放的看板也寫「(%)評分」，按了是留言），只有文章列表表頭那一欄叫「推」才是
+  （`new_comments.modernListNumber`）⇒ 看到列表時把板名記在 context 的 `ratedBoard`，同一塊板的文章才給。標題列的《板名》被
+  看板描述擠掉時先記 `''`，進了文章換成那篇的看板。沒看過列表（認不出）就不給。
+- **選單**：`bbs.c#vote_post_prompt` 是 vkey 收一個鍵，不是輸入欄 ⇒ `promptPanelFromBuf` 的 `kind: 'rating'` 送單一個字、不補 ⏎。
+  整句比對；禁噓的看板沒有「噓」、從評分明細再評分沒有「評分明細」。⏎ 與空白在這裡都是「推」⇒ 不標預設。「不評了」送 ^C。
+- 評完 PTT 停在「已推」這類訊息（P63「繼續」），再回文章列表，都是 PTT 自己的流程。
+- 守護：unit `mobile_toolbar`、`prompt_choices`；測試站 `rate_post.spec.js`（真的 mbbsd 從手機評分）。
+
 ## 浮動工具「⋯」（`render/merge_buttons.js#createFloatingTools`，桌機＋手機共用）
 
 圖文並排／AI 校正／開燈（文章頁）與 debug 錄製鈕（debug 模式下任何畫面）收在一顆圓鈕裡（攤開的一疊在 reflow 版面會蓋住文章字；

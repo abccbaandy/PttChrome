@@ -133,6 +133,7 @@ export const FEATURE_SETTING = {
   手機文章內找字: "mobileFindInArticle",
   手機文章資訊: "mobileArticleInfo",
   手機文章工具收進更多: "mobileFloatToolsInMore",
+  手機評分: "mobileRating",
   手機編輯器存檔: "mobileEditorSave",
   "Android App": "enableNotifications",
   "Android App 自動更新": null,

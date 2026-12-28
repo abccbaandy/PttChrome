@@ -66,6 +66,7 @@ import {
   BOARD_TOOL_KEYS,
   toolbarSlots,
   mobileToolbarContext,
+  sendRateKey,
 } from "../../js/mobile_toolbar";
 import {
   promptPanelFromBuf,
@@ -587,6 +588,14 @@ export const MobileToolbar = ({
     [pttchrome, sendKey],
   );
 
+  // 評分：送 %（mobile_toolbar.sendRateKey 用本幀再驗一次）。
+  const onRate = useCallback(() => {
+    setPanel(null);
+    if (typeof pttchrome.noteUserAction === "function")
+      pttchrome.noteUserAction();
+    sendRateKey(pttchrome);
+  }, [pttchrome]);
+
   // P104 讀信的上一封／下一封：同 onBoardTool，按下時用本幀再算一次，不是讀信就不送。
   const onMailNav = useCallback(
     (key) => {
@@ -1052,6 +1061,12 @@ export const MobileToolbar = ({
         Icon: ACTION_ICONS.longPush,
         onClick: () => runMoreTool("longPush"),
       },
+    // 新留言系統、開放評分的看板（context.rate）。
+    __rate: context.rate && {
+      label: i18n("mobileToolbar_rate"),
+      Icon: IconThumbUp,
+      onClick: onRate,
+    },
     // 好讀文章＋讀得到文末網址列才出現（savedArticles.canSave，開「更多」那一刻算）。
     __saveLocal: !!pttchrome.savedArticles?.canSave?.() && {
       label: i18n("saved_action"),
