@@ -35,6 +35,7 @@ function closedApp({ loggedIn = true, loggedOut = false, opened = true, messageI
     boardNoteSkip: inert(),
     helpMenu: inert(),
     longPush: inert(),
+    commentEdit: inert(),
     deepLinkController: inert(),
     messageInbox: messageInbox || inert(),
     cancelMbTimer() {},

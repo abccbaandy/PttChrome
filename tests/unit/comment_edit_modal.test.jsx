@@ -1,11 +1,16 @@
 // @unit-env browser
 // real-input: tests/e2e/test-site/my_comments.spec.js
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
-import { i18n } from "../../src/js/i18n";
+import { i18n, setupI18n } from "../../src/js/i18n";
+import { loadBig5Tables } from "./helpers/load_big5_tables";
 import { CommentEditModal } from "../../src/components/ContextMenu/CommentEditModal";
 
+beforeAll(() => {
+  loadBig5Tables();
+  setupI18n();
+});
 afterEach(cleanup);
 const mount = (state, props = {}) => {
   const p = { onSend: vi.fn(), onCancel: vi.fn(), onCopy: vi.fn(), ...props };

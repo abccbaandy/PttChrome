@@ -56,6 +56,7 @@ export const ACTION_ICONS = {
   boardFavToggle: IconHeart,
   markAllRead: IconChecks,
   replyComment: IconMessageReply,
+  editComment: IconPencil,
   copyComment: IconCopy,
   copyCommentAll: IconCopy,
   clearCommentFilter: IconFilterOff,
