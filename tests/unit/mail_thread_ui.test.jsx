@@ -9,9 +9,9 @@ beforeAll(() => setupI18n());
 
 const at = new Date(2026, 11, 27, 20, 5).getTime();
 const ITEMS = [
-  { key: "a", mine: false, at, dayOnly: false, title: "週末", text: "一起去<b>海邊</b>嗎\n幾點都可以" },
-  { key: "b", mine: true, at, dayOnly: false, title: "Re: 週末", text: "好啊" },
-  { key: "c", mine: false, at, dayOnly: true, title: "海邊", text: null },
+  { key: "a", mine: false, at, day: null, title: "週末", text: "一起去<b>海邊</b>嗎\n幾點都可以" },
+  { key: "b", mine: true, at, day: null, title: "Re: 週末", text: "好啊" },
+  { key: "c", mine: false, at, day: "12/27", title: "海邊", text: null },
 ];
 
 function mount(compose = true) {

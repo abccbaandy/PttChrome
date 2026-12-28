@@ -15,7 +15,6 @@ import { i18n } from './i18n';
 
 const SEEN_MAX = 500;
 const READ_MAX = 50;
-const DAY = 86400000;
 const KEY_LEFT = '\x1b[D';
 const FLAG = 'mailThreadInFlight';
 
@@ -23,12 +22,17 @@ const CLOSED = Object.freeze({ open: false, who: '', items: Object.freeze([]) })
 
 const bareTitle = (t) => t.replace(/^(?:(?:Re|Fw):\s*)+/i, '').trim();
 
+// PTT 寫的時間都是台灣時間；自己寄的是這台裝置的時間 ⇒ 換成同一種才排得對（人在國外時差好幾個小時）。
+const TAIWAN = 8 * 3600000;
+export const mailTime = (text) => Date.parse(text + ' GMT+0800');
+const taiwanDay = (year, m, d) => Date.UTC(year, m - 1, d) - TAIWAN;
+
 // 信箱那一列只有月／日 ⇒ 當成最近一次的那一天（明年的 1/2 不會早於今天）。
 export function rowDay(date, now) {
   const [m, d] = date.split('/').map(Number);
-  const year = new Date(now).getFullYear();
-  const at = new Date(year, m - 1, d).getTime();
-  return at > now + DAY ? new Date(year - 1, m - 1, d).getTime() : at;
+  const year = new Date(now + TAIWAN).getUTCFullYear();
+  const at = taiwanDay(year, m, d);
+  return at > now ? taiwanDay(year - 1, m, d) : at;
 }
 
 // 讀過的內文：去掉檔頭三列與分隔線、結尾的發信站。
@@ -42,18 +46,19 @@ export function mailBody(rows) {
 
 // 這一列就是讀過的那一封嗎：寄件人、標題（列上放不下會截斷）、哪一天都對得上。
 const isSameMail = (row, mail) => {
-  const at = new Date(mail.time);
+  const at = new Date(mailTime(mail.time) + TAIWAN);
   const [m, d] = row.date.split('/').map(Number);
   const shown = bareTitle(row.title).replace(/…$/, '');
   return (
     row.author.toLowerCase() === mail.to.toLowerCase() &&
-    at.getMonth() + 1 === m &&
-    at.getDate() === d &&
+    at.getUTCMonth() + 1 === m &&
+    at.getUTCDate() === d &&
     (bareTitle(mail.title) === shown || (shown !== bareTitle(row.title) && bareTitle(mail.title).startsWith(shown)))
   );
 };
 
-// 一串：[{ key, mine, at, dayOnly, title, text }]，舊的在前。text ＝ null：還沒打開過。
+// 一串：[{ key, mine, at, day, title, text }]，舊的在前。text ＝ null：還沒打開過；day：只知道哪一天（"12/28"），
+// 其餘是 null。
 export function buildThread(who, { seen, read, drafts, now }) {
   const id = who.toLowerCase();
   const mails = read.filter((r) => r.mail.to.toLowerCase() === id);
@@ -64,15 +69,15 @@ export function buildThread(who, { seen, read, drafts, now }) {
       const hit = mails.find((x) => !used.has(x) && isSameMail(r, x.mail));
       if (hit) used.add(hit);
       return hit
-        ? { key: r.key, mine: false, at: Date.parse(hit.mail.time), dayOnly: false, title: hit.mail.title, text: mailBody(hit.rows()) }
-        : { key: r.key, mine: false, at: rowDay(r.date, now), dayOnly: true, title: (r.kind === 'reply' ? 'Re: ' : '') + r.title, text: null };
+        ? { key: r.key, mine: false, at: mailTime(hit.mail.time), day: null, title: hit.mail.title, text: mailBody(hit.rows()) }
+        : { key: r.key, mine: false, at: rowDay(r.date, now), day: r.date, title: (r.kind === 'reply' ? 'Re: ' : '') + r.title, text: null };
     });
   for (const x of mails)
     if (!used.has(x))
-      theirs.push({ key: 'read ' + x.mail.time, mine: false, at: Date.parse(x.mail.time), dayOnly: false, title: x.mail.title, text: mailBody(x.rows()) });
+      theirs.push({ key: 'read ' + x.mail.time, mine: false, at: mailTime(x.mail.time), day: null, title: x.mail.title, text: mailBody(x.rows()) });
   const mine = drafts
     .filter((d) => d.postedAt && d.mail && d.mail.to.toLowerCase() === id)
-    .map((d) => ({ key: d.id, mine: true, at: d.postedAt, dayOnly: false, title: d.title || d.mail.title, text: d.body }));
+    .map((d) => ({ key: d.id, mine: true, at: d.postedAt, day: null, title: d.title || d.mail.title, text: d.body }));
   return [...theirs, ...mine].sort((a, b) => a.at - b.at);
 }
 

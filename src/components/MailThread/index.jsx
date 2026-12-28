@@ -11,10 +11,12 @@ export const MAIL_THREAD_Z_INDEX = 3110; // 高於登出確認（3100）、低�
 const MODAL_SOURCE = "mailThread";
 
 const two = (n) => String(n).padStart(2, "0");
-const whenOf = ({ at, dayOnly }) => {
+const whenOf = ({ at, day }) => {
   const d = new Date(at);
-  const day = `${d.getMonth() + 1}/${d.getDate()}`;
-  return dayOnly ? day : `${day} ${two(d.getHours())}:${two(d.getMinutes())}`;
+  return (
+    day ||
+    `${d.getMonth() + 1}/${d.getDate()} ${two(d.getHours())}:${two(d.getMinutes())}`
+  );
 };
 
 const Mail = ({ item, onOpen }) => (

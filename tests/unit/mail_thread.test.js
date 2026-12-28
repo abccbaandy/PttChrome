@@ -1,9 +1,10 @@
 // 跟同一個人的信排成一串（js/mail_thread.js）。鎖：對方的信跟讀過的內文對得上、自己寄的從草稿來、照時間排；
 // 列出來不送鍵；沒打開過的在畫面上直接打開、編號對不上就停；不在畫面上走搜尋作者；斷線、關掉開關就清掉。
-import { MailThread, buildThread, mailBody, rowDay } from "../../src/js/mail_thread";
+import { MailThread, buildThread, mailBody, mailTime, rowDay } from "../../src/js/mail_thread";
 import { PAGE_STATE } from "../../src/js/screen_model";
 
-const NOW = new Date(2026, 11, 28, 15, 0).getTime();
+const taiwan = (iso) => Date.parse(iso + "+08:00");
+const NOW = taiwan("2026-12-28T15:00:00");
 const prefs = vi.hoisted(() => ({ enableMailThread: true }));
 vi.mock("../../src/js/pref_storage", async (orig) => ({ ...(await orig()), readEffectivePrefs: () => prefs }));
 const drafts = vi.hoisted(() => ({ list: [] }));
@@ -59,7 +60,7 @@ test("一串：只有這個人的；讀過的有內文、沒讀過的只有標�
   h.buf.settle();
   read(h);
   drafts.list = [
-    { id: "d1", title: "Re: 週末", body: "好啊，幾點", postedAt: new Date(2026, 11, 27, 21).getTime(), mail: { to: "Alice" } },
+    { id: "d1", title: "Re: 週末", body: "好啊，幾點", postedAt: taiwan("2026-12-27T21:00:00"), mail: { to: "Alice" } },
     { id: "d2", title: "還沒寄", body: "x", postedAt: 0, mail: { to: "alice" } },
     { id: "d3", title: "給別人", body: "x", postedAt: NOW, mail: { to: "bob" } },
     { id: "d4", title: "文章", body: "x", postedAt: NOW },
@@ -89,8 +90,10 @@ test("列上放不下的標題（結尾 …）跟讀過的對得上", () => {
 });
 
 test("rowDay：比今天晚的日期是去年的；mailBody：沒有發信站也收得乾淨", () => {
-  expect(new Date(rowDay("12/28", NOW)).getFullYear()).toBe(2026);
-  expect(new Date(rowDay("12/31", NOW)).getFullYear()).toBe(2025);
+  expect(rowDay("12/28", NOW)).toBe(taiwan("2026-12-28T00:00:00"));
+  expect(rowDay("12/31", NOW)).toBe(taiwan("2025-12-31T00:00:00"));
+  expect(rowDay(" 1/01", taiwan("2027-01-01T01:00:00"))).toBe(taiwan("2027-01-01T00:00:00"));
+  expect(mailTime("Sun Dec 27 20:10:00 2026")).toBe(taiwan("2026-12-27T20:10:00"));
   expect(mailBody(["a", "b", "c", "─".repeat(39), "", "只有一行  ", ""])).toBe("只有一行");
 });
 
