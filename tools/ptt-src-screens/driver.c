@@ -158,7 +158,7 @@
 #error "LIVE_FMT 3 needs UTF8_TO_MB"
 #endif
 #endif
-#if LIVE_FMT == 3 || LIVE_FMT == 2
+#if LIVE_FMT == 2 || LIVE_FMT == 3
 #include "bof_storage.h"
 #define FormatCommentString bof_format_comment_line
 #elif LIVE_FMT == 1

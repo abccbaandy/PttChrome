@@ -823,8 +823,8 @@ describe("upstream pttbbs 產的 pmore 設定頁（o 完整設定、\\ 快速設
   test("完整設定頁多出「留言色彩主題」列（upstream f30655b，同樣三段＋*）不會被當成色彩顯示方式", () => {
     for (const name of ["pref", "pref-cycled"]) {
       const theme = rows(name).find((t) => t.includes("留言色彩主題"));
-      // 第三個主題 87c3a1f3 從「典雅邊框」改名「對齊顯示」；01dc2b11 起順序改成單純易讀（預設）先
-      expect(theme, name).toMatch(/\*單純易讀 \| 對齊顯示 \| 經典醒目/);
+      // 第三個主題 87c3a1f3 從「典雅邊框」改名「對齊顯示」；3b106c6 起對齊顯示是預設、排第一
+      expect(theme, name).toMatch(/\*對齊顯示 \| 經典醒目 \| 經典批/);
     }
     // 循環的是色彩顯示方式：主題列的 * 停在第 0 段，讀到的仍是第 1 段（原始ANSI控制碼）
     expect(parseRawModeFromPrefRow(rows("pref-cycled"))).toBe(MFDISP_RAW_NOANSI);
