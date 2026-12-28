@@ -270,6 +270,8 @@ term.ptt.cc 原版把畫面切成六個區域；本 client 除了中間的 `ente
    （`psb.c#psb_mail_trash`），以及站務用的系統檔案（`psb_admin_edit`）、站規檢舉（`psb_site_reports`）、搜尋驗證資料庫（`verify.c`）。
    從文章列表／看板列表開的（看板設定、編輯歷史、資源回收筒、評分明細、留言管理、檢舉、文章類別範本）黏在 2，
    那一格本來就擋掉空列與第 1～2 列；網友名單走 `vs_header`，判成 2。
+   文章裡按 `E` 的「我的留言」（新留言系統）從 3 進來、項目從第 2 列開始 ⇒ `setPageState` 認出來定成 1
+   （`screen_captions.isCommentListScreen`），點留言＝⏎ 開始改。守護 `tests/unit/comment_list_mouse.test.js`、測試站 `my_comments.spec.js`。
    判定 `term_buf._isNonItemRow`：有字的列形狀認不出 ⇒ 照原生可點。守護 `tests/unit/psb_non_item_row_mouse.test.js`、 `tests/unit/non_item_row_mouse.test.js`、`essence_marked_items_mouse.test.js`。
 
 3. **左側退出帶優先於底列 End**（與改版前的 row 23 特例相反，刻意的）：

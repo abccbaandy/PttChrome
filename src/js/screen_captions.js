@@ -51,6 +51,14 @@ export function footerCaption(lastRowText) {
   return KNOWN_CAPTIONS.has(m[1]) ? m[1] : null;
 }
 
+// 新留言系統（CONFIG_NEST）的留言清單（psb.c#pvcm_main）：文章裡按 E 的「我的留言」、板主的「留言管理」。
+// 看欄位標題列（pvcm_header）＋底列 caption 兩件；底列被提問、訊息蓋住 ⇒ 不是。
+const COMMENT_LIST_HEADER_RE = /^\s*樓 層 \| 作  者\s+\| 內  容\s*$/;
+const COMMENT_LIST_CAPTION_RE = /^\s*(?:我的留言|留言管理)\s/;
+export function isCommentListScreen(headerRowText, lastRowText) {
+  return COMMENT_LIST_CAPTION_RE.test(lastRowText || '') && COMMENT_LIST_HEADER_RE.test(headerRowText || '');
+}
+
 // 編輯器（vedit）底列最右側的狀態框：`%s│%c%c%c%c%3d:%3d`（插入/取代、aipr 四旗標、
 // 行:欄）。舊版 edit.c:471-479、新版 edit.c#edit_msg（CONFIRMED 讀碼 @ piaip.newui
 // 7e35b24e）格式相同，caption 是 EDITOR_CAPTIONS 之一，只有中段改成動態按鈕 ⇒ 兩者就是
