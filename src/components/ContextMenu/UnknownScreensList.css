@@ -10,6 +10,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 6px 0;
+  font-size: var(--mantine-font-size-sm);
   border-bottom: 1px solid var(--mantine-color-default-border);
 }
 

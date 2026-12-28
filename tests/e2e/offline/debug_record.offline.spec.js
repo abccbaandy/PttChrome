@@ -293,8 +293,6 @@ test.describe('Debug 錄製模式（offline）', () => {
     const list = page.locator('[data-unknown-screens]');
     await expect(list.locator('li')).toHaveCount(1);
     await expect(list.locator('li')).toContainText('Test');
-    await list.scrollIntoViewIfNeeded(); // TMP-SHOT
-    console.log('SHOT us.jpg ' + (await page.screenshot({ type: 'jpeg', quality: 60 })).toString('base64')); // TMP-SHOT
     const [download] = await Promise.all([page.waitForEvent('download'), list.locator('li button').click()]);
     expect(download.suggestedFilename()).toMatch(/^ptt-unknown-.*\.json$/);
     const json = await readDownload(download);
