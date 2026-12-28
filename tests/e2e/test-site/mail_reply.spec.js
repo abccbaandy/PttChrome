@@ -100,6 +100,29 @@ test('文章裡在帳號上按右鍵「寄信給」：寄完離開信箱、回�
   await openLastMail(page);
   await expect(page.locator('#mainContainer')).toContainText('關於你的留言');
   await expect(page.locator('#mainContainer')).toContainText('想請教一下');
+
+  // 跟這個人的信排成一串（docs/mail-thread.md）：寄給自己 ⇒ 兩邊都有這一封，收到的那邊讀過，有內文。
+  await waitScreenIdle(page);
+  await page.locator('#mainContainer').click({ button: 'right', position: { x: 300, y: 200 } });
+  await page.locator('.DropdownMenu').getByRole('menuitem').filter({ hasText: "跟 'e2ealice' 的信" }).click();
+  const thread = page.locator('.mailThread');
+  await expect(thread.locator('[data-mail-thread="mine"] .mailThreadText').last()).toHaveText('想請教一下\n\n謝謝');
+  await expect(thread.locator('[data-mail-thread="theirs"] .mailThreadText').last()).toHaveText('想請教一下\n\n謝謝');
+  await shot(page, 'mail-thread');
+  await page.setViewportSize({ width: 412, height: 839 });
+  await shot(page, 'mail-thread-mobile');
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await thread.locator('[data-key="__mailThreadFind"]').click();
+  // PTT 的搜尋作者：回到信箱，每一封都是這個人寄的。
+  await expect.poll(() => page.evaluate(() => window.__app.buf.isMailListScreen()), { timeout: 15000 }).toBe(true);
+  await waitScreenIdle(page);
+  await shot(page, 'mail-thread-find');
+  const authors = await page.evaluate(() => {
+    const b = window.__app.buf;
+    return Array.from({ length: b.rows - 1 }, (_, r) => b.getRowText(r, 0, b.cols)).map((t) => /^[>●]?\s*\d+\s.*?\d+\/\d{2}\s+(\S+)/.exec(t)).filter(Boolean).map((m) => m[1]);
+  });
+  expect(authors.length).toBeGreaterThan(0);
+  expect(new Set(authors)).toEqual(new Set(['e2ealice']));
 });
 
 test('手機讀信按「回信」：收信人、主旨、引言先帶好，寫完寄出去，信箱真的收到', async ({ page }) => {

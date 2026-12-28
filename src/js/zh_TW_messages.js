@@ -1210,6 +1210,39 @@
   "editorInput_busy": {
     "message": "目前正在處理另一個操作，沒有送出（內容還留著），請稍候再按「插入」。"
   },
+  "options_enableMailThread": {
+    "message": "同一個人的信排成一串"
+  },
+  "tooltip_enableMailThread": {
+    "message": "信箱和讀信時的右鍵選單、手機「更多」多一個「跟〇〇的信」：對方寄來的（這次連線看過的）和你從寫文章頁寄出去的，照時間排在一起。看過的信只放在記憶體，斷線就清掉。"
+  },
+  "cmenu_mailThread": {
+    "message": "跟 '#who#' 的信"
+  },
+  "mobileMoreShort_mailThread": {
+    "message": "往來信件"
+  },
+  "mailThread_title": {
+    "message": "跟 #who# 的信"
+  },
+  "mailThread_note": {
+    "message": "只有這次連線在信箱看過的，和你從「寫文章」頁寄出去的。"
+  },
+  "mailThread_unopened": {
+    "message": "還沒打開過，點這裡打開"
+  },
+  "mailThread_find": {
+    "message": "在信箱找"
+  },
+  "mailThread_opening": {
+    "message": "正在打開信箱…"
+  },
+  "mailThread_moved": {
+    "message": "這封信的位置變了，請在信箱裡找"
+  },
+  "mailThread_findFailed": {
+    "message": "沒有找成功，請在信箱裡找"
+  },
   "options_enableComposePage": {
     "message": "寫文章頁（在自己的頁面先寫好，再發到看板、回信或寄信）"
   },

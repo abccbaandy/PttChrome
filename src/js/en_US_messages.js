@@ -1211,6 +1211,39 @@ export const en_US = {
   "editorInput_busy": {
     "message": "Another operation is in progress, nothing was sent (your text is kept). Try Insert again in a moment."
   },
+  "options_enableMailThread": {
+    "message": "Keep mail with one person together"
+  },
+  "tooltip_enableMailThread": {
+    "message": "Adds \"Mail with …\" to the right-click menu in the mailbox and while reading a mail, and to the mobile More sheet: what they sent you (seen during this connection) and what you sent from the \"Write a post\" page, in order of time. Mail you have seen is kept in memory only and cleared when the connection ends."
+  },
+  "cmenu_mailThread": {
+    "message": "Mail with '#who#'"
+  },
+  "mobileMoreShort_mailThread": {
+    "message": "Mail thread"
+  },
+  "mailThread_title": {
+    "message": "Mail with #who#"
+  },
+  "mailThread_note": {
+    "message": "Only mail seen in the mailbox during this connection, and mail you sent from the \"Write a post\" page."
+  },
+  "mailThread_unopened": {
+    "message": "Not opened yet. Tap to open"
+  },
+  "mailThread_find": {
+    "message": "Find in mailbox"
+  },
+  "mailThread_opening": {
+    "message": "Opening the mailbox…"
+  },
+  "mailThread_moved": {
+    "message": "That mail has moved. Look for it in the mailbox"
+  },
+  "mailThread_findFailed": {
+    "message": "The search did not work. Look in the mailbox"
+  },
   "options_enableComposePage": {
     "message": "\"Write a post\" page (write first, then post it to a board or mail it)"
   },

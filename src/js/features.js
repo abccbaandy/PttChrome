@@ -36,6 +36,7 @@ import { FollowOnly } from './follow_only';
 import { ListFastScroll } from './list_fast_scroll';
 import { EditorInput } from './editor_input';
 import { ComposePage } from './compose_page';
+import { MailThread } from './mail_thread';
 import { NextArticle } from './next_article';
 import { MessageInbox } from './message_inbox';
 import { NewComments } from './new_comments';
@@ -127,6 +128,8 @@ export const PERIPHERAL_FEATURES = Object.freeze([
     settle: false,
     onClose: (page) => page.onDisconnect(),
   },
+  // 跟同一個人往來的信排成一串。看過的信只放記憶體，斷線就清掉（下次登入可能是別的帳號）。
+  { name: 'mailThread', pref: 'enableMailThread', create: (app) => construct(MailThread, app), onClose: (t) => t.clear() },
   // 讀完接著讀下一篇（好讀文末的下一篇標題卡）。
   { name: 'nextArticle', pref: 'enableNextArticleCard', create: (app) => construct(NextArticle, app) },
 ]);

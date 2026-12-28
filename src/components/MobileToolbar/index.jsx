@@ -1132,6 +1132,15 @@ export const MobileToolbar = ({
         Icon: ACTION_ICONS.compose,
         onClick: () => runMoreTool("compose"),
       },
+    __mailThread: !context.readOnly &&
+      moreTools.mailThread && {
+        label: i18n("cmenu_mailThread").replace(
+          "#who#",
+          () => moreTools.mailThread,
+        ),
+        Icon: ACTION_ICONS.mailThread,
+        onClick: () => runMoreTool("mailThread"),
+      },
     __commandPalette: moreTools.commandPalette && {
       label: i18n("cmenu_commandPalette"),
       Icon: ACTION_ICONS.commandPalette,

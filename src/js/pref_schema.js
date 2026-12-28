@@ -456,6 +456,12 @@ export const PREF_SEARCH_ITEMS = [
       titleKey: "options_enableComposePage",
       tooltipKey: "tooltip_enableComposePage",
     },
+    {
+      key: "enableMailThread",
+      type: "check",
+      titleKey: "options_enableMailThread",
+      tooltipKey: "tooltip_enableMailThread",
+    },
     { key: "enableLongPush", type: "check", titleKey: "options_enableLongPush" },
     {
       key: "pushKeyOpensLongPush",

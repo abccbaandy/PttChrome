@@ -65,6 +65,13 @@ export function buildContextMenuEntries(p) {
       `${i18n("cmenu_mailAuthor")} '${p.authorBlacklistId}'`,
       (e) => p.onMenuSelect("mailAuthor", e),
     );
+  // 跟這個人往來的信（js/mail_thread.js）：信箱的那一列、正在讀的那封信。
+  if (p.normalEnabled && p.mailThreadTarget)
+    item(
+      "mailThread",
+      i18n("cmenu_mailThread").replace("#who#", () => p.mailThreadTarget),
+      (e) => p.onMenuSelect("mailThread", e),
+    );
   if (p.normalEnabled && p.titleBlacklistText)
     item(
       "addTitleBlacklist",
