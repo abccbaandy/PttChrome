@@ -4,6 +4,7 @@ import {
   commentEditTarget,
   commentListRows,
   editRows,
+  isGoneText,
   readArea,
   sameContent,
   stepToFloor,
@@ -114,6 +115,7 @@ describe("哪一種畫面", () => {
     ["area", screen({ 19: "請編輯留言內容 (Enter換行, ^Y刪行, ^X送出, ^C取消)" }, " 修改留言 1/15 ")],
     ["areaConfirm", screen({ 19: "請編輯留言內容 (Enter換行, ^Y刪行, ^X送出, ^C取消)" }, "確定要送出嗎? (Y/S)送出 [N/E]繼續編輯 (Q/A)放棄: ")],
     ["giveUp", screen({ 19: "請編輯留言內容 (Enter換行, ^Y刪行, ^X送出, ^C取消)" }, "確定要放棄嗎？[y/N]: ")],
+    ["deleteConfirm", screen({ 1: LIST_HEAD }, "確定要刪除此留言嗎？[y/N] ")],
     ["notice", screen({ 1: LIST_HEAD }, " ◆ 留言已修改。            [按任意鍵繼續]")],
     // 自己寫新留言的文字區不是修改：不可以拿來讀、拿來清。
     ["other", screen({ 19: "請輸入留言 (Enter換行, ^Y刪行, ^X送出, ^C取消)" }, " 編輯留言 1/15 ")],
@@ -125,6 +127,11 @@ describe("在清單上走到那一則", () => {
     screen({ 1: LIST_HEAD, 2: ">      8 e2ealice     >>7 我也這樣覺得", 3: "      18 e2ealice     網址", 4: "      29 e2ealice     路過" }, LIST_FOOT),
     24,
   );
+  it("內容（給刪除前確認用）；刪掉的認得出來", () => {
+    expect(list.map((r) => r.text)).toEqual([">>7 我也這樣覺得", "網址", "路過"]);
+    const gone = commentListRows(screen({ 2: ">      8 e2ealice     <已刪除>" }, LIST_FOOT), 24)[0];
+    expect([gone.text, "<已移除>", "<已讀>", "我說 <已刪除>"].map(isGoneText)).toEqual([true, true, false, false]);
+  });
   it("樓號、帳號、游標", () => {
     expect(list.map((r) => [r.row, r.floor, r.current])).toEqual([[2, 8, true], [3, 18, false], [4, 29, false]]);
   });

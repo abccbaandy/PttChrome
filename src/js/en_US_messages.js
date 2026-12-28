@@ -48,10 +48,10 @@ export const en_US = {
     "message": "Edit this comment"
   },
   "options_enableCommentEdit": {
-    "message": "\"Edit this comment\" in the comment menu"
+    "message": "\"Edit / Delete this comment\" in the comment menu"
   },
   "tooltip_enableCommentEdit": {
-    "message": "With the new comment system you can edit your own comments. Right-click (long-press on a phone) your comment and pick \"Edit this comment\": the original text is filled in, change it and send. This presses 6 to 8 keys for you; turn it off to use PTT's own way (press E in the article)."
+    "message": "With the new comment system you can edit or delete your own comments. Right-click (long-press on a phone) your comment: \"Edit\" fills in the original text for you to change and send, \"Delete\" asks once first. This presses 6 to 8 keys for you; turn it off to use PTT's own way (press E in the article)."
   },
   "commentEdit_title": {
     "message": "Edit comment ##n#"
@@ -63,7 +63,7 @@ export const en_US = {
     "message": "Comment"
   },
   "commentEdit_opening": {
-    "message": "Reading the original text…"
+    "message": "Finding this comment on PTT…"
   },
   "commentEdit_send": {
     "message": "Send"
@@ -72,25 +72,40 @@ export const en_US = {
     "message": "Copy text"
   },
   "commentEdit_busy": {
-    "message": "Editing a comment, please wait…"
+    "message": "Working on your comment, please wait…"
   },
   "commentEdit_tooLong": {
     "message": "Too long: a PTT comment holds at most #n# lines of 60 columns."
   },
   "commentEdit_errNoEdit": {
-    "message": "PTT did not offer editing: this board may not allow it, or you cannot comment here now."
+    "message": "PTT did not respond: this board may not allow editing or deleting comments, or you cannot comment here now."
   },
   "commentEdit_errNotFound": {
     "message": "This comment is not in PTT's list of your comments; it may have been deleted. Reopen the article and try again."
   },
   "commentEdit_errScreen": {
-    "message": "PTT showed an unexpected screen, so this stopped. The comment was not changed."
+    "message": "PTT showed an unexpected screen, so this stopped. The comment was not touched."
   },
   "commentEdit_errTyped": {
     "message": "What PTT received differs from your text, so it was not sent."
   },
   "commentEdit_errUnsure": {
-    "message": "PTT did not answer, so it is not certain the comment was changed. Check the comment before sending again."
+    "message": "PTT did not answer, so it is not certain this went through. Check the comment before trying again."
+  },
+  "cmenu_deleteComment": {
+    "message": "Delete this comment"
+  },
+  "commentDelete_title": {
+    "message": "Delete comment ##n#"
+  },
+  "commentDelete_titleError": {
+    "message": "Comment ##n# was not deleted"
+  },
+  "commentDelete_ask": {
+    "message": "Delete this comment? This cannot be undone."
+  },
+  "commentDelete_yes": {
+    "message": "Delete"
   },
   "cmenu_replyComment": {
     "message": "Reply to"

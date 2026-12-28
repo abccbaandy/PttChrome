@@ -144,11 +144,15 @@ export function buildContextMenuEntries(p) {
       `${i18n("cmenu_replyComment")} '${p.replyCommentTarget}'`,
       (e) => p.onMenuSelect("replyComment", e),
     );
-  // 修改自己的留言（新留言系統才有；js/comment_edit.js#commentEditTarget）。
-  if (p.editCommentFloor)
+  // 修改、刪除自己的留言（新留言系統才有；js/comment_edit.js#commentEditTarget）。
+  if (p.editCommentFloor) {
     item("editComment", i18n("cmenu_editComment"), (e) =>
       p.onMenuSelect("editComment", e),
     );
+    item("deleteComment", i18n("cmenu_deleteComment"), (e) =>
+      p.onMenuSelect("deleteComment", e),
+    );
+  }
   // 手機推文卡片：長按就能複製整則推文（推文第一個字貼著螢幕左緣，選取把手拉不過去）。
   // 出現與否＝預覽算不算得出來（context_menu_items 的 copyComment／copyCommentAll），
   // 與連結／選取旗標無關：長按推文裡的網址也照樣給。

@@ -16,6 +16,7 @@ function makePtt(opts = {}) {
   const mine = [
     [8, "回覆"],
     [29, "路過"],
+    [31, "<已刪除>"],
   ];
   ptt.rows = () => {
     switch (ptt.screen) {
@@ -36,6 +37,8 @@ function makePtt(opts = {}) {
         return at({ 19: AREA }, "確定要送出嗎? (Y/S)送出 [N/E]繼續編輯 (Q/A)放棄: ");
       case "giveUp":
         return at({ 19: AREA }, "確定要放棄嗎？[y/N]: ");
+      case "del":
+        return at({ 1: HEAD }, "確定要刪除此留言嗎？[y/N] ");
       case "notice":
         return at({}, ` ◆ ${ptt.notice}            [按任意鍵繼續]`);
       default:
@@ -49,7 +52,11 @@ function makePtt(opts = {}) {
     else if (s === "own") ptt.screen = keys === "2\r" ? "list" : "articles";
     else if (s === "list" && keys === "\x1b[D") ptt.screen = "articles";
     else if (s === "list" && keys.startsWith("\x1b[B")) ptt.cur += keys.length / 3;
-    else if (s === "list" && keys === "\r") {
+    else if (s === "list" && keys === "d") ptt.screen = "del";
+    else if (s === "del") {
+      ptt.screen = keys === "y\r" ? "notice" : "list";
+      if (keys === "y\r") ptt.deleted = mine[ptt.cur][0];
+    } else if (s === "list" && keys === "\r") {
       ptt.text = mine[ptt.cur][1];
       ptt.screen = "line";
     } else if (s === "line" && keys === "\t") ptt.screen = "area";
@@ -119,7 +126,7 @@ const send = (t, text) => {
   t.s.send(text);
 };
 
-describe("修改自己的留言", () => {
+describe("修改、刪除自己的留言", () => {
   let t;
   beforeEach(() => {
     t = setup();
@@ -212,6 +219,47 @@ describe("修改自己的留言", () => {
     t.s.onDisconnect();
     expect(t.s.active).toBe(false);
     expect(t.s.state).toMatchObject({ phase: "error", text: "路過" });
+  });
+
+  it("刪除：先給使用者看是哪一則，按了才送 d", () => {
+    t = setup({ notice: "留言已刪除。" });
+    t.s.open({ floor: 29, userid: "e2ealice", deleting: true });
+    expect(t.s.state).toMatchObject({ phase: "confirm", deleting: true, text: "路過" });
+    expect(t.ptt.sent).toEqual(["E", "\x1b[B"]);
+    t.s.remove();
+    expect(t.ptt.sent.slice(2)).toEqual(["d", "y\r", " ", "\x1b[D", "\r"]);
+    expect(t.ptt.deleted).toBe(29);
+    expect(t.s.state).toBeNull();
+    expect(t.view.flashListHint).toHaveBeenCalledWith("留言已刪除。", 5000);
+  });
+
+  it("刪除：取消、已經刪掉的、畫面換到別則，都不送 d", () => {
+    t.s.open({ floor: 29, userid: "e2ealice", deleting: true });
+    t.s.cancel();
+    expect(t.ptt.screen).toBe("article");
+    expect(t.s.state).toBeNull();
+    const gone = setup();
+    gone.s.open({ floor: 31, userid: "e2ealice", deleting: true });
+    expect(gone.s.state.phase).toBe("error");
+    const moved = setup();
+    moved.s.open({ floor: 29, userid: "e2ealice", deleting: true });
+    moved.ptt.cur = 0;
+    moved.s.remove();
+    expect(moved.s.state).toMatchObject({ phase: "error", deleting: true });
+    for (const x of [t, gone, moved]) {
+      expect(x.ptt.sent).not.toContain("d");
+      expect(x.ptt.deleted).toBeUndefined();
+    }
+  });
+
+  it("刪除：修改的框開著時按不到刪除，反過來也是", () => {
+    t.s.open({ floor: 29, userid: "e2ealice" });
+    t.s.remove();
+    expect(t.s.state.phase).toBe("editing");
+    const d = setup();
+    d.s.open({ floor: 29, userid: "e2ealice", deleting: true });
+    d.s.send("abc");
+    expect(d.s.state.phase).toBe("confirm");
   });
 
   it("不在文章裡、已經在改：不開", () => {

@@ -1,5 +1,5 @@
-// 修改自己的留言（新留言系統）——畫面判讀，無 DOM／無網路。流程在 comment_edit_session.js，
-// 規則與畫面序列見 docs/comment-edit.md。upstream：psb.c#pvcm_main／pvcm_cmd_edit、vtuikit.c#vta_draw。
+// 修改、刪除自己的留言（新留言系統）——畫面判讀，無 DOM／無網路。流程在 comment_edit_session.js，
+// 規則與畫面序列見 docs/comment-edit.md。upstream：psb.c#pvcm_main／pvcm_cmd_edit／pvcm_cmd_delete、vtuikit.c#vta_draw。
 
 import { isCommentListScreen } from './screen_captions';
 import { isPagerStatusOfBoardPost, isRatingFooter } from './long_push_gate';
@@ -12,9 +12,10 @@ const OWN_CHOICE_RE = /^編輯: \[1\] 文章內文 \[2\] 我的(?:留言|推文)
 const LINE_PROMPT_RE = /^請編輯(?:留言|推文)內容 \(Tab\/Ctrl-I 改為多行\)\s*$/;
 const AREA_PROMPT_RE = /^請編輯(?:留言|推文)內容 \(Enter換行, \^Y刪行, \^X送出, \^C取消\)\s*$/;
 const AREA_CONFIRM_RE = /^確定要送出嗎\? \(Y\/S\)送出/;
+const DELETE_CONFIRM_RE = /^確定要刪除此(?:留言|推文)嗎？\[y\/N\]/;
 const GIVE_UP_RE = /^確定要放棄嗎？\[y\/N\]:/;
 // psb.c#pvcm_renderer："%c %6d %-12.12s %s"
-const LIST_ROW_RE = /^([> ]) +(\d+) ([A-Za-z][0-9A-Za-z]{1,11}) /;
+const LIST_ROW_RE = /^([> ]) +(\d+) ([A-Za-z][0-9A-Za-z]{1,11}) +(.*)$/;
 const LIST_TOP = 2;
 
 // 這一幀是哪一種畫面。message 只有 'notice'（◆ 橫幅、內容檢查）有；row 只有 'area' 有（提示那一列）。
@@ -26,6 +27,7 @@ export function classifyEditScreen(rowTexts, rows) {
   if (message != null) return { kind: 'notice', message: message };
   if (OWN_CHOICE_RE.test(last)) return { kind: 'ownChoice' };
   if (AREA_CONFIRM_RE.test(last)) return { kind: 'areaConfirm' };
+  if (DELETE_CONFIRM_RE.test(last)) return { kind: 'deleteConfirm' };
   if (GIVE_UP_RE.test(last)) return { kind: 'giveUp' };
   if (LINE_PROMPT_RE.test(String(rowTexts[rows - 2] || ''))) return { kind: 'line' };
   for (let y = 0; y < rows - 1; ++y)
@@ -35,12 +37,13 @@ export function classifyEditScreen(rowTexts, rows) {
   return { kind: 'other' };
 }
 
-// 「我的留言」清單這一頁：[{ row, floor, userid, current }]。
+// 「我的留言」清單這一頁：[{ row, floor, userid, current, text }]。text 是 PTT 併成一行的內容，太長會被切掉；
+// 刪掉、移除的是「<已刪除>」「<已移除>」。
 export function commentListRows(rowTexts, rows) {
   const out = [];
   for (let y = LIST_TOP; y < rows - 1; ++y) {
     const m = LIST_ROW_RE.exec(String(rowTexts[y] || ''));
-    if (m) out.push({ row: y, floor: Number(m[2]), userid: m[3].toLowerCase(), current: m[1] === '>' });
+    if (m) out.push({ row: y, floor: Number(m[2]), userid: m[3].toLowerCase(), current: m[1] === '>', text: m[4].trim() });
   }
   return out;
 }
@@ -58,6 +61,8 @@ export function stepToFloor(list, floor, userid) {
   }
   return list[list.length - 1].floor < floor ? { keys: '\x1b[6~' } : null;
 }
+
+export const isGoneText = (text) => /^<已(?:刪除|移除)>$/.test(text);
 
 const TEXT_COL = 2;
 const W = MODERN_COMMENT_LINE_LEN;
