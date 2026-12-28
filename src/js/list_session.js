@@ -45,6 +45,7 @@ import {
   isBrowserClipboardEvent
 } from './term_keyboard';
 import { decideUserBytes, PASS, SWALLOW } from './list_user_bytes';
+import { TypeAhead, TYPE_AHEAD_DROPPED_HINT } from './list_type_ahead';
 // 列表游標的**身分**錨定（作者＋主題）。檔名帶 long_push 是因為長推文先需要它，
 // 內容是通用的純邏輯：「crs_ln 是純行號、同編號 ≠ 同一篇」對每一條跳號腿都成立。
 import { listRowIdentity, checkCursorAnchor, anchorMatchCount, neighborsAgree, subjectMatches } from './long_push_anchor';
@@ -900,6 +901,7 @@ export function ListSession(core, view, termBuf, queue) {
 
   this.state = 'idle';
   this._renderMode = 'native';
+  this._typeAhead = new TypeAhead();
   this._boardName = null;
   this._selectedNum = null; // numbered selection (article number)
   // Article number WE opened (set in _beginOpen). Unlike _selectedNum this is
@@ -1491,7 +1493,9 @@ ListSession.prototype = {
       // the frozen snapshot: swallow user keys — letting them through would
       // race the serialized bytes (typeahead, protocol §2). A missed command
       // can hold this for up to its timeout (~3s), so never swallow silently.
+      // 例外：只是在等游標對好、下一步就要送使用者按的鍵 ⇒ 記著一起送（list_type_ahead.js）。
       e.preventDefault();
+      if (this._typeAhead.add(e)) return;
       if (this._view.flashListHint)
         this._view.flashListHint('好讀列表：指令處理中，請稍候…');
       return;
@@ -1672,7 +1676,11 @@ ListSession.prototype = {
     const r = transitionListSession(this.state, { type: 'key', keyClass: 'passthrough' });
     this.state = r.next; // functionMode: absorbs settles / swallows keys meanwhile
     const self = this;
-    const finish = function() {
+    // 單一個使用者按的鍵才收後面接著按的（list_type_ahead.js）；貼上、IME、多步序列不收。
+    const collects = !Array.isArray(bytes) && !(opts && opts.kind);
+    const finish = function(synced) {
+      const typed = self._typeAhead.take();
+      if (typed && synced) steps[0] = { ...steps[0], keys: steps[0].keys + typed };
       self._enterFunctionMode(); // native excursion: flush + drop cache (inv. 15)
       // The key goes through the QUEUE, not raw conn.send: the sync leg's own
       // settle can be a clean-list (busy board full repaint) and the reducer
@@ -1683,26 +1691,35 @@ ListSession.prototype = {
       // the key's OWN response settles; a dead key just times out and we stay
       // in the native mirror (same picture, no harm).
       self._enqueuePassthroughStep(steps, 0);
-      if (hint && self._view.flashListHint) self._view.flashListHint(hint, 4000);
+      const shown = typed && !synced ? TYPE_AHEAD_DROPPED_HINT : hint;
+      if (shown && self._view.flashListHint) self._view.flashListHint(shown, 4000);
+    };
+    const synced = function() {
+      finish(true);
     };
     if (this._selectedNum != null && !this._serverCursorAt(this._selectedNum)) {
       this._freezeForTransaction();
+      if (collects) this._typeAhead.open();
       // onFail too: still hand over to native + send (visible degrade — the
       // native mirror shows whatever the server did; never a silent dead key).
-      this._enqueueCursorSyncJump('native-sync-jump', finish, finish);
+      this._enqueueCursorSyncJump('native-sync-jump', synced, function() {
+        finish(false);
+      });
       return;
     }
     if (this._selectedNum == null && this._canPinnedCursorSync()) {
       this._freezeForTransaction();
+      if (collects) this._typeAhead.open();
       // onFail **不送鍵**（與上面編號腿相反）：置底序列是多腿逐格走，失敗時真游標
       // 可能停在任一中間列 ⇒ Ctrl-D／Ctrl-X 這類破壞性鍵會落在錯列且無法收回。
       // 等同編號腿 checkCursorAnchor === 'moved' 的處理：明示降級、不代送。
-      this._enqueuePinnedCursorSync('native-pinned', finish, function() {
+      this._enqueuePinnedCursorSync('native-pinned', synced, function() {
+        self._typeAhead.close();
         self._degradeToNative('游標無法對到置底列，已切至原生模式');
       });
       return;
     }
-    finish();
+    finish(true);
   },
 
   // 多步序列的凍結版（opts.resumeOnLanding，pref enableListNativeAutoResume 開著才走）：
@@ -2284,6 +2301,7 @@ ListSession.prototype = {
   // can't become an ownerless settle that prematurely satisfies our expect
   // (live race) — the transaction serializes behind it.
   _freezeForTransaction: function() {
+    this._typeAhead.close(); // 上一次凍結沒收尾的（queue 被 flush）不可以帶到這一次
     this._cancelScroll(); // 畫面要逐像素凍住 ⇒ 殘留的平滑動畫必須停掉
     this._breakChain();
     this._prunePivotOverride = undefined; // flush is silent — reset here
