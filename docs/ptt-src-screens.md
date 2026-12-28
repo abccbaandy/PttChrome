@@ -135,7 +135,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | `reply_prompt` | `read:Test`／24 | `1⏎` `⏎` `y` | 文章裡 y 的「回應至 (F)看板 (M)作者信箱…」畫在倒數第二列：狀態列照樣認得（pageState 3）、游標在輸入欄、不攔 X、上傳網址走剪貼簿、編輯器輸入框不出現 |
 | `post_flow` | `read:Test`／24 | `^P` | 發文的種類 prompt：不是 clean-list、不是編輯器（pageState 不是 6）、上傳網址走剪貼簿 |
 | `class_list` | `menu`／24 | `⏎` `⏎` | 分類根（row 0【分類看板】）不是可接管的看板列表；進群組後認成 `class` 變體、可接管、列解析得出板名 |
-| `modern_comments` | `read:Comment`／24 | `⏎` `o` `c` `q` `o` `c` `q` `o` `c` `q` | 新格式推文（seed 的 `T` 列接在檔尾：ea9fe3d6 起 `RS[*][-\|!]id\|[~]N\|creation\|[ip]\|內容`＋續行 `RS+id\|內容`，含刪除／移除）× 留言色彩主題四種（幀名照主題：`simple`（01dc2b11 起預設）→ `bordered`（對齊顯示）→ `classic` → `classic2`（0a247821 的經典批兔；更舊的 upstream 只有三種，這一幀循環回單純易讀））：`annotateComment` 六則標頭都認、黑名單連內容列一起藏、原PO id 欄落在畫面上的 id、`parseArticleLines` 接上內容。6b8e3151 起經典醒目的原PO 是裸文字（沒有「推 」與 id，id 取文章作者、沒有格子可高亮）；baf205a5 起樓號 `[N]`→`#N`、貼齊第 80 格。前五代畫面在 `ptt_src_screens_legacy/modern_comments_{768b172a,ea9fe3d6,0c3e3973,0a247821,6b8e3151}.json`，同一組測試六代都跑 |
+| `modern_comments` | `read:Comment`／24 | `⏎` `o` `c` `q` `o` `c` `q` `o` `c` `q` | 新格式推文（seed 的 `T` 列接在檔尾：ea9fe3d6 起 `RS[*][-\|!]id\|[~]N\|creation\|[ip]\|內容`＋續行 `RS+id\|內容`，含刪除／移除）× 留言色彩主題四種（幀名照主題：`bordered`（對齊顯示，3b106c6 起預設）→ `classic` → `classic2`（經典批兔）→ `simple`；3b106c6 之前從 `simple` 開始）：`annotateComment` 六則標頭都認、黑名單連內容列一起藏、原PO id 欄落在畫面上的 id、`parseArticleLines` 接上內容。6b8e3151 起經典醒目的原PO 是裸文字（沒有「推 」與 id，id 取文章作者、沒有格子可高亮）；baf205a5 起樓號 `[N]`→`#N`、貼齊第 80 格。前五代畫面在 `ptt_src_screens_legacy/modern_comments_{768b172a,ea9fe3d6,0c3e3973,0a247821,6b8e3151}.json`，同一組測試六代都跑 |
 
 **加場景**：`scenes.mjs` 加一筆（第一步不送鍵；要斷言的幀取 name）→ 必要時 seed／driver 入口 →
 `sh tools/ptt-src-screens/generate.sh` → 在 test 加 describe。鍵只用 upstream 鍵表裡的鍵。
@@ -176,7 +176,7 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   巨集 ⇒ driver.c 直接 `#ifdef`，不是 FEATURES）、`WMSG_KIND`（pager→wmsg c4a7085f；之後水球改走 IPC
   `chat_on_write_deliver`、`userinfo_t.msgs` 與 `UF_WMSG_OFO` 拿掉 ⇒ 2；再改名 wmsg→chatmsg、`ipc_chatmsg_t`／
   `chat_on_msg_deliver`，一對一模式以 `UF_CHAT_OFO` 回來 ⇒ 3）、`HAS_IPC_FD`（acee9aa：等鍵也等 IPC fd，沒連上
-  是有逾時的等待 ⇒ 掛永不可讀的 pipe）、`HAS_IPC_SYNC`（f5bb8f5：`--wrap=ipc_get_fd`）、`IPC_HANDLER_KIND`／`LIVE_FMT`／
+  是有逾時的等待 ⇒ 掛永不可讀的 pipe）、`HAS_IPC_SYNC`（f5bb8f5：`--wrap=ipc_get_fd`）、`IPC_HANDLER_KIND`／`LIVE_FMT`（3＝libbof 吐 UTF-8，要轉回 Big5）／
   `LIVE_DATE_KIND`（`Cdate_mdHM` 改吃 time_t 後推文日期用 `Cdate_mdHM4`；認不得時 `HAS_LIVE` 跟著關、實況場景全滅）／
   `HAS_LIVE`（實況推文，見下）、`HAS_READMARK_SVC`（見下）、`HAS_CONTENT`（254a21b）、`ACTIVITY_KIND`（368f91f5 帶 msg、
   f369626a 帶 on_delay）、`HAS_COMMENT_THEME`（01dc2b11：`pwcuSetCommentTheme` 走 PWCU 要 `.PASSWDS` ⇒ assert SIGABRT，

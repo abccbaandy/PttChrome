@@ -111,12 +111,22 @@ async function openFromEnd(page) {
 }
 
 // 文章裡 o（選項設定）→ c（換下一種留言樣式）→ 任意鍵結束（mbbsd/pmore.c#pmore_Preference）。
-async function nextTheme(page) {
+// 回傳設定頁上打星號的那一種：預設與順序 PTT 改過（2026-12-28 起預設從單純易讀改成對齊顯示）。
+async function themeSetting(page, { next = false } = {}) {
   await pressAndSettle(page, 'o');
   await expect.poll(() => lastRow(page)).toContain('請調整設定');
-  await pressAndSettle(page, 'c');
+  if (next) await pressAndSettle(page, 'c');
+  const theme = await page.evaluate((names) => {
+    const b = window.__app.buf;
+    for (let r = 0; r < b.rows; r++) {
+      const t = b.getRowText(r, 0, b.cols);
+      if (t.includes('留言色彩主題')) return names.find((n) => t.includes('*' + n)) || t;
+    }
+    return '設定頁沒有留言色彩主題';
+  }, THEMES);
   await pressAndSettle(page, 'Space');
   await expect.poll(() => lastRow(page)).not.toContain('請調整設定');
+  return theme;
 }
 
 async function checkOnlyOp(page) {
@@ -185,7 +195,12 @@ test('留言區：四種樣式都認得出每一則；從文末讀回來也一�
     // 列表好讀關著：它的 Home 只動網頁自己的游標，PTT 的畫面不變，pressAndSettle 會等到逾時。
     await autoLoginBoot(page, { prefs: { enableEasyReadingList: false } });
     await gotoBoard(page, 'Test');
-    for (const [i, theme] of THEMES.entries()) {
+    await openFromTop(page);
+    let theme = await themeSetting(page);
+    await backToList(page);
+    const seen = [];
+    for (let i = 0; i < THEMES.length; i++) {
+      seen.push(theme);
       const startedAt = Date.now();
       await openFromTop(page);
       await page.locator('#mainContainer [data-pusher-floor="7"]').first().scrollIntoViewIfNeeded();
@@ -207,11 +222,13 @@ test('留言區：四種樣式都認得出每一則；從文末讀回來也一�
       expect.soft(lines(await readCommentRows(page)), `${theme}：從文末讀進來`).toEqual(lines(rows));
 
       // 最後一種再按一次就回到第一種：帳號上的設定留給後面的 spec 用。
-      await nextTheme(page);
-      await backToList(page);
-      if (i === 1) await resetLiveRepeat(page); // 四種共 16 次 ⇒ 前後各 8 次
       console.log(`${theme} ${Date.now() - startedAt}ms`);
+      theme = await themeSetting(page, { next: true });
+      await backToList(page);
+      if (i === 1) await resetLiveRepeat(page); // 連看設定那一次共 17 次 ⇒ 前 9 次、後 8 次
     }
+    expect([...seen].sort()).toEqual([...THEMES].sort());
+    expect(theme).toBe(seen[0]);
   } catch (e) {
     await shot(page, 'comments-read-failed').catch(() => {});
     console.log(await page.evaluate(() => {
