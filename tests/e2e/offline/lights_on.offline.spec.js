@@ -18,6 +18,7 @@ const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline, feedRaw } = require('../helpers/replay');
 const { hoverFloatTools } = require('../helpers/real_input');
+const { startCapture: recordSends, peekCapture } = require('../helpers/capture');
 const { waitRectStable } = require('../helpers/layout');
 
 const ESC = '\x1b';
@@ -46,14 +47,6 @@ function articleFrame() {
       `(y)回應(X%)推文(h)說明(←)離開  ${ESC}[m`
   );
   return `${ESC}[H${ESC}[2J` + rows.join('') + `${ESC}[24;80H`;
-}
-
-// 把 stub WebSocket 的送出紀錄接起來（installReplay 只在裝了 hook 時才記）。
-async function recordSends(page) {
-  await page.evaluate(() => {
-    window.__lightsSent = [];
-    window.__stubWSSent = (s) => window.__lightsSent.push(s);
-  });
 }
 
 // 隱藏中文那一列上，第一個帶 q0 的字元 span 的實際顏色。
@@ -200,10 +193,10 @@ test.describe('開燈（離線）', () => {
     page,
   }) => {
     await boot(page);
-    await page.evaluate(() => (window.__lightsSent.length = 0));
+    await page.evaluate(() => (window.__sentLog.length = 0));
     await page.click('#lightsOnBtn');
     await expect
-      .poll(() => page.evaluate(() => window.__lightsSent.join('')))
+      .poll(() => peekCapture(page))
       .toBe('\\');
 
     // 再餵一次**文章**幀（不是設定頁）：queue 的 expect 判 false ⇒ 命令仍在飛、
@@ -213,7 +206,7 @@ test.describe('開燈（離線）', () => {
     await expect
       .poll(() => page.evaluate(() => window.__app.commandQueue.inFlightKind))
       .toBe('lights-pref');
-    expect(await page.evaluate(() => window.__lightsSent.join(''))).toBe('\\');
+    expect(await peekCapture(page)).toBe('\\');
   });
 
   test('沒有隱藏文字的畫面不出現按鈕', async ({ page }) => {

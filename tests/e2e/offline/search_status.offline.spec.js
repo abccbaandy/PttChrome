@@ -6,6 +6,7 @@
 //   - 不是彈窗進去的搜尋結果只說「搜尋結果」；點狀態列不會被當成點終端機
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
 
 const U2B_SRC = `(str) => {
@@ -57,13 +58,6 @@ async function drawPrompt(page, text) {
   await waitScreenSettled(page, { 23: text });
 }
 
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 const i18n = (page, key) => page.evaluate((k) => window.__i18n(k), key);
 const bar = (page) => page.locator('#searchStatus');
 

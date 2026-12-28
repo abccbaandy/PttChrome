@@ -3,15 +3,8 @@
 // F 鍵的瀏覽器預設動作、打字時焦點在不在面板上，只有真按鍵驗得出來。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
-
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 
 async function drawList(page) {
   await page.evaluate(() => {

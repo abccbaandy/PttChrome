@@ -6,6 +6,7 @@
 // 这条永远不需要连真实 PTT，也不依赖任何录制素材。
 const { test, expect } = require('@playwright/test');
 const { installReplay, waitConnected, feedRaw, waitScreenSettled } = require('../helpers/replay');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { readScreen } = require('../helpers/ptt');
 
 test.describe('离线重放 harness', () => {
@@ -69,9 +70,8 @@ test.describe('离线重放 harness', () => {
     // stub 只该接管 /bbs；__stubWS 不可被后建立的 HMR socket 盖掉。
     expect(await page.evaluate(() => window.__stubWS.url)).toContain('/bbs');
 
+    await startCapture(page);
     await page.evaluate(() => {
-      window.__sent = [];
-      window.__stubWSSent = (s) => window.__sent.push(s);
       // Vite 的 client 会把 unhandled rejection 转发回 dev server（走 HMR socket）。
       Promise.reject(new Error('offline harness: forced console forward'));
       console.error('offline harness: forced console forward');
@@ -80,6 +80,6 @@ test.describe('离线重放 harness', () => {
       .poll(() => forwarded, '前提：Vite client 真的经 HMR socket 转发了 console')
       .toBe(true);
 
-    expect(await page.evaluate(() => (window.__sent || []).join(''))).toBe('');
+    expect(await peekCapture(page)).toBe('');
   });
 });

@@ -564,7 +564,7 @@ project 名，同 `image_load_conditions.offline.spec.js`）。這樣兩個 job 
 - `installReplay()` 的 `addInitScript` 必須在 `page.goto` **之前**（覆寫 `window.WebSocket` 要早於 bundle）。
 - **卷尾被截斷的素材（最後一頁沒有回應，例：`stock-end`）會自己多送一次 PageDown**：重放完後好讀送出的
   PageDown 沒人回，約 620ms 後 watchdog 重送 `ESC[6~`。重放完約 1.2 秒內就嚴格比對「送給 PTT 的 bytes」的斷言，
-  要先等 `_watchdogTimer` 清空：`helpers/capture.js#startCapture` 會自己等；直接讀 `__replay.sends` 的測試自己呼叫
+  要先等 `_watchdogTimer` 清空：`helpers/capture.js#startCapture` 會自己等（只記錄送出的鍵一律用它，不自己掛 `__stubWSSent`，守護 `tests/unit/e2e_capture_idle.test.js`）；直接讀 `__replay.sends` 的測試自己呼叫
   `replay.js#waitPageDownIdle`。Actions log 會吃掉 ESC 序列，失敗訊息看起來像送了空字串。
 - **「從未連上」要用 `installReplay(page, { neverOpen: true })`**（不 fire `open`，改 fire
   `error`+`close`）。它與「先連上再斷線」是**兩條不同路徑**：`App.onConnect` 從不執行 ⇒

@@ -8,18 +8,11 @@ const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline } = require('../helpers/replay');
 const { drawMainMenu } = require('../helpers/main_menu');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { waitRectStable, waitDialogSettled, installPaintedFrameProbe } = require('../helpers/layout');
 
 const byKey = (page, k) => page.locator(`[data-key="${k}"]`);
 const sheet = (page, k) => page.locator(`[data-sheet="${k}"]`);
-
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 
 async function bootMenu(page) {
   await bootOffline(page, ptt);

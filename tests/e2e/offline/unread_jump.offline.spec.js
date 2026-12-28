@@ -3,15 +3,8 @@
 // F7 的瀏覽器預設動作（Chrome 鍵盤瀏覽模式）只有真按鍵驗得出有沒有被擋。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
-
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 
 // 文章列表一整幀。entries：[[num, mark], …] 由舊到新排在第 4 列起；cursorNum 那列畫 `>`。
 async function drawList(page, entries, cursorNum) {

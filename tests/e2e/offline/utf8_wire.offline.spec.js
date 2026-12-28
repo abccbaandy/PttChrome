@@ -9,6 +9,7 @@ const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
 const { imeCommit } = require('../helpers/real_input');
+const { startCapture, peekCapture: sentText } = require('../helpers/capture');
 const { screenSanity, expectScreenSane } = require('../helpers/screen_sanity');
 
 // 開站即 connect，線路編碼在 _attachConn 讀一次 ⇒ pref 必須在 goto 之前就位。
@@ -23,10 +24,7 @@ async function bootUtf8(page) {
     window.localStorage.setItem(KEY, JSON.stringify({ values }));
   }, ptt.PREF_KEY);
   await bootOffline(page, ptt);
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
+  await startCapture(page);
 }
 
 // 線路位元組（latin1 字串，一字元一 byte）從 stub WebSocket 收進來。
@@ -38,7 +36,6 @@ async function recvBytes(page, latin1) {
 }
 
 const utf8 = (text) => String.fromCharCode(...new TextEncoder().encode(text));
-const sentText = (page) => page.evaluate(() => window.__sent.join(''));
 // 游標位置回報（helpers/replay.js 的 stub 另外記，不混進按鍵）
 const cursorReports = (page) => page.evaluate(() => window.__stubWSReplies || []);
 

@@ -14,6 +14,7 @@ const {
   findCassettes,
   replayCassette,
 } = require('../helpers/replay');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { waitRectStable, waitDialogSettled } = require('../helpers/layout');
 
 const ESC = '\x1b';
@@ -232,14 +233,11 @@ test('手機：設定頁全螢幕、先列分類清單；點進分類內容佔�
 
   // 系統返回（真 popstate）＝回分類清單，設定頁不關、不送 ←。
   await page.waitForFunction(() => !!(window.history.state && window.history.state.pttchromeBackGuard));
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
+  await startCapture(page);
   await page.goBack();
   await expect(page.locator('.PrefModal [data-pref-category="enhance"]')).toBeVisible();
   await expect(page.locator('.PrefModal')).toBeVisible();
-  expect(await page.evaluate(() => (window.__sent || []).join(''))).not.toContain('\x1b[D');
+  expect(await peekCapture(page)).not.toContain('\x1b[D');
 
   // 「‹ 分類名」也回清單。
   await page.locator('.PrefModal [data-pref-category="about"]').tap();

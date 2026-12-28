@@ -9,20 +9,13 @@ const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { findCassette, bootOffline, replayCassette } = require('../helpers/replay');
 const { waitPreviewsSettled, waitRectStable } = require('../helpers/layout');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { bottomOverlayViolations } = require('../helpers/overlay_guard');
 
 const article = findCassette('article');
 const pushBtn = (page) => page.locator('[data-key="X"]');
 const bar = (page) => page.locator('#commentBar');
 const input = (page) => page.locator('#commentBar [name="commentBarText"]');
-
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 
 async function openArticle(page, opts) {
   await bootOffline(page, ptt, opts);

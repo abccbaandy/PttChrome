@@ -10,6 +10,7 @@
 //     而言算「點外面」，closeOnClickOutside 沒關掉就整段稿子沒了）
 const { test, expect } = require('@playwright/test');
 const { installReplay, waitConnected, waitScreenSettled } = require('../helpers/replay');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { rightClickPlainText, dragFiles } = require('../helpers/real_input');
 
 // 文章畫面（pmore 狀態列）＝右鍵選單出現「長推文一鍵發送」的前提
@@ -99,14 +100,6 @@ const drawArticle = (page) =>
     23: ARTICLE_FOOTER
   });
 
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 const label = (page, key) => page.evaluate((k) => window.__i18n(k), key);
 
 // 在終端機純文字處按真右鍵（helpers/real_input）。

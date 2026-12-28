@@ -10,6 +10,7 @@
 //   - 設定關掉 ⇒ 回到 PTT 原生 prompt（逃生門）
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
 
 // 頁面裡已經載好 Big5 轉碼表，用它把畫面文字／期望值轉成 server 會送的 bytes。
@@ -65,14 +66,6 @@ async function drawPrompt(page, text) {
   );
   await waitScreenSettled(page, { 23: text });
 }
-
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 
 const modalInput = (page) => page.locator('input[name="searchKeyword"]');
 
@@ -341,9 +334,9 @@ async function installNameComplete(page) {
         }
         setTimeout(() => app.onData(st.mode === 'list' ? listFrame() : promptFrame()), 5);
       };
-      window.__sent = [];
+      window.__sentLog = [];
       window.__stubWSSent = (s) => {
-        window.__sent.push(s);
+        window.__sentLog.push(s);
         handle(s);
       };
     },
@@ -351,7 +344,7 @@ async function installNameComplete(page) {
   );
 }
 
-const lastSent = (page) => page.evaluate(() => window.__sent[window.__sent.length - 1]);
+const lastSent = (page) => page.evaluate(() => window.__sentLog[window.__sentLog.length - 1]);
 // 只認 PTT 回來的清單：查詢在飛時彈窗會先顯示上一份篩過的過渡清單（data-board-interim），
 // 那時 Enter／空白鍵還沒有 PTT 的結論可依 ⇒ 看到過渡清單就接著動作會測到別的行為。
 const candidates = (page) =>
@@ -394,7 +387,7 @@ test.describe('搜尋彈窗：看板比照 PTT 原生補全（離線）', () => 
     await waitScreenSettled(page, { 0: '看板《Gossiping》' });
     expect(await lastSent(page)).toBe('\b'.repeat(9) + 'Gossiping\r');
     // 整段只按過一次 s（送出不會再開一次 prompt）
-    const all = await page.evaluate(() => window.__sent.join(''));
+    const all = await sentText(page);
     expect(all.split('s\f').length).toBe(2);
     await expect.poll(() => page.evaluate(() => window.__app.searchInFlight)).toBe(false);
   });

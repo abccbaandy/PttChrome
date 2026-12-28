@@ -17,6 +17,7 @@ const {
   waitConnected,
   waitScreenSettled,
 } = require('../helpers/replay');
+const { startCapture, peekCapture } = require('../helpers/capture');
 
 async function boot(page) {
   await installReplay(page);
@@ -40,10 +41,9 @@ test.describe('AID 返回鈕', () => {
     // 尚未跳文 → 沒有按鈕
     await expect(pill).toHaveCount(0);
 
+    await startCapture(page);
     await page.evaluate(() => {
       window.__backClicks = 0;
-      window.__sent = [];
-      window.__stubWSSent = (s) => window.__sent.push(s);
       window.__app.view.showBackButton('C_Chat 第 353218 篇', () => {
         window.__backClicks++;
       });
@@ -71,7 +71,7 @@ test.describe('AID 返回鈕', () => {
     // 整合點 3：點下去只跑 callback，不會把按鍵漏給終端機（滑鼠瀏覽開著也一樣）。
     await pill.click();
     expect(await page.evaluate(() => window.__backClicks)).toBe(1);
-    expect(await page.evaluate(() => window.__sent.join(''))).toBe('');
+    expect(await peekCapture(page)).toBe('');
 
     await page.evaluate(() => window.__app.view.hideBackButton());
     await expect(pill).toBeHidden();
@@ -106,9 +106,8 @@ test.describe('AID 返回鈕', () => {
   test('跳文期間鍵盤／IME／貼上都不會漏到 PTT', async ({ page }) => {
     await boot(page);
     // 這個檔沒有 cassette（window.__replay 不存在），記帳自己裝。
+    await startCapture(page);
     await page.evaluate(() => {
-      window.__sent = [];
-      window.__stubWSSent = (s) => window.__sent.push(s);
       window.__app.aidNavigation.active = true;
     });
 
@@ -124,7 +123,7 @@ test.describe('AID 返回鈕', () => {
       window.__app.aidNavigation.active = false;
     });
     await page.locator('#t').press('b');
-    await expect.poll(() => page.evaluate(() => window.__sent.join(''))).toContain('b');
-    expect(await page.evaluate(() => window.__sent.join(''))).toBe('b');
+    await expect.poll(() => peekCapture(page)).toContain('b');
+    expect(await peekCapture(page)).toBe('b');
   });
 });

@@ -5,16 +5,9 @@ const ptt = require('../helpers/ptt');
 const { bootOffline, waitScreenSettled } = require('../helpers/replay');
 
 const { waitDialogSettled } = require('../helpers/layout');
+const { startCapture: collectSent, peekCapture: sentText } = require('../helpers/capture');
 
 const byKey = (page, k) => page.locator(`[data-key="${k}"]`);
-
-async function collectSent(page) {
-  await page.evaluate(() => {
-    window.__sent = [];
-    window.__stubWSSent = (s) => window.__sent.push(s);
-  });
-}
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
 
 // 文章列表一整幀（指紋同 mobile_toolbar.offline.spec.js）。
 async function drawArticleList(page) {

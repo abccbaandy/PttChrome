@@ -13,6 +13,7 @@ const ptt = require('../helpers/ptt');
 const { installReplay, waitConnected, feedRaw, waitScreenSettled } = require('../helpers/replay');
 const { waitClickSettled, nextFrames } = require('../helpers/real_input');
 const { openLongArticle } = require('../helpers/pmore_long_article');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { waitRectStable } = require('../helpers/layout');
 
 const WORD = 'SELECTSMOKE';
@@ -206,10 +207,7 @@ test.describe('選取文字（offline）', () => {
     ).toBe(true);
 
     await feedLine(page, WORD);
-    await page.evaluate(() => {
-      window.__sentLog = [];
-      window.__stubWSSent = (s) => window.__sentLog.push(s);
-    });
+    await startCapture(page);
 
     await dragSelect(page, await wordRect(page, WORD));
 
@@ -219,9 +217,7 @@ test.describe('選取文字（offline）', () => {
     });
     expect(info.text).toContain(WORD); // 選到的就是那個字，不是「非空就算過」
     // 有選取 ⇒ 優先權表第 6 條先擋下，回報一個 byte 都不送。
-    expect(
-      await page.evaluate(() => (window.__sentLog || []).join(''))
-    ).not.toContain('\x1b[<');
+    expect(await peekCapture(page)).not.toContain('\x1b[<');
   });
 
   test('拖曳選取後右鍵：快速搜尋帶入選取內容', async ({ page }) => {

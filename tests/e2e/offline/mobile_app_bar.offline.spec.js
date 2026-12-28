@@ -8,6 +8,7 @@ const ptt = require('../helpers/ptt');
 const { findCassette, bootOffline, replayCassette } = require('../helpers/replay');
 const { drawMainMenu } = require('../helpers/main_menu');
 const { touchDrag, nextFrames } = require('../helpers/real_input');
+const { startCapture, peekCapture } = require('../helpers/capture');
 const { waitRectStable, waitScrollStable } = require('../helpers/layout');
 
 const article = findCassette('article');
@@ -69,14 +70,11 @@ test.describe('手機頂部 App Bar', () => {
     await ptt.applyPrefs(page, { useMouseBrowsing: true, mouseLeftClick: true });
     await drawMainMenu(page);
     await page.waitForFunction(() => window.__app.view.menuCards === true);
-    await page.evaluate(() => {
-      window.__sent = [];
-      window.__stubWSSent = (s) => window.__sent.push(s);
-    });
+    await startCapture(page);
     await page.locator('#mobileAppBar').tap();
     // 給 App 的滑鼠入口一個機會（若外洩，click → 送 \r 是同步的）。
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    expect(await page.evaluate(() => (window.__sent || []).join(''))).toBe('');
+    expect(await peekCapture(page)).toBe('');
     expect(await page.evaluate(() => document.activeElement === document.getElementById('t'))).toBe(true);
   });
 
@@ -98,10 +96,7 @@ test.describe('手機頂部 App Bar', () => {
     await expect(page.locator('#mainContainer .articleMeta--title')).toHaveCount(1);
     await expect(title(page)).toHaveText(want.board);
     await expect(subtitle(page)).toHaveCount(0);
-    await page.evaluate(() => {
-      window.__sent = [];
-      window.__stubWSSent = (s) => window.__sent.push(s);
-    });
+    await startCapture(page);
 
     const box = await waitRectStable(page, '.main');
     const x = box.left + box.width / 2;
@@ -120,7 +115,7 @@ test.describe('手機頂部 App Bar', () => {
     await title(page).tap();
     await expect.poll(() => page.evaluate(() => window.__app.view.mainDisplay.scrollTop)).toBe(0);
     await expect(title(page)).toHaveText(want.board);
-    expect(await page.evaluate(() => (window.__sent || []).join(''))).toBe('');
+    expect(await peekCapture(page)).toBe('');
   });
 
   // 點標題捲回頂端（app_bar_scroll_top.js）：真觸控往上滑到文章中段 → tap 標題 → 回到頂端、不送鍵。
@@ -139,10 +134,7 @@ test.describe('手機頂部 App Bar', () => {
         .toBeGreaterThan(100);
       // 甩動的慣性停下來才量（慣性中 tap 會先把甩動停住）。
       const scrolled = await waitScrollStable(page, '.main');
-      await page.evaluate(() => {
-        window.__sent = [];
-        window.__stubWSSent = (s) => window.__sent.push(s);
-      });
+      await startCapture(page);
       await title(page).tap();
       if (on) {
         await expect.poll(() => page.evaluate(() => window.__app.view.mainDisplay.scrollTop)).toBe(0);
@@ -151,7 +143,7 @@ test.describe('手機頂部 App Bar', () => {
         await nextFrames(page, 6);
         expect(await page.evaluate(() => window.__app.view.mainDisplay.scrollTop)).toBe(scrolled);
       }
-      expect(await page.evaluate(() => (window.__sent || []).join(''))).toBe('');
+      expect(await peekCapture(page)).toBe('');
     });
   }
 
@@ -162,10 +154,9 @@ test.describe('手機頂部 App Bar', () => {
     await ptt.applyPrefs(page, { useMouseBrowsing: true, mouseLeftClick: true });
     await replayCassette(page, article, { easyReading: true });
     await page.waitForFunction(() => window.__app.view.reflow === true);
+    await startCapture(page);
     await page.evaluate(() => {
       window.__backClicks = 0;
-      window.__sent = [];
-      window.__stubWSSent = (s) => window.__sent.push(s);
       window.__app.view.showBackButton('C_Chat 第 353218 篇', () => {
         window.__backClicks++;
       });
@@ -189,6 +180,6 @@ test.describe('手機頂部 App Bar', () => {
     await pill.tap();
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     expect(await page.evaluate(() => window.__backClicks)).toBe(1);
-    expect(await page.evaluate(() => window.__sent.join(''))).toBe('');
+    expect(await peekCapture(page)).toBe('');
   });
 });
