@@ -908,7 +908,7 @@ async function waitFed(page, n, timeout = 20000) {
 // 取決於機器快慢（實測：重送比第一次點擊的擷取窗只早 120ms）。watchdog 重送時在同一個
 // task 裡重新上膛，中間不會出現 null ⇒ 等到 null 就是整輪跑完。
 async function waitPageDownIdle(page, timeout = 10000) {
-  await page.waitForFunction(() => window.__app.easyReading._watchdogTimer == null, null, { timeout });
+  await page.waitForFunction(() => !window.__app?.easyReading?._watchdogTimer, null, { timeout });
 }
 
 // 好讀的自動開圖是**延遲載入**的（src/render/inline_preview_slot.js：捲到附近才解析網址

@@ -5,8 +5,12 @@
 //   await expect.poll(() => peekCapture(page)).toContain(ARROW_LEFT);
 // 不要用「動作完固定 sleep 再 takeCapture」：renderer 一忙，sleep 就不夠。
 const { expect } = require('@playwright/test');
+const { waitPageDownIdle } = require('./replay');
 
+// 先等好讀的翻頁 watchdog 收工：截斷的卷（最後一頁沒有回應，例 stock-end）放完後，好讀會在約
+// 620ms 後自己重送一次 PageDown，落進擷取窗就變成「這個動作送了 ESC[6~」，紅綠看機器快慢。
 async function startCapture(page) {
+  await waitPageDownIdle(page);
   await page.evaluate(() => {
     window.__sentLog = [];
     window.__stubWSSent = (s) => window.__sentLog.push(s);

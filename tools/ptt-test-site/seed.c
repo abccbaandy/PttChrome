@@ -32,7 +32,7 @@ static int seed_user(const char *id, const char *pass, const char *nick)
     u.lastlogin = u.lastseen = time(NULL) - 86400;
     setuser_passwd(&u, pass);
 
-    bof_error_t err = bof_bbs_register(NULL, &u, "127.0.0.1", &person);
+    bof_error_t err = bof_bbs_register(NULL, BOF_ACCOUNT(&u), "127.0.0.1", &person);
     if (err != BOF_OK) {
         fprintf(stderr, "seed user %s: %s\n", id, bof_error_name(err));
         return 1;
@@ -46,7 +46,7 @@ static int seed_user(const char *id, const char *pass, const char *nick)
 static int seed_board(const char *name, const char *cls, const char *title)
 {
     boardheader_t b;
-    bof_create_community_response_t out = { 0 };
+    int bid = 0;
 
     memset(&b, 0, sizeof(b));
     strlcpy(b.brdname, name, sizeof(b.brdname));
@@ -57,13 +57,12 @@ static int seed_board(const char *name, const char *cls, const char *title)
         b.brdattr |= BRD_SCORE;
     b.gid = 5; // initbbs 的「2...........」（市民廣場）
 
-    bof_create_community_t req = { .bbs_board_id = 0, .bbs_header = &b };
-    bof_error_t err = bof_create_community(NULL, &req, &out);
+    bof_error_t err = bof_create_board_header(NULL, 0, &b, &bid);
     if (err != BOF_OK) {
         fprintf(stderr, "seed board %s: %s\n", name, bof_error_name(err));
         return 1;
     }
-    printf("board %s: bid %d\n", name, out.bbs_board_id);
+    printf("board %s: bid %d\n", name, bid);
     return 0;
 }
 

@@ -115,7 +115,7 @@ WMSG_KIND 3,2,1,0 !
 HAS_IPC_FD 1 vkey_attach_ipc
 HAS_IPC_SYNC 1 ipc_get_fd
 IPC_HANDLER_KIND 1,0 ?
-LIVE_FMT 1,0 ?
+LIVE_FMT 2,1,0 ?
 LIVE_DATE_KIND 1,0 ?
 HAS_LIVE 1 ipc_sub
 HAS_READMARK_SVC 1 bof_bbs_read_marks_unavailable
