@@ -14,6 +14,8 @@ async function tapMine(page, name) {
   // 編輯時清單的列都還在 ⇒ 看底列回來了沒有才算回到清單。
   await expect.poll(() => rowText(page, -1), { timeout: 10000 }).toContain('(Enter)修改');
   await waitScreenIdle(page);
+  // 350ms 內的第二下算雙擊、不送（App.setDblclickTimer）。
+  await page.waitForFunction(() => !window.__app.dblclickTimer);
   expect(await state(page)).toBe(1);
   expect(await rowText(page, 2)).toMatch(/^>\s+\d+ e2ealice/);
   // locator.click 會等那一列不再移動（剛換版面時還在排）。要給位置：預設點的地方落在左邊的離開帶。
