@@ -9,6 +9,7 @@
 
 import { readJson, writeJson, removeData } from './user_data';
 import { textCellWidth } from './string_util';
+import { newMail } from './compose_mail';
 
 export const COMPOSE_DRAFTS_LIMIT = 30;
 
@@ -17,7 +18,8 @@ export const PTT_LINE_COLS = 78;
 
 /**
  * @typedef {{ aid: string, quote: string }} ComposeReply 回哪一篇（在 board 板上）、當初帶進來的引言
- * @typedef {{ to: string, title: string, time: string, quote: string }} ComposeMail 回哪一封信（compose_mail.js）、當初帶進來的引言
+ * @typedef {{ to: string, title: string, time: string, quote: string, fresh?: boolean }} ComposeMail 回哪一封信（compose_mail.js）、
+ *   當初帶進來的引言；fresh ＝新的信，只有 to（還沒填是空字串）
  * @typedef {{ id: string, board: string, kind: string, title: string, body: string, at: number, postedAt: number, reply?: ComposeReply, mail?: ComposeMail }} ComposeDraft
  * @typedef {'ok' | 'removed' | 'full' | 'failed'} SaveResult
  */
@@ -34,7 +36,11 @@ export function normalizeDraft(d) {
   const reply = d.reply && str(d.reply.aid) ? { reply: { aid: d.reply.aid, quote: str(d.reply.quote) } } : {};
   const m = d.mail;
   const mail =
-    m && str(m.to) && str(m.title) && str(m.time) ? { mail: { to: m.to, title: m.title, time: m.time, quote: str(m.quote) } } : {};
+    m && m.fresh === true
+      ? { mail: newMail(str(m.to)) }
+      : m && str(m.to) && str(m.title) && str(m.time)
+        ? { mail: { to: m.to, title: m.title, time: m.time, quote: str(m.quote) } }
+        : {};
   return {
     id: d.id,
     board: str(d.board),

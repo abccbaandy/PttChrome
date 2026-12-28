@@ -58,6 +58,13 @@ export function buildContextMenuEntries(p) {
         (e) => p.onMenuSelect("addAuthorFollow", e),
       );
   }
+  // 寄信給這個人（js/compose_page.js#openNewMail）：同一個目標。先開頁面寫，不送鍵。
+  if (p.normalEnabled && p.authorBlacklistId && p.composeEnabled)
+    item(
+      "mailAuthor",
+      `${i18n("cmenu_mailAuthor")} '${p.authorBlacklistId}'`,
+      (e) => p.onMenuSelect("mailAuthor", e),
+    );
   if (p.normalEnabled && p.titleBlacklistText)
     item(
       "addTitleBlacklist",

@@ -202,6 +202,17 @@ describe("右鍵「加入關注」／「取消關注」", () => {
     expect(calls).toEqual(["addAuthorFollow"]);
   });
 
+  test("「寄信給」跟加入關注同一個目標；「寫文章」頁關掉就沒有", () => {
+    const calls = [];
+    const p = { ...BASE, composeEnabled: true, onMenuSelect: (k) => calls.push(k) };
+    const item = entry(p, "mailAuthor");
+    expect(item.label).toContain("'Friend'");
+    item.onClick({});
+    expect(calls).toEqual(["mailAuthor"]);
+    expect(entry({ ...p, composeEnabled: false }, "mailAuthor")).toBeUndefined();
+    expect(entry({ ...p, authorBlacklistId: null }, "mailAuthor")).toBeUndefined();
+  });
+
   test("已在名單 ⇒ 同一個位置改給可以按的「取消關注」", () => {
     const calls = [];
     const p = { ...BASE, authorFollowExists: true, onMenuSelect: (k) => calls.push(k) };

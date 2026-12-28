@@ -1212,10 +1212,10 @@ export const en_US = {
     "message": "Another operation is in progress, nothing was sent (your text is kept). Try Insert again in a moment."
   },
   "options_enableComposePage": {
-    "message": "\"Write a post\" page (write first, then post it to a board)"
+    "message": "\"Write a post\" page (write first, then post it to a board or mail it)"
   },
   "tooltip_enableComposePage": {
-    "message": "Adds \"Write a post\" to the right-click menu, the mobile More sheet and the command palette: fill in the board, category, title and text on a page of its own. It saves as you type, so drafts survive closing the page or losing the connection. When it is ready, press \"Post\" and confirm to publish it. On a phone, \"Reply\" on a mail opens this page too. Turn it off to use PTT's own editor."
+    "message": "Adds \"Write a post\" to the right-click menu, the mobile More sheet and the command palette: fill in the board, category, title and text on a page of its own. It saves as you type, so drafts survive closing the page or losing the connection. When it is ready, press \"Post\" and confirm to publish it. On a phone, \"Reply\" on a mail and \"New mail\" in the mailbox open this page too, and so does \"Mail to\" when you right-click (or long-press) a user name. Turn it off to use PTT's own editor."
   },
   "compose_page": {
     "message": "Write a post"
@@ -1367,6 +1367,30 @@ export const en_US = {
   "compose_unsure": {
     "message": "The save key was sent, but PTT never confirmed the post. Check the board for it before you post again."
   },
+  "compose_newMail": {
+    "message": "New mail"
+  },
+  "compose_toHint": {
+    "message": "Their PTT ID"
+  },
+  "compose_mailNoTo": {
+    "message": "Send mail"
+  },
+  "compose_stepMailbox": {
+    "message": "Opening the mailbox…"
+  },
+  "compose_stepMailForm": {
+    "message": "Filling in the recipient and title…"
+  },
+  "compose_needTo": {
+    "message": "Enter the recipient's PTT ID first (starts with a letter, 2 to 12 letters or digits)."
+  },
+  "compose_mailTitleTooLong": {
+    "message": "The title is too long. A PTT mail title holds 59 columns."
+  },
+  "compose_failTo": {
+    "message": "The recipient was not filled in correctly in PTT, so this stopped."
+  },
   "compose_mailPage": {
     "message": "Reply"
   },
@@ -1489,6 +1513,9 @@ export const en_US = {
   },
   "tooltip_followTitleList": {
     "message": "One keyword per line; marks list posts whose title contains it"
+  },
+  "cmenu_mailAuthor": {
+    "message": "Mail to"
   },
   "cmenu_addAuthorFollow": {
     "message": "Follow"

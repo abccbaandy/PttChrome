@@ -1,7 +1,10 @@
-// 連自己架的 PTT（docs/ptt-test-site.md）：手機讀信時按「回信」，在「寫文章」頁寫好寄出去（docs/compose-page.md「回信」）。
+// 連自己架的 PTT（docs/ptt-test-site.md）：手機讀信時按「回信」，在「寫文章」頁寫好寄出去（docs/compose-page.md「回信」）；
+// 在文章的留言帳號上按右鍵「寄信給」、在信箱按「寫信」，寄一封新的信（「寫一封新的信」）。
 // unit 的 PTT 是照原始碼寫的假貨；這裡守的是真的 mbbsd：信件檔頭與底列認不認得、每一題的字樣、信真的到了信箱。
 const { test, expect } = require('@playwright/test');
-const { autoLoginBoot, applyPrefs, pressAndSettle, readScreen, waitEasyReadingComplete, waitScreenIdle } = require('../helpers/ptt');
+const { scrollIntoViewStable } = require('../helpers/layout');
+const { SEED, menuItem } = require('../helpers/site_comments');
+const { autoLoginBoot, applyPrefs, gotoBoard, pressAndSettle, readScreen, waitEasyReadingComplete, waitScreenIdle } = require('../helpers/ptt');
 
 const pageState = (page) => page.evaluate(() => window.__app.buf.pageState);
 const screenHas = (page, text) => expect.poll(() => readScreen(page), { timeout: 15000 }).toContain(text);
@@ -39,6 +42,55 @@ async function openLastMail(page) {
   await waitEasyReadingComplete(page, { timeout: 20000 });
 }
 
+const sendFromPage = async (page, to) => {
+  await page.locator('[data-key="__composePost"]').click();
+  await page.locator('[data-key="__composePostYes"]').click();
+  await expect(page.locator('[data-post-phase="done"], [data-post-phase="failed"]')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('[data-post-phase="done"]')).toContainText(`已經寄給 ${to}`);
+  await page.locator('[data-key="__composeClose"]').click();
+};
+
+// 這支要排第一：信箱還是空的（^Z m 進不去），走「私人信件區」的「站內寄信」。
+test('文章裡在帳號上按右鍵「寄信給」：寄完回到同一篇，信箱真的收到', async ({ page }) => {
+  test.setTimeout(120000);
+  await autoLoginBoot(page);
+  await gotoBoard(page, 'Test');
+  await pressAndSettle(page, 'Home');
+  await pressAndSettle(page, 'ArrowDown');
+  await pressAndSettle(page, 'Enter');
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  await expect(page.locator('#mainContainer')).toContainText(SEED.title);
+
+  const row = '#mainContainer [type="bbsrow"][data-pusher="e2ealice"]';
+  await scrollIntoViewStable(page, row);
+  const at = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const r = el.getBoundingClientRect();
+    return { x: r.left + (Number(el.getAttribute('data-pusher-id-col')) + 2) * window.__app.view.chw, y: r.top + r.height / 2 };
+  }, row);
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await expect(await menuItem(page, 'mailAuthor')).toBeVisible();
+  await shot(page, 'mail-new-menu');
+  await (await menuItem(page, 'mailAuthor')).click();
+  await expect(page.locator('input[name="compose_to"]')).toHaveValue('e2ealice');
+  await page.locator('input[name="compose_title"]').fill('關於你的留言');
+  await page.locator('textarea[name="compose_body"]').fill('想請教一下\n\n謝謝');
+  await shot(page, 'mail-new-write');
+  await sendFromPage(page, 'e2ealice');
+
+  // 回到同一篇文章，不是停在信箱。
+  await expect.poll(() => pageState(page), { timeout: 20000 }).toBe(3);
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  await expect(page.locator('#mainContainer')).toContainText(SEED.title);
+  await shot(page, 'mail-new-back');
+
+  await pressAndSettle(page, 'ArrowLeft');
+  await page.evaluate(() => window.__app.conn.convSend('\x1am'));
+  await openLastMail(page);
+  await expect(page.locator('#mainContainer')).toContainText('關於你的留言');
+  await expect(page.locator('#mainContainer')).toContainText('想請教一下');
+});
+
 test('手機讀信按「回信」：收信人、主旨、引言先帶好，寫完寄出去，信箱真的收到', async ({ page }) => {
   test.setTimeout(120000);
   await autoLoginBoot(page);
@@ -70,4 +122,15 @@ test('手機讀信按「回信」：收信人、主旨、引言先帶好，寫�
   await expect(page.locator('#mainContainer')).toContainText('Re: 週末');
   await expect(page.locator('#mainContainer')).toContainText(': 一起去海邊嗎');
   await shot(page, 'mail-reply-received');
+
+  // 信箱底部的「寫信」：同一頁寫，寄完停在信箱。
+  await pressAndSettle(page, 'ArrowLeft');
+  await page.locator('[data-key="__mailCompose"]').click();
+  await page.locator('input[name="compose_to"]').fill('E2EALICE'); // 大小寫不同也是同一個人
+  await page.locator('input[name="compose_title"]').fill('新的一封');
+  await page.locator('textarea[name="compose_body"]').fill('從信箱寫的');
+  await shot(page, 'mail-new-mobile');
+  await sendFromPage(page, 'E2EALICE');
+  await openLastMail(page);
+  await expect(page.locator('#mainContainer')).toContainText('從信箱寫的');
 });

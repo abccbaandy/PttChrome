@@ -13,7 +13,7 @@ import { boardNameFromKey, parseBoardKey } from './screen_titles';
 import { newDraft, readDrafts, removeDraft, saveDraft, draftIsEmpty } from './compose_drafts';
 import { ComposePost, postProblem, preparePost } from './compose_post';
 import { buildReplyQuote, toggleQuote } from './compose_reply';
-import { currentMail, sameMail } from './compose_mail';
+import { currentMail, newMail, sameMail } from './compose_mail';
 import { PAGE_STATE } from './screen_model';
 import { i18n } from './i18n';
 
@@ -96,7 +96,24 @@ ComposePage.prototype = {
     const drafts = this._list();
     const replyTo = this._replyTarget();
     this._set({ open: true, drafts: drafts, draft: null, replyTo: replyTo, save: null, removed: null });
-    if (!drafts.length && !replyTo) this.startNew();
+    if (!drafts.length && !replyTo) {
+      const buf = this._core.buf;
+      if (buf && buf.isMailListScreen && buf.isMailListScreen()) this.startNewMail('');
+      else this.startNew();
+    }
+    return true;
+  },
+
+  // 寫一封新的信（docs/compose-page.md「寫一封新的信」）。to 空白＝還不知道寄給誰（信箱的「寫信」）。
+  // 寫到一半還沒寄的：同一個人 ⇒ 接著寫；沒指定人 ⇒ 先列清單讓使用者挑。
+  openNewMail: function(to) {
+    if (this._state.open || !this.available()) return false;
+    const drafts = this._list();
+    const waiting = drafts.filter((d) => !d.postedAt && d.mail && d.mail.fresh);
+    const kept = to && waiting.find((d) => d.mail.to.toLowerCase() === to.toLowerCase());
+    this._set({ open: true, drafts: drafts, draft: null, replyTo: null, save: null, removed: null });
+    if (kept) this.openDraft(kept.id);
+    else if (to || !waiting.length) this.startNewMail(to || '');
     return true;
   },
 
@@ -143,6 +160,17 @@ ComposePage.prototype = {
     this._set({ draft: newDraft(this._now(), { board: this._boardNow() }), save: null, removed: null, post: null });
   },
 
+  startNewMail: function(to) {
+    this._leave();
+    this._set({ draft: Object.assign(newDraft(this._now()), { mail: newMail(to) }), save: null, removed: null, post: null });
+  },
+
+  // 新的信改收信人（回信的收信人由那封信決定，改不了）。
+  editTo: function(to) {
+    const d = this._state.draft;
+    if (d && d.mail && d.mail.fresh) this.edit({ mail: newMail(to.trim()) });
+  },
+
   // 回正在讀的那一篇：標題照 PTT 的「Re: 」，內文先放好引言（使用者自己刪改）。引言只有好讀已經讀到的部分。
   startReply: function() {
     const t = this._state.replyTo;
@@ -186,7 +214,7 @@ ComposePage.prototype = {
     this._set({ draft: null, drafts: this._list(), save: null, post: null });
   },
 
-  // patch：{ board?, kind?, title?, body? }
+  // patch：{ board?, kind?, title?, body?, mail? }
   edit: function(patch) {
     const d = this._state.draft;
     if (!d || this.posting) return;

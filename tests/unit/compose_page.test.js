@@ -230,6 +230,65 @@ describe('ComposePage', () => {
     });
   });
 
+  describe('寫一封新的信', () => {
+    const fresh = (to) => ({ to, title: '', time: '', quote: '', fresh: true });
+
+    test('收信人、標題自己填，邊寫邊存；還沒填收信人的也存得下來', () => {
+      const c = make();
+      expect(c.openNewMail('')).toBe(true);
+      expect(c.state.draft).toMatchObject({ board: '', title: '', mail: fresh('') });
+      c.edit({ body: '一起去嗎' });
+      c.close();
+      expect(readDrafts()[0]).toMatchObject({ body: '一起去嗎', mail: fresh('') });
+      c.openNewMail(''); // 有還沒寄的 ⇒ 停在清單
+      c.openDraft(readDrafts()[0].id);
+      c.editTo(' bob ');
+      c.close();
+      c.openNewMail('');
+      c.openDraft(readDrafts()[0].id);
+      expect(c.state.draft.mail).toEqual(fresh('bob'));
+    });
+
+    test('指定人：同一個人還沒寄的接著寫，寄過的、別人的不接；沒指定人而有沒寄的 ⇒ 先列清單', () => {
+      const c = make();
+      c.openNewMail('bob');
+      c.edit({ body: '寫到一半' });
+      c.close();
+      c.openNewMail('Bob');
+      expect(c.state.draft.body).toBe('寫到一半');
+      c.close();
+      c.openNewMail('amy');
+      expect(c.state.draft).toMatchObject({ body: '', mail: fresh('amy') });
+      c.close();
+      c.openNewMail('');
+      expect(c.state).toMatchObject({ open: true, draft: null });
+      expect(c.state.drafts).toHaveLength(1);
+      c.openDraft(c.state.drafts[0].id);
+      c._save({ ...c.state.draft, postedAt: 9 });
+      c.close();
+      c.openNewMail('bob');
+      expect(c.state.draft.body).toBe('');
+    });
+
+    test('在信箱從選單開頁、沒有草稿 ⇒ 開的是信，不是文章；功能關掉 ⇒ 不接手', () => {
+      const c = make();
+      c._core.buf.isMailListScreen = () => true;
+      c.open();
+      expect(c.state.draft.mail).toEqual(fresh(''));
+      c.close();
+      c.available = () => false;
+      expect(c.openNewMail('bob')).toBe(false);
+    });
+
+    test('回信的收信人改不了', () => {
+      const c = make();
+      c.startNew();
+      c.edit({ mail: { to: 'bob', title: 'a', time: 'b', quote: '' } });
+      c.editTo('amy');
+      expect(c.state.draft.mail.to).toBe('bob');
+    });
+  });
+
   test('認不出看板 ⇒ 留白', () => {
     const c = make('【主功能表】              批踢踢實業坊');
     c.open();

@@ -609,7 +609,7 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
   「[鍵]名稱」且至少 3 項，只看該列自己；認不出照舊縮小格線），`enhance.mailHideKeyHint` 進 `annotationsKey`。
   底部導覽第 1 格「搜尋」（只給標題／作者：`searchGateFacts.mailListTools`＝手機＋pref＋信件列表；推文數在
   `RMAIL` 被 `ask_filter_predicate` 直接取消、`s` 不是信箱指令；桌機的 `/`、`a` 照舊原生 prompt）、第 2 格「寫信」
-  送 ^P（`mail.c#mail_comms` 的 `Ctrl('P')`，按下前再驗本幀還是信件列表、沒有 prompt）、「到底」送 End（read.c 共用）。
+  開「寫文章」頁（`docs/compose-page.md`；關掉就送 ^P，`mail.c#mail_comms` 的 `Ctrl('P')`。按下前再驗本幀還是信件列表、沒有 prompt）、「到底」送 End（read.c 共用）。
 - P104（pref `mobileMailNav`，預設開）：讀信時「更多」清單第一列「信件：上一封｜下一封」，送 b／f
   （`mbbsd/more.c#more_list_nav_cmds`，`mail.c#mail_read` 掛這層；到頭到尾由 PTT 自己停）。出現條件＝
   `mobile_toolbar` 的 `mail`（本幀是讀信的 pager 狀態列、游標不在輸入欄），認不出讀信就不出現。

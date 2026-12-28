@@ -4,7 +4,10 @@
 //   aid_navigation.startBoard（到看板） → ^P → 種類 → 標題 → 編輯器貼內文 → ^X → s → 簽名檔 → 「順利貼出佈告」
 // 回文（draft.reply）只有前半不同：startBoard 停在 #AID 那一篇 → y → 回應至看板 → 採用原標題 → 不引用（引言已經在內文裡）。
 // 回信（draft.mail）不去任何地方，只從正在讀的那封信出發：y → 採用原標題 → 不引用 → 同一段編輯器 → 「已順利寄出」。
-// 畫面與字樣都出自 upstream mbbsd/bbs.c#do_post_article、mail.c#mail_reply／mail_ui_send、edit.c#write_file／addsignature。
+// 新的信（draft.mail.fresh）從哪裡都能出發：到信箱（^Z m）→ ^P → 收信人 → 主題 → 同一段編輯器 → 「已順利寄出」，
+// 寄完回到出發的文章／列表（aid_navigation.startResume）。
+// 畫面與字樣都出自 upstream mbbsd/bbs.c#do_post_article、mail.c#mail_reply／m_send／mail_ui_send、menu.c#ZA_Select、
+// edit.c#write_file／addsignature。
 //
 // 四條規則：
 //   1. **認不出就停，不猜**：每一步只認自己那幾張畫面，其他的（匿名板問 ID、連署板…）停在 PTT 給的畫面、
@@ -13,7 +16,7 @@
 //   3. 存檔的 s 送出之後沒等到結果（斷線、逾時）⇒ 不知道有沒有發出去，照實說，不可以說「沒發出」讓使用者重發。
 //   4. 標題先看輸入欄裡真的是完整的標題才按 Enter（PTT 會默默截掉放不下的）；內文送完先看編輯器的行號對得上才存檔。
 
-import { u2b, textCellWidth } from './string_util';
+import { u2b, textCellWidth, parseStatusRow } from './string_util';
 import { stripNonBig5 } from './long_push';
 import { parsePostTypes } from './prompt_choices';
 import { parseContentDenied, parseVmsgText } from './push_screen';
@@ -23,12 +26,17 @@ import { holdWireWhile, wireLeaseHint } from './wire_lease';
 import { disconnectedNow, promptPendingNow, PROMPT_PENDING_HINT } from './serialized_op_gate';
 import { BOARD_RE } from './aid_codec';
 import { hasOwnText, tooMuchQuote } from './compose_reply';
-import { currentMail, sameMail } from './compose_mail';
+import { currentMail, isMailId, sameMail } from './compose_mail';
+import { footerSelectCaption } from './screen_captions';
+import { isMainMenuRow } from './aid_navigation';
+import { resumePlanFrom } from './reconnect_resume';
 import { i18n } from './i18n';
 
 const KEY_REPLY = 'y';
 const KEY_CTRL_P = '\x10';
 const KEY_CTRL_X = '\x18';
+const KEY_CTRL_Z = '\x1a';
+const KEY_LEFT = '\x1b[D';
 const KEY_ANY = ' ';
 
 const STEP_TIMEOUT_MS = 6000;
@@ -38,6 +46,8 @@ const SAVE_TIMEOUT_MS = 45000;
 
 // 標題欄放得下幾格：getdata_buf(…, DISP_TTLEN＝46) ⇒ 含「[種類] 」共 45 格。
 export const POST_TITLE_COLS = 45;
+// 信的主題欄：getdata(2, 0, "主題：", tmp_title, STRLEN - 20)。
+export const MAIL_TITLE_COLS = 59;
 // 編輯器一行最多 WRAPMARGIN（511）個位元組，超過會被自動斷行（行數就對不上）。server 內部可能是
 // UTF-8（一個中文字 3 bytes）⇒ 用 UTF-8 長度算，留一點餘裕。
 export const EDITOR_LINE_BYTES = 480;
@@ -78,18 +88,21 @@ export function preparePost(draft) {
     title: one(draft.title),
     replyAid: (draft.reply && draft.reply.aid) || '',
     lines: body ? body.split('\n').flatMap(splitLongLine) : [],
-    ...(draft.mail ? { mail: draft.mail } : {})
+    ...(draft.mail ? { mail: Object.assign({}, draft.mail, { to: draft.mail.to.trim() }) } : {})
   };
 }
 
 // 還不能發的原因（i18n key）；可以發回 null。
 export function postProblem(p) {
   if (!p.mail && !BOARD_RE.test(p.board)) return 'compose_needBoard';
+  const fresh = !!p.mail && p.mail.fresh;
+  if (fresh && !isMailId(p.mail.to)) return 'compose_needTo';
   if (!p.title) return 'compose_needTitle';
   if (!p.lines.length) return 'compose_needBody';
   if (!hasOwnText(p.lines)) return 'compose_needOwnText';
   // 信的引言再多 PTT 也不擋（edit.c#write_file：EDITFLAG_KIND_SENDMAIL 不檢查）。
   if (!p.mail && tooMuchQuote(p.lines)) return 'compose_tooMuchQuote';
+  if (fresh) return textCellWidth(p.title) > MAIL_TITLE_COLS ? 'compose_mailTitleTooLong' : null;
   // 回文、回信的標題由 PTT 自己帶（太長也是它截）。
   if (p.replyAid || p.mail) return null;
   if (textCellWidth((p.kind ? '[' + p.kind + '] ' : '') + p.title) > POST_TITLE_COLS) return 'compose_titleTooLong';
@@ -118,8 +131,9 @@ export function shortenedPostType(kind) {
   return null;
 }
 
-// 發文途中的畫面分類（純函式）。f：{ rowTexts, rows, prompt, field, typing }，
-// prompt／field ＝游標所在輸入欄前面的字／欄裡的字（不在輸入欄 ⇒ '' / null），typing ＝打字會進編輯器內文。
+// 發文途中的畫面分類（純函式）。f：{ rowTexts, rows, prompt, field, typing, mailList }，
+// prompt／field ＝游標所在輸入欄前面的字／欄裡的字（不在輸入欄 ⇒ '' / null），typing ＝打字會進編輯器內文，
+// mailList ＝信件列表（term_buf.isMailListScreen）。
 export function classifyPostScreen(f) {
   const rows = f.rowTexts;
   const last = rows[f.rows - 1] || '';
@@ -138,10 +152,19 @@ export function classifyPostScreen(f) {
     const limited = parseActivityAlert(rows, f.rows);
     // 站方要使用者本人看到的通知 ⇒ 不替他按掉（activity_alert.js 檔頭）。
     if (limited) return { kind: 'denied', message: activityAlertHint(limited), keep: true };
-    if (!PAUSE_RE.test(last)) return { kind: 'other' };
+    if (f.mailList) return { kind: 'mailList' };
+    if (footerSelectCaption(last) === '快速切換') return { kind: 'switch' };
+    if (!PAUSE_RE.test(last)) {
+      if (parseStatusRow(last)) return { kind: 'pager' };
+      if (isMainMenuRow(rows[0])) return { kind: 'mainMenu' };
+      // menu.c#maillist 的「(S)end　站內寄信」。
+      if (rows.some((t) => /\(S\)end\s+站內寄信/.test(t))) return { kind: 'mailMenu' };
+      return { kind: 'other' };
+    }
     if (rows.some((t) => t.indexOf('順利貼出佈告') >= 0)) return { kind: 'posted' };
     const msg = parseVmsgText(last);
     if (msg === '信件已寄出') return { kind: 'mailEnd' };
+    if (msg === '您沒有來信') return { kind: 'mailEmpty' };
     // mail.c#mail_reply：原因印在上面，底列只說「放棄寄信。」。
     if (msg === '放棄寄信。') return { kind: 'denied', message: (rows[2] || '').trim() || msg };
     return msg ? { kind: 'denied', message: msg } : { kind: 'other' };
@@ -158,6 +181,12 @@ export function classifyPostScreen(f) {
   if (prompt === '請問要引用原文嗎(Y/N/All/Repost)？[Y]') {
     const to = rows.map((t) => /^收信人: (\S+)/.exec(t)).find(Boolean);
     return { kind: 'quote', to: to ? to[1] : '' };
+  }
+  // mail.c#m_send：收信人、主題。
+  if (prompt === '請輸入使用者代號:' && rows[0].indexOf('站內寄信') >= 0) return { kind: 'mailTo', field: f.field };
+  if (prompt === '主題：') {
+    const to = rows.map((t) => /^請輸入使用者代號:\s*([0-9A-Za-z]+)/.exec(t)).find(Boolean);
+    return { kind: 'mailTitle', field: f.field, to: to ? to[1] : '' };
   }
   if (prompt === '標題：') return { kind: 'title', field: f.field };
   if (prompt === '確定要儲存檔案嗎？' && rows[0].indexOf('檔案處理') >= 0 && /^\s*[[(]S(?:\/V)?[\])]發[文信]/.test(rows[1]))
@@ -190,9 +219,9 @@ ComposePost.prototype = {
       onEnd({ ok: false, message: refused });
       return;
     }
-    const run = { post: p, onProgress: onProgress, onEnd: onEnd, inEditor: false, sent: false, bm: null };
+    const run = { post: p, onProgress: onProgress, onEnd: onEnd, inEditor: false, sent: false, bm: null, back: null };
     this._run = run;
-    if (p.mail) return this._driveMail();
+    if (p.mail) return p.mail.fresh ? this._driveNewMail() : this._driveMail();
     onProgress('compose_stepBoard');
     const started = this._core.aidNavigation.startBoard(p.board, p.replyAid ? { aid: p.replyAid } : null, (r) => {
       if (this._run !== run) return;
@@ -211,7 +240,7 @@ ComposePost.prototype = {
     // 人在 PTT 的編輯器裡（自己正在寫）：替他按 ← 出不去，還會移動他的游標。
     if (core.buf.isEditorScreenNow()) return i18n('compose_inEditor');
     if (promptPendingNow(core)) return PROMPT_PENDING_HINT;
-    if (p.mail && !sameMail(currentMail(core), p.mail))
+    if (p.mail && !p.mail.fresh && !sameMail(currentMail(core), p.mail))
       return i18n('compose_needMailOpen').replace('#to#', () => p.mail.to).replace('#title#', () => p.mail.title);
     return wireLeaseHint(core);
   },
@@ -229,6 +258,65 @@ ComposePost.prototype = {
           return this._fail(i18n('compose_failMailTo').replace('#to#', () => s.to), { takeover: true });
         this._openEditor('n\r');
       })
+    );
+  },
+
+  // 新的信：先記下現在在哪，再去信箱。
+  _driveNewMail: function() {
+    const run = this._run;
+    const core = this._core;
+    const buf = core.buf;
+    const nav = core.aidNavigation;
+    const onMailList = buf.isMailListScreen();
+    const inPager = !!parseStatusRow(buf.getRowText(buf.rows - 1, 0, buf.cols));
+    // 出發點就是信箱（或正在讀信）⇒ 寄完本來就在信箱，不必回去。
+    if (!onMailList && !(inPager && buf.pagerContext() === 'mail')) {
+      const bm = recordFor(core).begin('compose-mail');
+      const plan = resumePlanFrom(bm, bm.article && nav.currentPostAid ? nav.currentPostAid() : null);
+      run.back = plan && Object.assign(plan, { before: '寄信前' });
+    }
+    this.active = true;
+    core.easyReading._enterFunctionMode();
+    run.parked = true;
+    if (core.listSession) core.listSession.beginExternalNavigation({ fromIdle: true });
+    if (core.boardListSession) core.boardListSession.beginExternalNavigation();
+    run.onProgress('compose_stepMailbox');
+    if (onMailList) return this._askTo(KEY_CTRL_P);
+    if (!inPager) return this._toMailbox();
+    // ^Z 在文章裡（pmore）沒有作用 ⇒ 先 ← 離開。
+    this._step(KEY_LEFT, ['mailList', 'mainMenu', 'other'], (s) => (s.kind === 'mailList' ? this._askTo(KEY_CTRL_P) : this._toMailbox()), {
+      // 畫到一半（底列還沒來）不算離開了。
+      ok: () => !!buf.getRowText(buf.rows - 1, 0, buf.cols).trim()
+    });
+  },
+
+  // ^Z「快速切換」→ m 信箱，列表、選單都能用（psb.c#bbs_global_cmds）。信箱是空的進不去（mail.c#m_read）⇒
+  // 會停在主功能表，改走「私人信件區」的「站內寄信」。
+  _toMailbox: function() {
+    this._step(KEY_CTRL_Z, ['switch'], () =>
+      this._step('m', ['mailList', 'mailEmpty'], (s) => {
+        if (s.kind === 'mailList') return this._askTo(KEY_CTRL_P);
+        this._step(KEY_ANY, ['mainMenu'], () => this._step('m\r', ['mailMenu'], () => this._askTo('s\r')));
+      })
+    );
+  },
+
+  _askTo: function(keys) {
+    const mail = this._run.post.mail;
+    const same = (id) => id.trim().toLowerCase() === mail.to.toLowerCase();
+    this._run.onProgress('compose_stepMailForm');
+    this._step(keys, ['mailTo'], () =>
+      this._step(
+        u2b(mail.to),
+        ['mailTo'],
+        () =>
+          this._step('\r', ['mailTitle'], (s) => {
+            // 這一欄會自動補完帳號（name.c#usercomplete）⇒ 看 PTT 真的收下的是誰。
+            if (!same(s.to)) return this._fail(i18n('compose_failTo'), { takeover: true });
+            this._typeTitle(this._run.post.title, this._run.post.title, 'mailTitle');
+          }),
+        { ok: (s) => same(s.field), failKey: 'compose_failTo' }
+      )
     );
   },
 
@@ -258,7 +346,8 @@ ComposePost.prototype = {
       rows: facts.rows,
       prompt: buf.inputPromptText(),
       field: buf.inputFieldText(),
-      typing: buf.isEditorTypingNow()
+      typing: buf.isEditorTypingNow(),
+      mailList: buf.isMailListScreen()
     };
   },
 
@@ -314,9 +403,9 @@ ComposePost.prototype = {
     );
   },
 
-  _typeTitle: function(typed, whole) {
+  _typeTitle: function(typed, whole, kind) {
     const same = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
-    this._step(u2b(typed), ['title'], () => this._openEditor(), {
+    this._step(u2b(typed), [kind || 'title'], () => this._openEditor(), {
       ok: (s) => same(s.field, whole),
       failKey: 'compose_failTitle'
     });
@@ -374,10 +463,10 @@ ComposePost.prototype = {
     );
   },
 
-  // 結果已經確定之後的收尾鍵：等不到也算成功。
-  _finishing: function(keys, landed, next) {
+  // 結果已經確定之後的收尾鍵：等不到也算成功（giveUp 另外給的除外）。
+  _finishing: function(keys, landed, next, giveUp) {
     const run = this._run;
-    const end = () => this._run === run && this._end({ ok: true });
+    const end = () => this._run === run && (giveUp ? giveUp() : this._end({ ok: true }));
     this._core.commandQueue.enqueue({
       kind: 'compose-post',
       keys: keys,
@@ -396,6 +485,11 @@ ComposePost.prototype = {
   _denied: function(s) {
     const stay = this._run.inEditor || !!s.keep;
     this._run.sent = false;
+    // 新的信接著要回到出發的地方 ⇒ 等那句話真的收掉才走。
+    if (!stay && this._run.back) {
+      const fail = () => this._fail(s.message);
+      return this._finishing(KEY_ANY, (facts) => classifyPostScreen(this._facts(facts)).kind !== 'denied', fail, fail);
+    }
     if (!stay) this._core.sendMachineBytes(KEY_ANY);
     this._fail(s.message, { takeover: stay });
   },
@@ -417,9 +511,11 @@ ComposePost.prototype = {
     this.active = false;
     if (run.bm) {
       recordFor(this._core).end(run.bm, result.ok ? 'done' : 'fail');
-      recordFor(this._core).releaseExternal();
     }
+    if (run.bm || run.parked) recordFor(this._core).releaseExternal();
     run.onEnd(result);
+    // 停在寄到一半的畫面（takeover）要使用者自己接手 ⇒ 不走開。
+    if (run.back && !result.takeover && !disconnectedNow(this._core)) this._core.aidNavigation.startResume(run.back);
   },
 
   // 斷線（features.js 的 onClose）：佇列會通知在飛的那一步，這裡只收沒有步驟在飛的情況。

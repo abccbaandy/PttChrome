@@ -218,6 +218,8 @@ const setNativeSafeMode = (pttchrome, on) => {
 
 const menuHandlerByEventKey = {
   compose: (pttchrome) => pttchrome.composePage?.open?.(),
+  mailAuthor: (pttchrome, { blacklistAuthorTarget }) =>
+    pttchrome.composePage?.openNewMail?.(blacklistAuthorTarget),
   addAuthorBlacklist: (pttchrome, { blacklistAuthorTarget }) =>
     quickAddBlacklist(pttchrome, "blacklist", blacklistAuthorTarget),
   // 關注名單（P33）：同一條存檔管線，目標同黑名單（游標下的作者／推文者）。

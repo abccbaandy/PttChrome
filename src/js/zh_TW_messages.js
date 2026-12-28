@@ -1211,10 +1211,10 @@
     "message": "目前正在處理另一個操作，沒有送出（內容還留著），請稍候再按「插入」。"
   },
   "options_enableComposePage": {
-    "message": "寫文章頁（在自己的頁面先寫好，再發到看板或回信）"
+    "message": "寫文章頁（在自己的頁面先寫好，再發到看板、回信或寄信）"
   },
   "tooltip_enableComposePage": {
-    "message": "右鍵選單、手機「更多」和指令面板多一個「寫文章」：看板、種類、標題、內文都先在這一頁寫好，邊寫邊存成草稿，關掉網頁或沒連線都還在；寫好按「發到〇〇板」，確認後替你發出去。手機讀信時按「回信」也會開這一頁。關掉就用 PTT 自己的編輯器。"
+    "message": "右鍵選單、手機「更多」和指令面板多一個「寫文章」：看板、種類、標題、內文都先在這一頁寫好，邊寫邊存成草稿，關掉網頁或沒連線都還在；寫好按「發到〇〇板」，確認後替你發出去。手機讀信時按「回信」、信箱按「寫信」，或在帳號上按右鍵（手機長按）選「寄信給」，也是在這一頁寫。關掉就用 PTT 自己的編輯器。"
   },
   "compose_page": {
     "message": "寫文章"
@@ -1366,6 +1366,30 @@
   "compose_unsure": {
     "message": "存檔的鍵送出去了，但沒等到 PTT 說發文成功。先到看板看看有沒有這一篇，再決定要不要重發。"
   },
+  "compose_newMail": {
+    "message": "寫信"
+  },
+  "compose_toHint": {
+    "message": "對方的 PTT 帳號"
+  },
+  "compose_mailNoTo": {
+    "message": "寄出去"
+  },
+  "compose_stepMailbox": {
+    "message": "正在打開信箱…"
+  },
+  "compose_stepMailForm": {
+    "message": "正在填收信人和標題…"
+  },
+  "compose_needTo": {
+    "message": "先填收信人的 PTT 帳號（英文開頭，2 到 12 個英文字母或數字）。"
+  },
+  "compose_mailTitleTooLong": {
+    "message": "標題太長了，PTT 的信最多放 59 格（約 29 個中文字）。"
+  },
+  "compose_failTo": {
+    "message": "收信人沒有正確填進 PTT，先停下來了。"
+  },
   "compose_mailPage": {
     "message": "回信"
   },
@@ -1488,6 +1512,9 @@
   },
   "tooltip_followTitleList": {
     "message": "一行一個關鍵字；列表標出標題含此關鍵字的文章"
+  },
+  "cmenu_mailAuthor": {
+    "message": "寄信給"
   },
   "cmenu_addAuthorFollow": {
     "message": "加入關注"

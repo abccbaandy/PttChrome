@@ -11,7 +11,7 @@
 |---|---|
 | `compose_drafts.js` | 草稿的讀寫與上限、`bodyStats`（幾行、哪幾行會折行） |
 | `compose_page.js` | 控制器：開著哪一篇、存了沒、清單、復原刪除 |
-| `compose_mail.js` | 回信：現在讀的是哪一封、還是不是同一封 |
+| `compose_mail.js` | 回信：現在讀的是哪一封、還是不是同一封；新的信的收信人 |
 | `compose_reply.js` | 回文、回信的引言：照 PTT 的規則從好讀累積頁做出來、引言比例 |
 | `compose_post.js` | 發到看板：送鍵序列、發文途中的畫面分類 `classifyPostScreen`、送之前的整理 `preparePost` |
 | `components/ComposePage` | 全螢幕頁（portal 到 body，恆為暗色，規則同選取文字頁） |
@@ -58,7 +58,7 @@
 - 送的字先經 `preparePost`：濾掉 PTT 畫不出來的字、Tab 與不換行空白這類換成一般空白、超過編輯器一行上限的長行先斷開（不然行號對不上）。
 - 線路：到看板那段由 `aidNavigation` 佔著，之後由 `composePost`（`wire_lease.SESSION_WIRE_RANK`）；兩種列表好讀停泊成原生鏡像，
   收尾經 `recordFor(core).releaseExternal()` 交回。逾時不送 `\f` 探路：途中多半是一鍵就生效的提問。
-- 不做：顏色碼、範本、選簽名檔、寄一封新的信（#84 第 2 步）。
+- 不做：顏色碼、範本、選簽名檔。
 
 ## 回文
 
@@ -94,9 +94,31 @@
 - 同一封信寫到一半關掉，再按「回信」會接著寫；已經寄出去的不接，開新的。寄出去的留在清單當底稿（PTT 預設不留）。
 - 關掉 `enableComposePage` ⇒ 「回信」照舊送 `y`。
 
+## 寫一封新的信
+
+三個入口都先開這一頁（`openNewMail`），按「寄給〇〇」並確認之後才送鍵：信箱底部的「寫信」、在帳號上按右鍵或長按的
+「寄信給 'id'」（跟「加入作者黑名單」同一個目標）、草稿清單的「寫信」。同一個人還沒寄的接著寫；信箱的「寫信」有還沒寄的就先列清單。
+
+草稿是 `mail: { to, fresh: true }`，標題在 `title`。收信人只收站內帳號（`isMailId`），標題最多 59 格（`MAIL_TITLE_COLS`）。
+
+| 送出 | 等到 | 其他結果 |
+|---|---|---|
+| 在文章裡：`←` | 離開文章（`^Z` 在 pmore 裡沒有作用） | |
+| `^Z` → `m` | 「快速切換」→ 信件列表 | 「您沒有來信」（信箱是空的進不去）⇒ 按掉，主功能表 `m` → 「站內寄信」`s` |
+| `^P` | 「請輸入使用者代號」 | |
+| 帳號 | 欄裡是這個帳號（不分大小寫） | 不一樣 ⇒ 停手 |
+| Enter | 「主題」，上一列寫著 PTT 收下的帳號 | 沒有這個人、對方拒收、信箱滿 ⇒ 按掉、把那句話給使用者；收下的是別人（這一欄會自動補完）⇒ 停手；**要付 Ptt 幣 ⇒ 停手** |
+| 標題 | 欄裡真的是完整的標題 | 不一樣 ⇒ 停手 |
+| Enter | 空白的編輯器，之後同回信 | |
+
+- **寄完回到原來的地方**：信箱在另一個地方，^Z 會把文章和列表都收掉。出發前先記下是哪一篇、讀到哪（`resumePlanFrom`），寄完或
+  PTT 說不能寄之後，用斷線重連那一套（`aid_navigation.startResume`，`before: '寄信前'`）回去。從信箱、主功能表、看板列表出發的停在信箱。
+- 停在寄到一半的畫面要使用者自己接手 ⇒ 不走開。
+- 關掉 `enableComposePage` ⇒ 信箱的「寫信」照舊送 `^P`，右鍵沒有「寄信給」。
+
 ## 測試
 
 - unit：`compose_reply.test.js`（引言）、`compose_drafts.test.js`（存取、上限、別的分頁）、`compose_page.test.js`（控制器：什麼時候存、存不進去、復原）、
   `compose_page_ui.test.jsx`（畫面）、`compose_post.test.js`（照原始碼的畫面走完整段發文、每一種停手）。
 - offline e2e：`compose_page.offline.spec.js`（指令面板開頁、真鍵盤打字不漏給 PTT、重新整理後草稿還在、斷線提示框開頁）。
-- 測試站：`tests/e2e/test-site/compose_post.spec.js` 真的發一篇、回一篇，重開看到內文；`mail_reply.spec.js` 真的回一封信（`docs/ptt-test-site.md`）。
+- 測試站：`tests/e2e/test-site/compose_post.spec.js` 真的發一篇、回一篇，重開看到內文；`mail_reply.spec.js` 真的回一封信、寄兩封新的（`docs/ptt-test-site.md`）。

@@ -174,6 +174,13 @@ export const RESTORE_TABLE = {
   // 結果；失敗停在 PTT 給的畫面（原文已經離開，沒有入口回原列）；取消＝一個 byte 都沒送。
   // 「寫文章」頁發文：發完停在那個看板的列表，失敗停在 PTT 給的畫面。
   'compose-post': { done: NONE, cancel: NONE, fail: NONE },
+  // 寫一封新的信：寄信要離開現在的地方去信箱。寄完、或 PTT 說不能寄 ⇒ 用 AID 跳文同一套機器回到
+  // 出發的文章／列表（aid_navigation.startResume），落地同 'reconnect-resume'；停在寄到一半的畫面 ⇒ 不回去。
+  'compose-mail': {
+    done: cell('auto', 'origin'),
+    cancel: NONE,
+    fail: cell(null, 'origin')
+  },
   'split-open': { done: NONE, cancel: NONE, fail: NONE },
   // 讀完接著讀下一篇（next_article.js）：點文末的標題卡＝同一條路換文，理由同上。
   'next-article': { done: NONE, cancel: NONE, fail: NONE },
