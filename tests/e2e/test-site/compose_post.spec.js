@@ -105,6 +105,23 @@ test('寫文章頁發得出去：從主功能表、從看板裡各發一篇，�
     await shot(page, 'compose-reply-reopened');
     for (const s of ['Re: [開箱] 第二篇', quoted[0], ': 第 1 行：一次送進編輯器的內文', '這是回文的內容']) expect(text).toContain(s);
     expect(text).not.toContain(': 第 2 行');
+
+    // 從這一篇寄一封新的信：寄完回到同一篇。信箱還是空的（^Z m 進不去）⇒ 走「私人信件區」的「站內寄信」。
+    await page.evaluate(() => window.__app.composePage.openNewMail('e2ealice'));
+    await page.locator('input[name="compose_title"]').fill('從文章寄的信');
+    await page.locator('textarea[name="compose_body"]').fill('寄完要回到文章');
+    await page.locator('[data-key="__composePost"]').click();
+    await page.locator('[data-key="__composePostYes"]').click();
+    await expect(page.locator('[data-post-phase="done"], [data-post-phase="failed"]')).toBeVisible({ timeout: 60000 });
+    await shot(page, 'compose-mail-result');
+    await expect(page.locator('[data-post-phase="done"]')).toContainText('已經寄給 e2ealice');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => !window.__app.aidNavigation.active), { timeout: 20000 }).toBe(true);
+    await expect.poll(() => pageState(page), { timeout: 20000 }).toBe(3);
+    await waitEasyReadingComplete(page, { timeout: 20000 });
+    await shot(page, 'compose-mail-back');
+    text = await readScreen(page);
+    for (const s of ['Re: [開箱] 第二篇', '這是回文的內容']) expect(text).toContain(s);
   } catch (e) {
     await shot(page, 'compose-failed').catch(() => {});
     console.log(logs.slice(-40).join('\n'));

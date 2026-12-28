@@ -50,8 +50,8 @@ const sendFromPage = async (page, to) => {
   await page.locator('[data-key="__composeClose"]').click();
 };
 
-// 這支要排第一：信箱還是空的（^Z m 進不去），走「私人信件區」的「站內寄信」。
-test('文章裡在帳號上按右鍵「寄信給」：寄完回到同一篇，信箱真的收到', async ({ page }) => {
+// 種子文章沒有「※ 文章網址」⇒ 認不出是哪一篇，寄完回到那個看板的列表、游標在同一篇（回到文章的守在 compose_post.spec）。
+test('文章裡在帳號上按右鍵「寄信給」：寄完離開信箱、回到同一塊板的同一篇，信箱真的收到', async ({ page }) => {
   test.setTimeout(120000);
   await autoLoginBoot(page);
   await gotoBoard(page, 'Test');
@@ -79,11 +79,13 @@ test('文章裡在帳號上按右鍵「寄信給」：寄完回到同一篇，�
   await shot(page, 'mail-new-write');
   await sendFromPage(page, 'e2ealice');
 
-  // 回到同一篇文章，不是停在信箱。
-  await expect.poll(() => pageState(page), { timeout: 20000 }).toBe(3);
+  await expect.poll(() => pageState(page), { timeout: 20000 }).toBe(2);
+  await expect.poll(() => page.evaluate(() => !window.__app.aidNavigation.active)).toBe(true);
+  await waitScreenIdle(page);
+  await shot(page, 'mail-new-back');
+  await pressAndSettle(page, 'Enter');
   await waitEasyReadingComplete(page, { timeout: 20000 });
   await expect(page.locator('#mainContainer')).toContainText(SEED.title);
-  await shot(page, 'mail-new-back');
 
   await pressAndSettle(page, 'ArrowLeft');
   await page.evaluate(() => window.__app.conn.convSend('\x1am'));
