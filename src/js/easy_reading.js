@@ -2077,6 +2077,7 @@ EasyReading.prototype._wireBusy = function() {
   // 會讓自動翻頁插進線路 —— 而且探路收尾按 ⏎ 回文章那一幀正好會讓 functionMode
   // 退出，等於把翻頁重新打開。所以這裡問的是 busy 不是 active。
   if (core.longPush && core.longPush.busy) return true;
+  if (core.commentEdit && core.commentEdit.active) return true;
   return false;
 };
 

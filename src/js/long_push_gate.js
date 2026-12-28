@@ -38,9 +38,12 @@ export function isPushKey(key) {
 // 長推文假設推完回列表再重開、取 AID 要按 Q（實況裡 Q 是「離開」）⇒ 不給。
 export function longPushAvailable(opts) {
   const o = opts || {};
-  const prefs = o.prefs || {};
+  return !!(o.prefs || {}).enableLongPush && isPagerStatusOfBoardPost(o);
+}
+
+// 上面那段的畫面條件：正在讀看板上的文章（不是信、精華區、推文實況）。修改留言（comment_edit.js）共用。
+export function isPagerStatusOfBoardPost(o) {
   return (
-    !!prefs.enableLongPush &&
     o.pageState === PAGE_STATE.READING &&
     !o.pagerFromEssence &&
     parsePagerFooterContext(o.lastRowText) !== 'mail' &&

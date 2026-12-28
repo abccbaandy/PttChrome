@@ -1,7 +1,9 @@
 // 連自己架的 PTT（docs/ptt-test-site.md）：新留言系統可以改自己的留言。文章裡按 E 是「我的留言」清單，
-// 點（手機是點一下）自己的留言就開始改；以前這張畫面被當成文章，點下去變成翻頁。改到一半放棄，種子留言不動。
+// 點（手機是點一下）自己的留言就開始改；以前這張畫面被當成文章，點下去變成翻頁。
+// 右鍵留言的「修改這則留言」也在這裡走一遍（手機長按、自己的文章在 list_new_comments.spec.js）。
 const { test, expect } = require('@playwright/test');
 const { autoLoginBoot, applyPrefs, gotoBoard, pressAndSettle, waitEasyReadingComplete, waitScreenIdle } = require('../helpers/ptt');
+const { menuItem } = require('../helpers/site_comments');
 
 const state = (page) => page.evaluate(() => window.__app.buf.pageState);
 const rowText = (page, y) => page.evaluate((r) => window.__app.buf.getRowText(r < 0 ? window.__app.buf.rows + r : r, 0, 80), y);
@@ -39,7 +41,7 @@ async function openMine(page) {
 
 // 電腦與手機版面在同一次登入裡做（每多登入一次，「功能」那格就慢十幾秒）。
 test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', async ({ page }) => {
-  test.setTimeout(90000);
+  test.setTimeout(150000);
   await autoLoginBoot(page);
   await gotoBoard(page, 'Test');
   await pressAndSettle(page, 'Home');
@@ -50,6 +52,37 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   // 單行輸入按 ^C 直接放棄，回到清單；清單按 ← 回文章列表。
   await page.keyboard.press('Control+c');
   await expect.poll(() => rowText(page, -1), { timeout: 10000 }).toContain('(Enter)修改');
+  await pressAndSettle(page, 'ArrowLeft');
+  await expect.poll(() => state(page), { timeout: 10000 }).toBe(2);
+
+  // 右鍵自己的留言直接改（docs/comment-edit.md）。改的是最後一則「路過」；comments_read 已經跑完，種子不用還原。
+  await pressAndSettle(page, 'Enter');
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  const last = page.locator('[data-pusher="e2ealice"][data-pusher-floor]').last();
+  await expect(last).toContainText('路過');
+  const box = await last.boundingBox();
+  await last.click({ button: 'right', position: { x: 300, y: box.height / 2 } });
+  await (await menuItem(page, 'editComment')).click();
+  const edit = page.locator('textarea[name="commentEditText"]');
+  await expect(edit).toHaveValue('路過', { timeout: 20000 });
+  await edit.fill(`改過的第一行\n\n${'很長的一行'.repeat(9)}`);
+  await shot(page, 'comment-edit');
+  await edit.press('Control+Enter');
+  await expect(edit).toHaveCount(0, { timeout: 30000 });
+  await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  await expect(page.locator('#mainContainer')).toContainText('改過的第一行');
+  await expect(page.locator('#mainContainer')).not.toContainText('路過');
+  await shot(page, 'comment-edit-done');
+  // 再打開：讀回來的原文沒有多出折行的換行。按取消，回到文章、沒有改。
+  await last.scrollIntoViewIfNeeded();
+  await last.click({ button: 'right', position: { x: 300, y: box.height / 2 } });
+  await (await menuItem(page, 'editComment')).click();
+  await expect(edit).toHaveValue(`改過的第一行\n\n${'很長的一行'.repeat(9)}`, { timeout: 20000 });
+  await page.getByRole('button', { name: '取消' }).or(page.getByRole('button', { name: 'Cancel' })).click();
+  await expect(edit).toHaveCount(0, { timeout: 30000 });
+  await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
+  await waitEasyReadingComplete(page, { timeout: 20000 });
   await pressAndSettle(page, 'ArrowLeft');
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(2);
   await page.setViewportSize({ width: 412, height: 839 });

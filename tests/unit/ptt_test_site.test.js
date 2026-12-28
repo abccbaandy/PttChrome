@@ -21,10 +21,18 @@ describe('測試站', () => {
   });
 
   // 新的一段「走遍」忘了排進 workflow，或改了標題，就永遠不會跑。
-  test('每一段「走遍」都有自己的一格，其餘的 spec 都在「功能」那格', () => {
+  test('每一段「走遍」都有自己的一格，其餘的 spec 都在「功能」那格（評分在「按鍵」）', () => {
     const args = [...read('.github/workflows/ptt-test-site.yml').matchAll(/args: (.*?) \}/g)].map((m) => m[1]);
     const titles = Object.keys(walkRules.LIMITS);
-    expect(args).toEqual(['--grep-invert 走遍', ...titles.map((t) => `--grep ${t}`)]);
+    const keys = '走遍常用按鍵';
+    expect(titles).toContain(keys);
+    // 「評分」從「功能」拿走、給「按鍵」：兩邊要用同一個字，不然那兩條會跑兩次或都不跑。
+    expect(args).toEqual([
+      `"--grep-invert '走遍|評分'"`,
+      ...titles.map((t) => (t === keys ? `"--grep '${keys}|評分'"` : `--grep ${t}`))
+    ]);
+    const rated = fs.readdirSync(new URL('../e2e/test-site/', import.meta.url)).filter((f) => /^test\('[^']*評分/m.test(read(`tests/e2e/test-site/${f}`)));
+    expect(rated).toEqual(['rate_post.spec.js']);
     const specs = fs.readdirSync(new URL('../e2e/test-site/', import.meta.url));
     for (const f of specs.filter((n) => !n.startsWith('walk_'))) expect(read(`tests/e2e/test-site/${f}`)).not.toMatch(/走遍/);
     for (const t of titles) {

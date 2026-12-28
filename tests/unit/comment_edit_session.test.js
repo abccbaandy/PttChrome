@@ -1,0 +1,223 @@
+// 修改留言的送鍵流程：假的 PTT 照 upstream 的順序換畫面，看送了什麼、停在哪裡。
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CommentEditSession } from "../../src/js/comment_edit_session";
+import { i18n } from "../../src/js/i18n";
+
+const HEAD = "  樓 層 | 作  者     | 內  容";
+const FOOT = " 我的留言  (Enter)修改 (d)刪除 (PgUp)上頁 (PgDn)下頁          (←)離開 (h)說明";
+const PAGER = "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X)留言  (←)離開 ";
+const AREA = "請編輯留言內容 (Enter換行, ^Y刪行, ^X送出, ^C取消)";
+const blank = () => Array.from({ length: 24 }, () => "");
+const at = (rows, last) => Object.assign(blank(), rows, { 23: last });
+
+// 游標在哪一則、文字區裡的字：假 PTT 的狀態。
+function makePtt(opts = {}) {
+  const ptt = { screen: "article", cur: 0, text: "", sent: [], saved: null, listAuthor: "e2ebob", ...opts };
+  const mine = [
+    [8, "回覆"],
+    [29, "路過"],
+  ];
+  ptt.rows = () => {
+    switch (ptt.screen) {
+      case "article":
+        return at({ 0: " 作者  e2ebob (鮑伯)", 1: " 標題  [測試] 留言區" }, PAGER);
+      case "own":
+        return at({}, "編輯: [1] 文章內文 [2] 我的留言 [q] 取消: ");
+      case "list":
+        return at(
+          Object.assign({ 1: HEAD }, ...mine.map(([f, t], i) => ({ [2 + i]: `${i === ptt.cur ? ">" : " "} ${String(f).padStart(6)} e2ealice     ${t}` }))),
+          FOOT,
+        );
+      case "line":
+        return at({ 22: "請編輯留言內容 (Tab/Ctrl-I 改為多行)" }, "  " + ptt.text);
+      case "area":
+        return at({ 19: AREA }, " 修改留言 1/15 ");
+      case "confirm":
+        return at({ 19: AREA }, "確定要送出嗎? (Y/S)送出 [N/E]繼續編輯 (Q/A)放棄: ");
+      case "giveUp":
+        return at({ 19: AREA }, "確定要放棄嗎？[y/N]: ");
+      case "notice":
+        return at({}, ` ◆ ${ptt.notice}            [按任意鍵繼續]`);
+      default:
+        return at({ 0: "【板主:sysop】 測試", 5: `●    2 +  12/28 ${ptt.listAuthor.padEnd(12)} □ [測試] 留言區` }, " 文章列表  (^P)發表");
+    }
+  };
+  ptt.press = (keys) => {
+    ptt.sent.push(keys);
+    const s = ptt.screen;
+    if (s === "article" && keys === "E" && !ptt.dead) ptt.screen = ptt.own ? "own" : "list";
+    else if (s === "own") ptt.screen = keys === "2\r" ? "list" : "articles";
+    else if (s === "list" && keys === "\x1b[D") ptt.screen = "articles";
+    else if (s === "list" && keys.startsWith("\x1b[B")) ptt.cur += keys.length / 3;
+    else if (s === "list" && keys === "\r") {
+      ptt.text = mine[ptt.cur][1];
+      ptt.screen = "line";
+    } else if (s === "line" && keys === "\t") ptt.screen = "area";
+    else if (s === "area" && keys === "\x18") ptt.screen = "confirm";
+    else if (s === "area" && keys === "\x03") ptt.screen = "giveUp";
+    else if (s === "area") ptt.text = ptt.eat ? "少字" : ptt.typed;
+    else if (s === "confirm" && keys === "y\r") {
+      ptt.screen = ptt.silent ? "confirm" : "notice";
+      ptt.saved = ptt.text;
+    } else if (s === "giveUp") ptt.screen = "list";
+    else if (s === "notice") ptt.screen = "list";
+    else if (s === "articles" && keys === "\r") ptt.screen = "article";
+  };
+  return ptt;
+}
+
+function setup(opts) {
+  const ptt = makePtt({ notice: "留言已修改。", ...opts });
+  const buf = {
+    rows: 24,
+    cols: 80,
+    get pageState() {
+      return ptt.screen === "article" ? 3 : 1;
+    },
+    get lines() {
+      // 只給文字區用：第 20 列是內容、第 21 列是空的 '_'。
+      const cell = (ch, rev) => ({ ch, getFg: () => (rev ? 0 : 7), getBg: () => (rev ? 7 : 0) });
+      const row = (t) => {
+        const out = [cell(" "), cell(" ")];
+        for (const c of t) {
+          out.push(cell(c, true));
+          if (c > "\x7f") out.push(cell("", true));
+        }
+        if (t || opts?.blankLast) out.push(cell(" "));
+        while (out.length < 63) out.push(cell("_"));
+        while (out.length < 80) out.push(cell(" "));
+        return out;
+      };
+      return Array.from({ length: 24 }, (_, y) => row(y === 20 && ptt.screen === "area" ? ptt.text : ""));
+    },
+    getRowText(y, a, b) {
+      if (ptt.screen === "area" && y === 20) return buf.lines[y].slice(a, b).map((c) => c.ch).join("");
+      return ptt.rows()[y];
+    },
+  };
+  const queue = {
+    pending: null,
+    enqueue(cmd) {
+      ptt.press(cmd.keys);
+      const facts = { rows: 24, rowTexts: ptt.rows(), curY: 5, kind: ptt.screen === "articles" ? "clean-list" : ptt.screen === "article" ? "article" : "unknown" };
+      const r = cmd.expect(null, facts);
+      if (r) cmd.onDone(r);
+      else if (opts?.hold) queue.pending = cmd;
+      else cmd.onFail("timeout", facts);
+    },
+    flushKind: vi.fn(),
+  };
+  const view = { flashListHint: vi.fn() };
+  const core = { buf, view, isConnected: () => true, easyReading: { _enterFunctionMode: vi.fn(), onWireIdle: vi.fn() } };
+  const s = new CommentEditSession(core, view, buf, queue);
+  const states = [];
+  s.onChange = (x) => states.push(x && x.phase);
+  return { s, ptt, view, core, states };
+}
+const send = (t, text) => {
+  t.ptt.typed = text;
+  t.s.send(text);
+};
+
+describe("修改自己的留言", () => {
+  let t;
+  beforeEach(() => {
+    t = setup();
+  });
+
+  it("走到那一則、讀回原文；送出後回到同一篇", () => {
+    expect(t.s.open({ floor: 29, userid: "e2ealice" })).toBe(true);
+    expect(t.s.state).toMatchObject({ phase: "editing", text: "路過", floor: 29 });
+    expect(t.s.active).toBe(true);
+    send(t, "abc");
+    expect(t.ptt.sent).toEqual(["E", "\x1b[B", "\r", "\t", "\x1b[5~\x19\x19abc", "\x18", "y\r", " ", "\x1b[D", "\r"]);
+    expect(t.ptt.saved).toBe("abc");
+    expect(t.s.state).toBeNull();
+    expect(t.s.active).toBe(false);
+    expect(t.view.flashListHint).toHaveBeenCalledWith("留言已修改。", 5000);
+    expect(t.core.easyReading.onWireIdle).toHaveBeenCalled();
+  });
+
+  it("自己的文章先選「我的留言」", () => {
+    t = setup({ own: true });
+    t.s.open({ floor: 8, userid: "e2ealice" });
+    expect(t.ptt.sent.slice(0, 3)).toEqual(["E", "2\r", "\r"]);
+    expect(t.s.state.phase).toBe("editing");
+  });
+
+  it("取消、或沒改就按送出：放棄、退回文章，沒有存", () => {
+    for (const end of [() => t.s.cancel(), () => t.s.send("路過 ")]) {
+      t = setup();
+      t.s.open({ floor: 29, userid: "e2ealice" });
+      end();
+      expect(t.ptt.sent.slice(4)).toEqual(["\x03", "y\r", "\x1b[D", "\r"]);
+      expect(t.ptt.saved).toBeNull();
+      expect(t.s.state).toBeNull();
+      expect(t.ptt.screen).toBe("article");
+    }
+  });
+
+  it("打進去的跟使用者寫的不一樣：不送出，字留在錯誤框", () => {
+    t = setup({ eat: true });
+    t.s.open({ floor: 29, userid: "e2ealice" });
+    send(t, "abcdef");
+    expect(t.ptt.saved).toBeNull();
+    expect(t.ptt.sent).not.toContain("\x18");
+    expect(t.s.state).toMatchObject({ phase: "error", text: "abcdef" });
+    expect(t.ptt.screen).toBe("article");
+    t.s.cancel();
+    expect(t.s.state).toBeNull();
+  });
+
+  it("PTT 說不行：原話顯示，字留著", () => {
+    t = setup({ notice: "留言已被修改、刪除或移除，請重新進入。" });
+    t.s.open({ floor: 29, userid: "e2ealice" });
+    send(t, "abc");
+    expect(t.s.state).toMatchObject({ phase: "error", fromPtt: true, text: "abc", message: "留言已被修改、刪除或移除，請重新進入。" });
+  });
+
+  it("送出後沒有回答：說不確定，不再送一次", () => {
+    t = setup({ silent: true });
+    t.s.open({ floor: 29, userid: "e2ealice" });
+    send(t, "abc");
+    expect(t.ptt.sent.filter((k) => k === "y\r")).toHaveLength(1);
+    expect(t.s.state).toMatchObject({ phase: "error", text: "abc" });
+    expect(t.s.state.message).toBe(i18n("commentEdit_errUnsure"));
+  });
+
+  it("找不到那一樓：退回文章，不打開別則", () => {
+    t.s.open({ floor: 15, userid: "e2ealice" });
+    expect(t.ptt.sent).toEqual(["E", "\x1b[D", "\r"]);
+    expect(t.s.state.phase).toBe("error");
+  });
+
+  it("E 沒反應：請文章重畫一次就收工", () => {
+    t = setup({ dead: true });
+    t.s.open({ floor: 8, userid: "e2ealice" });
+    expect(t.ptt.sent).toEqual(["E", "\f"]);
+    expect(t.s.state.phase).toBe("error");
+    expect(t.s.active).toBe(false);
+  });
+
+  it("列表游標換成別篇：停在列表，不開別人的文章", () => {
+    t = setup({ listAuthor: "e2ecarol" });
+    t.s.open({ floor: 8, userid: "e2ealice" });
+    t.s.cancel();
+    expect(t.ptt.screen).toBe("articles");
+    expect(t.s.active).toBe(false);
+  });
+
+  it("改到一半斷線：放掉線路，字留在錯誤框", () => {
+    t.s.open({ floor: 29, userid: "e2ealice" });
+    t.s.onDisconnect();
+    expect(t.s.active).toBe(false);
+    expect(t.s.state).toMatchObject({ phase: "error", text: "路過" });
+  });
+
+  it("不在文章裡、已經在改：不開", () => {
+    t.s.open({ floor: 8, userid: "e2ealice" });
+    expect(t.s.open({ floor: 8, userid: "e2ealice" })).toBe(false);
+    t = setup({ screen: "articles" });
+    expect(t.s.blocked()).toBe("longPushError_notArticle");
+  });
+});
