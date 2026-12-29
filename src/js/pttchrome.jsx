@@ -11,6 +11,7 @@ import { OWNER_BOARD_LIST, listRenderOwnerOf } from './list_render_owner';
 import { CommandQueue, LINK_STALL_CAP_MS } from './command_queue';
 import { AidNavigation } from './aid_navigation';
 import { needsAidBoardChoice } from './aid_board_choice';
+import { ResizeRepaint } from './resize_repaint';
 import { ScreenRefresh } from './screen_refresh';
 import { ReadingRecord } from './reading_record';
 import { ReconnectResume, isResumeToastTarget, kickedForSearchFlood } from './reconnect_resume';
@@ -324,6 +325,8 @@ export const App = function() {
   // 圖片上傳（urusai）：拖放／貼上截圖／右鍵選單 → 上傳 → 網址送進推文列或編輯器。
   // 自己綁 window 的 drag* 事件；右鍵選單透過 this.imageUpload 呼叫它。
   this.imageUpload = new ImageUploadController(this);
+  // 改列數之後請 PTT 把列表、選單照新大小重畫（js/resize_repaint.js）。
+  this.resizeRepaint = new ResizeRepaint(this);
   // 加入黑名單後的「復原」小卡（右鍵選單加完就叫它 show）。
   this.blacklistUndo = new BlacklistUndo(this);
   // Debug 錄製器（src/js/debug_recorder.js）：由 debug_record_control.js 掛上/卸下，
@@ -1821,11 +1824,13 @@ App.prototype.setTermSize = function(cols, rows) {
   }
 
   const resume = this.easyReading ? this.easyReading.planTermResize() : null;
+  const repaint = !resume && !!this.conn && this.resizeRepaint.wanted();
   this.buf.resize(cols, rows);
   if (this.conn) {
     wire.sendWindowSize(this.conn, cols, rows);
     if (this.easyReading) this.easyReading.noteTermResize();
     if (resume) resume();
+    else if (repaint) this.resizeRepaint.ask();
   }
 };
 
