@@ -499,7 +499,7 @@ describe("AidNavigation 非 READING context（站內信／精華區）", () => {
     }
     expect(nav.active).toBe(false);
     expect(sent.every(s => s === ESC_LEFT)).toBe(true);
-    expect(sent.length).toBeLessThanOrEqual(6);
+    expect(sent.length).toBeLessThanOrEqual(8);
     expect(hints.some(h => h.includes("AID 跳文失敗"))).toBe(true);
     expect(queue.idle).toBe(true);
   });

@@ -716,6 +716,40 @@ int __wrap_bofsvc_get_community_access(const char *user, uint8_t *access, int n,
 WRAP_SIG(bofsvc_get_community_access);
 #endif
 
+// #AID 找不到時去封存列表找（upstream bcc7336，bbs.c#enter_archive_at → bof_bbs_find_post）：會找封存的是
+// nest.svc 那個後端（bof/backend/nest.c#nest_find_post），driver 用的檔案後端只找 .DIR ⇒ --wrap 補上同一步：
+// 由檔名的時間算出年份，到 .DIR.a<年> 找同名的那筆。HAS_ARCHIVE_FIND 1＝接。
+#ifndef HAS_ARCHIVE_FIND
+#define HAS_ARCHIVE_FIND -1
+#endif
+#if HAS_ARCHIVE_FIND == 1
+#include "bof.h"
+bof_error_t __real_bof_bbs_find_post(const bof_post_key_t *key, bof_found_post_t *out);
+bof_error_t __wrap_bof_bbs_find_post(const bof_post_key_t *key, bof_found_post_t *out)
+{
+    bof_error_t err = __real_bof_bbs_find_post(key, out);
+    time_t t = atol(key->bbs_post_file + 2);
+    struct tm tm;
+    if (err == BOF_OK || key->bbs_post_file[0] != 'M' || !localtime_r(&t, &tm)) return err;
+    char name[32], path[PATHLEN];
+    snprintf(name, sizeof(name), FN_DIR ".a%d", tm.tm_year + 1900);
+    setbfile(path, key->community, name);
+    FILE *fp = fopen(path, "r");
+    if (!fp) return err;
+    fileheader_t fh;
+    for (int i = 1; fread(&fh, sizeof(fh), 1, fp) == 1; i++) {
+        if (strcmp(fh.filename, key->bbs_post_file) != 0) continue;
+        STRLCPY(out->bbs_dir, path);
+        out->bbs_index = i;
+        err = BOF_OK;
+        break;
+    }
+    fclose(fp);
+    return err;
+}
+WRAP_SIG(bof_bbs_find_post);
+#endif
+
 #define MAX_FAV 16
 static char fav_names[MAX_FAV][IDLEN + 1];
 static int fav_count = 0;
@@ -1066,7 +1100,9 @@ static void seed(const char *path, const char *entry)
             if (!bid) die("Y before B");
             fileheader_t fh;
             memset(&fh, 0, sizeof(fh));
-            snprintf(fh.filename, sizeof(fh.filename), "M.%d.A.%03X", 1790000000 + serial, serial);
+            // 檔名的時間要落在那一年：#AID 由檔名算出年份去找 .DIR.a<年>（fs/backend.c#archive_dir）。
+            snprintf(fh.filename, sizeof(fh.filename), "M.%d.A.%03X",
+                     (atoi(f[1]) - 1970) * 31556952 + 40 * 86400 + serial, serial);
             serial++;
             STRLCPY(fh.owner, f[2]);
             STRLCPY(fh.date, f[3]);
