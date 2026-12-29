@@ -88,7 +88,13 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await someone.scrollIntoViewIfNeeded();
   await waitScreenIdle(page);
   const top = async () => Math.round((await someone.boundingBox()).y);
+  const where = () => page.evaluate(() => {
+    const v = window.__app.view;
+    const d = v.mainDisplay;
+    return { line: v.currentLineIndex(), top: Math.round(d.scrollTop), height: d.scrollHeight, lines: window.__app.buf.pageLines.length };
+  });
   const before = await top();
+  const whereBefore = await where();
   // 帳號那幾格才有這一項（留言內文是「回覆這則」那些）。
   const x = await someone.evaluate((el) => {
     const g = window.__app.gridGeometry();
@@ -105,7 +111,9 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await expect(fields).toHaveCount(0, { timeout: 20000 });
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
   await waitEasyReadingComplete(page, { timeout: 20000 });
-  await expect.poll(async () => Math.abs((await top()) - before), { timeout: 10000 }).toBeLessThan(30);
+  await expect
+    .poll(async () => Math.abs((await top()) - before), { timeout: 10000, message: `看名片前 ${JSON.stringify(whereBefore)}、後 ${JSON.stringify(await where())}` })
+    .toBeLessThan(30);
   await pressAndSettle(page, 'ArrowLeft');
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(2);
   await page.setViewportSize({ width: 412, height: 839 });

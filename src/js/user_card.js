@@ -85,6 +85,7 @@ export function UserCardSession(core, view, termBuf, queue) {
 UserCardSession.prototype = {
   _reset: function(id) {
     this._id = id;
+    this._bookmark = null;
     this._closing = false; // 使用者已經按了關閉，等退回文章
     this._backSteps = 0;
   },
@@ -114,6 +115,8 @@ UserCardSession.prototype = {
     }
     this._reset(id);
     this.active = true;
+    // 看到第幾列要在切到原生鏡像之前量。
+    this._bookmark = recordFor(this._core).begin('long-push', { view: this._view, buf: this._termBuf });
     const er = this._core.easyReading;
     if (er && er._enterFunctionMode) er._enterFunctionMode();
     for (const s of [this._core.listSession, this._core.boardListSession])
@@ -184,7 +187,7 @@ UserCardSession.prototype = {
     let keys = { card: KEY_DISMISS, alert: KEY_DISMISS, notice: KEY_DISMISS, askId: '\r', users: KEY_LEFT }[now];
     if (now === 'article') {
       // 一開始就沒離開過的（^U 沒反應）請 pmore 重畫一次，好讀才會接回來。
-      if (this._backSteps) return this._finish();
+      if (this._backSteps) return this._finish(true);
       keys = '\f';
     }
     if (!keys || ++this._backSteps > MAX_BACK_STEPS) return this._finish();
@@ -196,12 +199,16 @@ UserCardSession.prototype = {
     );
   },
 
-  // 閱讀位置不用還原：好讀整趟停在鏡像、長頁還在，回到文章就接回原處（easy_reading._evalFunctionModeExit）。
-  _finish: function() {
-    recordFor(this._core).releaseExternal();
+  // landed：真的回到文章了。長頁一直都在（easy_reading.awayFromArticle），但重畫之後各列的高度要重量一次，
+  // 只照原來的像素捲會偏掉好幾列 ⇒ 照「第幾列」還原。回來那一幀已經畫完、不會再有下一頁 ⇒ 馬上套用。
+  _finish: function(landed) {
+    const rec = recordFor(this._core);
+    rec.end(this._bookmark, landed ? 'cancel' : 'fail', { only: 'article' });
+    rec.releaseExternal();
     this.active = false;
     if (this._closing || (this.state && this.state.phase === 'loading')) this._emit(null);
     const er = this._core.easyReading;
+    if (landed && er && er._advanceScrollRestore) er._advanceScrollRestore();
     if (er && er.onWireIdle) er.onWireIdle({ force: true });
   },
 
