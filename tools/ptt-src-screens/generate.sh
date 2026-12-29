@@ -90,7 +90,7 @@ try_driver() {
 declared() {
   {
     printf '#include "bbs.h"\n'
-    for h in content.h activity.h gem.h bof.h bof_files.h ipc.h chat.h; do
+    for h in content.h activity.h gem.h gem_svc.h bof_svc.h bof.h bof_files.h ipc.h chat.h; do
       printf '#if __has_include("%s")\n#include "%s"\n#endif\n' "$h" "$h"
     done
     printf '__typeof__(%s) *ptt_src_probe;\n' "$1"
@@ -124,6 +124,7 @@ ACTIVITY_KIND 2,1 activity_nav_track
 HAS_COMMENT_THEME 1 pwcuSetCommentTheme
 HAS_GEM_SVC 1 gem_root_import
 HAS_BLOCK 1 is_blocked_user
+HAS_BOF_RULES 1 bofsvc_check_abilities
 HAS_GEM_DIGEST 1,0 !
 '
 try_driver || fail "driver.c 在相容點全關時仍編不過（upstream 改了 driver 的基本依賴）：$(grep -m3 'error:' "$OUT/try.log")"
