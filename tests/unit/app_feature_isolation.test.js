@@ -41,6 +41,7 @@ function fakeApp() {
     helpMenu: inert(),
     longPush: inert(),
     commentEdit: inert(),
+    userCard: inert(),
     deepLinkController: inert(),
     messageInbox: { reset: vi.fn() },
     cancelMbTimer() {},

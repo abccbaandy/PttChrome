@@ -1670,6 +1670,24 @@ export const en_US = {
   "tooltip_followTitleList": {
     "message": "One keyword per line; marks list posts whose title contains it"
   },
+  "cmenu_userCard": {
+    "message": "View profile of"
+  },
+  "userCard_loading": {
+    "message": "Asking PTT for the profile…"
+  },
+  "userCard_noPlan": {
+    "message": "No profile text"
+  },
+  "userCard_close": {
+    "message": "Close"
+  },
+  "userCard_notFound": {
+    "message": "PTT has no such account. It may have been deleted."
+  },
+  "userCard_failed": {
+    "message": "Could not read the profile: PTT showed an unexpected screen."
+  },
   "cmenu_mailAuthor": {
     "message": "Mail to"
   },

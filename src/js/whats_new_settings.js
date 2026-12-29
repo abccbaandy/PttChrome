@@ -78,6 +78,7 @@ export const FEATURE_SETTING = {
   長推文一鍵發送: "enableLongPush",
   推文實況: "enableLiveArticleHelper",
   底部推文列: "enableCommentBar",
+  看名片: null,
   "修改、刪除自己的留言": "enableCommentEdit",
   編輯器輸入框: "enableEditorInput",
   寫文章頁: "enableComposePage",

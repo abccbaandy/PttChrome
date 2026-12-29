@@ -2078,6 +2078,7 @@ EasyReading.prototype._wireBusy = function() {
   // 退出，等於把翻頁重新打開。所以這裡問的是 busy 不是 active。
   if (core.longPush && core.longPush.busy) return true;
   if (core.commentEdit && core.commentEdit.active) return true;
+  if (core.userCard && core.userCard.active) return true;
   return false;
 };
 

@@ -211,6 +211,9 @@ describe("右鍵「加入關注」／「取消關注」", () => {
     expect(calls).toEqual(["mailAuthor"]);
     expect(entry({ ...p, composeEnabled: false }, "mailAuthor")).toBeUndefined();
     expect(entry({ ...p, authorBlacklistId: null }, "mailAuthor")).toBeUndefined();
+    // 看名片：同一個目標，只在文章裡給（docs/user-card.md）。
+    expect(entry(p, "userCard")).toBeUndefined();
+    expect(entry({ ...p, userCardEnabled: true }, "userCard").label).toContain("Friend");
   });
 
   test("已在名單 ⇒ 同一個位置改給可以按的「取消關注」", () => {

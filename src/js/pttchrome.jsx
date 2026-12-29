@@ -25,6 +25,7 @@ import { installNativeSelectMenu } from './native_select';
 import { installPullNextArticle, installWheelNextArticle } from './pull_next_article';
 import { LongPushSession } from './long_push_session';
 import { CommentEditSession } from './comment_edit_session';
+import { UserCardSession } from './user_card';
 import { LogoutSession } from './logout_session';
 import { BoardNoteSkip } from './board_note_skip';
 import { HelpMenuController } from './help_menu';
@@ -276,6 +277,8 @@ export const App = function() {
   this.longPush = new LongPushSession(this, this.view, this.buf, this.commandQueue);
   // 修改、刪除自己的留言（新留言系統，docs/comment-edit.md）：框開著的時候 PTT 停在修改畫面，線路都是它的。
   this.commentEdit = new CommentEditSession(this, this.view, this.buf, this.commandQueue);
+  // 看某個帳號的 PTT 名片（docs/user-card.md）：走到使用者名單查完再退回文章，途中線路是它的。
+  this.userCard = new UserCardSession(this, this.view, this.buf, this.commandQueue);
   // 一鍵登出（手機按鍵列）：走 Goodbye → y → 任意鍵，由 server 自己關線。同一條
   // CommandQueue、同樣以 `active` 擋使用者輸入（serialized_op_gate）。
   this.logout = new LogoutSession(this, this.view, this.buf, this.commandQueue);
@@ -814,6 +817,7 @@ App.prototype.onClose = function(e) {
   // getkeep），一併作廢。放在列表 session 清佇列之前，回報的原因才會是「連線已中斷」。
   iso('longPush', () => this.longPush.onDisconnect());
   iso('commentEdit', () => this.commentEdit.onDisconnect());
+  iso('userCard', () => this.userCard.onDisconnect());
 
   // Connection gone: the list buffer is stale by definition — hard reset to
   // idle/native so the reconnect starts clean.

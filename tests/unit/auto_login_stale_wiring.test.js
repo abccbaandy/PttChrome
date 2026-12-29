@@ -43,6 +43,7 @@ function fakeApp(screen) {
     helpMenu: inert(),
     longPush: inert(),
     commentEdit: inert(),
+    userCard: inert(),
     deepLinkController: inert(),
     messageInbox: inert(),
     cancelMbTimer() {},

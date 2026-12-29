@@ -16,6 +16,7 @@ import TitleBlacklistModal from "./TitleBlacklistModal";
 import LongPushProgressModal from "./LongPushProgressModal";
 import LongPushErrorModal from "./LongPushErrorModal";
 import CommentEditModal from "./CommentEditModal";
+import UserCardModal from "./UserCardModal";
 import AidBoardChoiceModal from "./AidBoardChoiceModal";
 import { PAGE_STATE } from "../../js/screen_model";
 
@@ -223,6 +224,8 @@ const menuHandlerByEventKey = {
   compose: (pttchrome) => pttchrome.composePage?.open?.(),
   mailAuthor: (pttchrome, { blacklistAuthorTarget }) =>
     pttchrome.composePage?.openNewMail?.(blacklistAuthorTarget),
+  userCard: (pttchrome, { blacklistAuthorTarget }) =>
+    pttchrome.userCard?.open(blacklistAuthorTarget),
   mailThread: (pttchrome, { mailThreadTarget }) =>
     pttchrome.mailThread?.open?.(mailThreadTarget),
   addAuthorBlacklist: (pttchrome, { blacklistAuthorTarget }) =>
@@ -536,6 +539,7 @@ const initialState = {
   // Quick-add blacklist targets under the right-click cursor (null → item hidden).
   blacklistAuthorTarget: null,
   blacklistAuthorExists: false,
+  userCardEnabled: false,
   followEnabled: false,
   followAuthorExists: false,
   // 稍後再讀（P34，readLaterTargetOf）：{ board, aid, title, saved } | null。
@@ -677,6 +681,16 @@ export const ContextMenu = ({ pttchrome }) => {
     };
   }, [pttchrome]);
 
+  const [userCard, setUserCard] = useState(null);
+  useEffect(() => {
+    const session = pttchrome.userCard;
+    if (!session) return undefined;
+    session.onChange = setUserCard;
+    return () => {
+      session.onChange = null;
+    };
+  }, [pttchrome]);
+
   const modalOpen =
     state.showsSettings ||
     state.showsTitleBlacklist ||
@@ -686,7 +700,8 @@ export const ContextMenu = ({ pttchrome }) => {
     !!state.aidChoice ||
     !!state.longPushProgress ||
     !!state.longPushError ||
-    !!commentEdit;
+    !!commentEdit ||
+    !!userCard;
   useEffect(() => {
     pttchrome.setModalOpen("contextMenu", modalOpen);
   }, [pttchrome, modalOpen]);
@@ -993,6 +1008,8 @@ export const ContextMenu = ({ pttchrome }) => {
         selEnabled,
         blacklistAuthorTarget,
         blacklistAuthorExists,
+        // 只有文章裡：從列表查要另外顧列表的狀態（docs/user-card.md）。
+        userCardEnabled: pttchrome.buf.pageState === PAGE_STATE.READING,
         followEnabled: !!prefs.enableFollowList,
         followAuthorExists,
         blacklistTitleTarget,
@@ -2070,6 +2087,7 @@ export const ContextMenu = ({ pttchrome }) => {
     selEnabled,
     blacklistAuthorTarget,
     blacklistAuthorExists,
+    userCardEnabled,
     followEnabled,
     followAuthorExists,
     blacklistTitleTarget,
@@ -2140,6 +2158,7 @@ export const ContextMenu = ({ pttchrome }) => {
         quickSearchQuery={quickSearchQuery}
         authorBlacklistId={blacklistAuthorTarget}
         authorBlacklistExists={blacklistAuthorExists}
+        userCardEnabled={userCardEnabled}
         followEnabled={followEnabled}
         authorFollowExists={followAuthorExists}
         titleBlacklistText={blacklistTitleTarget}
@@ -2224,6 +2243,12 @@ export const ContextMenu = ({ pttchrome }) => {
         onHide={onLongPushErrorHide}
         onCopy={onLongPushCopyRest}
         onResumeRest={onLongPushResumeRest}
+      />
+      <UserCardModal
+        state={userCard}
+        onClose={() => pttchrome.userCard.close()}
+        mobile={mobile}
+        pttchrome={pttchrome}
       />
       <CommentEditModal
         state={commentEdit}

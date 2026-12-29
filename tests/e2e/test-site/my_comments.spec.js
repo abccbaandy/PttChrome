@@ -83,6 +83,28 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await expect(edit).toHaveCount(0, { timeout: 30000 });
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
   await waitEasyReadingComplete(page, { timeout: 20000 });
+  // 看留言者的名片（docs/user-card.md）：不離開文章，關掉之後停在原來的地方。
+  const someone = page.locator('[data-pusher="e2ebob"][data-pusher-floor]').last();
+  await someone.scrollIntoViewIfNeeded();
+  await waitScreenIdle(page);
+  const top = async () => Math.round((await someone.boundingBox()).y);
+  const before = await top();
+  // 帳號那幾格才有這一項（留言內文是「回覆這則」那些）。
+  const x = await someone.evaluate((el) => {
+    const g = window.__app.gridGeometry();
+    return (parseInt(el.getAttribute('data-pusher-id-col'), 10) + 2) * g.chw * g.scaleX;
+  });
+  await someone.click({ button: 'right', position: { x, y: 8 } });
+  await (await menuItem(page, 'userCard')).click();
+  const fields = page.getByTestId('userCardFields');
+  await expect(fields).toContainText('登入次數', { timeout: 20000 });
+  await expect(fields).toContainText('上次上站');
+  await shot(page, 'user-card');
+  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().click();
+  await expect(fields).toHaveCount(0, { timeout: 20000 });
+  await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  await expect.poll(async () => Math.abs((await top()) - before), { timeout: 10000 }).toBeLessThan(30);
   await pressAndSettle(page, 'ArrowLeft');
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(2);
   await page.setViewportSize({ width: 412, height: 839 });

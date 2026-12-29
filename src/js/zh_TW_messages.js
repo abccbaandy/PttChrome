@@ -1669,6 +1669,24 @@
   "tooltip_followTitleList": {
     "message": "一行一個關鍵字；列表標出標題含此關鍵字的文章"
   },
+  "cmenu_userCard": {
+    "message": "看名片"
+  },
+  "userCard_loading": {
+    "message": "跟 PTT 查名片中…"
+  },
+  "userCard_noPlan": {
+    "message": "目前沒有名片檔"
+  },
+  "userCard_close": {
+    "message": "關閉"
+  },
+  "userCard_notFound": {
+    "message": "PTT 找不到這個帳號，可能已經刪除或改名。"
+  },
+  "userCard_failed": {
+    "message": "沒查到名片：PTT 的畫面跟預期不同，先停手了。"
+  },
   "cmenu_mailAuthor": {
     "message": "寄信給"
   },
