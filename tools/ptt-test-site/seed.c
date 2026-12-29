@@ -30,11 +30,19 @@ static int seed_user(const char *id, const char *pass, const char *nick)
     u.numlogindays = 1000;
     u.firstlogin = time(NULL) - 1000 * 86400;
     u.lastlogin = u.lastseen = time(NULL) - 86400;
-    // login_account.spec.js：登入時 register.c#check_register 會多問的兩種帳號。
+    // login_account.spec.js：登入時 register.c#check_register 會多問或多說明的帳號。
     if (strcmp(id, "e2enomail") == 0)
         u.email[0] = '\0';
     if (strcmp(id, "e2eidle") == 0) // 超過一年沒上站＝閒置（person.svc 的 -inactive-max-days）
         u.lastlogin = u.lastseen = time(NULL) - 500 * 86400;
+    if (strcmp(id, "e2eforced") == 0) // 還不到閒置，但要重設聯絡信箱（build.sh 的 FORCE_UPDATE_CONTACT_EMAIL_LASTLOGIN）
+        u.lastlogin = u.lastseen = time(NULL) - 60 * 86400;
+    if (strcmp(id, "e2enew") == 0) { // 剛註冊、還沒通過認證
+        u.userlevel &= ~(PERM_ACCEPTED | PERM_POST);
+        u.numlogindays = 1;
+    }
+    if (strcmp(id, "e2ebanned") == 0) // 停權
+        u.userlevel &= ~PERM_BASIC;
     setuser_passwd(&u, pass);
 
     bof_error_t err = bof_bbs_register(NULL, BOF_ACCOUNT(&u), "127.0.0.1", &person);

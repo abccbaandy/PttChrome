@@ -170,7 +170,7 @@ function isWaitingAnyKey(screen) {
 //   閒置帳號（要收信箱驗證碼才能繼續）、設定／確認聯絡信箱、停權通知、帳號尚未認證。
 // 這些畫面接著的「按任意鍵」（「驗證碼錯誤」「系統錯誤」「請聯絡站長解除閒置」…）替使用者按掉，他就看不到
 // 為什麼登不進去，有幾則按完還會直接斷線 ⇒ 一看到就收手。
-// 進站公告裡也可能寫到這些詞 ⇒ 只認第一列開頭的標題（vtuikit.c#vs_hdr 的【標題】、vs_hdr2 的「 標題  說明」）與那兩份固定檔案的開頭。
+// 進站公告裡也可能寫到這些詞 ⇒ 只認第一列開頭的標題（vtuikit.c#vs_hdr 的【標題】、vs_hdr2 的「 標題  說明」）與那幾份固定文字的開頭。
 const HANDOVER_TITLES = [
   '閒置帳號',
   '驗證聯絡信箱',
@@ -179,7 +179,8 @@ const HANDOVER_TITLES = [
   '停權通知',
   '帳號尚未認證'
 ];
-const HANDOVER_ROW_HEADS = ['您的聯絡信箱不是有效的信箱', '抱歉，您的帳號資料異常或已被停權'];
+// 「您上次上站在 … 之前，請重新設定您的聯絡信箱」＝站方要某個日期以前沒上過站的人重設信箱（etc/forceupdatecontactemail）。
+const HANDOVER_ROW_HEADS = ['您的聯絡信箱不是有效的信箱', '您上次上站在', '抱歉，您的帳號資料異常或已被停權'];
 
 export function needsUserAfterPassword(screen) {
   const rows = screen.split('\n').map(r => r.trim());

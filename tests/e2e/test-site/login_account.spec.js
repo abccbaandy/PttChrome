@@ -1,5 +1,5 @@
-// 帳號改存新系統之後，登入時多出來的兩種畫面（mbbsd/register.c#check_register）：
-//   閒置帳號（很久沒上站）要收信箱驗證碼；沒有聯絡信箱的要先設定。
+// 帳號改存新系統之後，登入時可能多出來的畫面（mbbsd/register.c#check_register、mbbsd.c#user_login）：
+//   閒置帳號（很久沒上站）要收信箱驗證碼；沒有聯絡信箱、站方要求重設信箱的要先設定；還沒認證、停權的有一頁說明。
 // 自動登入送完密碼看到它們就收手，後面的「按任意鍵」是原因說明，要留給使用者看。
 // 一般帳號照常登入到主功能表：這個資料夾其他每一支 spec 都從那裡開始。
 const { test, expect } = require('@playwright/test');
@@ -43,10 +43,43 @@ test('閒置帳號：停在說明畫面，寄不出驗證碼的原因也看得�
 test('沒有聯絡信箱：停在填信箱的畫面，可以自己填', async ({ page }) => {
   attachConsole(page);
   await autoLoginAs(page, 'e2enomail');
-  await expect.poll(() => readScreen(page), { timeout: 60000 }).toContain('驗證聯絡信箱');
+  // PTT 先說明原因（etc/ensurevalidcontactemail）再問信箱。
+  await expect.poll(() => readScreen(page), { timeout: 60000 }).toContain('您的聯絡信箱不是有效的信箱');
   await expect.poll(() => done(page)).toBe(true);
+  await staysFor(page, /您的聯絡信箱不是有效的信箱/, 3000);
+  await page.keyboard.press('Space');
+  await expect.poll(() => readScreen(page), { timeout: 10000 }).toContain('驗證聯絡信箱');
   await expect.poll(() => readScreen(page), { timeout: 10000 }).toContain('E-Mail Address');
   await page.keyboard.type('nobody@example.com');
   await expect.poll(() => readScreen(page), { timeout: 10000 }).toContain('nobody@example.com');
   await shot(page, 'login-nomail');
 });
+
+test('站方要求重設聯絡信箱：說明留著，按任意鍵才到填信箱的畫面', async ({ page }) => {
+  attachConsole(page);
+  await autoLoginAs(page, 'e2eforced');
+  await expect.poll(() => readScreen(page), { timeout: 60000 }).toContain('請重新設定您的聯絡信箱');
+  await expect.poll(() => done(page)).toBe(true);
+  await staysFor(page, /請重新設定您的聯絡信箱/, 3000);
+  await shot(page, 'login-forced');
+  await page.keyboard.press('Space');
+  await expect.poll(() => readScreen(page), { timeout: 10000 }).toContain('確認目前的聯絡信箱');
+  await shot(page, 'login-forced-2');
+});
+
+// 兩種都進得去，只是先看一頁說明。
+for (const [user, why, name] of [
+  ['e2enew', '帳號尚未認證', '還沒通過認證'],
+  ['e2ebanned', '停權通知', '停權中'],
+]) {
+  test(`${name}：說明留著，按任意鍵照樣進到主功能表`, async ({ page }) => {
+    attachConsole(page);
+    await autoLoginAs(page, user);
+    await expect.poll(() => readScreen(page), { timeout: 60000 }).toContain(why);
+    await expect.poll(() => done(page)).toBe(true);
+    await staysFor(page, new RegExp(why), 3000);
+    await shot(page, `login-${user}`);
+    await page.keyboard.press('Space');
+    await expect.poll(() => readScreen(page), { timeout: 20000 }).toContain('主功能表');
+  });
+}
