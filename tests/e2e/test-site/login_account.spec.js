@@ -63,7 +63,7 @@ test('站方要求重設聯絡信箱：說明留著，按任意鍵才到填信�
   await staysFor(page, /請重新設定您的聯絡信箱/, 3000);
   await shot(page, 'login-forced');
   await page.keyboard.press('Space');
-  await expect.poll(() => readScreen(page), { timeout: 10000 }).toContain('確認目前的聯絡信箱');
+  await expect.poll(() => readScreen(page), { timeout: 10000 }).toMatch(/驗證聯絡信箱[\s\S]*原先設定：e2eforced@/);
   await shot(page, 'login-forced-2');
 });
 
