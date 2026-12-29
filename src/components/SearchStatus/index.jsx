@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
-import { IconSearch, IconPlus, IconX, IconStar } from "@tabler/icons-react";
+import {
+  IconSearch,
+  IconPlus,
+  IconX,
+  IconStar,
+  IconHistory,
+} from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
 import { SEARCH_STATUS_ID } from "../../js/search_status";
 import "./SearchStatus.css";
@@ -21,12 +27,21 @@ const KIND_KEY = {
   push: "searchStatus_push",
 };
 
-export function searchStatusLabel(conds) {
+const withYear = (key, year) => i18n(key).replace("{year}", String(year));
+
+// archive：{ year, miss, busy, busyYear }，封存文章的某一年才有。
+export function searchStatusLabel(conds, archive) {
+  const a = archive || {};
+  if (a.busy)
+    return a.busyYear
+      ? withYear("searchStatus_busyYear", a.busyYear)
+      : i18n("searchStatus_busyOlder");
   if (!conds || !conds.length) return i18n("searchStatus_unknown");
-  const parts = conds.map(
-    (c) => i18n(KIND_KEY[c.kind]) + "「" + c.text + "」",
-  );
-  return i18n("searchStatus_searching") + parts.join("・");
+  const parts = conds.map((c) => i18n(KIND_KEY[c.kind]) + "「" + c.text + "」");
+  const head = a.year
+    ? withYear(a.miss ? "searchStatus_missYear" : "searchStatus_inYear", a.year)
+    : i18n("searchStatus_searching");
+  return head + parts.join("・");
 }
 
 // 文摘標示（P97）：只在手機列表卡片出現（判斷在 search_status.statusKind），同一個位置與事件規則。
@@ -75,7 +90,7 @@ export const SearchStatus = ({ pttchrome }) => {
   if (!state || !state.visible) return null;
   if (state.kind === "digest")
     return <DigestStatus ctl={ctl} mobile={state.mobile} />;
-  const label = searchStatusLabel(state.conds);
+  const label = searchStatusLabel(state.conds, state);
   return (
     <div
       id={SEARCH_STATUS_ID}
@@ -83,7 +98,11 @@ export const SearchStatus = ({ pttchrome }) => {
         "nomouse_command searchStatus" +
         (state.mobile ? " searchStatus--mobile" : "")
       }
-      style={state.mobile ? undefined : { right: state.right + 8, top: state.top + 1 }}
+      style={
+        state.mobile
+          ? undefined
+          : { right: state.right + 8, top: state.top + 1 }
+      }
       role="status"
       onMouseDown={keepFocus}
       onMouseUp={swallow}
@@ -94,34 +113,62 @@ export const SearchStatus = ({ pttchrome }) => {
       <span className="searchStatusLabel" title={label}>
         {label}
       </span>
-      <button
-        type="button"
-        className="searchStatusBtn"
-        data-search-status="add"
-        title={i18n("searchStatus_addTip")}
-        onMouseDown={keepFocus}
-        onClick={(e) => {
-          e.stopPropagation();
-          ctl.addCondition();
-        }}
-      >
-        <IconPlus size={14} stroke={2.2} aria-hidden="true" />
-        <span>{i18n("searchStatus_add")}</span>
-      </button>
-      <button
-        type="button"
-        className="searchStatusBtn searchStatusBtn--close"
-        data-search-status="leave"
-        title={i18n("searchStatus_leaveTip")}
-        aria-label={i18n("searchStatus_leaveTip")}
-        onMouseDown={keepFocus}
-        onClick={(e) => {
-          e.stopPropagation();
-          ctl.leave();
-        }}
-      >
-        <IconX size={15} stroke={2.2} aria-hidden="true" />
-      </button>
+      {state.older && !state.busy && (
+        <button
+          type="button"
+          className="searchStatusBtn"
+          data-search-status="older"
+          title={i18n("searchStatus_olderTip")}
+          onMouseDown={keepFocus}
+          onClick={(e) => {
+            e.stopPropagation();
+            ctl.searchOlder();
+          }}
+        >
+          <IconHistory size={14} stroke={2.2} aria-hidden="true" />
+          <span>
+            {state.olderYear
+              ? withYear("searchStatus_olderYear", state.olderYear)
+              : i18n("searchStatus_older")}
+          </span>
+        </button>
+      )}
+      {!state.miss && !state.busy && (
+        <button
+          type="button"
+          className="searchStatusBtn"
+          data-search-status="add"
+          title={i18n("searchStatus_addTip")}
+          onMouseDown={keepFocus}
+          onClick={(e) => {
+            e.stopPropagation();
+            ctl.addCondition();
+          }}
+        >
+          <IconPlus size={14} stroke={2.2} aria-hidden="true" />
+          <span>{i18n("searchStatus_add")}</span>
+        </button>
+      )}
+      {!state.busy && (
+        <button
+          type="button"
+          className="searchStatusBtn searchStatusBtn--close"
+          data-search-status="leave"
+          title={i18n(
+            state.miss ? "searchStatus_closeTip" : "searchStatus_leaveTip",
+          )}
+          aria-label={i18n(
+            state.miss ? "searchStatus_closeTip" : "searchStatus_leaveTip",
+          )}
+          onMouseDown={keepFocus}
+          onClick={(e) => {
+            e.stopPropagation();
+            ctl.leave();
+          }}
+        >
+          <IconX size={15} stroke={2.2} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 };

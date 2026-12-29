@@ -622,6 +622,39 @@
   "searchStatus_push": {
     "message": "推文數"
   },
+  "searchStatus_inYear": {
+    "message": "{year} 年："
+  },
+  "searchStatus_missYear": {
+    "message": "{year} 年沒有"
+  },
+  "searchStatus_busyYear": {
+    "message": "正在找 {year} 年…"
+  },
+  "searchStatus_busyOlder": {
+    "message": "正在往前一年找…"
+  },
+  "searchStatus_olderYear": {
+    "message": "往 {year} 年找"
+  },
+  "searchStatus_older": {
+    "message": "往前一年找"
+  },
+  "searchStatus_olderTip": {
+    "message": "用同樣的條件，到更早一年的封存文章裡找"
+  },
+  "searchStatus_closeTip": {
+    "message": "關閉"
+  },
+  "archiveSearch_busy": {
+    "message": "正在往前一年找，請稍候…"
+  },
+  "archiveSearch_failed": {
+    "message": "往前一年找沒有成功，已停在 PTT 原本的畫面"
+  },
+  "archiveSearch_none": {
+    "message": "沒有比 {year} 年更早的封存文章了"
+  },
   "searchStatus_add": {
     "message": "條件"
   },

@@ -699,4 +699,38 @@ export const SCENES = [
       { keys: 'sTest\r', name: 'switched' },
     ],
   },
+  {
+    // 在封存的某一年裡搜尋、換到更早一年再搜（src/js/archive_search.js 走的就是這一串）：
+    // ← 離開搜尋、← 回年份清單（游標還在剛才那一年）、↓、⏎、/ 再搜一次；那一年沒有 ⇒ vmsg。
+    // 最舊那一年再按 ↓，PTT 一個 byte 都不回（所以送之前要先看下面還有沒有）。
+    file: 'archive_search',
+    entry: 'read:Old',
+    rows: 24,
+    steps: [
+      { name: 'list' },
+      { keys: '\t', name: 'years' },
+      { keys: '\r', name: 'newest' },
+      { keys: '/', name: 'prompt' },
+      { keys: 'Re\r', name: 'hits' },
+      { keys: '\x1b[D', name: 'left-search' },
+      { keys: '\x1b[D', name: 'years-same' },
+      { keys: '\x1b[B', name: 'years-down' },
+      { keys: '\r', name: 'older' },
+      { keys: '/', name: 'prompt-older' },
+      { keys: 'Re\r', name: 'miss' },
+      { keys: ' ', name: 'after-miss' },
+      { keys: '\x1b[D', name: 'years-older' },
+      // 每一年都有的字：換過去真的搜得到。
+      { keys: '\x1b[A' },
+      { keys: '\r' },
+      { keys: '/' },
+      { keys: ']\r', name: 'hits-all' },
+      { keys: '\x1b[D', name: 'left-all' },
+      { keys: '\x1b[D', name: 'years-again' },
+      { keys: '\x1b[B', name: 'years-down-again' },
+      { keys: '\r', name: 'older-again' },
+      { keys: '/', name: 'prompt-again' },
+      { keys: ']\r', name: 'older-hits' },
+    ],
+  },
 ];
