@@ -85,7 +85,6 @@ export function UserCardSession(core, view, termBuf, queue) {
 UserCardSession.prototype = {
   _reset: function(id) {
     this._id = id;
-    this._bookmark = null;
     this._closing = false; // 使用者已經按了關閉，等退回文章
     this._backSteps = 0;
   },
@@ -115,8 +114,6 @@ UserCardSession.prototype = {
     }
     this._reset(id);
     this.active = true;
-    // 書籤要在切到原生鏡像之前取（同 CommentEditSession.open）。
-    this._bookmark = recordFor(this._core).begin('long-push', { view: this._view, buf: this._termBuf });
     const er = this._core.easyReading;
     if (er && er._enterFunctionMode) er._enterFunctionMode();
     for (const s of [this._core.listSession, this._core.boardListSession])
@@ -144,7 +141,7 @@ UserCardSession.prototype = {
       },
       onDone: (s) => this.active && onDone(s),
       onFail: () => this.active && onFail(),
-      onFlushed: () => this.active && this._finish(false)
+      onFlushed: () => this.active && this._finish()
     });
   },
 
@@ -166,7 +163,7 @@ UserCardSession.prototype = {
       // 「限速中」是站方要使用者本人看到的 ⇒ 不替他按掉（activity_alert.js 檔頭）。
       if (s.alert.status === SLOW_STATUS) {
         this._emit({ phase: 'error', message: activityAlertHint(s.alert) });
-        return this._finish(false);
+        return this._finish();
       }
       return this._fail(s.alert.reason || i18n('userCard_failed'));
     }
@@ -187,26 +184,21 @@ UserCardSession.prototype = {
     let keys = { card: KEY_DISMISS, alert: KEY_DISMISS, notice: KEY_DISMISS, askId: '\r', users: KEY_LEFT }[now];
     if (now === 'article') {
       // 一開始就沒離開過的（^U 沒反應）請 pmore 重畫一次，好讀才會接回來。
-      if (this._backSteps) return this._finish(true);
+      if (this._backSteps) return this._finish();
       keys = '\f';
     }
-    if (!keys || ++this._backSteps > MAX_BACK_STEPS) return this._finish(false);
+    if (!keys || ++this._backSteps > MAX_BACK_STEPS) return this._finish();
     this._enqueue(
       keys,
       (s) => s.kind !== 'other' && (s.kind !== now || keys === '\f'),
       () => this._back(),
-      () => this._finish(false)
+      () => this._finish()
     );
   },
 
-  // landed：真的回到文章才還原閱讀位置。
-  _finish: function(landed) {
-    const rec = recordFor(this._core);
-    rec.end(this._bookmark || { feature: 'long-push' }, landed ? 'cancel' : 'fail', {
-      only: 'article',
-      article: { lineIndex: this._bookmark && this._bookmark.article ? this._bookmark.article.lineIndex : null }
-    });
-    rec.releaseExternal();
+  // 閱讀位置不用還原：好讀整趟停在鏡像、長頁還在，回到文章就接回原處（easy_reading._evalFunctionModeExit）。
+  _finish: function() {
+    recordFor(this._core).releaseExternal();
     this.active = false;
     if (this._closing || (this.state && this.state.phase === 'loading')) this._emit(null);
     const er = this._core.easyReading;
@@ -224,7 +216,7 @@ UserCardSession.prototype = {
   onDisconnect: function() {
     if (!this.active) return;
     if (!this.state || this.state.phase !== 'card') this._emit({ phase: 'error', message: i18n('longPushError_disconnected') });
-    this._finish(false);
+    this._finish();
     this._queue.flushKind(KIND);
   }
 };

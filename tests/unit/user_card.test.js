@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { UserCardSession, classifyCardScreen, parseUserCard } from "../../src/js/user_card";
 import { i18n } from "../../src/js/i18n";
+import { EasyReading } from "../../src/js/easy_reading";
 
 const PAGER = "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X)留言  (←)離開 ";
 const PAUSE = " ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄";
@@ -138,5 +139,30 @@ describe("看名片", () => {
     t.s.onDisconnect();
     expect(t.s.active).toBe(false);
     expect(t.s.state.phase).toBe("error");
+  });
+});
+
+// REGRESSION：使用者名單的 pageState 是列表，好讀當成離開文章 ⇒ 丟掉長頁，關掉名片後跳到別的位置。
+describe("看名片途中，好讀不當成離開文章", () => {
+  const settle = (userCardActive) => {
+    const ctx = {
+      _functionMode: true,
+      _core: { userCard: { active: userCardActive } },
+      _termBuf: { rows: 24, cols: 80, cur_y: 3, pageState: 2, settledPageState: 2, prevSettledPageState: 3, getRowText: () => USERS, lineChangeds: [], notify: vi.fn() },
+      leaveCurrentPost: vi.fn(),
+      _resetPagingState: vi.fn(),
+    };
+    EasyReading.prototype._evalFunctionModeExit.call(ctx);
+    return ctx;
+  };
+  it("查名片：留在鏡像、長頁不丟；一般離開文章照舊", () => {
+    const away = settle(true);
+    expect(away._functionMode).toBe(true);
+    expect(away.leaveCurrentPost).not.toHaveBeenCalled();
+    EasyReading.prototype._onPageStateSettled.call(away);
+    expect(away._resetPagingState).not.toHaveBeenCalled();
+    const left = settle(false);
+    expect(left._functionMode).toBe(false);
+    expect(left.leaveCurrentPost).toHaveBeenCalled();
   });
 });

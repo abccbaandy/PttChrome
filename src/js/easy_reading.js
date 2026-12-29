@@ -606,9 +606,17 @@ EasyReading.prototype._isJumpParkedListNow = function() {
   });
 };
 
+// 正在看名片（人還在這一篇，只是畫面暫時換成使用者名單、名片）。
+function awayFromArticle(er) {
+  const card = er._core && er._core.userCard;
+  return !!(card && card.active);
+}
+
 // Fired once per term_buf settle edge. Auto-enable easy reading when we have just
 // settled from a board list (2) into an article (3) with the pref on.
 EasyReading.prototype._onPageStateSettled = function() {
+  // 看名片途中的使用者名單不是離開文章（見 _evalFunctionModeExit）：來回都不算文章邊界。
+  if (awayFromArticle(this)) return;
   // ARTICLE BOUNDARY — the only structural place the per-article paging transaction is
   // guaranteed to be reset. Do NOT rely on the key handlers for this: ← leaves an
   // article through stopEasyReading() (never leaveCurrentPost), and while easy reading
@@ -1842,6 +1850,11 @@ EasyReading.prototype._evalFunctionModeExit = function() {
     lastRowNum
   });
   if (decision === 'stay')
+    return;
+  // 看名片（user_card.js）：^U 的使用者名單 pageState 也是列表，但 PTT 自己存了還原畫面，等一下就回到
+  // 同一篇的同一頁 ⇒ 累積頁與捲動位置都留著，回來走 'resume'。照 'leave' 丟掉的話，回來只剩 PTT 停著的
+  // 那一頁（多半是最後一頁）。
+  if (decision === 'leave' && awayFromArticle(this))
     return;
   console.log('exit function mode: ' + decision);
   this._functionMode = false;
