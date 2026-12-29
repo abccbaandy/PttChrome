@@ -23,29 +23,70 @@ function onKnownList(buf) {
   );
 }
 
+// 列表好讀在背景抓前後頁時指令佇列是忙的：等它跑完再請 PTT 重畫，最多等這麼久。
+const BUSY_RETRY_MS = 200;
+const BUSY_WAIT_MS = 8000;
+// vmsg 的「[按任意鍵繼續]」、pressanykey 的「請按任意鍵繼續」「請按 空白鍵 繼續」。
+const ANY_KEY_RE = /按任意鍵|按 空白鍵 繼續/;
+
 export class ResizeRepaint {
   constructor(core) {
     this._core = core;
     // 上一次請它重畫時的 { conn, at: conn.lastSendAt }。
     this._asked = null;
+    this._timer = null;
+  }
+
+  _blocked() {
+    return !!(promptPendingNow(this._core) || serializedOpHint(this._core) || isFooterWaterball(this._core.buf));
+  }
+
+  _busy() {
+    const q = this._core.commandQueue;
+    return !!q && !q.idle;
   }
 
   // 要在 buf.resize **之前**問：改完最後一列就認不出來了。回傳要不要請 PTT 重畫。
   // 連續改大小（轉過去馬上轉回來）時上一次的重畫還沒到、畫面認不出來 ⇒ 那之後沒有送過別的鍵，PTT 就還停在同一個
-  // 列表，照樣要。
+  // 列表，照樣要；上一次還在等佇列也一樣。
   wanted() {
     const core = this._core;
-    const buf = core.buf;
-    if (promptPendingNow(core) || serializedOpHint(core) || isFooterWaterball(buf)) return false;
-    if (core.commandQueue && !core.commandQueue.idle) return false;
-    if (onKnownList(buf)) return true;
+    if (this._blocked()) return false;
+    if (onKnownList(core.buf) || this._timer) return true;
     const a = this._asked;
-    return !!(a && a.conn === core.conn && a.at === core.conn.lastSendAt && buf.isLineEmpty(buf.rows - 1));
+    return !!(a && a.conn === core.conn && a.at === core.conn.lastSendAt);
   }
 
   // 送完新大小之後。
   ask() {
+    clearTimeout(this._timer);
+    this._timer = null;
+    if (this._busy()) {
+      this._askLater();
+      return;
+    }
     const core = this._core;
     if (core.sendMachineBytes(KEY_ABSORB)) this._asked = { conn: core.conn, at: core.conn.lastSendAt };
+  }
+
+  // 等的時候使用者可能已經離開、或 PTT 收到別的鍵自己重畫了 ⇒ 標題列還是那一列、底列仍認不出來才請。
+  _askLater() {
+    const core = this._core;
+    const conn = core.conn;
+    const title = core.buf.getRowText(0, 0, core.buf.cols);
+    const until = Date.now() + BUSY_WAIT_MS;
+    const retry = () => {
+      this._timer = null;
+      if (core.conn !== conn) return;
+      if (this._busy()) {
+        if (Date.now() < until) this._timer = setTimeout(retry, BUSY_RETRY_MS);
+        return;
+      }
+      const buf = core.buf;
+      if (this._blocked() || onKnownList(buf) || buf.getRowText(0, 0, buf.cols) !== title) return;
+      if (ANY_KEY_RE.test(buf.getRowText(buf.rows - 1, 0, buf.cols))) return;
+      this.ask();
+    };
+    this._timer = setTimeout(retry, BUSY_RETRY_MS);
   }
 }

@@ -91,9 +91,56 @@ test.each([
   ["說明選單（沒綁的鍵會離開）", () => appAt(helpFx, "help")],
   ["搜尋提示開著", () => appAt(promptFx, "title")],
   ["底列是水球（會被關掉）", () => appAt(listFx, "list", ALERT)],
-  ["指令佇列還有東西在跑", () => appAt(listFx, "list", "", { commandQueue: { idle: false } })],
 ])("%s ⇒ 只送新大小", (_, make) => {
   const { app, sent } = make();
   app.setTermSize(80, 46);
   expect(sent).toEqual(["80x46"]);
+});
+
+describe("列表好讀還在背景抓頁（指令佇列忙）", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  test("等它跑完再請 PTT 重畫，只請一次", () => {
+    const commandQueue = { idle: false };
+    const { app, sent } = appAt(listFx, "list", "", { commandQueue });
+    app.setTermSize(80, 46);
+    vi.advanceTimersByTime(600);
+    expect(sent).toEqual(["80x46"]);
+    commandQueue.idle = true;
+    vi.advanceTimersByTime(2000);
+    expect(sent).toEqual(["80x46", KEY_ABSORB]);
+  });
+
+  test("等的時候又改一次大小 ⇒ 照最後的大小請一次", () => {
+    const commandQueue = { idle: false };
+    const { app, sent } = appAt(listFx, "list", "", { commandQueue });
+    app.setTermSize(80, 46);
+    app.setTermSize(80, 40);
+    commandQueue.idle = true;
+    vi.advanceTimersByTime(2000);
+    expect(sent).toEqual(["80x46", "80x40", KEY_ABSORB]);
+  });
+
+  test("一直忙 ⇒ 放棄，不會永遠等下去", () => {
+    const { app, sent } = appAt(listFx, "list", "", { commandQueue: { idle: false } });
+    app.setTermSize(80, 46);
+    vi.advanceTimersByTime(20000);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(sent).toEqual(["80x46"]);
+  });
+
+  test.each([
+    ["PTT 已經自己重畫好", (p) => p.feed("\x1b[46;1H" + u2b(" 文章列表  (y)回應"))],
+    ["已經到別的畫面", (p) => p.feed("\x1b[1;1H\x1b[K" + u2b(" 作者  alice"))],
+    ["在等按任意鍵", (p) => p.feed("\x1b[46;1H" + u2b(" ◆ 找不到    [按任意鍵繼續]"))],
+  ])("等完發現%s ⇒ 不送", (_, change) => {
+    const commandQueue = { idle: false };
+    const { app, buf, sent } = appAt(listFx, "list", "", { commandQueue });
+    app.setTermSize(80, 46);
+    change(new AnsiParser(buf));
+    commandQueue.idle = true;
+    vi.advanceTimersByTime(2000);
+    expect(sent).toEqual(["80x46"]);
+  });
 });
