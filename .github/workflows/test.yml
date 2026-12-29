@@ -11,12 +11,13 @@ jobs:
   # 理由同下方 e2e job（不跑 playwright install）。
   # 兩個 vitest project 各一個 job：都是吃 CPU 的，擠在同一台要 170～230 秒，分開後各約 110～165 秒
   #（docs/ci-troubleshooting.md「CI 耗時」）。漏一格＝那個 project 靜默不跑（守護 ci_playwright_container.test.js）。
-  # 等 test-integration（約 1 分鐘）讓出機器才跑：帳號同時約 20 個 job，動到測試站的 PR 開頭會擠滿，
-  # 讓要跑 3 分鐘的 offline 片先拿到機器（這兩個 1～2 分鐘，晚開始也不會是最後一個）。
-  # `!cancelled()` 不能省：test-integration 紅時沒有它會 skipped；playwright-version 紅時下面的
+  # 排在 test-imgur-worker（十幾秒的小 job）之後：帳號同時約 20 個 job，動到測試站的 PR 開頭會擠滿，晚一步排隊
+  # 就會讓要跑 3 分鐘的 offline 片先拿到機器。以前等的是 test-integration（約 1 分鐘），不擠的時候 unit-browser
+  # 反而變成最後跑完的那個。
+  # `!cancelled()` 不能省：test-imgur-worker 紅時沒有它會 skipped；playwright-version 紅時下面的
   # container 版本是空的，照樣會紅。
   test-unit-project:
-    needs: [playwright-version, test-integration]
+    needs: [playwright-version, test-imgur-worker]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -136,7 +137,7 @@ jobs:
   # `--user 1001`＝runner 使用者，checkout／cache 的檔案權限才對得上；`--ipc=host` 是
   # Playwright 官方建議：Docker 預設 /dev/shm 只有 64MB，多 worker 的 Chromium 會被它撐爆。
   #
-  # 拆 5 個 shard 平行跑（fullyParallel ⇒ 以 test 為單位切；每片幾條由 PWTEST_SHARD_WEIGHTS 定）。每個 job 固定付
+  # 拆 4 個 shard 平行跑（fullyParallel ⇒ 以 test 為單位切；每片幾條由 PWTEST_SHARD_WEIGHTS 定）。每個 job 固定付
   # ~50s（拉 image ~30s＋checkout／setup-node／yarn install），所以 shard 數跟著測試量調：
   # 2026-10 兩個 shard 時每片 ~215 條、測試本體 200–350s，是整輪的關鍵路徑（量測與取捨見
   # docs/ci-troubleshooting.md「CI 耗時」）。
@@ -147,7 +148,7 @@ jobs:
       # 一個 shard 紅不砍另一個：要看到整輪所有失敗，而不是修一條才冒下一條。
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4]
     # 卡住保險：預設 360 分鐘，而 deploy.yml 的 concurrency 不取消舊 run ⇒ 一個卡住的 job
     # 會讓之後所有 push 排隊（2026-10-01：dev server 沒起來、子進程撐住 node 不退出）。
     # 數值＝串行時代的實測耗時（14／17 分）再放兩倍多，正常不可能碰到。
@@ -182,19 +183,33 @@ jobs:
       # E2E_SERVER=bundle：開站用打包版（scripts/serve-e2e-bundle.mjs），不逐一載入 dev server 的未打包模組。
       # PWTEST_SHARD_WEIGHTS：Playwright 切片只看條數，同樣 178 條最慢那片是最快的 1.6 倍 ⇒ 照量到的秒數給每片
       # 的條數比重（還是一條不漏，只是切在別的地方）。重算：docs/ci-troubleshooting.md「CI 耗時」。
-      - name: Offline E2E tests (Playwright replay, shard ${{ matrix.shard }}/5)
+      - name: Offline E2E tests (Playwright replay, shard ${{ matrix.shard }}/4)
         env:
           E2E_SERVER: bundle
-          PWTEST_SHARD_WEIGHTS: "202:144:181:211:149"
+          E2E_VIDEO: "off"
+          PWTEST_SHARD_WEIGHTS: "226:207:295:165"
         run: |
           yarn install --immutable
-          yarn test:e2e:offline --shard=${{ matrix.shard }}/5
+          yarn test:e2e:offline --shard=${{ matrix.shard }}/4
 
       - name: Runner resources report
         if: always()
         run: node scripts/ci-resource-monitor.mjs report
 
-      # 失敗現場（截圖／影片；trace 刻意不全錄，見 playwright.config.js）。offline 偶發紅在本機常重現不出來，沒留檔就只剩
+      # 上面跑的時候不錄影（E2E_VIDEO=off，省約 17%）⇒ 紅的那幾條帶錄影與 trace 補跑一次，只留證據：這個 job 已經紅了，
+      # 補跑綠了也不會變綠。第一次的截圖先搬到 first-run/（補跑會清掉 test-results/），補跑的在 rerun-with-video/。
+      - name: Record failed tests again (evidence only)
+        if: failure()
+        env:
+          E2E_SERVER: bundle
+          E2E_VIDEO: "on"
+          PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: first-run/.last-run.json
+        run: |
+          [ -f test-results/.last-run.json ] || exit 0
+          mv test-results first-run
+          yarn test:e2e:offline --last-failed --max-failures=10 --trace=on --output=rerun-with-video || true
+
+      # 失敗現場（截圖／補錄的影片與 trace；trace 刻意不全錄，見 playwright.config.js）。offline 偶發紅在本機常重現不出來，沒留檔就只剩
       # 一行 Received 可猜。守護 tests/unit/ci_playwright_container.test.js。
       - name: Upload failure artifacts
         if: failure()
@@ -204,6 +219,8 @@ jobs:
           path: |
             test-results/
             ci-diagnostics/
+            first-run/
+            rerun-with-video/
           retention-days: 14
 
   # required checks 綁的是 job 名（`test / test-e2e-offline`），matrix 會把名字變成
@@ -236,18 +253,14 @@ jobs:
         # workers：slow 桶的時間大多花在等刻意延遲的圖片（Playwright 進程裡的計時器，
         # 不吃 CPU），可以開得比 vCPU 多；broken／mixed 吃 CPU（2→8 workers 幾乎沒變快），
         # 一台 4 vCPU 就給 4。
-        # shard／shards：slow 桶條數最多（Tier A＋B）且每條都在等慢圖，單一 job 要 ~4 分、
-        # 是 offline 拆 4 片後的關鍵路徑 ⇒ 再拆兩片。每桶的 shard 必須 1..shards 一個不漏，
+        # shard／shards：哪一桶太慢就再拆片。slow 桶以前要兩片；拿掉一條 90 秒、原封不動重跑的測試之後，
+        # 一片的測試本體約 145 秒（8、12、16 workers 都一樣）。每桶的 shard 必須 1..shards 一個不漏，
         # 漏一片＝那片的測試靜默不跑（守護 tests/unit/ci_playwright_container.test.js）。
         include:
           - bucket: offline-slow
             workers: 8
             shard: 1
-            shards: 2
-          - bucket: offline-slow
-            workers: 8
-            shard: 2
-            shards: 2
+            shards: 1
           - bucket: offline-broken
             workers: 4
             shard: 1
@@ -285,6 +298,7 @@ jobs:
         env:
           E2E_WORKERS: ${{ matrix.workers }}
           E2E_SERVER: bundle
+          E2E_VIDEO: "off"
         run: |
           yarn install --immutable
           yarn test:e2e:offline:adverse --only=${{ matrix.bucket }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
@@ -292,6 +306,19 @@ jobs:
       - name: Runner resources report
         if: always()
         run: node scripts/ci-resource-monitor.mjs report
+
+      # 同 test-e2e-offline-shard 的補錄。
+      - name: Record failed tests again (evidence only)
+        if: failure()
+        env:
+          E2E_SERVER: bundle
+          E2E_VIDEO: "on"
+          PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: first-run/.last-run.json
+          E2E_WORKERS: ${{ matrix.workers }}
+        run: |
+          [ -f test-results/.last-run.json ] || exit 0
+          mv test-results first-run
+          yarn test:e2e:offline:adverse --only=${{ matrix.bucket }} --last-failed --max-failures=10 --trace=on --output=rerun-with-video || true
 
       # 同 test-e2e-offline-shard 的失敗現場上傳。
       - name: Upload failure artifacts
@@ -302,6 +329,8 @@ jobs:
           path: |
             test-results/
             ci-diagnostics/
+            first-run/
+            rerun-with-video/
           retention-days: 14
 
   # 同 test-e2e-offline 的收斂 job：維持 required check 名稱 `test / test-e2e-offline-adverse`。
@@ -504,10 +533,10 @@ jobs:
   # 只能靠人在本機 npm ci && npm test 才驗得到）。
   # 成本極低（純 node 測試，55 條約 0.2 秒），牆鐘時間不變。
   # 守護：tests/unit/ci_imgur_worker_job.test.js。
-  # 等 test-integration 讓出機器才跑：帳號同時約 20 個 job，開頭擠滿時這種十幾秒的小 job 會讓
-  # 慢的 e2e 片排隊。`!cancelled()` 不能省：test-integration 紅時沒有它會 skipped，看起來像通過。
+  # 跟 offline 片同時開始，兩格 unit 等它（見 test-unit-project）。
+  # `!cancelled()` 不能省：playwright-version 紅時沒有它會 skipped，看起來像通過。
   test-imgur-worker:
-    needs: test-integration
+    needs: playwright-version
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -529,6 +558,7 @@ jobs:
 
   # 同上理由：proxy/ptt-announcements-worker 也是獨立 npm 子專案。這裡只測 Worker 殼；
   # 核心邏輯（core.js）由根目錄 test:unit 的 tests/unit/ptt_announcements.test.js 守護。
+  # 等 test-integration 讓出機器才跑：開頭擠滿時這種十幾秒的小 job 會讓慢的 e2e 片排隊。
   test-ptt-announcements-worker:
     needs: test-integration
     if: ${{ !cancelled() }}

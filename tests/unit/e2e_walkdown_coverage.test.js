@@ -1,6 +1,6 @@
 // offline e2e 的「走完整篇」前置動作必須覆蓋整篇 —— 靜態守護（2026-09-05）。
 //
-// 為什麼要有這條：`easy_reading_scroll_jump.offline.spec.js` 的 walkDown() 舊版只在
+// 為什麼要有這條：`tests/e2e/helpers/article_walk.js` 的 walkDown()（easy_reading_scroll_jump 等 spec 用） 舊版只在
 // **開頭量一次** `.main.scrollHeight` 就照那個值分段往下走。但圖片是邊走邊載、整篇
 // 邊走邊長高（實測長了 2000px 以上）⇒ 走到舊高度就收工、再直接跳到底，**中間那一段
 // 永遠沒被走過**。那段的圖從沒被量過高度（lazy_media 的 module 級 memo 裡 aspect／
@@ -22,8 +22,8 @@ const SPEC = path.join(
   "..",
   "tests",
   "e2e",
-  "offline",
-  "easy_reading_scroll_jump.offline.spec.js",
+  "helpers",
+  "article_walk.js",
 );
 
 function stripComments(src) {
@@ -44,7 +44,7 @@ function walkDownBody() {
   return src.slice(start, end);
 }
 
-describe("easy_reading_scroll_jump 的 walkDown 覆蓋率契約", () => {
+describe("article_walk 的 walkDown 覆蓋率契約", () => {
   test("scrollHeight 在迴圈裡重讀，不是只在開頭量一次", () => {
     const body = walkDownBody();
     const reads = body.match(/scrollHeight/g) || [];

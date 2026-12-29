@@ -238,7 +238,7 @@
   - **`ResizeObserver` 觀察 `.inlinePreviewContent` 而不是 slot**：疊層之後 slot 高度取 max，spacer 撐著時「指示器 56px → 真圖 494px」不會改變 slot 高度 ⇒ 觀察 slot 就永遠收不到那次回報，實測高度也就永遠記不進 `pinned`。
   - `.inlinePreviewSlot` 是 grid ⇒ grid item 建立 BFC，`.easyReadingImg { margin:0.5em auto }` 不 collapse 到 slot 外面（`slot.offsetHeight` 含這 1em，寫入端與消費端一致）。
   - `.inlinePreviewSpacer` 必須 `pointer-events:none`：它疊在內容上方且 DOM 順序在後，否則會吃掉「點圖放大」的點擊。
-  - 守護：`tests/unit/lazy_inline_preview.test.js`（「slot/content 全程 `style` 屬性為 null」「掛載那一刻高度不得塌陷」「取 max 不是相加」）＋ `tests/e2e/offline/easy_reading_scroll_jump.offline.spec.js`。後者的**必現環境是 `offline-slow`**（一般 offline 走瀏覽器快取，圖的 load 事件在 mount 的下一個 task 就回來、跨不過一次排版 ⇒ 量不到中間態）。
+  - 守護：`tests/unit/lazy_inline_preview.test.js`（「slot/content 全程 `style` 屬性為 null」「掛載那一刻高度不得塌陷」「取 max 不是相加」）＋ `tests/e2e/offline/inline_preview_mount_collapse.offline.spec.js`（機制，自己把那一刻的圖設成慢）＋ `easy_reading_scroll_jump.offline.spec.js`（症狀）。後者的**必現環境是 `offline-slow`**（一般 offline 走瀏覽器快取，圖的 load 事件在 mount 的下一個 task 就回來、跨不過一次排版 ⇒ 量不到中間態）。
 - **`_scrollBy` 的下界維持 `mainContainer.clientHeight - chh*rows`，不要「改用捲動容器自己的 `scrollHeight - clientHeight`」（實測後放棄，勿再嘗試）**：
   - 內容項兩式是同一個值 ⇒ 「佔位盒塌陷會讓它低估」對兩式一樣成立，換公式治不了那件事。
   - 差別只在**視窗項**：`.main.clientHeight` 比 `chh*rows` 多 10px ⇒ 現行下界**高於**真正的 maxScroll ⇒ 到底之後 `_scrollBy` 仍回 `true`（Space 原地不動）。換成真 maxScroll 就會在到底時回 `false` ⇒ **`Space`／`→`／`↓`／`Enter` 直接 `leaveCurrentPost()` 把文章關掉**、畫面退回看板列表。

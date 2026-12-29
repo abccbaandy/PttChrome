@@ -102,7 +102,7 @@ test("腳本的桶名與 playwright.config.js 的逆境 project 一致", () => {
 
 test("逆境 project 本機不錄影、CI 才錄（省掉每條一份 screencast 通道）", () => {
   expect(configSource).toMatch(
-    /const ADVERSE_USE = \{[\s\S]*?video: process\.env\.CI \? 'retain-on-failure' : 'off'/
+    /const ADVERSE_USE = \{[\s\S]*?video: process\.env\.E2E_VIDEO \|\| \(process\.env\.CI \? 'retain-on-failure' : 'off'\)/
   );
   // 三個桶都要用它，別漏掉一個還在用裸 devices。
   const uses = [...configSource.matchAll(/name: '(offline-(?:slow|broken|mixed))',\s*\n\s*use: (\w+)/g)];

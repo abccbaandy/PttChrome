@@ -99,14 +99,18 @@
   （runner CPU 型號，見上一條；e2e job 的 `Runner resources` 也印機型），比較前先對機型、看多輪。
   **再慢時的判準**：最慢的 e2e job 測試本體 > ~3 分就加片；加到單片本體 < ~1.5 分就不划算
   （固定成本過半）。2026-11-07：4 片時單片 315–370s（本體 265–320s，超過 3 分）、比 android（348s）還慢、是關鍵路徑 ⇒ 加到 5 片。
+  2026-12-29：不錄影＋一條 90 秒的測試降到 28 秒 ⇒ 改回 4 片，本體估約 130s；slow 桶兩片併成一片（本體約 145s）。
+  **不錄影、紅了再補錄**（`E2E_VIDEO=off`，只在 test.yml）：`retain-on-failure` 是每條都錄、綠了才丟。同一台機器有錄、沒錄輪流各跑兩次：
+  offline 第 1 片 137→100s（EPYC 7763）、93→77s（Xeon 6975P-C），mixed 桶 115→107s，每次結果差 2 秒以內。紅的那幾條由「Record failed tests again」
+  帶錄影與 trace 補跑，放在 artifact 的 `rerun-with-video/`；補跑沒紅＝偶發，看 `first-run/` 第一次的截圖，或等每天照樣錄影的 Flaky Hunt。
   **每片條數照秒數給**（2026-12-26，`PWTEST_SHARD_WEIGHTS`）：Playwright 只照條數平分，5 片各約 178 條，測試本體卻是 78～130s。
-  重算法：抓 3～5 輪各片的 job log，把 `✓ N [project] › 檔:行 … (秒)` 依片號、N 排成一列，切成 5 段、每段秒數總和相同，段內條數就是比重。
+  重算法：抓 3～5 輪各片的 job log，把 `✓ N [project] › 檔:行 … (秒)` 依片號、N 排成一列，切成 4 段（片數）、每段秒數總和相同，段內條數就是比重。
   只改切點、不會漏跑；測試增減後慢慢失準沒關係，最慢片比最快片多 30s 以上再重算。
-  **小 job 讓位**：兩個 worker 測試與兩格 `test-unit-project` 排在 test-integration 之後，開頭那一波（約 20 個 job 就排隊）留給慢的 e2e 片。
-  只在排滿時有差（動到測試站的 PR 有 32 個 job，offline 片以前排隊 80～120 秒）；一般 PR 27 個 job，幾乎不排隊。跟 dev 的部署撞在一起時兩邊都慢，量時間要避開。
+  **小 job 讓位**：兩格 `test-unit-project` 排在 test-imgur-worker（十幾秒）之後、test-ptt-announcements-worker 排在 test-integration 之後，開頭那一波（約 20 個 job 就排隊）
+  先給慢的 e2e 片。unit 以前等 test-integration（約 1 分鐘），不擠的時候 unit-browser 反而最後跑完。一般 PR 25 個 job，動到測試站的 30 個。跟 dev 的部署撞在一起時兩邊都慢，量時間要避開。
   **unit 拆成 `unit`／`unit-browser` 兩格**（`test-unit-project` matrix，收斂 job 仍叫 `test-unit`）：兩邊都吃滿 CPU，擠同一台時
   看抽到的 CPU 型號要 170～230 秒，分開各約 110～165 秒。再慢先找單檔（見上一條），不要再加片：帳號同時跑的 job 約 20 個就排隊。
   不改 worker 數：4 vCPU 跑 4 workers 已吃滿 CPU（slow 桶例外，見 test.yml）。
-- **已判定不做**：關掉每條都錄的 video（失敗現場唯一的影像，見 `playwright.config.js`）；live e2e 並行（共用 session 是 worker-scoped，多 worker＝多登入）。
+- **已判定不做**：live e2e 並行（共用 session 是 worker-scoped，多 worker＝多登入）。
 - **runner 變慢（整個 job 慢數倍、開頭一批 `page.goto` 逾時）**：e2e job 都有 `Runner resources`（`scripts/ci-resource-monitor.mjs start`：機型＋記憶體，背景每 10s 取樣）與 `if: always()` 的 `Runner resources report`（摘要＋逐筆），失敗 artifact 另帶 `ci-diagnostics/resources.jsonl`。**綠 run 基準（2026-10-10，`5deea56`，4 vCPU）**：offline 分片／adverse 各桶 `user+sys` avg 77–97%（本來就設計成吃滿 4 核）、`steal` 0、`iowait` avg ≤1%、load1 max 9–24（slow 桶 8 workers 最高）；Android job `user` avg 53%、開跑前等系統穩定 21s（閒置 75%）。⇒ **`user+sys` 滿是常態，不能單獨當異常訊號**。判讀：`steal` 明顯 >0＝同主機其他 VM 搶 CPU，換台機器就好 ⇒ 重跑失敗 job；`iowait` 遠高於 ~1%＝卡磁碟；兩者都正常、job 卻慢數倍 ⇒ 看取樣時間軸是不是某段 CPU 反而閒下來（卡在等待而不是算不完）。實例：adverse slow 2/2 一次 17 分（平常 3 分）、重跑即綠，當時尚無取樣，根因 `unknown`。
 - **容器裡 adverse runner 的 dev server 180s 等不到**（2026-10-01 發生一次，根因 `unknown`）：再發生時看 `scripts/run-adverse-e2e.mjs#waitForDevServer` 附的 vite 輸出與各位址探測結果，不要從頭猜。

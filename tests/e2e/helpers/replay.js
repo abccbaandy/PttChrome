@@ -18,6 +18,7 @@ const {
   fulfillImageRequest,
   imageScenarioFor,
   resolveImageProfile,
+  pageImageProfile,
   setPageImageProfile,
   slowImageDelayMs,
 } = require('./offline_images');
@@ -813,7 +814,8 @@ async function installOfflineNetwork(page, opts = {}) {
         // 连 onLoad 都还没发生，页面上也还没有任何 .previewLoading 以外的痕迹 ——
         // waitPreviewsSettled 只能靠这个计数知道「还没完」。
         case 'image': {
-          const scenario = imageScenarioFor(raw, profile);
+          // 每次現查：spec 可以在中途換情境（setPageImageProfile）。
+          const scenario = imageScenarioFor(raw, pageImageProfile(page));
           beginImageRequest(page);
           try {
             await fulfillImageRequest(route, { scenario, rawUrl: raw, delayMs });

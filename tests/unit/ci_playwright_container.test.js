@@ -60,6 +60,22 @@ describe("test.yml：e2e job 失敗時上傳 test-results；trace 不全錄", ()
     expect(step).toMatch(/name: .*\$\{\{ matrix\.\w+ \}\}.*\$\{\{ github\.run_attempt \}\}/);
   });
 
+  // 平常那次不錄影（省時間）⇒ 紅了一定要補錄，不然偶發紅只剩一張截圖。
+  test.each(E2E_JOBS)("%s：不錄影的那次紅了，帶錄影與 trace 補跑紅的那幾條，且在上傳之前", (name) => {
+    const job = jobs().find((j) => j.name === name);
+    expect(job.body).toMatch(/^\s*E2E_VIDEO: "off"\s*$/m);
+    const steps = job.body.split(/^ {6}- /m);
+    const rerun = steps.findIndex((s) => /--last-failed/.test(s));
+    expect(rerun).toBeGreaterThan(0);
+    expect(steps[rerun]).toMatch(/^\s*if: failure\(\)\s*$/m);
+    expect(steps[rerun]).toMatch(/^\s*E2E_VIDEO: "on"\s*$/m);
+    // 補跑會清掉 test-results/ ⇒ 第一次的截圖要先搬走，而且要上傳。
+    expect(steps[rerun]).toMatch(/^\s*mv test-results first-run$/m);
+    expect(job.body).toMatch(/^\s*first-run\/$/m);
+    expect(steps[rerun]).toMatch(/--trace=on --output=rerun-with-video \|\| true$/m);
+    expect(steps.findIndex((s) => /actions\/upload-artifact@/.test(s))).toBeGreaterThan(rerun);
+  });
+
   // 反方向的坑：trace 改成每條都錄（'on'／'retain-on-failure'），錄製開銷會改變時序，
   // CI 上好讀類 spec 整批假紅（實測 4 條：PageDown 送兩次、游標未即時移動）。
   test("playwright.config 的 trace 不准每條都錄（開銷改變時序）", () => {
@@ -164,8 +180,8 @@ describe("test.yml：e2e job 跑在 Playwright 官方 image", () => {
     const projects = [...pkg.scripts["test:unit"].matchAll(/--project (\S+)/g)].map((m) => m[1]);
     expect(projects.length).toBeGreaterThan(1);
     expect(/^\s*project: \[([^\]]+)\]\s*$/m.exec(job.body)[1].split(",").map((s) => s.trim())).toEqual(projects);
-    // 晚一點開始，讓 offline 片先拿到機器；`!cancelled()` 少了的話 test-integration 紅時它會 skipped。
-    expect(job.body).toMatch(/^\s*needs: \[playwright-version, test-integration\]\s*$/m);
+    // 晚一步排隊，讓 offline 片先拿到機器；`!cancelled()` 少了的話 test-imgur-worker 紅時它會 skipped。
+    expect(job.body).toMatch(/^\s*needs: \[playwright-version, test-imgur-worker\]\s*$/m);
     expect(job.body).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) \}\}\s*$/m);
     expect(job.body).toMatch(
       /^\s*image: mcr\.microsoft\.com\/playwright:v\$\{\{ needs\.playwright-version\.outputs\.version \}\}-noble\s*$/m,

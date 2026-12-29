@@ -1,4 +1,4 @@
-// easy_reading_scroll_jump.offline.spec.js 抄了一份 LAZY_MOUNT_MARGIN_PX，這裡守住
+// inline_preview_mount_collapse.offline.spec.js 抄了一份 LAZY_MOUNT_MARGIN_PX，這裡守住
 // 「兩邊一致」（2026-09-05）。
 //
 // 為什麼要抄：spec 是 CJS、產品端是 ESM，測試一端 import 不進來。
@@ -18,10 +18,10 @@ const SPEC = path.join(
   "..",
   "e2e",
   "offline",
-  "easy_reading_scroll_jump.offline.spec.js",
+  "inline_preview_mount_collapse.offline.spec.js",
 );
 
-test("scroll_jump spec 抄的 MOUNT_MARGIN_PX 與產品端的 LAZY_MOUNT_MARGIN_PX 一致", () => {
+test("mount_collapse spec 抄的 MOUNT_MARGIN_PX 與產品端的 LAZY_MOUNT_MARGIN_PX 一致", () => {
   const src = fs.readFileSync(SPEC, "utf8");
   const m = /^const MOUNT_MARGIN_PX = (\d+);$/m.exec(src);
   expect(
