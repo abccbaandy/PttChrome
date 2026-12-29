@@ -49,6 +49,8 @@ step "設定"
 #define NO_LOGIN_WAIT
 #define NO_SAVE_WAIT
 #define CONFIG_NEST 1
+/* 30 天沒上站的要重設聯絡信箱（register.c#check_register；種子帳號 e2eforced） */
+#define FORCE_UPDATE_CONTACT_EMAIL_LASTLOGIN ((time4_t)(time(NULL) - 30 * 86400))
 EOF
 } >"$P/pttbbs.conf"
 
@@ -61,6 +63,9 @@ export EXT_CFLAGS
 make -C "$P" -j"$(nproc)" all >"$LOG" 2>&1 || make -C "$P" all >>"$LOG" 2>&1 || fail "upstream 編不過"
 make -C "$P" install >>"$LOG" 2>&1 || fail "make install 失敗"
 make -C "$P/sample" install BBSHOME="$SITE" >>"$LOG" 2>&1 || fail "sample install 失敗"
+# 登入時的兩份說明，upstream 的 sample install 沒有裝。
+cp "$P/sample/etc/ensurevalidcontactemail" "$P/sample/etc/forceupdatecontactemail" "$SITE/etc/" 2>>"$LOG" ||
+  echo "沒有聯絡信箱的說明檔（upstream 換地方了？）" >&2
 # 借 upstream 編 util 工具的那條規則編種子程式：旗標、lib 順序都是它的。
 # 型別不合的指標要當錯誤：upstream 換參數型別時只有警告，種出來的是壞資料，紅在很後面才看得到。
 EXT_CFLAGS="$EXT_CFLAGS -Werror=incompatible-pointer-types -Werror=int-conversion" make -C "$P/util" CPROG_WITH_UTIL_BUILD=ptt_test_seed ptt_test_seed >>"$LOG" 2>&1 || fail "種子程式編不過"
