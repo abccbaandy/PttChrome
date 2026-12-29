@@ -39,6 +39,16 @@ test('在 2024 年的搜尋結果點「往前一年找」⇒ 停在 2023 年的�
   await rp.replayListCassette(page, CASSETTE);
   await rp.waitScreenSettled(page);
   await expect(cards(page)).toHaveCount(3);
+  // 假 PTT 只認這一趟的鍵，答不了好讀列表自己的跳號（補頁、游標同步，不是這條測的）⇒ 當作已經到頂、游標就在
+  // 選取的那篇（同 list_read_later.offline.spec.js）。
+  await page.evaluate(() => {
+    const ls = window.__app.listSession;
+    const server = ls._collectFacts(null).cursorRowNum;
+    ls._selectedNum = server;
+    ls._serverNum = server;
+    ls._edgeUp = true;
+  });
+  await expect.poll(() => page.evaluate(() => window.__app.commandQueue.idle)).toBe(true);
   // 條件是搜尋彈窗送出時記的（search_status.offline.spec.js 守）；素材從搜尋結果開始 ⇒ 直接放進去。
   await page.evaluate(() => {
     const s = window.__app.searchStatus;
@@ -58,7 +68,10 @@ test('在 2024 年的搜尋結果點「往前一年找」⇒ 停在 2023 年的�
   expect((await label(page).boundingBox()).width).toBeGreaterThan(50);
 
   await bar(page).locator('[data-search-status="older"]').tap();
-  await rp.waitFed(page, CASSETTE.steps.length);
+  // 停在哪一步、送過什麼，紅了直接看得到。
+  await expect
+    .poll(() => page.evaluate(() => ({ fed: window.__replay.fed, sent: window.__replay.sent })), { timeout: 20000 })
+    .toMatchObject({ fed: CASSETTE.steps.length });
   await expect(label(page)).toHaveText((await text(page, 'searchStatus_inYear', 2023)) + title);
   await expect(bar(page).locator('[data-search-status="older"]')).toHaveCount(0);
   // 卡片回來了，而且是那一年的。
