@@ -30,6 +30,11 @@ static int seed_user(const char *id, const char *pass, const char *nick)
     u.numlogindays = 1000;
     u.firstlogin = time(NULL) - 1000 * 86400;
     u.lastlogin = u.lastseen = time(NULL) - 86400;
+    // login_account.spec.js：登入時 register.c#check_register 會多問的兩種帳號。
+    if (strcmp(id, "e2enomail") == 0)
+        u.email[0] = '\0';
+    if (strcmp(id, "e2eidle") == 0) // 超過一年沒上站＝閒置（person.svc 的 -inactive-max-days）
+        u.lastlogin = u.lastseen = time(NULL) - 500 * 86400;
     setuser_passwd(&u, pass);
 
     bof_error_t err = bof_bbs_register(NULL, BOF_ACCOUNT(&u), "127.0.0.1", &person);

@@ -7,7 +7,7 @@
 //   - the loose 「重複登入」match additionally requires a [Y/n] / (Y/N) indicator.
 // Mirrors enhanced-addon.md's former「auto_login 重複送鍵帶離主選單」note.
 
-import { AutoLogin } from "../../src/js/auto_login";
+import { AutoLogin, needsUserAfterPassword } from "../../src/js/auto_login";
 import { MAIL_LIST_ROWS } from "./fixtures/mail_list_rows";
 
 // Build an AutoLogin already past credential resolution (start() reads localStorage
@@ -46,6 +46,39 @@ function makeLogin(overrides = {}) {
   al.__screen = overrides.__screen || "";
   return al;
 }
+
+// 帳號搬到新系統後，久未上站的帳號、沒有聯絡信箱的帳號登入時多出來的畫面。
+describe("密碼之後要使用者自己處理的畫面 → 收手，不替他按任意鍵", () => {
+  const ANY = " ▄▄▄▄▄▄▄▄▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄▄▄▄▄▄▄▄▄ ";
+  const at = (rows) => Array.from({ length: 24 }, (_, i) => (rows[i] || "").padEnd(80)).join("\n");
+  test.each([
+    ["閒置帳號、沒有信箱", { 0: "【閒置帳號】", 2: "此帳號已經很久沒有使用，成為閒置帳號。", 5: "此帳號沒有聯絡信箱，請聯絡站長解除閒置。", 23: ANY }],
+    ["閒置帳號、驗證碼打錯", { 0: "【閒置帳號】", 20: "請輸入驗證碼：", 23: " ◆ 驗證碼錯誤                                       [按任意鍵繼續]" }],
+    ["設定聯絡信箱", { 0: "【驗證聯絡信箱】", 23: ANY }],
+    ["聯絡信箱無效的說明", { 0: "您的聯絡信箱不是有效的信箱，", 1: "請重新設定您的聯絡信箱。", 23: ANY }],
+    ["停權通知", { 0: "停權通知  部份功能已被暫停使用", 23: ANY }],
+    ["帳號資料異常", { 0: "抱歉，您的帳號資料異常或已被停權。", 23: ANY }],
+  ])("%s", (_name, rows) => {
+    const al = makeLogin({ _sentUser: true, _sentPass: true, __screen: at(rows) });
+    al._tick();
+    expect(al.__sent).toEqual([]);
+    expect(al.__stopped).toBe(true);
+  });
+
+  test("進站公告裡提到信箱、閒置帳號：照樣幫忙按過去", () => {
+    const screen = at({ 0: "  【公告】 帳號系統更新", 3: "閒置帳號登入時要用聯絡信箱收驗證碼", 4: "請先驗證聯絡信箱", 23: ANY });
+    expect(needsUserAfterPassword(screen)).toBe(false);
+    const al = makeLogin({ _sentUser: true, _sentPass: true, __screen: screen });
+    al._tick();
+    expect(al.__sent).toEqual([" "]);
+  });
+
+  test("還沒送密碼（使用者自己在登入）⇒ 不管這條", () => {
+    const al = makeLogin({ __screen: at({ 0: "【閒置帳號】" }) });
+    al._tick();
+    expect(al.__stopped).toBe(false);
+  });
+});
 
 describe("AutoLogin._tick prompt → response", () => {
   test("account prompt → sends the username once", () => {

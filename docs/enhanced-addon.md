@@ -704,6 +704,8 @@ polling**（setTimeout 每 500ms），每 tick 直接從 `buf.getRowText` 讀整
 `這裡沒有這個人啦`、`只能使用安全連線`，以及 logind 退回代號時的 `密碼錯誤次數過多`（帳號鎖定）、`帳號系統維護中`、
 `請重新輸入。`（帳號格式不合、取消 2FA）。後三種要求已送過密碼且在列首，最後一種還要整列相符並看得到代號 prompt。
 
+**密碼對了之後要使用者自己處理的畫面一律收手**（`needsUserAfterPassword`）：閒置帳號要收信箱驗證碼、設定／確認聯絡信箱、停權通知、帳號尚未認證（PTT 公告帳號要搬到新系統、之後久未上站的帳號變成閒置，沒寫日期；2027/01/01 白天停機更新可能就是）。接著的「按任意鍵」是原因說明，替使用者按掉他就不知道為什麼登不進去，有幾則按完直接斷線。只認第一列開頭的標題與站方那兩份固定檔案的開頭，進站公告提到這些詞不算。畫面照 upstream `register.c#check_register`；閒置與沒有信箱兩種在測試站走過（`login_account.spec.js`），沒對真的 PTT 驗過。
+
 守護：`tests/unit/auto_login_logic.test.js`（假 app 驅動 `_tick`：帳號/密碼順序、dup/err one-shot、loose「重複登入」需 `[Y/n]`/`(Y/N)`、主選單 stop、密碼錯誤 stop）；e2e shared 登入 fixture 亦間接走此路徑（需 env PTT_USER/PTT_PASS）。
 
 ### 兩步驟驗證 2FA / TOTP（`_handleOtp`）
