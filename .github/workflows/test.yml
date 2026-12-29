@@ -187,7 +187,7 @@ jobs:
         env:
           E2E_SERVER: bundle
           E2E_VIDEO: "off"
-          PWTEST_SHARD_WEIGHTS: "222:219:288:164"
+          PWTEST_SHARD_WEIGHTS: "226:207:295:165"
         run: |
           yarn install --immutable
           yarn test:e2e:offline --shard=${{ matrix.shard }}/4
