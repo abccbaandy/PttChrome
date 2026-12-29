@@ -50,8 +50,10 @@
 - 列數上限跟 ptt.cc 部署版本：150 未確認前 `term_size.js#MAX_ROWS` 維持 100（送超過
   server 上限的 NAWS 會讓兩邊 rows 認知分歧）。
 - `term_resize` 只做 `redrawwin() + refresh()`：**重送既有 screen buffer**，不會叫
-  應用層用新的 `b_lines` 重畫。所以在使用中改大列數，**當下那一頁不會變多**，要等
-  下一次畫面重畫（翻頁／重進看板）才看得到效果。這不是 client 的 bug。
+  應用層用新的 `b_lines` 重畫；列表、選單（`psb.c#psb_main`）要等**下一個鍵**才發現列數變了、整頁重畫。
+  不處理的話手機轉向之後底列停在中間或不見，`pageState` 變 0，列表好讀與卡片掉回原生畫面 ⇒
+  `App.setTermSize` 送完 NAWS 接著送一個沒有作用的 F12（`resize_repaint.js`，只給認得出來的列表與選單）。
+  文章見 `docs/easy-reading.md`「讀文章時改列數」；其他畫面（編輯器、說明、提問）照舊等使用者的下一個鍵。
 - 加寬欄數對閱讀**沒有收益**：文章內文本來就只有 ~78 欄，加寬只是右側留白；會變的
   只有列表標題欄（VCOL 的標題欄上限 `TTLEN+1`／看板敘述 `BTLEN+1`，見協定 §3）。
 
