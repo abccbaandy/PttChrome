@@ -108,6 +108,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | `main_menu_newmail` | `menu:newmail`／24 | — | 「你有新信件」：`newMailOnScreen`、`hasNewMail`、`appBarFromFacts` newMail；沒新信的 `main_menu` 三者皆 false |
 | `archive` | `read:Old`／24 | Tab `⏎` `k` `⏎` `q` `X` ← ← ← | 封存文章（77d7fac）：年份清單 `isArchiveYearsScreen`；那一年的列表是文章列表、`listModeOf`→select、沒有綁的鍵（s、^P、^V、b／z／Tab／i）不給；推文要付費的提示 → fatal |
 | `archive_aid` | `read:Old`／24 | Tab `⏎` `k` `⏎` `Q` 空白 ← ← `#AID⏎` `⏎` `#AID⏎` `⏎` `sTest⏎` | #AID 找到封存的文章：停在那一年的封存列表、游標在那篇（要再 ⏎）；用 #AID 開的封存文章裡 `s<板>⏎` 會落回原本的板（`switched`）⇒ client 換板一律用 ← 退。`aid_archive.test.js` |
+| `archive_search` | `read:Old`／24 | Tab `⏎` `/Re⏎` ← ← ↓ `⏎` `/Re⏎` 空白 ← ↑ `⏎` `/]⏎` ← ← ↓ `⏎` `/]⏎` | 在某一年搜尋、換到更早一年再搜：第一次那一年沒有（`miss`），第二次有（`older-hits`）；年份清單的游標記得剛才那一年。`archive_search.test.js` |
 | `push` | `read:Test`／24 | `X` `1` | `classifyPushScreen`：型別選單→typeMenu（可噓）、`1`→inputPrompt（`推 tester: `）；`inputFieldWidth`＝maxlength（7e78409 起 ':' 後多一格空白 ⇒ 61-strlen(id)，之前 62-strlen(id)）、`pushMaxBytes` |
 | `push_flow` | `read:Test`／24 | `X` `1` `hello⏎` `y⏎` `⏎` | typeMenu→inputPrompt→確定[y/N] confirm、寫入後→other；開文的推文列帶時間戳不是輸入列，`detectIpLogged`→false |
 | `push_again` | `read:Test`／24 | `X` `1` `hello⏎` `y⏎` `X` `world⏎` | 長推文續推：90 秒內再按 X ⇒ 倒數第二列「時間太近」、沒有型別選單、直接 `→ tester:` 輸入列（欄寬同上） |

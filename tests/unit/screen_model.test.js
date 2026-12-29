@@ -279,6 +279,8 @@ const KIND_CENSUS = {
   aid_miss: "list=list prompt=list not-found=pass back=list invalid=pass",
   archive: "list=list years=list posts=list posts-up=list article=article posts-back=list fee=list after-fee=list years-back=list list-back=list",
   archive_aid: "list=list posts=list article=article info=pass posts-back=list list-back=list hit=list hit-article=article hit-again=list switched=list",
+  archive_search:
+    "list=list years=list newest=list prompt=list hits=list left-search=list years-same=list years-down=list older=list prompt-older=list miss=list after-miss=list years-older=list hits-all=list left-all=list years-again=list years-down-again=list older-again=list prompt-again=list older-hits=list",
   article: "list=list list-jumped=list article=article",
   article_help: "list=list article=article help=article help-2=article help-3=article back=article",
   article_list: "list=list",

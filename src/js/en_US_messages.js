@@ -622,6 +622,39 @@ export const en_US = {
   "searchStatus_push": {
     "message": "Pushes"
   },
+  "searchStatus_inYear": {
+    "message": "{year}: "
+  },
+  "searchStatus_missYear": {
+    "message": "Not found in {year}: "
+  },
+  "searchStatus_busyYear": {
+    "message": "Searching {year}…"
+  },
+  "searchStatus_busyOlder": {
+    "message": "Searching the year before…"
+  },
+  "searchStatus_olderYear": {
+    "message": "Search {year}"
+  },
+  "searchStatus_older": {
+    "message": "Search older"
+  },
+  "searchStatus_olderTip": {
+    "message": "Run the same search in the archive of the year before"
+  },
+  "searchStatus_closeTip": {
+    "message": "Close"
+  },
+  "archiveSearch_busy": {
+    "message": "Searching the year before, please wait…"
+  },
+  "archiveSearch_failed": {
+    "message": "Could not search the year before; stopped at the PTT screen"
+  },
+  "archiveSearch_none": {
+    "message": "No archived posts older than {year}"
+  },
   "searchStatus_add": {
     "message": "Filter"
   },

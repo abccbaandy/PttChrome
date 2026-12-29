@@ -63,6 +63,7 @@ const BUSY_FLAGS = [
   "searchInFlight",
   "refreshInFlight",
   "unreadJumpInFlight",
+  "archiveSearchInFlight",
   "markAllReadInFlight",
   "homeFavFetchInFlight",
   "nativeReadLaterInFlight",
