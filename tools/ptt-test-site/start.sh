@@ -66,6 +66,8 @@ run bin/nest.ctl import-boards
 step "種子資料"
 run bin/ptt_test_seed user e2ealice "$PTT_TEST_PASS" "愛麗絲"
 run bin/ptt_test_seed user e2ebob "$PTT_TEST_PASS" "鮑伯"
+run bin/ptt_test_seed user e2enomail "$PTT_TEST_PASS" "沒信箱"
+run bin/ptt_test_seed user e2eidle "$PTT_TEST_PASS" "很久沒來"
 run bin/ptt_test_seed board Rated "測試" "開放評分的看板"
 {
   printf '作者: e2ebob (鮑伯) 看板: Rated\n標題: [測試] 評分\n時間: %s\n\nrated body\n\n' "$(LC_ALL=C date '+%a %b %e %T %Y')"

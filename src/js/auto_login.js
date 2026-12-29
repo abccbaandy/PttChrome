@@ -166,6 +166,28 @@ function isWaitingAnyKey(screen) {
   return ANY_KEY.some(m => last.includes(m)) && !YES_NO_RE.test(last);
 }
 
+// 密碼對了之後，PTT 要使用者自己處理或看清楚的畫面（mbbsd.c#user_login → register.c#check_register）：
+//   閒置帳號（要收信箱驗證碼才能繼續）、設定／確認聯絡信箱、停權通知、帳號尚未認證。
+// 這些畫面接著的「按任意鍵」（「驗證碼錯誤」「系統錯誤」「請聯絡站長解除閒置」…）替使用者按掉，他就看不到
+// 為什麼登不進去，有幾則按完還會直接斷線 ⇒ 一看到就收手。
+// 進站公告裡也可能寫到這些詞 ⇒ 只認第一列開頭的標題（vtuikit.c#vs_hdr 的【標題】、vs_hdr2 的「 標題  說明」）與那兩份固定檔案的開頭。
+const HANDOVER_TITLES = [
+  '閒置帳號',
+  '驗證聯絡信箱',
+  '信箱自動認證',
+  '確認目前的聯絡信箱',
+  '停權通知',
+  '帳號尚未認證'
+];
+const HANDOVER_ROW_HEADS = ['您的聯絡信箱不是有效的信箱', '抱歉，您的帳號資料異常或已被停權'];
+
+export function needsUserAfterPassword(screen) {
+  const rows = screen.split('\n').map(r => r.trim());
+  const title = rows[0].replace(/^【/, '').trim();
+  if (HANDOVER_TITLES.some(t => title.startsWith(t))) return true;
+  return rows.some(r => HANDOVER_ROW_HEADS.some(m => r.startsWith(m)));
+}
+
 export function AutoLogin(app) {
   this._app = app;
   // 畫面還是上一條連線的殘影（見 SCREEN_CLEAR_RE）。
@@ -511,6 +533,11 @@ AutoLogin.prototype._tick = function() {
   }
 
   if (this._finishIfLoggedIn(screen)) return;
+
+  if (this._sentPass && needsUserAfterPassword(screen)) {
+    this.stop();
+    return;
+  }
 
   // Throttle repeatable prompts so a slow screen transition isn't double-answered.
   if (Date.now() - this._lastActionAt < ACTION_COOLDOWN_MS) return;

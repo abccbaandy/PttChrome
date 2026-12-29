@@ -713,6 +713,7 @@ function attachConsole(page, opts = {}) {
 module.exports = {
   readScreen,
   autoLoginBoot,
+  installAutoLoginPrefs,
   waitForScreen,
   typeLine,
   sendKey,
