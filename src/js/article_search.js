@@ -16,6 +16,7 @@ import { u2b } from './string_util';
 import { boardListContextKind } from './board_list_parse';
 import { listRenderOwnerOf, OWNER_ARTICLE_LIST } from './list_render_owner';
 import { rowHasTitle, MAIN_MENU } from './screen_titles';
+import { isArchiveListFooter } from './screen_captions';
 import { readEffectivePrefs } from './pref_storage';
 import { recordFor } from './reading_record';
 import { SLOW_STEP_BUDGET } from './aid_navigation';
@@ -161,9 +162,14 @@ export const MAIL_SEARCH_KINDS = Object.freeze(['title', 'author']);
 export function availableSearchKinds(facts) {
   if (!facts || facts.inputField) return [];
   if (facts.mailListTools) return MAIL_SEARCH_KINDS.slice();
-  if (facts.listOwner === OWNER_ARTICLE_LIST) return SEARCH_KINDS.slice();
   const ctx = boardListContextKind(facts);
-  if (ctx === 'article-list') return SEARCH_KINDS.slice();
+  if (facts.listOwner === OWNER_ARTICLE_LIST || ctx === 'article-list') {
+    const rowTexts = facts.rowTexts || [];
+    // 封存文章沒有綁 s：送出去板名會一個字一個字變成那裡的按鍵（d 是刪除）。
+    return isArchiveListFooter(rowTexts[rowTexts.length - 1])
+      ? SEARCH_KINDS.filter((k) => k !== 'board')
+      : SEARCH_KINDS.slice();
+  }
   if (ctx === 'brdlist' || ctx === 'brdlist-other') return ['board'];
   if (rowHasTitle((facts.rowTexts || [])[0] || '', MAIN_MENU)) return ['board'];
   return [];

@@ -144,7 +144,7 @@
     （進板畫面 `b`／精華區 `z`／文摘 `Tab`／看板資訊 `i`，鍵依 upstream `bbs.c` 的 read_comms 表，`BOARD_TOOL_KEYS`），
     原本的圖示格上面加小標「列表」。每顆只送那一個原生單鍵（`sendKeyAsUser`），畫面照 PTT 原生，不做多步流程。
     判準 `mobile_toolbar.boardTools`：同 `post`（乾淨的文章列表、游標不在輸入欄）且不是搜尋結果
-    （`search_status.searchListMode` 為 'select' 不給；文摘列表照給，Tab 就是離開文摘）。sheet 開著期間畫面可能換了
+    （`search_status.searchListMode` 為 'select' 不給；文摘列表照給，Tab 就是離開文摘；封存文章的列表沒有綁這幾個鍵，跟「發文」「全部已讀」一起不給）。sheet 開著期間畫面可能換了
     （水球、被踢回主選單）⇒ 按下時用本幀再算一次 `mobileToolbarContext`，不是就不送。序列閘門照常由鍵盤那道擋。
     觸覺回饋 `navigator.vibrate(HAPTIC_MS)`（APK 無 VIBRATE 權限＝no-op）。
   - 送鍵只走 `view.sendKeyAsUser(keyName, mods?)`，並先 `App.noteUserAction()`（等待進度條）。不可 `view._send`（列表好讀＝在序列化交易

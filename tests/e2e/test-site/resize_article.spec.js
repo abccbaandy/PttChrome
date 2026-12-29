@@ -124,4 +124,27 @@ test("讀文章時改視窗高度：讀完、讀到一半、正在開，都還�
     expect(await readWhole(page)).toEqual(whole);
     await backToList();
   });
+
+  // 列表：PTT 也是等下一個鍵才照新大小重畫，由 resize_repaint.js 請它重畫（docs/terminal-size.md §3）。
+  await test.step("停在文章列表變高、變矮、馬上再變高：底列都在、還是列表", async () => {
+    const onList = () =>
+      expect
+        .poll(
+          () =>
+            page.evaluate(() => {
+              const b = window.__app.buf;
+              return b.pageState + b.getRowText(b.rows - 1, 0, 11);
+            }),
+          { timeout: 10000 },
+        )
+        .toContain("2 文章列表");
+    await onList();
+    await resize(TALL);
+    await onList();
+    await resize(SHORT);
+    await onList();
+    await resize(TALL);
+    await resize(SHORT);
+    await onList();
+  });
 });
