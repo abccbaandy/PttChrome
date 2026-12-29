@@ -23,6 +23,8 @@ const CASSETTE = {
 };
 
 const bar = (page) => page.locator('#searchStatus');
+// 文章不滿一頁時後面補空白卡片 ⇒ 用作者認。
+const cards = (page) => page.locator('#mainContainer .listCard').filter({ hasText: /sam|tester|uma|rita/ });
 const label = (page) => bar(page).locator('.searchStatusLabel');
 const text = (page, key, year) =>
   page.evaluate(([k, y]) => window.__i18n(k).replace('{year}', y), [key, String(year)]);
@@ -36,7 +38,7 @@ test('在 2024 年的搜尋結果點「往前一年找」⇒ 停在 2023 年的�
   });
   await rp.replayListCassette(page, CASSETTE);
   await rp.waitScreenSettled(page);
-  await expect(page.locator('#mainContainer .listCard')).toHaveCount(3);
+  await expect(cards(page)).toHaveCount(3);
   // 條件是搜尋彈窗送出時記的（search_status.offline.spec.js 守）；素材從搜尋結果開始 ⇒ 直接放進去。
   await page.evaluate(() => {
     const s = window.__app.searchStatus;
@@ -60,7 +62,7 @@ test('在 2024 年的搜尋結果點「往前一年找」⇒ 停在 2023 年的�
   await expect(label(page)).toHaveText((await text(page, 'searchStatus_inYear', 2023)) + title);
   await expect(bar(page).locator('[data-search-status="older"]')).toHaveCount(0);
   // 卡片回來了，而且是那一年的。
-  await expect(page.locator('#mainContainer .listCard')).toHaveCount(1);
-  await expect(page.locator('#mainContainer .listCard')).toContainText('rita');
+  await expect(cards(page)).toHaveCount(1);
+  await expect(cards(page)).toContainText('rita');
   expect(await page.evaluate(() => !!window.__app.archiveSearchInFlight)).toBe(false);
 });
