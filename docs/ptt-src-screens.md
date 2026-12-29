@@ -86,6 +86,8 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 
 ### 場景（`scenes.mjs`）
 
+加、刪場景要同步改 `tests/unit/screen_model.test.js` 的 `KIND_CENSUS`（在 unit-browser，本機的 unit 跑不到）。
+
 | 場景 | 入口／列數 | 鍵 | 斷言（`ptt_src_screens.test.js`） |
 |---|---|---|---|
 | `article_list` | `read:Test`／24 | — | clean-list、逐列編號／作者／標題、長標題「…」＋`subjectMatches`、置底 ★ `isPinnedListRow`、⏎ 不 arm 進板 |
