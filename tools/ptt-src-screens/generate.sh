@@ -157,7 +157,9 @@ echo "相容點：$CHOSEN"
 # driver 種完 man/ 後起它、匯入（driver.c#start_gem_svc）。目錄用找的：放哪都一樣。
 # shellcheck disable=SC2154
 if [ "$F_HAS_GEM_SVC" = 1 ]; then
-  GEM_DIR=$(find "$P" -path "$P/.git" -prune -o -path '*/gem/main.go' -print | head -1)
+  # 58cbcaa 起有兩個：bof/ 下的是不認得 BBS 檔案的獨立版（匯入 man/ 會說 no legacy files backend），要站台自己的那個。
+  GEM_DIR=$(find "$P" -path "$P/.git" -prune -o -path "$P/bof" -prune -o -path '*/gem/main.go' -print | head -1)
+  [ -n "$GEM_DIR" ] || GEM_DIR=$(find "$P/bof" -path '*/gem/main.go' -print 2>/dev/null | head -1)
   GEM_DIR=${GEM_DIR%/main.go}
   if [ -n "$GEM_DIR" ] && command -v go >/dev/null &&
     { make -C "$GEM_DIR" gem.svc >>"$OUT/log" 2>&1 || (cd "$GEM_DIR" && go build -o gem.svc .) >>"$OUT/log" 2>&1; }; then
