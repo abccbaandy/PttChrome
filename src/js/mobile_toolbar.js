@@ -64,7 +64,7 @@ import { refreshTargetFromFacts, homeDashboardShown } from './screen_refresh';
 import { OWNER_ARTICLE_LIST } from './list_render_owner';
 import { appBarFromFacts, sameAppBar, EMPTY_APP_BAR } from './mobile_app_bar';
 import { MOBILE_KEYPAD_PUSH_KEY } from './mobile_layout';
-import { isEditorFooter } from './screen_captions';
+import { isArchiveListFooter, isEditorFooter } from './screen_captions';
 import { readEffectivePrefs } from './pref_storage';
 import { promptPanelFromBuf, promptChoicesSig } from './prompt_choices';
 import { searchListMode } from './search_status';
@@ -191,6 +191,8 @@ export function toolbarContextFromFacts(facts, pageState, opts) {
   const o = opts || {};
   const lists = !facts.inputField && (isArticleList(facts) || !!classifyBoardListScreen(facts));
   const menu = boardListContextKind(facts) === 'menu';
+  // 看板自己的按鍵（^P 發文、^V、b／z／Tab／i）：封存文章的列表沒有綁。
+  const boardKeys = !pager && isArticleList(facts) && !isArchiveListFooter(last);
   const mailList = !facts.inputField && !!facts.mailListTools;
   const ratedBoard = ratedBoardFromFacts(facts, o.ratedBoard, article ? o.articleBoard : null);
   return {
@@ -202,10 +204,10 @@ export function toolbarContextFromFacts(facts, pageState, opts) {
     // mail 是 footer 的單向推論（string_util#parsePagerFooterContext：upstream 只有 mail.c#mail_read_cmds
     // 印「回信」）；精華區明確排除。就算推錯，b／f 在看板文章與精華區也是同一張 more_list_nav_cmds（前／下篇）。
     mailNav: mail && !essence && !!o.mailNav,
-    post: !pager && isArticleList(facts),
+    post: boardKeys,
     unreadJump: !pager && isArticleList(facts),
-    markAllRead: !pager && isArticleList(facts),
-    boardTools: !!o.boardTools && !pager && isArticleList(facts) &&
+    markAllRead: boardKeys,
+    boardTools: !!o.boardTools && boardKeys &&
       searchListMode(facts.rowTexts) !== 'select',
     help: !facts.inputField && !menu && hasHelpHint(last),
     contentTools: !menu,

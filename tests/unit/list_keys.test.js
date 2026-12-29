@@ -186,6 +186,17 @@ describe("ListSession 非白名單鍵一鍵切原生（[ ] = 沒反應回歸，2
     expect(enqueued[0].keys).toBe("\x1b[D");
   });
 
+  test("← 離開封存文章：落在年份清單也算離開（upstream bbs.c#enter_archive）", () => {
+    const { s, enqueued } = makeSession();
+    s.state = "active";
+    s._selectedNum = 42;
+    s._serverNum = 42;
+    s.onKeyDown(keyEvent("ArrowLeft"));
+    const frame = (last) => ({ kind: "other", rowTexts: [" 文摘與已封存文章  Old", "", last] });
+    expect(enqueued[0].expect(null, frame(" 已封存  (→)閱讀 (PgUp)上頁"))).toBe(true);
+    expect(enqueued[0].expect(null, frame(""))).toBe(false);
+  });
+
   test("← 離板：pinned/無選取（num null）→ 無跳號可同步，直送離板鍵", () => {
     const { s, enqueued } = makeSession();
     s.state = "active";
