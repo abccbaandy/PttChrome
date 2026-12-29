@@ -26,7 +26,7 @@ import { isFooterWaterball, isMenuUnderWaterball } from './waterball_row';
 import { isMailListFooter, isMailListRows, mailHeaderRow, MAIL_HEADER_SCAN_ROWS } from './mail_list';
 import { isEssenceItemRow, isEssenceListFooter, isEssenceMouseFooter, isEssenceListRows, ESSENCE_HEADER_SCAN_ROWS } from './essence_list';
 import { CLASS_ROOT_FIRST_ROW, isClassRootFooter, isClassRootRows } from './class_root';
-import { footerCaption, footerSelectCaption, isArticleListFooter, isBoardListFooter, isCommentListScreen, isEditorFooter } from './screen_captions';
+import { footerCaption, footerSelectCaption, isArchiveListFooter, isArticleListFooter, isBoardListFooter, isCommentListScreen, isEditorFooter } from './screen_captions';
 import {
   ARCHIVE_LIST,
   BOARD_LIST,
@@ -330,6 +330,8 @@ export function TermBuf(cols, rows) {
   // 最近一張認得出的選單／列表畫面是精華區（標題列【精華文章】）⇒ 之後開的 pager 是精華區
   // 文章，不是看板文章（見 pagerContext）。只在 setPageState 判出 1／2 的那一幀改寫。
   this.pagerFromEssence = false;
+  // 同上，但那張列表是封存文章（底列「封存文章」）。說明、資訊框蓋住底列時沿用。
+  this.pagerFromArchive = false;
   this.forceFullWidth = false;
 
   this.startedEasyReading = false;
@@ -1550,6 +1552,9 @@ TermBuf.prototype = {
   // 開的 pager 一律回 'essence'（呼叫端照「不是 reading」走安全路徑，不會被升級）。
   pagerContext: function() {
     if (this.pagerFromEssence) return 'essence';
+    // 封存文章：# Q X y 都通，但 s<板> 不可靠——封存列表沒有綁 s（板名會變成那裡的按鍵），用 #AID 開的那種
+    // 還會落回原本的板（upstream select_by_aid 不理 read_next）⇒ 換板一律退回主功能表再走。
+    if (this.pagerFromArchive) return 'archive';
     return parsePagerFooterContext(this.getRowText(this.rows - 1, 0, this.cols));
   },
 
@@ -1586,6 +1591,7 @@ TermBuf.prototype = {
     if (this.isMailListScreen()) {
       this.pageState = PAGE_STATE.MENU; // MENU（信件列表）
       this.pagerFromEssence = false;
+      this.pagerFromArchive = false;
       return;
     }
 
@@ -1605,10 +1611,12 @@ TermBuf.prototype = {
         //console.log('pageState = 1 (MENU)');
         this.pageState = PAGE_STATE.MENU; // MENU
         this.pagerFromEssence = rowHasTitle(firstRowText, ARCHIVE_LIST);
+        this.pagerFromArchive = false;
       } else if (this.isUnicolor(2, 0, cols-10) && !this.isLineEmpty(1) && (this.cur_x < 19 || this.cur_y == lastRowNum)) {
         //console.log('pageState = 2 (LIST)');
         this.pageState = PAGE_STATE.LIST; // LIST
         this.pagerFromEssence = rowHasTitle(firstRowText, ARCHIVE_LIST);
+        if (footerCaption(lastRowText) != null) this.pagerFromArchive = isArchiveListFooter(lastRowText);
       }
     } else if (this._isAnsiPassFrame()) {
       //console.log('pageState = 5 (PASS)');

@@ -68,7 +68,7 @@ import {
 import { isPinnedListRow } from './comment_parse';
 import { parseListEntry } from './agent_parse';
 import { MAIN_MENU, boardNameFromKey, parseBoardKey, rowHasTitle } from './screen_titles';
-import { isPostInfoFooter, isSubListFooter } from './screen_captions';
+import { isArchiveListFooter, isPostInfoFooter, isSubListFooter } from './screen_captions';
 import { HINT_ERROR } from './status_hint';
 import { openPromptText, openPromptHint } from './open_prompt';
 import { recordFor } from './reading_record';
@@ -160,7 +160,7 @@ const VMSG_TAIL_RE = /\[按任意鍵繼續\]\s*$/;
 // 郵件選單 → 主功能表); the slack covers deeper nests. A cap is mandatory: with an
 // over-quota mailbox mbbsd/menu.c#menu_cmd_left turns ← in the MAIL menu into 'R' (forced
 // back into reading mail), so the screen keeps changing but never reaches MMENU.
-const MAX_ESCAPE_STEPS = 6;
+const MAX_ESCAPE_STEPS = 8;
 
 // Did `#<aid>\r` land? Shared by aid_navigation and long_push_session: both send
 // the very same transaction, and a predicate that forks once ends up fixed on only
@@ -237,7 +237,9 @@ export function aidSearchLanded(facts) {
 // 接著 ⏎（不是 ⇒ 重新進一次看板再找）。板名被省略時同 landedOnBoard：沒得比就接受。
 export function aidLandedOnBoard(facts, boardLower) {
   const rowTexts = facts.rowTexts || [];
-  if (isSubListTitle(rowTexts[0]) || isSubListFooter(rowTexts[facts.rows - 1] || '')) return false;
+  const last = rowTexts[facts.rows - 1] || '';
+  // 封存列表是例外：封存文章裡的 # 就是在那一年的列表裡找（read.c#select_by_aid 的 in_archive）。
+  if (isSubListTitle(rowTexts[0]) || (isSubListFooter(last) && !isArchiveListFooter(last))) return false;
   const name = boardNameFromKey(facts.boardName);
   return name == null || name.toLowerCase() === boardLower;
 }
@@ -878,7 +880,7 @@ AidNavigation.prototype = {
   // 逃生前導，第一鍵一樣是 ←），落地不是那份列表就停手。
   canBackToList: function() {
     const context = this._pagerContext();
-    if (context !== 'unknown') return context === 'reading';
+    if (context !== 'unknown') return context === 'reading' || context === 'archive';
     const buf = this._termBuf;
     return !!parseStatusRow(buf.getRowText(buf.rows - 1, 0, buf.cols));
   },
@@ -1009,7 +1011,8 @@ AidNavigation.prototype = {
     const ls = this._core.listSession;
     const listOpened = !!(ls && ls.currentAnchor && ls.currentAnchor());
     let context = this._pagerContext();
-    if (context === 'unknown' && listOpened && status) context = 'reading';
+    // 封存文章：重開只用 # 或「← ⏎」，兩個都通。
+    if (context === 'archive' || (context === 'unknown' && listOpened && status)) context = 'reading';
     // 站內信：s 與 # 都不在（more.c 依 currstat 擋掉）；看板精華區：footer 有，但按下去只會
     // 退回精華區選單（'essence'）。都沒有可驗證的重開路。
     if (context !== 'reading') return false;
@@ -1357,7 +1360,8 @@ AidNavigation.prototype = {
           );
           self._updateBackButton();
         }
-        if (meta.boxOpen) self._enqueueBoardJump(run, false, true);
+        // 封存文章的框底下是封存列表，那裡沒有綁 s ⇒ 一樣用 ← 退（第一個 ← 收掉框）。
+        if (meta.boxOpen && self._pagerContext() !== 'archive') self._enqueueBoardJump(run, false, true);
         // Free path: nothing was sent, READING is still unproven.
         else self._enqueueEscape(run, 0, self._screenSignature());
       },

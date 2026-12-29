@@ -676,4 +676,27 @@ export const SCENES = [
       { keys: '\x1b[D', name: 'list-back' },
     ],
   },
+  {
+    // 封存文章裡的 Q、從文章按 s 換板，以及從別處用 #AID 找封存的文章（read.c#select_by_aid →
+    // bbs.c#enter_archive_at：直接開那一年的列表、游標停在那篇，← 回看板列表）。
+    file: 'archive_aid',
+    entry: 'read:Old',
+    rows: 24,
+    steps: [
+      { name: 'list' },
+      { keys: '\t' },
+      { keys: '\r', name: 'posts' },
+      { keys: 'k' },
+      { keys: '\r', name: 'article' },
+      { keys: 'Q', name: 'info' },
+      { keys: ' ', name: 'posts-back' },
+      { keys: '\x1b[D' },
+      { keys: '\x1b[D', name: 'list-back' },
+      { keys: '#1bnjpQ1A\r', name: 'hit' },
+      { keys: '\r', name: 'hit-article' },
+      { keys: '#1bnjpQ1A\r', name: 'hit-again' },
+      { keys: '\r' },
+      { keys: 'sTest\r', name: 'switched' },
+    ],
+  },
 ];

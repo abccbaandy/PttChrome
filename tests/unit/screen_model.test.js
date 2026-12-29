@@ -278,6 +278,7 @@ const KIND_CENSUS = {
   activity_slow: "board-slow=pass list=list read-slow=pass article=article back=list aid-slow=pass aid-after=pass",
   aid_miss: "list=list prompt=list not-found=pass back=list invalid=pass",
   archive: "list=list years=list posts=list posts-up=list article=article posts-back=list fee=list after-fee=list years-back=list list-back=list",
+  archive_aid: "list=list posts=list article=article info=pass posts-back=list list-back=list hit=list hit-article=article hit-again=list switched=list",
   article: "list=list list-jumped=list article=article",
   article_help: "list=list article=article help=article help-2=article help-3=article back=article",
   article_list: "list=list",

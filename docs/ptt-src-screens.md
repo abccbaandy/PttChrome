@@ -107,6 +107,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | `board_list_refresh` | `fav`／24 | `/` `⏎` | 看板列表重整的兩步 expect（`isBoardKeywordPromptFrame`、回到列表）；prompt 幀游標不在列上 ⇒ 不接管 |
 | `main_menu_newmail` | `menu:newmail`／24 | — | 「你有新信件」：`newMailOnScreen`、`hasNewMail`、`appBarFromFacts` newMail；沒新信的 `main_menu` 三者皆 false |
 | `archive` | `read:Old`／24 | Tab `⏎` `k` `⏎` `q` `X` ← ← ← | 封存文章（77d7fac）：年份清單 `isArchiveYearsScreen`；那一年的列表是文章列表、`listModeOf`→select、沒有綁的鍵（s、^P、^V、b／z／Tab／i）不給；推文要付費的提示 → fatal |
+| `archive_aid` | `read:Old`／24 | Tab `⏎` `k` `⏎` `Q` 空白 ← ← `#AID⏎` `⏎` `#AID⏎` `⏎` `sTest⏎` | #AID 找到封存的文章：停在那一年的封存列表、游標在那篇（要再 ⏎）；用 #AID 開的封存文章裡 `s<板>⏎` 會落回原本的板（`switched`）⇒ client 換板一律用 ← 退。`aid_archive.test.js` |
 | `push` | `read:Test`／24 | `X` `1` | `classifyPushScreen`：型別選單→typeMenu（可噓）、`1`→inputPrompt（`推 tester: `）；`inputFieldWidth`＝maxlength（7e78409 起 ':' 後多一格空白 ⇒ 61-strlen(id)，之前 62-strlen(id)）、`pushMaxBytes` |
 | `push_flow` | `read:Test`／24 | `X` `1` `hello⏎` `y⏎` `⏎` | typeMenu→inputPrompt→確定[y/N] confirm、寫入後→other；開文的推文列帶時間戳不是輸入列，`detectIpLogged`→false |
 | `push_again` | `read:Test`／24 | `X` `1` `hello⏎` `y⏎` `X` `world⏎` | 長推文續推：90 秒內再按 X ⇒ 倒數第二列「時間太近」、沒有型別選單、直接 `→ tester:` 輸入列（欄寬同上） |
@@ -183,7 +184,8 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   `LIVE_DATE_KIND`（`Cdate_mdHM` 改吃 time_t 後推文日期用 `Cdate_mdHM4`；認不得時 `HAS_LIVE` 跟著關、實況場景全滅）／
   `HAS_LIVE`（實況推文，見下）、`HAS_READMARK_SVC`（見下）、`HAS_CONTENT`（254a21b）、`ACTIVITY_KIND`（368f91f5 帶 msg、
   f369626a 帶 on_delay）、`HAS_COMMENT_THEME`（01dc2b11：`pwcuSetCommentTheme` 走 PWCU 要 `.PASSWDS` ⇒ assert SIGABRT，
-  wrap 成只寫 `pwcuser`）、`HAS_GEM_SVC`／`HAS_GEM_DIGEST`／`HAS_BOF_RULES`（見下）。
+  wrap 成只寫 `pwcuser`）、`HAS_GEM_SVC`／`HAS_GEM_DIGEST`／`HAS_BOF_RULES`（見下）、
+  `HAS_ARCHIVE_FIND`（#AID 找封存是 nest 後端做的，driver 用檔案後端 ⇒ wrap `bof_bbs_find_post` 補找 `.DIR.a<年>`）。
 - **實況推文**：IPC fd 改用 capture.mjs 開著的 fd 3（平常不寫＝永遠不可讀）。場景步驟寫 `{ live: '<ASCII 內容>' }`
   ⇒ capture 往 fd 3 寫一列，`__wrap_ipc_read_packet` 用 upstream 的推文排版（bbs.c#recommend 的參數，推／bob）包成
   `IPC_TYPE_LIVE_COMMENT` 交回 handler，之後是 upstream 自己的 pmore 實況路徑。`ipc_sub` 只在 **Live 看板**成功
