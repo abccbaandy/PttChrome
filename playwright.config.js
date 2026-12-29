@@ -48,12 +48,12 @@ const OFFLINE_NO_NETWORK = {
 // `video: 'retain-on-failure'` 是每條測試都在錄、只有失敗才留檔 ⇒ 一輪 189 條就是
 // 189 份 screencast 通道與暫存檔 handle，是本機 Windows 撞 STATUS_DLL_INIT_FAILED
 // （見 scripts/run-adverse-e2e.mjs 開頭）的養分之一。CI 是 Linux，沒有那個 session
-// 資源上限，影片又是唯一能回看逆境現場的東西 ⇒ 只在本機關。
+// 資源上限 ⇒ 只在本機關（PR／合併後的 CI 用 E2E_VIDEO=off，見下方 use.video）。
 // screenshot/trace 不動：前者只在失敗時抓、後者沒 retry 就不錄，成本近乎零。
 const ADVERSE_USE = {
   ...devices['Desktop Chrome'],
   proxy: OFFLINE_NO_NETWORK,
-  video: process.env.CI ? 'retain-on-failure' : 'off',
+  video: process.env.E2E_VIDEO || (process.env.CI ? 'retain-on-failure' : 'off'),
 };
 
 // E2E 測試：用真實 Chromium 驅動 pttchrome 連真實 PTT。
@@ -75,8 +75,10 @@ module.exports = defineConfig({
     locale: E2E_LOCALE,
     headless: true,
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
-    // 不准改成每條都錄（'on'／'retain-on-failure'）：錄製開銷會改變時序，CI 上好讀類
+    // 'retain-on-failure' 也是每條都錄、綠了才丟，吃掉約 17% 的時間 ⇒ test.yml 用 E2E_VIDEO=off，紅的那幾條
+    // 另外補錄一次當證據（docs/ci-troubleshooting.md「CI 耗時」）；本機與每天的 Flaky Hunt 照錄。
+    video: process.env.E2E_VIDEO || 'retain-on-failure',
+    // trace 不准改成每條都錄（'on'／'retain-on-failure'）：錄製開銷會改變時序，CI 上好讀類
     // spec（PageDown 只送一次、游標即時移動）會整批假紅。失敗現場靠 screenshot＋video，
     // CI 失敗時上傳 test-results/（.github/workflows/test.yml）。
     // 守護 tests/unit/ci_playwright_container.test.js。

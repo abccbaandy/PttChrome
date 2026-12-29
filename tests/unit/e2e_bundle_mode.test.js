@@ -31,7 +31,8 @@ describe("PTTCHROME_E2E_BUNDLE（android e2e 的打包版）", () => {
     // 只落在 offline shard 與 adverse 這兩個 job 裡（live／record 要 dev server 的 /bbs proxy）。
     const jobStarts = [...yml.matchAll(/^  ([a-z0-9-]+):$/gm)].map((m) => ({ name: m[1], at: m.index }));
     const owners = hits.map((at) => jobStarts.filter((j) => j.at < at).at(-1).name);
-    expect(owners).toEqual(["test-e2e-offline-shard", "test-e2e-offline-adverse-bucket"]);
+    // 每個 job 兩處：平常那次、紅了補錄那次。
+    expect([...new Set(owners)]).toEqual(["test-e2e-offline-shard", "test-e2e-offline-adverse-bucket"]);
   });
 
   test("dist-e2e 不進 git", () => {

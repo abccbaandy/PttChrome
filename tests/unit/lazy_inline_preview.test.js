@@ -539,7 +539,7 @@ describe("延遲載入佔位盒（掛載/卸載）", () => {
   // 讀者就被整整推走那麼多，兩張圖吃掉一整次 PgUp。
   // 修法（B2）：grid 疊層，佔位高度改寫在 spacer（**兄弟**節點），slot/content 全程
   // 零 inline style ⇒ 補償照常生效；順帶讓替身盒撐過整個載入中，掛載當幀不塌陷。
-  // 真瀏覽器端的守護在 tests/e2e/offline/easy_reading_scroll_jump.offline.spec.js。
+  // 真瀏覽器端的守護在 tests/e2e/offline/inline_preview_mount_collapse.offline.spec.js。
 
   test("掛載那一刻高度不得塌陷（替身盒讓位給讀取中指示器＝438px 的來源）", () => {
     const handle = mountSlot(HREF, "enlarged");
