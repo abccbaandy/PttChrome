@@ -1789,6 +1789,11 @@ App.prototype.doOpenUrlNewTab = function(a) {
 // opts.immediate：跳過 resizer 的 500ms debounce 當場重算。只給「終端機剛從
 // display:none 變成可見」用（main.jsx 開站）：隱藏時量到的滑鼠座標原點
 // （view.firstGridOffset）是 0，debounce 的那半秒內點擊整片偏移。
+//
+// 手機轉方向（寬度跟上次套用的不同）只等 ROTATE_RESIZE_MS：等的這段時間畫面還是舊的高度，
+// 新露出來的那一塊沒有東西可點，手指點下去沒反應。只變高度（鍵盤、網址列）照舊等 500ms。
+var RESIZE_MS = 500;
+var ROTATE_RESIZE_MS = 150;
 App.prototype.onWindowResize = function(opts) {
   this.view.innerBounds = this.getWindowInnerBounds();
   this.applyMobileLayout();
@@ -1812,7 +1817,10 @@ App.prototype.onWindowResize = function(opts) {
         this.resizer();
       }
     };
-    this.resizeTimeout = setTimeout(apply, 500);
+    // 跟「上次套用的寬度」比，不是跟上一個事件比：轉方向會連來好幾個 resize，後面只變高度的不可以把等待拉回 500ms。
+    const rotated = this.mobile && this._mobileAppliedWidth > 0 &&
+      this._mobileAppliedWidth !== this.view.innerBounds.width;
+    this.resizeTimeout = setTimeout(apply, rotated ? ROTATE_RESIZE_MS : RESIZE_MS);
   } else {
     this.view.fontResize();
   }
@@ -2408,6 +2416,7 @@ App.prototype.applyTermSize = function() {
       this.view.fontFitWindowWidth = false;
       this.resizer = () => {
         if (!this._applyMobileGeometry()) return;
+        this._mobileAppliedWidth = this.view.innerBounds.width;
         this.view.redraw(true);
       };
       this.resizer();

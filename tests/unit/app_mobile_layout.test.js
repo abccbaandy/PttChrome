@@ -221,6 +221,37 @@ describe('App 手機模式：終端機尺寸', () => {
     }
   });
 
+  // 等的時候畫面還是舊的高度，新露出來的那一塊點了沒反應 ⇒ 轉方向不等滿半秒。
+  test('手機轉方向（寬度變了）150ms 就套用；只變高度照舊等 500ms', () => {
+    vi.useFakeTimers();
+    try {
+      const app = makeApp('on');
+      app.applyMobileLayout();
+      app.onValuesPrefChange(synced);
+      const portrait = app.buf.rows;
+      app.getWindowInnerBounds = () => ({ width: 750, height: 390 });
+      app.onWindowResize();
+      vi.advanceTimersByTime(100);
+      // 轉完緊接著又來一個只變高度的（網址列）：仍算同一次轉方向
+      app.getWindowInnerBounds = () => ({ width: 750, height: 440 });
+      app.onWindowResize();
+      vi.advanceTimersByTime(140);
+      expect(app.buf.rows).toBe(portrait);
+      vi.advanceTimersByTime(10);
+      const landscape = app.buf.rows;
+      expect(landscape).toBeLessThan(portrait);
+
+      app.getWindowInnerBounds = () => ({ width: 750, height: 600 });
+      app.onWindowResize();
+      vi.advanceTimersByTime(490);
+      expect(app.buf.rows).toBe(landscape);
+      vi.advanceTimersByTime(10);
+      expect(app.buf.rows).toBeGreaterThan(landscape);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('pref mobileFontSize：手機上改字級 ⇒ 列數跟著重算、文章字級跟著變；沒變不重套', () => {
     const app = makeApp('on');
     app.applyMobileLayout();

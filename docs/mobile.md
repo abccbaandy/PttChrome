@@ -182,6 +182,8 @@
   只在 `softKeyboard` 時算；`visualViewport.scale ≠ 1`（雙指縮放）不算。
 - **開站原點**：`#BBSWindow` 顯示前量到的 `firstGridOffset` 是 0；`main.jsx` 顯示後呼叫
   `onWindowResize({ immediate: true })` 跳過 resizer 的 500ms debounce（手機與桌機 fixed-font-size 都有 resizer）。
+- **轉方向**：寬度跟上次套用的不同 ⇒ 只等 150ms（`ROTATE_RESIZE_MS`）。等的時候畫面還是舊的高度，
+  新露出來的那一塊沒有卡片，點了沒反應。只變高度（鍵盤、網址列）仍等 500ms；好讀還在讀文章時照樣等讀完。
 
 ## 提問選項（P61，`prompt_choices.js`，pref `mobilePromptChoices`，預設開）
 
