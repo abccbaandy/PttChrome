@@ -197,15 +197,16 @@ jobs:
         run: node scripts/ci-resource-monitor.mjs report
 
       # 上面跑的時候不錄影（E2E_VIDEO=off，省約 17%）⇒ 紅的那幾條帶錄影與 trace 補跑一次，只留證據：這個 job 已經紅了，
-      # 補跑綠了也不會變綠。第一次的截圖在 test-results/，補跑的在 rerun-with-video/。
+      # 補跑綠了也不會變綠。第一次的截圖先搬到 first-run/（補跑會清掉 test-results/），補跑的在 rerun-with-video/。
       - name: Record failed tests again (evidence only)
         if: failure()
         env:
           E2E_SERVER: bundle
           E2E_VIDEO: "on"
-          PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: test-results/.last-run.json
+          PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: first-run/.last-run.json
         run: |
           [ -f test-results/.last-run.json ] || exit 0
+          mv test-results first-run
           yarn test:e2e:offline --last-failed --max-failures=10 --trace=on --output=rerun-with-video || true
 
       # 失敗現場（截圖／補錄的影片與 trace；trace 刻意不全錄，見 playwright.config.js）。offline 偶發紅在本機常重現不出來，沒留檔就只剩
@@ -218,6 +219,7 @@ jobs:
           path: |
             test-results/
             ci-diagnostics/
+            first-run/
             rerun-with-video/
           retention-days: 14
 
@@ -311,10 +313,11 @@ jobs:
         env:
           E2E_SERVER: bundle
           E2E_VIDEO: "on"
-          PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: test-results/.last-run.json
+          PLAYWRIGHT_LAST_RUN_OUTPUT_FILE: first-run/.last-run.json
           E2E_WORKERS: ${{ matrix.workers }}
         run: |
           [ -f test-results/.last-run.json ] || exit 0
+          mv test-results first-run
           yarn test:e2e:offline:adverse --only=${{ matrix.bucket }} --last-failed --max-failures=10 --trace=on --output=rerun-with-video || true
 
       # 同 test-e2e-offline-shard 的失敗現場上傳。
@@ -326,6 +329,7 @@ jobs:
           path: |
             test-results/
             ci-diagnostics/
+            first-run/
             rerun-with-video/
           retention-days: 14
 

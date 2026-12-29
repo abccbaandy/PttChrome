@@ -102,7 +102,7 @@
   2026-12-29：不錄影＋一條 90 秒的測試降到 28 秒 ⇒ 改回 4 片，本體估約 130s；slow 桶兩片併成一片（本體約 145s）。
   **不錄影、紅了再補錄**（`E2E_VIDEO=off`，只在 test.yml）：`retain-on-failure` 是每條都錄、綠了才丟。同一台機器有錄、沒錄輪流各跑兩次：
   offline 第 1 片 137→100s（EPYC 7763）、93→77s（Xeon 6975P-C），mixed 桶 115→107s，每次結果差 2 秒以內。紅的那幾條由「Record failed tests again」
-  帶錄影與 trace 補跑，放在 artifact 的 `rerun-with-video/`；補跑沒紅＝偶發，看第一次的截圖，或等每天照樣錄影的 Flaky Hunt。
+  帶錄影與 trace 補跑，放在 artifact 的 `rerun-with-video/`；補跑沒紅＝偶發，看 `first-run/` 第一次的截圖，或等每天照樣錄影的 Flaky Hunt。
   **每片條數照秒數給**（2026-12-26，`PWTEST_SHARD_WEIGHTS`）：Playwright 只照條數平分，5 片各約 178 條，測試本體卻是 78～130s。
   重算法：抓 3～5 輪各片的 job log，把 `✓ N [project] › 檔:行 … (秒)` 依片號、N 排成一列，切成 4 段（片數）、每段秒數總和相同，段內條數就是比重。
   只改切點、不會漏跑；測試增減後慢慢失準沒關係，最慢片比最快片多 30s 以上再重算。

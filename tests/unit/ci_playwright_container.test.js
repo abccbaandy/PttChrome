@@ -69,6 +69,9 @@ describe("test.yml：e2e job 失敗時上傳 test-results；trace 不全錄", ()
     expect(rerun).toBeGreaterThan(0);
     expect(steps[rerun]).toMatch(/^\s*if: failure\(\)\s*$/m);
     expect(steps[rerun]).toMatch(/^\s*E2E_VIDEO: "on"\s*$/m);
+    // 補跑會清掉 test-results/ ⇒ 第一次的截圖要先搬走，而且要上傳。
+    expect(steps[rerun]).toMatch(/^\s*mv test-results first-run$/m);
+    expect(job.body).toMatch(/^\s*first-run\/$/m);
     expect(steps[rerun]).toMatch(/--trace=on --output=rerun-with-video \|\| true$/m);
     expect(steps.findIndex((s) => /actions\/upload-artifact@/.test(s))).toBeGreaterThan(rerun);
   });

@@ -16,6 +16,7 @@ package-lock.json
 
 # Playwright E2E
 test-results/
+first-run/
 rerun-with-video/
 playwright-report/
 # CI runner 資源取樣（scripts/ci-resource-monitor.mjs）
