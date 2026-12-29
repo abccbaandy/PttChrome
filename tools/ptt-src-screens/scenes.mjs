@@ -656,4 +656,24 @@ export const SCENES = [
       { keys: ' ', name: 'notes-list-again' },
     ],
   },
+  {
+    // 封存文章（upstream 77d7fac 起）：Tab ⇒ 年份清單（bbs.c#enter_archive，底列「已封存」，新的在上），
+    // ⏎ ⇒ 那一年的列表（read_archive_year，i_read，底列「封存文章」、另一個編號空間），⏎ 開文章，← 逐層退回。
+    // X 是推文要付費的提問（bbs.c#5232），n 不付。
+    file: 'archive',
+    entry: 'read:Old',
+    rows: 24,
+    steps: [
+      { name: 'list' },
+      { keys: '\t', name: 'years' },
+      { keys: '\r', name: 'posts' },
+      { keys: 'k', name: 'posts-up' },
+      { keys: '\r', name: 'article' },
+      { keys: 'q', name: 'posts-back' },
+      { keys: 'X', name: 'fee' },
+      { keys: '\x1b[D', name: 'after-fee' },
+      { keys: '\x1b[D', name: 'years-back' },
+      { keys: '\x1b[D', name: 'list-back' },
+    ],
+  },
 ];

@@ -102,6 +102,10 @@ const CONFIRM_TEXT = ' 確定[y/N]:';
 const FORCE_COMMENT_RE = /^此板目前禁(?:推|止(?:推文|留言))，要以管理身份強制(?:推文|留言)嗎？/;
 export const FORCE_COMMENT_MESSAGE = '此板目前禁推。要以板主身份強制推文，請在原生畫面按 X 自己回答。';
 
+// 封存文章（upstream 77d7fac 起，bbs.c#archive_agree）：推文前先問 vans("文章已封存，推文要付 10 Ptt幣，確定嗎？
+// [y/N]: ")。要花使用者的錢 ⇒ 同樣不替他答；錢不夠是 vmsg，走 fatal。
+const ARCHIVE_FEE_RE = /^文章已封存，(\S+?)要付 (\d+) (\S+?)，確定嗎？\s*\[y\/N\]/;
+
 // 送出後在等檔案鎖（post.c#comment_wait：move(b_lines, 0) 後 prints，每秒一次、最多 5 次）。
 // 還沒有結果：最後可能寫進去，也可能是「◆ 錯誤: 檔案正被它人編輯中，無法寫入。」。只認開頭那句。
 const COMMENT_WAIT_TEXT = '==> 檔案正被它人編輯中';
@@ -292,7 +296,7 @@ export function isTextAreaPromptRow(rowText) {
 //                 輸入列，type 是 null；alreadyRated ＝ 上面寫著「已評分過，使用留言方式」）
 //   'confirm'     確定[y/N]／新留言系統的「確定要送出嗎？[y/N]」（modern）
 //   'angel'       小天使匿名詢問
-//   'forceComment' 禁推板問板主要不要強制推文（message；不能替使用者答，Ctrl-C 收掉）
+//   'forceComment' 禁推板問板主要不要強制推文、封存文章問要不要付費（message；不能替使用者答，Ctrl-C 收掉）
 //   'cooldown'    可以等的冷卻（waitSec / message）
 //   'fatal'       等了也沒用的擋人訊息（message）
 //   'busy'        確定之後 PTT 在等檔案鎖（還沒有結果；不可以送鍵，繼續等）
@@ -335,6 +339,13 @@ export function classifyPushScreen(rowTexts, rows) {
 
   if (FORCE_COMMENT_RE.test(last) && last.indexOf('[y/N]') > 0)
     return { kind: 'forceComment', message: FORCE_COMMENT_MESSAGE };
+
+  const fee = ARCHIVE_FEE_RE.exec(last);
+  if (fee)
+    return {
+      kind: 'forceComment',
+      message: '這篇已經封存，' + fee[1] + '要付 ' + fee[2] + ' ' + fee[3] + '。要付的話，請在原生畫面按 X 自己回答。'
+    };
 
   // 要在確認列之前：那一列的尾巴可能還留著沒蓋掉的「確定[y/N]:」。
   if (last.indexOf(COMMENT_WAIT_TEXT) === 0) return { kind: 'busy' };

@@ -69,7 +69,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 
 `B` 開看板（之後的 A／G／N 屬於它）、`A` 一篇文章（flags `m` 標記、`s` solved（`ms`＝m+L 鎖定）、`h` 站方隱藏、`b` 置底、`g` 收入文摘＝照 `bbs.c#good_post` 複製成 G 檔並 append 到 `fn_mandex`）、`E <owner> <title>` 看板精華區
 一個檔案項目（`man/boards/<c>/<板>`；檔案 mtime 釘在 `FIXED_NOW`，列表的日期欄讀它）、`G <count> <owner> <title>`
-批次產生、`N` 一列進板畫面、`F` 加進我的最愛、`W <userid> <text>` 一顆水球（只有 `wmsg` 入口會送進
+批次產生、`Y <year> <owner> <date> <title>` 一篇封存的舊文章（列表在 `.DIR.a<年>`）、`N` 一列進板畫面、`F` 加進我的最愛、`W <userid> <text>` 一顆水球（只有 `wmsg` 入口會送進
 `currutmp`，其他場景的畫面不受影響）、`L <owner> <date> <title>` tester 信箱裡的一封信（列表＋內文 body，站內信檔頭沒有看板欄）、`T <text>` 接在上一個 A 的文章檔尾的一列（原樣，含行首空白；
 發信站「※ 」列與 post.svc 新格式推文用；行首的 `\x1e`（4 個 ASCII 字元）由 driver 換成 RS 位元組 0x1e，
 904baa9a 起的推文列要它開頭）。
@@ -104,6 +104,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | `aid_miss` | `read:Test`／24 | `#` `1AAAAAAA⏎` 空白 `#` `!!⏎` | #AID 找不到／不合法兩句都中 `AID_NOT_FOUND_RE`，底列是 pressanykey（送空白）；列表與收掉後的列表不中 |
 | `board_list_refresh` | `fav`／24 | `/` `⏎` | 看板列表重整的兩步 expect（`isBoardKeywordPromptFrame`、回到列表）；prompt 幀游標不在列上 ⇒ 不接管 |
 | `main_menu_newmail` | `menu:newmail`／24 | — | 「你有新信件」：`newMailOnScreen`、`hasNewMail`、`appBarFromFacts` newMail；沒新信的 `main_menu` 三者皆 false |
+| `archive` | `read:Old`／24 | Tab `⏎` `k` `⏎` `q` `X` ← ← ← | 封存文章（77d7fac）：年份清單 `isArchiveYearsScreen`；那一年的列表是文章列表、`listModeOf`→select、沒有綁的鍵（s、^P、^V、b／z／Tab／i）不給；推文要付費的提示 → fatal |
 | `push` | `read:Test`／24 | `X` `1` | `classifyPushScreen`：型別選單→typeMenu（可噓）、`1`→inputPrompt（`推 tester: `）；`inputFieldWidth`＝maxlength（7e78409 起 ':' 後多一格空白 ⇒ 61-strlen(id)，之前 62-strlen(id)）、`pushMaxBytes` |
 | `push_flow` | `read:Test`／24 | `X` `1` `hello⏎` `y⏎` `⏎` | typeMenu→inputPrompt→確定[y/N] confirm、寫入後→other；開文的推文列帶時間戳不是輸入列，`detectIpLogged`→false |
 | `push_again` | `read:Test`／24 | `X` `1` `hello⏎` `y⏎` `X` `world⏎` | 長推文續推：90 秒內再按 X ⇒ 倒數第二列「時間太近」、沒有型別選單、直接 `→ tester:` 輸入列（欄寬同上） |

@@ -166,6 +166,15 @@ describe("致命（等了也沒用 → 中止）", () => {
 
 // upstream db2e6d86（bbs.c#recommend）：禁推板上板主按 X ⇒ vans 問要不要強制推（寫 modlog）。
 describe("禁推板的強制推文詢問", () => {
+  test("封存文章問要不要付費 ⇒ 不替使用者答，訊息講多少錢（upstream bbs.c#archive_agree）", () => {
+    const rows = Array(24).fill("");
+    rows[23] = "文章已封存，推文要付 10 Ptt幣，確定嗎？[y/N]: ";
+    expect(classifyPushScreen(rows, 24)).toEqual({
+      kind: "forceComment",
+      message: "這篇已經封存，推文要付 10 Ptt幣。要付的話，請在原生畫面按 X 自己回答。",
+    });
+  });
+
   test("整句字串＋[y/N] ⇒ forceComment（不是確認列，也不是 other）", () => {
     expect(kindOf("此板目前禁推，要以管理身份強制推文嗎？ [y/N]: ")).toBe("forceComment");
   });

@@ -1377,7 +1377,7 @@ server 的頁指標被移走而長頁不知道（症狀：翻頁跳格／重複�
 
 | 畫面 | 舊（CONFIRMED @ 03cdf5eb） | 新（CONFIRMED） | 本專案用途 |
 |---|---|---|---|
-| 文章列表（非信箱） | ` 文章選讀 `（read.c:1237） | `read.c#i_read_caption`：MODE_DIGEST→` 文摘列表 `、MODE_SELECT→` 系列文章 `、其餘→` 文章列表 ` | 列表好讀 clean-list、footer 快取、看板列表情境 `article-list` |
+| 文章列表（非信箱） | ` 文章選讀 `（read.c:1237） | `read.c#i_read_caption`：MODE_DIGEST→` 文摘列表 `、MODE_SELECT→` 系列文章 `、其餘→` 文章列表 `；77d7fac 起封存的舊文章→` 封存文章 `（`bbs.c#read_archive_year`，搜尋時也是；沒有綁 s／^P／b／z／Tab／i／^V，← 回年份清單 ` 已封存 `） | 列表好讀 clean-list、footer 快取、看板列表情境 `article-list` |
 | 信箱 | ` 鴻雁往返 `（read.c:1234） | RMAIL→` 信件列表 ` | **排除**（信箱不得 engage 列表好讀） |
 | 看板列表 | `  選擇看板  `（board.c:1285，三變體共用） | `board.c#brdlist_caption`：IN_CLASSROOT→` 分類看板 `、IN_FAVORITE（`class_bid==0`）→` 我的最愛 `、其餘→` 看板列表 ` | 平滑捲動指紋；變體見下 |
 | 編輯器 | ` 編輯文章 `＋`\t%s│%c%c%c%c%3d:%3d` | `edit.c#edit_msg`：caption 與狀態框**不變**；Markdown 格式的文章（`EDITFLAG_MARKDOWN`）caption 是 ` 編輯 Markdown `（中間有空白）（公告範例 `||插入|5ipr||` 是錯的），中段 ` (^X)存檔 (^C)色碼 …` 塞得下才印 | pageState 6（圖片上傳 `send` 路徑） |

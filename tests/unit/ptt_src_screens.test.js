@@ -117,6 +117,7 @@ import {
   landedOnBoardList,
   postInfoAnswer,
 } from "../../src/js/aid_navigation";
+import archiveFx from "./fixtures/ptt_src_screens/archive.json";
 import digestFx from "./fixtures/ptt_src_screens/digest.json";
 import digestAidFx from "./fixtures/ptt_src_screens/digest_aid.json";
 import essenceFx from "./fixtures/ptt_src_screens/essence.json";
@@ -127,7 +128,7 @@ import digestAidModeFx from "./fixtures/ptt_src_screens_legacy/digest_aid_0a2478
 import { aidToFn, toPostAid } from "../../src/js/aid_codec";
 import { parseEssenceRow } from "../../src/js/essence_list";
 import { parsePagerFooterContext } from "../../src/js/string_util";
-import { isSubListFooter } from "../../src/js/screen_captions";
+import { isArchiveYearsScreen, isSubListFooter } from "../../src/js/screen_captions";
 import { listModeOf } from "../../src/js/list_session";
 import {
   MFDISP_RAW_NA,
@@ -141,6 +142,7 @@ import { CommandQueue } from "../../src/js/command_queue";
 import articlePromptsFx from "./fixtures/ptt_src_screens/article_prompts.json";
 import { pushGateFacts, shouldInterceptPushKey } from "../../src/js/long_push_gate";
 import {
+  availableSearchKinds,
   isSearchPromptFrame,
   searchGateFacts,
   submitSearch,
@@ -1251,6 +1253,57 @@ describe("upstream pttbbs 產的搜尋結果列表（系列文章）", () => {
 
 // c0ce95bf 之前：MODE_DIGEST 讀看板的 fn_mandex（「文摘《板》」子列表）。upstream 已改成精華區的 DIGEST 目錄
 // （下一個 describe），PTT 實跑私有 commit ⇒ 舊畫面留在 legacy 照樣守。
+// upstream 77d7fac 起：Tab ⇒ 年份清單 ⇒ 那一年的列表。list 是完整列表、posts 是 2024 年。
+describe("upstream pttbbs 產的封存文章（Tab，bbs.c#enter_archive）", () => {
+  const gate = (name) => {
+    const { buf } = screenAt(archiveFx, name);
+    return { buf, facts: searchGateFacts({ buf }) };
+  };
+
+  test("年份清單：認得出來、不是文章列表", () => {
+    for (const name of ["years", "years-back"]) {
+      const { rowTexts, facts } = screenAt(archiveFx, name);
+      expect(isArchiveYearsScreen(rowTexts[0], rowTexts[facts.rows - 1])).toBe(true);
+      expect(classifyListScreen(facts).kind).not.toBe("clean-list");
+    }
+    const list = screenAt(archiveFx, "list").rowTexts;
+    expect(isArchiveYearsScreen(list[0], list[list.length - 1])).toBe(false);
+  });
+
+  test("那一年的列表：文章列表、自己的編號空間，⏎ 開得了", () => {
+    for (const name of ["posts", "posts-back", "after-fee"]) {
+      const { buf, rowTexts, facts } = screenAt(archiveFx, name);
+      const c = classifyListScreen(facts);
+      expect(c.kind).toBe("clean-list");
+      expect(c.boardName).toBe("Old");
+      expect(buf.pageState).toBe(2);
+      expect(listModeOf(facts)).toBe("select");
+      expect(rowTexts.map((t) => parseListArticleNum(t)).filter((n) => n != null)).toEqual([1, 2, 3]);
+    }
+    expect(listModeOf(screenAt(archiveFx, "list-back").facts)).toBe("plain");
+    expect(classifyListScreen(screenAt(archiveFx, "article").facts).kind).toBe("article");
+  });
+
+  test("沒有綁的鍵不送：s 選看板、重新整理、發文、^V、這個看板", () => {
+    const posts = gate("posts");
+    expect(availableSearchKinds(posts.facts)).toEqual(["title", "author", "push"]);
+    expect(refreshTargetFromFacts(posts.facts, posts.buf.pageState, {})).toBeNull();
+    const at = (g) => toolbarContextFromFacts(g.facts, g.buf.pageState, { boardTools: true });
+    expect(at(posts)).toMatchObject({ post: false, markAllRead: false, boardTools: false, end: true, unreadJump: true });
+    const list = gate("list");
+    expect(availableSearchKinds(list.facts)).toContain("board");
+    expect(at(list)).toMatchObject({ post: true, markAllRead: true, boardTools: true });
+  });
+
+  test("推文要付費、錢不夠 ⇒ 停手，訊息照 PTT 的", () => {
+    const { rowTexts, facts } = screenAt(archiveFx, "fee");
+    expect(classifyPushScreen(rowTexts, facts.rows)).toEqual({
+      kind: "fatal",
+      message: expect.stringMatching(/^文章已封存，推文要付 \d+ Ptt幣，您身上的不夠/),
+    });
+  });
+});
+
 describe("upstream pttbbs 產的文摘：舊版 MODE_DIGEST 子列表（Tab，bbs.c#board_digest）", () => {
   test("標題列「文摘《板》」、底列「文摘列表」⇒ 子列表，重新整理不接手（s 會離開文摘）", () => {
     const { buf, rowTexts, facts } = screenAt(digestModeFx, "digest");

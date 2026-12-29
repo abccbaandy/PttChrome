@@ -27,7 +27,7 @@ import { parsePagerFooterContext } from './string_util';
 import { boardListContextKind, classifyBoardListScreen } from './board_list_parse';
 import { OWNER_ARTICLE_LIST } from './list_render_owner';
 import { parseBoardKey, boardNameFromKey } from './screen_titles';
-import { footerCaption } from './screen_captions';
+import { isSubListFooter } from './screen_captions';
 import {
   isSearchPromptFrame,
   searchGateFacts,
@@ -46,10 +46,9 @@ export const DEFAULT_REFRESH_MIN_INTERVAL_SEC = 5;
 export const REFRESH_FLAG = 'refreshInFlight';
 export const REFRESH_HINT = '重新整理中，請稍候…';
 
-// 文章列表裡 s 會「離開」的子模式：搜尋結果（MODE_SELECT）與文摘（MODE_DIGEST）。
+// 文章列表裡 s 會「離開」的子模式：搜尋結果（MODE_SELECT）與文摘（MODE_DIGEST）；封存文章沒有綁 s。
 // 新版 caption 分得出來（read.c#i_read_caption）；舊版一律「文章選讀」分不出來，
 // 那種畫面重整會回到完整列表（docs 記為已知限制）。
-const LEAVES_ON_S = ['系列文章', '文摘列表'];
 
 export const BOARD_KEYWORD_PROMPT = '請輸入看板中文關鍵字';
 const HOT_BOARD_REJECT = '熱門看板模式下不支援';
@@ -82,7 +81,7 @@ export function refreshTargetFromFacts(facts, pageState, opts) {
     facts.listOwner === OWNER_ARTICLE_LIST ||
     boardListContextKind(facts) === 'article-list'
   ) {
-    if (LEAVES_ON_S.indexOf(footerCaption(last)) >= 0) return null;
+    if (isSubListFooter(last)) return null;
     const board = boardNameFromKey(parseBoardKey(rowTexts[0] || ''));
     if (!board || !/^[\x21-\x7e]+$/.test(board)) return null;
     return { kind: 'article-list', board: board };

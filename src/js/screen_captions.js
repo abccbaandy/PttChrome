@@ -34,7 +34,11 @@
 //
 // 守護：tests/unit/screen_captions.test.js
 
-export const ARTICLE_LIST_CAPTIONS = ['文章選讀', '文章列表', '系列文章', '文摘列表'];
+// 封存的舊文章（upstream 77d7fac 起，bbs.c#read_archive_year）：看板按 Tab 先到年份清單（isArchiveYearsScreen），
+// 選一年就是同一套 i_read 列表，底列「封存文章」（在裡面搜尋也是這四個字）。按鍵比看板少：s 選看板、^P 發文、
+// b 進板畫面、z 精華區、Tab、i、^V 都沒有綁（bbs.c#archive_comms）⇒ 只給 isArchiveListFooter 為 false 時能用的功能。
+export const ARCHIVE_LIST_CAPTION = '封存文章';
+export const ARTICLE_LIST_CAPTIONS = ['文章選讀', '文章列表', '系列文章', '文摘列表', ARCHIVE_LIST_CAPTION];
 export const MAIL_LIST_CAPTIONS = ['鴻雁往返', '信件列表'];
 export const BOARD_LIST_CAPTIONS = ['選擇看板', '看板列表', '我的最愛', '分類看板'];
 export const EDITOR_CAPTIONS = ['編輯文章', '編輯 Markdown'];
@@ -96,9 +100,19 @@ export function isPostInfoFooter(lastRowText) {
 // 文章列表的子模式：搜尋結果（MODE_SELECT）與文摘（MODE_DIGEST）。獨立的編號空間、
 // `#` AID 搜尋被拒（read.c select_by_aid）；在列表上 ← 只離開子模式（read_cmd_quit）。
 // 舊版 caption 一律「文章選讀」分不出來 ⇒ 不算（已知限制）。
-export const SUB_LIST_CAPTIONS = ['系列文章', '文摘列表'];
+// 封存文章也是獨立的編號空間、← 離開（回到年份清單，不是完整列表）。
+export const SUB_LIST_CAPTIONS = ['系列文章', '文摘列表', ARCHIVE_LIST_CAPTION];
 export function isSubListFooter(lastRowText) {
   return SUB_LIST_CAPTIONS.indexOf(footerCaption(lastRowText)) >= 0;
+}
+
+export function isArchiveListFooter(lastRowText) {
+  return footerCaption(lastRowText) === ARCHIVE_LIST_CAPTION;
+}
+
+// 「文摘與已封存文章」的年份清單（bbs.c#enter_archive）：標題列＋底列 caption 兩件。
+export function isArchiveYearsScreen(row0Text, lastRowText) {
+  return /^\s*文摘與已封存文章\s/.test(row0Text || '') && /^\s*已封存\s/.test(lastRowText || '');
 }
 
 // 文章列表（非信箱）的底列。

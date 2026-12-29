@@ -75,7 +75,7 @@ import {
   rowHasTitle,
   TITLE_ROW_UNICOLOR_COLS
 } from './screen_titles';
-import { isArticleListFooter, isSubListFooter } from './screen_captions';
+import { isArchiveYearsScreen, isArticleListFooter, isSubListFooter } from './screen_captions';
 import { recordFor, listRecordMatches } from './reading_record';
 import { markReadPromptShown } from './mark_read_prompt';
 import { postInfoAnswer } from './aid_navigation';
@@ -309,9 +309,9 @@ export function hasNumberedEntryRow(facts) {
   return false;
 }
 
-// 這份清單的編號空間：'select' ＝搜尋結果（MODE_SELECT）或文摘（MODE_DIGEST），
+// 這份清單的編號空間：'select' ＝搜尋結果（MODE_SELECT）、文摘（MODE_DIGEST）或封存文章，
 // 'plain' ＝完整列表。依底列 caption（read.c#i_read_caption）。舊版 caption 一律
-// 「文章選讀」分不出來 ⇒ 當 plain（已知限制，同 screen_refresh 的 LEAVES_ON_S）。
+// 「文章選讀」分不出來 ⇒ 當 plain（已知限制，同 screen_refresh）。
 export function listModeOf(facts) {
   const rows = (facts && (facts.rows || (facts.rowTexts || []).length)) || 0;
   const last = (facts && facts.rowTexts && facts.rowTexts[rows - 1]) || '';
@@ -2273,7 +2273,10 @@ ListSession.prototype = {
       keys: '\x1b[D',
       kind: 'leave-board',
       expect: function(snap, facts) {
-        return facts.kind === 'menu' || facts.kind === 'clean-list';
+        if (facts.kind === 'menu' || facts.kind === 'clean-list') return true;
+        // 封存文章的上一層是年份清單，不是列表也不是選單。
+        const rows = facts.rowTexts || [];
+        return isArchiveYearsScreen(rows[0], rows[rows.length - 1]);
       },
       timeoutMs: CMD_PROBE_AFTER_MS,
       probeTimeoutMs: CMD_PROBE_WINDOW_MS,

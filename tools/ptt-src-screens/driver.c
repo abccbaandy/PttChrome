@@ -27,6 +27,7 @@
 //   A <owner> <date> <recommend> <flags> <title>          一篇文章；flags: m=marked s=solved（m＋s＝m+L 鎖定）
 //                                                         h=隱藏（^E） b=置底 g=收入文摘；
 //                                                         owner 是 BLOCKED_OWNER ⇒ 使用者封鎖的作者
+//   Y <year> <owner> <date> <title>                      封存的舊文章（upstream 77d7fac 起；看板的 .DIR.a<年>）；T 接它的檔尾
 //   G <count> <owner> <title>                             批次 count 篇「<title> <i>」（無內文）
 //   N <text>                                              一列進板畫面（notes）
 //   T <text>                                              接在上一個 A 的文章檔尾的一列（原樣）
@@ -1055,6 +1056,30 @@ static void seed(const char *path, const char *entry)
 #endif
             setbdir(dir, bname);
             if (append_record(dir, &fh, sizeof(fh)) < 0) die("append_record");
+        } else if (f[0][0] == 'Y' && n >= 5) {
+            // 封存的舊文章：檔案仍在看板目錄，列表搬到 .DIR.a<年>（bbs.c#read_archive_year、
+            // site/adapter/fs/backend.c#bof_fs_get_archive_years 逐年找這個檔）。舊 upstream 沒有它 ⇒ 沒人讀，無害。
+            if (!bid) die("Y before B");
+            fileheader_t fh;
+            memset(&fh, 0, sizeof(fh));
+            snprintf(fh.filename, sizeof(fh.filename), "M.%d.A.%03X", 1790000000 + serial, serial);
+            serial++;
+            STRLCPY(fh.owner, f[2]);
+            STRLCPY(fh.date, f[3]);
+            STRLCPY(fh.title, f[4]);
+            char fpath[PATHLEN], ypath[PATHLEN], yname[32];
+            setbfile(fpath, bname, fh.filename);
+            FILE *yf = fopen(fpath, "w");
+            if (!yf) die("archive file");
+            fprintf(yf, STR_AUTHOR1 " %s (%s) " STR_POST1 " %s\n", fh.owner, fh.owner, bname);
+            fprintf(yf, "\xbc\xd0\xc3" "D: %s\n", fh.title);
+            fprintf(yf, "\xae\xc9\xb6\xa1: Sun Sep 27 12:00:00 2026\n");
+            fprintf(yf, "\nbody\n");
+            fclose(yf);
+            STRLCPY(last_article, fpath);
+            snprintf(yname, sizeof(yname), FN_DIR ".a%d", atoi(f[1]));
+            setbfile(ypath, bname, yname);
+            if (append_record(ypath, &fh, sizeof(fh)) < 0) die("append_record archive");
         } else if (f[0][0] == 'E' && n >= 3) {
             // 精華區一個檔案項目（man/boards/<c>/<板>/.DIR，bbs.c#b_man 的 setapath）。
             // 標題照 a_copyitem 的慣例帶「◇ 」前綴，寫在 seed 裡。
