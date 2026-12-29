@@ -7,7 +7,7 @@ name: Unit Coverage
 # 守護 tests/unit/coverage_summary.test.js。
 on:
   schedule:
-    - cron: "23 20 * * *" # 台灣時間 04:23（非整點：整點是 GitHub schedule 尖峰）
+    - cron: "23 15 * * *" # 台灣時間 23:23（常晚 3～5 小時才跑；非整點：整點是 GitHub schedule 尖峰）
   workflow_dispatch:
 
 permissions:
