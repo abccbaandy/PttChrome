@@ -2,10 +2,10 @@
 // 由 gate job 執行：`node scripts/flaky-hunt-gate.mjs`，把 `skip=true|false` 寫進 $GITHUB_OUTPUT。
 //
 // 為什麼要它：GitHub 的 schedule 高負載時會延遲（實測天天晚 ~3h、最多 +5h）也可能直接丟，
-// 所以 workflow 掛了三個 cron（UTC 21:17／03:17／09:17）當備援。三個都觸發時只要第一個真的跑，
+// 所以 workflow 掛了三個 cron（UTC 16:17／22:17／04:17）當備援。三個都觸發時只要第一個真的跑，
 // 其餘只跑這個 gate 就結束。
 //
-// 「今天」＝自最近一次 UTC 21:00（原本 nightly 的時刻，台灣 05:00）起的 24 小時窗。
+// 「今天」＝自最近一次 UTC 16:00（第一個 cron 之前，台灣 00:00）起的 24 小時窗。
 // 算「已經跑過」的 run：本 workflow、dev 上、在窗內建立、**id 比自己小**（較早建立），且
 //   - conclusion ∈ {success, failure}（gate 跳過的 run conclusion 也是 success：它跳過是因為更早
 //     的 run 算數，遞推回去窗內最早那輪是真的跑過的），或
@@ -18,7 +18,7 @@ import { appendFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const WINDOW_HOUR_UTC = 21;
+export const WINDOW_HOUR_UTC = 16;
 
 const COUNTED_CONCLUSIONS = new Set(["success", "failure"]);
 const UNFINISHED = new Set(["in_progress", "queued", "waiting", "pending", "requested"]);
@@ -51,8 +51,8 @@ export function decideGate({ event, runId, now, runs }) {
 }
 
 // Android 模擬器那條（android-repeat job）每週只跑一次：模擬器開機＋每輪成本高，每晚跑太貴；
-// 但 test.yml 每個 PR 只跑一輪，低機率 flaky 永遠抓不到。窗起點（UTC 21:00）落在週六 ⇒
-// 台灣週日 05:00 那一輪帶上 android。看的是窗起點而不是 now：三個備援 cron 不管哪個先跑，
+// 但 test.yml 每個 PR 只跑一輪，低機率 flaky 永遠抓不到。窗起點（UTC 16:00）落在週六 ⇒
+// 台灣週日 00:00 那一輪帶上 android。看的是窗起點而不是 now：三個備援 cron 不管哪個先跑，
 // 判定都一樣。workflow_dispatch 只有明確選 suite=android 才跑。
 export const ANDROID_WEEKDAY_UTC = 6;
 

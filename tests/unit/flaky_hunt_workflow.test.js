@@ -125,15 +125,15 @@ describe("android-repeat（每週一次的模擬器重複輪）", () => {
     expect(job).toContain("ANDROID_E2E_APK");
   });
 
-  // 2026-10-17（週六）21:00Z 起的窗＝台灣 10/18（週日）05:00 那一輪。
+  // 2026-10-17（週六）16:00Z 起的窗＝台灣 10/18（週日）00:00 那一輪。
   test("排程：窗起點是週六 UTC 才跑，三個備援 cron 不管哪個先跑都一樣", () => {
     expect(ANDROID_WEEKDAY_UTC).toBe(6);
-    for (const now of ["2026-10-17T21:17:00Z", "2026-10-18T03:17:00Z", "2026-10-18T09:17:00Z"]) {
+    for (const now of ["2026-10-17T16:17:00Z", "2026-10-17T22:17:00Z", "2026-10-18T04:17:00Z"]) {
       expect(decideAndroid({ event: "schedule", now: new Date(now) }), now).toBe(true);
     }
-    // 窗的前一刻（週六 20:59Z 屬於週五起的窗）與下一個窗都不跑。
-    expect(decideAndroid({ event: "schedule", now: new Date("2026-10-17T20:59:00Z") })).toBe(false);
-    expect(decideAndroid({ event: "schedule", now: new Date("2026-10-18T21:17:00Z") })).toBe(false);
+    // 窗的前一刻（週六 15:59Z 屬於週五起的窗）與下一個窗都不跑。
+    expect(decideAndroid({ event: "schedule", now: new Date("2026-10-17T15:59:00Z") })).toBe(false);
+    expect(decideAndroid({ event: "schedule", now: new Date("2026-10-18T16:17:00Z") })).toBe(false);
   });
 
   test("一週恰好一天會跑", () => {
@@ -144,24 +144,24 @@ describe("android-repeat（每週一次的模擬器重複輪）", () => {
   });
 
   test("workflow_dispatch 只有明確選 android 才跑（all 不含模擬器）", () => {
-    const sat = new Date("2026-10-17T21:17:00Z");
+    const sat = new Date("2026-10-17T16:17:00Z");
     expect(decideAndroid({ event: "workflow_dispatch", now: sat, suite: "android" })).toBe(true);
     expect(decideAndroid({ event: "workflow_dispatch", now: sat, suite: "all" })).toBe(false);
     expect(decideAndroid({ event: "workflow_dispatch", now: sat, suite: "" })).toBe(false);
   });
 });
 
-describe("windowStart（最近一次 UTC 21:00）", () => {
-  test("21:00 之後 ⇒ 當天 21:00；之前 ⇒ 前一天 21:00", () => {
-    expect(windowStart(new Date("2026-10-13T22:30:00Z")).toISOString()).toBe("2026-10-13T21:00:00.000Z");
-    expect(windowStart(new Date("2026-10-13T21:00:00Z")).toISOString()).toBe("2026-10-13T21:00:00.000Z");
-    expect(windowStart(new Date("2026-10-14T03:20:00Z")).toISOString()).toBe("2026-10-13T21:00:00.000Z");
-    expect(windowStart(new Date("2026-11-01T09:17:00Z")).toISOString()).toBe("2026-10-31T21:00:00.000Z");
+describe("windowStart（最近一次 UTC 16:00）", () => {
+  test("16:00 之後 ⇒ 當天 16:00；之前 ⇒ 前一天 16:00", () => {
+    expect(windowStart(new Date("2026-10-13T22:30:00Z")).toISOString()).toBe("2026-10-13T16:00:00.000Z");
+    expect(windowStart(new Date("2026-10-13T16:00:00Z")).toISOString()).toBe("2026-10-13T16:00:00.000Z");
+    expect(windowStart(new Date("2026-10-14T03:20:00Z")).toISOString()).toBe("2026-10-13T16:00:00.000Z");
+    expect(windowStart(new Date("2026-11-01T09:17:00Z")).toISOString()).toBe("2026-10-31T16:00:00.000Z");
   });
 });
 
 describe("decideGate", () => {
-  const now = new Date("2026-10-14T03:20:00Z"); // 窗起點 2026-10-13T21:00Z
+  const now = new Date("2026-10-14T03:20:00Z"); // 窗起點 2026-10-13T16:00Z
   const run = (id, over = {}) => ({
     id,
     head_branch: "dev",
@@ -198,7 +198,7 @@ describe("decideGate", () => {
   });
 
   test("窗外（昨天）或非 dev 的 run 不算", () => {
-    expect(decideGate({ event: "schedule", runId: 100, now, runs: [run(50, { created_at: "2026-10-13T20:59:59Z" })] }).skip).toBe(false);
+    expect(decideGate({ event: "schedule", runId: 100, now, runs: [run(50, { created_at: "2026-10-13T15:59:59Z" })] }).skip).toBe(false);
     expect(decideGate({ event: "schedule", runId: 100, now, runs: [run(50, { head_branch: "claude/x" })] }).skip).toBe(false);
   });
 

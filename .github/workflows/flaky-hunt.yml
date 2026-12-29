@@ -14,11 +14,12 @@ name: Flaky Hunt
 # 下面幾處「看起來多餘」的設定由 tests/unit/flaky_hunt_workflow.test.js 鎖住，別順手改回。
 on:
   # GitHub 的 schedule 高負載時會延遲（實測天天晚 ~3h、最多 +5h）也可能直接丟，不保證；整點是全站
-  # 尖峰。所以掛三個非整點 cron 當備援，由 gate job 去重：每天（UTC 21:00 起算）只有第一個真的跑。
+  # 尖峰。所以掛三個非整點 cron 當備援，由 gate job 去重：每天（UTC 16:00 起算）只有第一個真的跑。
+  # 完整一輪佔住 13 個 job 約 40 分鐘（帳號同時約 20 個），白天的 PR 會排隊 ⇒ 算上延遲也要在台灣清晨跑完。
   schedule:
-    - cron: "17 21 * * *" # 台灣時間 05:17
-    - cron: "17 3 * * *" # 台灣時間 11:17
-    - cron: "17 9 * * *" # 台灣時間 17:17
+    - cron: "17 16 * * *" # 台灣時間 00:17
+    - cron: "17 22 * * *" # 台灣時間 06:17
+    - cron: "17 4 * * *" # 台灣時間 12:17
   workflow_dispatch:
     inputs:
       repeat:
@@ -56,7 +57,7 @@ env:
   GREP: ${{ github.event.inputs.grep }}
 
 jobs:
-  # 今天（UTC 21:00 起）dev 上已經有算數的 run ⇒ skip=true，其餘 job 全部跳過。
+  # 今天（UTC 16:00 起）dev 上已經有算數的 run ⇒ skip=true，其餘 job 全部跳過。
   # workflow_dispatch 永不跳過。規則與理由見 scripts/flaky-hunt-gate.mjs。
   gate:
     runs-on: ubuntu-latest

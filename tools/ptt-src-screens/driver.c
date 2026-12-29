@@ -657,6 +657,10 @@ WRAP_SIG(is_blocked_user);
 #endif
 #if HAS_BOF_RULES == 1
 #include "bof_svc.h"
+// ACCESS_* 原本在 bbs_const.h，58cbcaa 起搬到 site_policy.h。
+#if __has_include("site_policy.h")
+#include "site_policy.h"
+#endif
 static bof_error_t driver_rule(bof_ability_t ability, const bof_target_t *target, bof_denial_t *why)
 {
     const bof_post_t *post = target ? target->post : NULL;

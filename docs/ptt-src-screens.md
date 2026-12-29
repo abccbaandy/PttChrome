@@ -253,7 +253,7 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
 
 ## nightly 與 issue（`.github/workflows/ptt-src-screens.yml`、`scripts/ptt-src-screens-report.mjs`）
 
-每天台灣 06:43。job：`generate`（runner 上 build＋產生；印 fixture diff，輸出變動場景、畫面雜湊與降級清單
+每天台灣 01:43（常晚 3～5 小時）。job：`generate`（runner 上 build＋產生；印 fixture diff，輸出變動場景、畫面雜湊與降級清單
 `degraded`＝`|` 分隔）→ `check`（Playwright image 跑 `ptt_src_screens.test.js` 等）→ `report`（紅或降級）／
 `changed`（綠、沒降級但有變動）。降級不算紅：check 照跑，report 的 body 先講檢查結果、再逐項列降級。
 issue 只在 dev 上的 run 寫；PR／工作分支上的驗證看 run 本身。`yarn ci:status` 不算 schedule／dispatch 的 run；
