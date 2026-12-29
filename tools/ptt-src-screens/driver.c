@@ -647,6 +647,70 @@ int __wrap_is_blocked_user(const char *userid)
 WRAP_SIG(is_blocked_user);
 #endif
 
+// 權限規則（upstream 963ad17 起）：mbbsd 自己不判斷，每一步都問 bof.svc（Go，site/policy），沒有回應就全部
+// 拒絕（看不到看板、進不了板）。mbbsd/access.c 經這兩個函式問 ⇒ --wrap 它們，照 site/policy/policy.go#Can
+// 回答 tester（已認證、不是板主也沒有站務權限的一般使用者）的結果；用到新的能力時照那份規則補。
+// HAS_BOF_RULES 1＝接。
+#ifndef HAS_BOF_RULES
+#define HAS_BOF_RULES -1
+#endif
+#if HAS_BOF_RULES == 1
+#include "bof_svc.h"
+static bof_error_t driver_rule(bof_ability_t ability, const bof_target_t *target, bof_denial_t *why)
+{
+    const bof_post_t *post = target ? target->post : NULL;
+    const int bid = target && target->community ? target->community->bbs_board_id : 0;
+    const bool mine = post && strcasecmp(post->creator_name, cuser.userid) == 0;
+    *why = BOF_DENIED_NONE;
+    switch (ability) {
+    case BOF_CAN_SEE_COMMUNITY:
+    case BOF_CAN_CREATE_POST:
+    case BOF_CAN_BBS_SIGN_PETITION:
+        if (bid > 0) return BOF_OK;
+        *why = BOF_DENIED_NO_COMMUNITY;
+        return BOF_ERR_COULDNT_FIND_COMMUNITY;
+    case BOF_CAN_CREATE_COMMENT:
+    case BOF_CAN_CREATE_POST_LIKE:
+        if (bid > 0 && post && !bof_bbs_post_hidden(post) && !bof_bbs_post_locked(post)) return BOF_OK;
+        *why = BOF_DENIED_NO_COMMENTS;
+        return BOF_ERR_LOCKED;
+    case BOF_CAN_EDIT_POST:
+    case BOF_CAN_DELETE_POST:
+        if (mine) return BOF_OK;
+        *why = BOF_DENIED_ROLE;
+        return BOF_ERR_NO_POST_EDIT_ALLOWED;
+    case BOF_CAN_CREATE_PRIVATE_MESSAGE:
+    case BOF_CAN_BBS_VOTE_POLL:
+        return BOF_OK;
+    default:  // 板主、小組長、站務、警察的能力
+        *why = BOF_DENIED_ROLE;
+        return BOF_ERR_BBS_NOT_ALLOWED;
+    }
+}
+
+int __wrap_bofsvc_check_abilities(const char *user, const bof_ability_t *abilities, int n,
+                                  const bof_target_t *target, bof_error_t *errs, bof_denial_t *whys)
+{
+    (void)user;
+    for (int i = 0; i < n; i++) {
+        bof_denial_t why;
+        errs[i] = driver_rule(abilities[i], target, &why);
+        if (whys) whys[i] = why;
+    }
+    return 0;
+}
+WRAP_SIG(bofsvc_check_abilities);
+
+int __wrap_bofsvc_get_community_access(const char *user, uint8_t *access, int n, int *complete)
+{
+    (void)user;
+    memset(access, ACCESS_SEE, n);
+    *complete = 1;
+    return 0;
+}
+WRAP_SIG(bofsvc_get_community_access);
+#endif
+
 #define MAX_FAV 16
 static char fav_names[MAX_FAV][IDLEN + 1];
 static int fav_count = 0;
@@ -712,7 +776,12 @@ static void inject_waterballs(void)
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+// upstream 9b7d13a 把 gem.h 改名 gem_svc.h（函式名不變）。
+#if __has_include("gem_svc.h")
+#include "gem_svc.h"
+#else
 #include "gem.h"
+#endif
 #define MAX_GEM 16
 static char gem_boards[MAX_GEM][IDLEN + 1];
 static int gem_board_count = 0;
