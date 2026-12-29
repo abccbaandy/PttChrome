@@ -305,6 +305,8 @@ export const App = function() {
     writeMenuBannerExpanded(!readMenuBannerExpanded());
     this.view.redraw(true);
   };
+  // 剛送出的留言下面的「修改這則留言」（docs/comment-edit.md）。**只指派這一次**（同上）。
+  this.view.onEditJustSent = (floor, userid) => this.commentEdit.openOrHint({ floor, userid, deleting: false });
   this.view.onJumpToNewComments = (row) => {
     if (this.easyReading) this.easyReading.scrollToArticleRow(row);
   };

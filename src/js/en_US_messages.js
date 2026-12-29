@@ -48,10 +48,10 @@ export const en_US = {
     "message": "Edit this comment"
   },
   "options_enableCommentEdit": {
-    "message": "\"Edit / Delete this comment\" in the comment menu"
+    "message": "Edit / delete your own comments"
   },
   "tooltip_enableCommentEdit": {
-    "message": "With the new comment system you can edit or delete your own comments. Right-click (long-press on a phone) your comment: \"Edit\" fills in the original text for you to change and send, \"Delete\" asks once first. This presses 6 to 8 keys for you; turn it off to use PTT's own way (press E in the article)."
+    "message": "With the new comment system you can edit or delete your own comments. Right-click (long-press on a phone) your comment: \"Edit\" fills in the original text for you to change and send, \"Delete\" asks once first. A comment you just sent from the comment bar or the long-comment box gets an \"Edit this comment\" button right below it. This presses 6 to 8 keys for you; turn it off to use PTT's own way (press E in the article)."
   },
   "commentEdit_title": {
     "message": "Edit comment ##n#"

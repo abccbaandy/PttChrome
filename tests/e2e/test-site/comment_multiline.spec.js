@@ -5,6 +5,7 @@
 // 鍵序、等待時機、送出後 PTT 真的收下。登入的是自己的站，不受真 PTT 的登入額度限制。
 const { test, expect } = require('@playwright/test');
 const {
+  applyPrefs,
   autoLoginBoot,
   gotoBoard,
   pressAndSettle,
@@ -56,6 +57,27 @@ test('多行留言送得出去，重新開文章看得到每一行', async ({ pa
     await expect(page.getByTestId('longPushProgressStatus')).toHaveCount(0);
     await waitScreenIdle(page);
     await shot(page, '5-sent');
+
+    // 剛送出的那則下面直接有「修改」（docs/comment-edit.md），看得到、按了就是那一則的原文。手機版面按，兩種都看過。
+    const edit = page.locator('#mainContainer .justSentEdit');
+    await expect(edit).toHaveCount(1);
+    await expect(edit).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 412, height: 839 });
+    await page.waitForFunction(() => window.__app.view.innerBounds.height === 839 && !window.__app.resizeTimeout);
+    await applyPrefs(page, { mobileLayout: 'on' });
+    await waitScreenIdle(page);
+    await edit.scrollIntoViewIfNeeded();
+    await shot(page, '5-sent-phone');
+    await edit.click();
+    const editing = page.locator('textarea[name="commentEditText"]');
+    await expect(editing).toHaveValue(LINES.concat(LONG_URL).join('\n'), { timeout: 20000 });
+    await page.locator('[data-sheet="commentEdit"]').getByRole('button', { name: /取消|Cancel/ }).click();
+    await expect(editing).toHaveCount(0, { timeout: 30000 });
+    await expect.poll(() => pageState(page)).toBe(3);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.waitForFunction(() => window.__app.view.innerBounds.height === 720 && !window.__app.resizeTimeout);
+    await applyPrefs(page, { mobileLayout: 'off' });
+    await waitScreenIdle(page);
 
     // 退回列表再開一次：看的是 PTT 存下來的，不是畫面上殘留的。
     for (let i = 0; i < 4 && (await pageState(page)) !== 2; i++) await pressAndSettle(page, 'ArrowLeft');

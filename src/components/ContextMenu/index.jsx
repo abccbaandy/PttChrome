@@ -465,16 +465,8 @@ function commentFilterTargetOf(pttchrome, prefs, normalEnabled, rowElement) {
   };
 }
 
-// 長推文接不下來時說明原因。忙碌是等一下就好的一般提示；其餘要使用者自己動手才行 ⇒ 用失敗級
-// （關掉狀態提示的人也看得到）、多留一會。
 function openCommentEdit(pttchrome, { editCommentFloor }, deleting) {
-  const session = pttchrome.commentEdit;
-  const blocked = session.blocked();
-  if (blocked) {
-    pttchrome.view.flashListHint(i18n(blocked), 5000);
-    return;
-  }
-  session.open({
+  pttchrome.commentEdit.openOrHint({
     floor: editCommentFloor,
     userid: pttchrome.view._selfId,
     deleting,

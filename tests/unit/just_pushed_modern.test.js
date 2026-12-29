@@ -1,7 +1,7 @@
 // 剛推的那幾則（src/js/just_pushed.js）認新留言系統的標頭列（issue 578 第 3 批）。
 // 新留言的時間在標頭列右邊「MM/DD HH:MM #N」（comment_parse.parseModernCommentHeader 的 time），
 // 不是舊推文的列尾 ⇒ 舊的 commentMinute 認不出，以前一律不標。
-import { applyJustPushedMark, justPushedMinutes, modernCommentMinute } from "../../src/js/just_pushed";
+import { applyJustPushedMark, applyJustSentEdit, justPushedMinutes, modernCommentMinute } from "../../src/js/just_pushed";
 import { annotateComment, ModernCommentThread } from "../../src/js/comment_parse";
 import { headRow, moreRow } from "./helpers/modern_comment_rows";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
@@ -85,5 +85,51 @@ describe("剛補的一句被併進自己的上一則", () => {
   test("新開一樓（標頭時間在窗內）⇒ 照舊只亮標頭；前一樓不亮", () => {
     const next = headRow("simple", "testuser", "新的一樓", "12/23 10:05", 6);
     expect(mark([first, more, next, more], at("12-23", "10:05"))).toEqual([false, false, true, false]);
+  });
+});
+
+// 剛送出的那一則下面的「修改這則留言」（docs/comment-edit.md）：標在那一樓的最後一列，值＝樓號。
+describe("applyJustSentEdit", () => {
+  const rows = [
+    headRow("simple", "testuser", "早上留的", "12/23 08:00", 4),
+    headRow("simple", "testuser", "第一行", "12/23 10:00", 5),
+    moreRow("simple", "testuser", "第二行"),
+    moreRow("simple", "testuser", "第三行"),
+    headRow("simple", "someone", "後來的人", "12/23 10:01", 6),
+    "",
+  ];
+  const justSent = { key: "k", userid: "testuser", count: 1, minutes: ["12/23 10:00"] };
+  const annotate = (texts) => {
+    const ctx = { modernThread: new ModernCommentThread() };
+    return texts.map((t) => annotateComment(t, ctx));
+  };
+  const marks = (res) => res.map((a) => (a && a.justSentEdit) || 0);
+
+  test("標在自己剛送的那一樓的最後一列；別人的、自己以前的不標", () => {
+    const res = annotate(rows);
+    applyJustSentEdit(res, rows, { justSent });
+    expect(marks(res)).toEqual([0, 0, 0, 5, 0, 0]);
+    // 下一幀沿用標過的列 ⇒ 不換物件（節點不重建）。
+    const before = res[3];
+    applyJustSentEdit(res, rows, { justSent });
+    expect(res[3]).toBe(before);
+  });
+
+  test("手機把長留言接成一段 ⇒ 標在那一段的第一列", () => {
+    const res = annotate(rows);
+    res[2] = { ...res[2], commentParagraph: 2 };
+    res[3] = { ...res[3], mergedIntoParagraph: true };
+    applyJustSentEdit(res, rows, { justSent });
+    expect(marks(res)).toEqual([0, 0, 5, 0, 0, 0]);
+  });
+
+  test("沒有狀態、舊格式推文（沒有樓號）⇒ 不標", () => {
+    const res = annotate(rows);
+    applyJustSentEdit(res, rows, { justSent: null });
+    expect(marks(res)).toEqual([0, 0, 0, 0, 0, 0]);
+    const old = ["推 testuser: 舊格式" + " ".repeat(50) + "12/23 10:00"];
+    const oldRes = [{ type: "推", userid: "testuser" }];
+    applyJustSentEdit(oldRes, old, { justSent });
+    expect(marks(oldRes)).toEqual([0]);
   });
 });

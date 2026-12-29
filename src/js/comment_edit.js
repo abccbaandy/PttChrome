@@ -115,11 +115,13 @@ export const EDIT_MAX_ROWS = MODERN_COMMENT_MAX_ROWS;
 const bare = (s) => String(s).replace(/\s/g, '');
 export const sameContent = (a, b) => bare(a) === bare(b);
 
+// 這篇的留言能不能改：看板上的文章（不是信、精華區、實況）、新留言系統。
+export const canEditCommentHere = (facts) => !!facts && isPagerStatusOfBoardPost(facts) && isRatingFooter(facts.lastRowText);
+
 // 右鍵／長按那一則是不是「自己的、新留言系統的」⇒ 樓號，不是回 null。
 // el 帶 data-pusher（小寫帳號）、data-pusher-floor（PTT 印的樓號，只有新留言系統有）。
 export function commentEditTarget({ el, selfId, prefs, facts }) {
-  if (!el || !selfId || !prefs || !prefs.enableCommentEdit || !facts) return null;
-  if (!isPagerStatusOfBoardPost(facts) || !isRatingFooter(facts.lastRowText)) return null;
+  if (!el || !selfId || !prefs || !prefs.enableCommentEdit || !canEditCommentHere(facts)) return null;
   if (String(el.getAttribute('data-pusher') || '').toLowerCase() !== String(selfId).toLowerCase()) return null;
   const floor = Number(el.getAttribute('data-pusher-floor'));
   return floor > 0 ? floor : null;

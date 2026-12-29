@@ -1748,6 +1748,34 @@ span {
   }
 }
 
+/* 剛送出的留言下面的「修改這則留言」（render/just_sent_edit.js）。字在 data-label（不進 textContent）。 */
+#mainContainer .justSentEdit {
+  display: block;
+  box-sizing: border-box;
+  margin: 2px 0;
+  padding: 0 1em;
+  border: 1px solid #3a4660;
+  border-radius: 6px;
+  background: none;
+  color: #8cc4ff;
+  font-family: system-ui, sans-serif;
+  font-size: max(13px, 0.6em);
+  line-height: 1.9;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#mainContainer .justSentEdit::before {
+  content: attr(data-label);
+}
+#mainContainer .justSentEdit:hover {
+  background: #1f3a57;
+}
+.main.mobileReflow #mainContainer .justSentEdit {
+  min-height: 40px;
+  margin: 4px 0;
+}
+
 /* 文章列表的「+N」（js/new_comments.js#listNewPush）：讀完之後推文數多了幾分。字在
    data-new-push，::after 畫（不會被選取／複製）。中性灰小框，不搶 PTT 推文數的顏色。
    原生／桌機列：疊在列尾的留白上（render/row.js 只在最後幾格是空白時才放），static

@@ -47,6 +47,7 @@ import icon128 from '../icon/icon_128.png';
 import { MOUSE_CURSOR_URLS } from './mouse_cursors';
 import { isAndroidApp, androidNotify } from './android_bridge';
 import { justPushedMinutes, JUST_PUSHED_MS } from './just_pushed';
+import { canEditCommentHere } from './comment_edit';
 import { staticReaderKey } from './saved_articles';
 
 // Alt remap 送鍵之後，多久之內把組字事件當成 dead key 的副產物吞掉。
@@ -501,6 +502,9 @@ export function TermView() {
   this.markJustPushedEnabled = true;
   this._justPushed = null;
   this._justPushedTimer = null;
+  // 剛送出、下面要放「修改」鈕的那幾則（docs/comment-edit.md）。onEditJustSent 由 App 指派一次，引用穩定。
+  this._justSent = null;
+  this.onEditJustSent = null;
   // Board of the article being read (same header line); fallback board for a
   // boardless #AID link. Assigned by the App like flashListHint etc.
   this._articleBoard = null;
@@ -1250,17 +1254,22 @@ TermView.prototype = {
   markJustPushed: function(info) {
     var o = info || {};
     var id = String(o.userid || this._selfId || '').toLowerCase();
-    if (!this.markJustPushedEnabled || !id || !(o.count > 0)) return false;
-    this.clearJustPushed(true);
+    if (!id || !(o.count > 0)) return false;
     var now = Date.now();
-    var minutes = justPushedMinutes(o.since || now, now);
-    this._justPushed = {
+    var sent = {
       key: id + '|' + o.count + '|' + now,
       userid: id,
       count: o.count,
-      minutes: minutes,
+      minutes: justPushedMinutes(o.since || now, now),
       articleId: this._articleInstanceId
     };
+    this._justSent = canEditCommentHere(pushGateFacts(this)) ? sent : null;
+    if (!this.markJustPushedEnabled) {
+      if (this._justSent) this.redraw(true);
+      return false;
+    }
+    this.clearJustPushed(true);
+    this._justPushed = sent;
     var self = this;
     this._justPushedTimer = setTimeout(function() {
       self._justPushedTimer = null;
@@ -1281,7 +1290,15 @@ TermView.prototype = {
 
   // 給 enhance 的那一份：只在同一篇的好讀文章生效（離開、換文章就不標）。
   justPushedEnhance: function() {
-    var j = this._justPushed;
+    return this._sentHere(this._justPushed);
+  },
+
+  // 「修改」鈕用的那一份：留到離開這篇。跟右鍵選單的「修改這則留言」同一個開關。
+  justSentEnhance: function() {
+    return readEffectivePrefs().enableCommentEdit ? this._sentHere(this._justSent) : null;
+  },
+
+  _sentHere: function(j) {
     if (!j || j.articleId !== this._articleInstanceId) return null;
     if (!this.useEasyReadingMode || this.buf.pageState !== PAGE_STATE.READING) return null;
     return j;
@@ -1757,6 +1774,12 @@ TermView.prototype = {
             enhanceOverrides && enhanceOverrides.stableRows && lines === this.buf.pageLines
               ? this.justPushedEnhance()
               : null,
+          // 剛送出的那幾則下面的「修改」鈕（同上，留到離開這篇）。key 進 annotationsKey，callback 引用穩定、不進。
+          justSent:
+            enhanceOverrides && enhanceOverrides.stableRows && lines === this.buf.pageLines
+              ? this.justSentEnhance()
+              : null,
+          onEditJustSent: this.onEditJustSent,
           newCommentsRow:
             enhanceOverrides && enhanceOverrides.stableRows && lines === this.buf.pageLines &&
             this.bbscore && this.bbscore.newComments

@@ -54,7 +54,7 @@ import { parseFunctionKeys } from "./footer_keys";
 import { isBoardBulletMark, isBoardUnreadMark } from "./board_list_parse";
 import { mergeRunKey } from "./screen_annotate_cache";
 import { detectHiddenRow } from "./hidden_text";
-import { applyJustPushedMark } from "./just_pushed";
+import { applyJustPushedMark, applyJustSentEdit } from "./just_pushed";
 import { applyQuoteCollapse, quoteRowFlags } from "./quote_collapse";
 import { applyParagraphs, paragraphFrontier, scanRows } from "./article_paragraphs";
 import { applyCommentParagraphs, commentParagraphFrontier } from "./comment_paragraphs";
@@ -1130,6 +1130,8 @@ export function computeAnnotations(
         paragraphs = { scan, cache };
       });
     }
+    // 剛送出的那幾則下面的「修改」鈕：要在段落之後（整段是一個節點，標在第一列）。
+    applyJustSentEdit(result, texts, enhance);
     // ---- 給下一幀的前沿（見上方 fastFrom）----
     // 反向期間不算（tail 之後還會往 J 插入，前沿的前提「只往後接」不成立）。
     let frontier =
