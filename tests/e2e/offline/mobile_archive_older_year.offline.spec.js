@@ -12,12 +12,16 @@ const at = (name) => fx.frames.findIndex((f) => f.name === name);
 const FROM = at('hits-all');
 const TO = at('older-hits');
 
+// 2024 年的搜尋結果，三篇、游標在第 3 篇。
+const HITS = b64(fx.frames.slice(0, FROM + 1).map((f) => f.bytes).join(''));
 const CASSETTE = {
   meta: { mode: 'scenario', scenario: 'archive-search', prefs: {} },
   cols: fx.cols,
   rows: fx.rows,
   steps: [
-    { on: 'start', recv: b64(fx.frames.slice(0, FROM + 1).map((f) => f.bytes).join('')) },
+    { on: 'start', recv: HITS },
+    // 好讀列表自己的跳號（補頁、送鍵前對齊游標）：真的 PTT 會照原樣重畫，答幾次都一樣。
+    { on: 'jump', num: 3, recv: HITS },
     ...fx.frames.slice(FROM + 1, TO + 1).map((f) => ({ on: 'raw', send: b64(f.keys), recv: b64(f.bytes) })),
   ],
 };
@@ -39,16 +43,7 @@ test('在 2024 年的搜尋結果點「往前一年找」⇒ 停在 2023 年的�
   await rp.replayListCassette(page, CASSETTE);
   await rp.waitScreenSettled(page);
   await expect(cards(page)).toHaveCount(3);
-  // 假 PTT 只認這一趟的鍵，答不了好讀列表自己的跳號（補頁、游標同步，不是這條測的）⇒ 當作已經到頂、游標就在
-  // 選取的那篇（同 list_read_later.offline.spec.js）。
-  await page.evaluate(() => {
-    const ls = window.__app.listSession;
-    const server = ls._collectFacts(null).cursorRowNum;
-    ls._selectedNum = server;
-    ls._serverNum = server;
-    ls._edgeUp = true;
-  });
-  await expect.poll(() => page.evaluate(() => window.__app.commandQueue.idle)).toBe(true);
+  await rp.waitFed(page, 2); // 接管時補頁的那次跳號（這之後才輪到我們的鍵）
   // 條件是搜尋彈窗送出時記的（search_status.offline.spec.js 守）；素材從搜尋結果開始 ⇒ 直接放進去。
   await page.evaluate(() => {
     const s = window.__app.searchStatus;
