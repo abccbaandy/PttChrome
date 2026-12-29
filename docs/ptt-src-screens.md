@@ -180,7 +180,7 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   `LIVE_DATE_KIND`（`Cdate_mdHM` 改吃 time_t 後推文日期用 `Cdate_mdHM4`；認不得時 `HAS_LIVE` 跟著關、實況場景全滅）／
   `HAS_LIVE`（實況推文，見下）、`HAS_READMARK_SVC`（見下）、`HAS_CONTENT`（254a21b）、`ACTIVITY_KIND`（368f91f5 帶 msg、
   f369626a 帶 on_delay）、`HAS_COMMENT_THEME`（01dc2b11：`pwcuSetCommentTheme` 走 PWCU 要 `.PASSWDS` ⇒ assert SIGABRT，
-  wrap 成只寫 `pwcuser`）、`HAS_GEM_SVC`／`HAS_GEM_DIGEST`（見下）。
+  wrap 成只寫 `pwcuser`）、`HAS_GEM_SVC`／`HAS_GEM_DIGEST`／`HAS_BOF_RULES`（見下）。
 - **實況推文**：IPC fd 改用 capture.mjs 開著的 fd 3（平常不寫＝永遠不可讀）。場景步驟寫 `{ live: '<ASCII 內容>' }`
   ⇒ capture 往 fd 3 寫一列，`__wrap_ipc_read_packet` 用 upstream 的推文排版（bbs.c#recommend 的參數，推／bob）包成
   `IPC_TYPE_LIVE_COMMENT` 交回 handler，之後是 upstream 自己的 pmore 實況路徑。`ipc_sub` 只在 **Live 看板**成功
@@ -193,6 +193,10 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   「文章已讀資料服務無法連線…」要按鍵 ⇒ 每個場景的按鍵錯位一格。真服務要掛 BBS 的 SHM ⇒ driver 起假服務
   （`start_readmark_svc`）對每個請求回 `OK 0`（沒有已讀紀錄＝全部未讀），`rdmk_set_socket`（bof 內部函式，weak 引用）指過去。
   **不要**改成 `--wrap` 掉 `bof_bbs_read_marks_unavailable`：提示會消失，但列表的未讀全不見（`board_list` 的未讀斷言紅）。
+- **權限問 bof.svc**（963ad17，`HAS_BOF_RULES`）：mbbsd 自己不再判斷權限，看板看不看得到、能不能發文都經
+  `mbbsd/access.c` 問 bof.svc（Go，規則在 upstream `site/policy/policy.go#Can`），沒回應就全部拒絕 ⇒ 所有 `read:` 場景
+  死在 `enter_board`。driver `--wrap` 掉 `bofsvc_check_abilities`／`bofsvc_get_community_access`，照那份規則回答 tester
+  （已認證的一般使用者）的結果。場景要板主或站務身分時，改 driver.c 的 `driver_rule`。
 - **精華區只在 gem.svc**（74023bbe，Go＋cgo）：generate.sh 編 upstream 的 gem.svc（編不出來＝降級，driver 不 die），以
   `PTT_SRC_GEM_SVC` 傳給 driver；driver 種完 `man/`（E 列）後 `start_gem_svc`：fork＋`PR_SET_PDEATHSIG` 起
   `gem.svc -D -bbshome <場景 home>`、`gem_set_socket`、`gem_root_import("board:<板>")`。匯入保留 mtime ⇒ 日期欄釘 `FIXED_NOW`。
