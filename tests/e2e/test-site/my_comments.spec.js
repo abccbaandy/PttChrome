@@ -83,6 +83,37 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await expect(edit).toHaveCount(0, { timeout: 30000 });
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
   await waitEasyReadingComplete(page, { timeout: 20000 });
+  // 看留言者的名片（docs/user-card.md）：不離開文章，關掉之後停在原來的地方。
+  const someone = page.locator('[data-pusher="e2ebob"][data-pusher-floor]').last();
+  await someone.scrollIntoViewIfNeeded();
+  await waitScreenIdle(page);
+  const top = async () => Math.round((await someone.boundingBox()).y);
+  const where = () => page.evaluate(() => {
+    const v = window.__app.view;
+    const d = v.mainDisplay;
+    return { line: v.currentLineIndex(), top: Math.round(d.scrollTop), height: d.scrollHeight, lines: window.__app.buf.pageLines.length };
+  });
+  const before = await top();
+  const whereBefore = await where();
+  // 帳號那幾格才有這一項（留言內文是「回覆這則」那些）。
+  const x = await someone.evaluate((el) => {
+    const g = window.__app.gridGeometry();
+    return ((parseInt(el.getAttribute('data-pusher-id-col'), 10) || 3) + 2) * g.chw * g.scaleX;
+  });
+  await someone.click({ button: 'right', position: { x, y: 8 } });
+  // 這一項的字後面帶帳號 ⇒ 不能用 menuItem（整串比對）。
+  await page.locator('.DropdownMenu').getByText(/'e2ebob'$/).filter({ hasText: /看名片|View profile/ }).click({ timeout: 10000 });
+  const fields = page.getByTestId('userCardFields');
+  await expect(fields).toContainText('登入次數', { timeout: 20000 });
+  await expect(fields).toContainText('上次上站');
+  await shot(page, 'user-card');
+  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().click();
+  await expect(fields).toHaveCount(0, { timeout: 20000 });
+  await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  await expect
+    .poll(async () => Math.abs((await top()) - before), { timeout: 10000, message: `看名片前 ${JSON.stringify(whereBefore)}、後 ${JSON.stringify(await where())}` })
+    .toBeLessThan(30);
   await pressAndSettle(page, 'ArrowLeft');
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(2);
   await page.setViewportSize({ width: 412, height: 839 });

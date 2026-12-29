@@ -58,6 +58,13 @@ export function buildContextMenuEntries(p) {
         (e) => p.onMenuSelect("addAuthorFollow", e),
       );
   }
+  // 看這個人的 PTT 名片（js/user_card.js）：同一個目標，按了才跟 PTT 查。
+  if (p.normalEnabled && p.authorBlacklistId && p.userCardEnabled)
+    item(
+      "userCard",
+      `${i18n("cmenu_userCard")} '${p.authorBlacklistId}'`,
+      (e) => p.onMenuSelect("userCard", e),
+    );
   // 寄信給這個人（js/compose_page.js#openNewMail）：同一個目標。先開頁面寫，不送鍵。
   if (p.normalEnabled && p.authorBlacklistId && p.composeEnabled)
     item(
