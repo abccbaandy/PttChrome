@@ -145,6 +145,15 @@ describe("修改、刪除自己的留言", () => {
     expect(t.core.easyReading.onWireIdle).toHaveBeenCalled();
   });
 
+  it("openOrHint：開得起來就開；忙碌時只說原因、不送鍵", () => {
+    t.s.openOrHint({ floor: 29, userid: "e2ealice" });
+    expect(t.s.state.phase).toBe("editing");
+    const n = t.ptt.sent.length;
+    t.s.openOrHint({ floor: 8, userid: "e2ealice" });
+    expect(t.ptt.sent).toHaveLength(n);
+    expect(t.view.flashListHint).toHaveBeenCalledWith(i18n("longPushError_busy"), 5000);
+  });
+
   it("自己的文章先選「我的留言」", () => {
     t = setup({ own: true });
     t.s.open({ floor: 8, userid: "e2ealice" });

@@ -27,6 +27,7 @@ import {
   TYPE_MENU,
   ARTICLE_FOOTER,
 } from "./helpers/long_push_harness";
+import { headRow } from "./helpers/modern_comment_rows";
 
 // 一則推文的完整往返（同 long_push_flow.test.js）。
 const runOne = (h) => {
@@ -125,8 +126,8 @@ describe("渲染", () => {
     row(seg("推 other: 一                                          10/26 02:46")),
     row(seg("推 me: 二                                             10/26 02:47")),
   ];
-  const props = (justPushed) => ({
-    lines: LINES,
+  const props = (justPushed, more, lines = LINES) => ({
+    lines,
     enableLinkInlinePreview: false,
     enableLinkHoverPreview: false,
     enhance: {
@@ -139,6 +140,7 @@ describe("渲染", () => {
       easyReading: true,
       dropHidden: true,
       justPushed,
+      ...more,
     },
   });
   const lit = (m) =>
@@ -148,6 +150,21 @@ describe("渲染", () => {
     expect(lit(mountScreen(props({ key: "k", userid: "me", count: 1, minutes: ["10/26 02:47"] })))).toEqual(["me"]);
     unmountAll();
     expect(lit(mountScreen(props(null)))).toEqual([]);
+  });
+
+  test("剛送出的新留言下面有「修改這則留言」，按了帶樓號與帳號；字不混進那一列的文字", () => {
+    const lines = [...LINES.slice(0, 4), row(seg(headRow("simple", "me", "新留言", "10/26 02:47", 3)))];
+    const onEditJustSent = vi.fn();
+    const justSent = { key: "k", userid: "me", count: 1, minutes: ["10/26 02:47"] };
+    const { container } = mountScreen(props(null, { justSent, onEditJustSent }, lines));
+    const btn = container.querySelector(".justSentEdit");
+    expect(btn.closest('[type="bbsrow"]').getAttribute("data-pusher-floor")).toBe("3");
+    expect(btn.getAttribute("aria-label")).toBe("修改這則留言");
+    expect(container.textContent).not.toContain("修改這則留言");
+    btn.click();
+    expect(onEditJustSent).toHaveBeenCalledWith(3, "me");
+    unmountAll();
+    expect(mountScreen(props(null, null, lines)).container.querySelector(".justSentEdit")).toBeNull();
   });
 });
 
@@ -191,6 +208,30 @@ describe("view 狀態", () => {
     expect(v.markJustPushed({ userid: "me", count: 1 })).toBe(false);
     v.markJustPushedEnabled = true;
     expect(v.markJustPushed({ userid: "me", count: 0 })).toBe(false);
+  });
+
+  // 「修改」鈕（docs/comment-edit.md）：看底列是不是新留言系統的文章；亮一下的開關關著也有、2 秒後還在。
+  test("justSentEnhance：新留言系統的文章才有，留到離開這篇", () => {
+    vi.useFakeTimers();
+    const v = makeView();
+    let footer = "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X)留言  (←)離開 ";
+    v.buf = { pageState: 3, rows: 24, cols: 80, getRowText: () => footer, isCursorOnInputField: () => false };
+    v.markJustPushed({ userid: "me", count: 1 });
+    vi.advanceTimersByTime(JUST_PUSHED_MS);
+    expect(v.justPushedEnhance()).toBeNull();
+    expect(v.justSentEnhance()).toMatchObject({ userid: "me", count: 1 });
+    v._articleInstanceId = 8;
+    expect(v.justSentEnhance()).toBeNull();
+
+    v.markJustPushedEnabled = false;
+    v.redraw.mockClear();
+    v.markJustPushed({ userid: "me", count: 1 });
+    expect(v.redraw).toHaveBeenCalledTimes(1);
+    expect(v.justSentEnhance()).not.toBeNull();
+
+    footer = "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X%)推文(h)說明(←)離開 ";
+    v.markJustPushed({ userid: "me", count: 1 });
+    expect(v.justSentEnhance()).toBeNull();
   });
 
   test("換文章、離開好讀文章 ⇒ 不標", () => {

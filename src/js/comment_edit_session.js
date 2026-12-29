@@ -72,6 +72,13 @@ CommentEditSession.prototype = {
     return null;
   },
 
+  // 使用者按了「修改」「刪除」（選單、剛送出的留言下面的鈕）：開得起來就開，不行就說原因。
+  openOrHint: function(target) {
+    const blocked = this.blocked();
+    if (blocked) this._view.flashListHint(i18n(blocked), 5000);
+    else this.open(target);
+  },
+
   // deleting：true＝刪除（停在 'confirm' 等使用者按刪除），否則是修改。
   open: function({ floor, userid, deleting }) {
     if (this.blocked()) return false;

@@ -102,6 +102,7 @@ import {
   buildQuoteSkipHead,
   installQuoteCopy,
 } from "./quote_fold";
+import { buildJustSentEdit } from "./just_sent_edit";
 import { applyHangIndent, hangIndentOf } from "../js/hang_indent";
 import { applyArticleLineClasses } from "../js/line_spacing";
 import { imageSizeMode, stepImageZoom } from "../js/image_zoom";
@@ -1221,6 +1222,25 @@ export class ScreenController {
         inner.__slots = null;
       }
       return head;
+    }
+    // 剛送出的留言（render/just_sent_edit.js）：照常畫那一列，節點裡最後面多一顆「修改這則留言」。
+    if (dropHidden && ann && ann.justSentEdit) {
+      let node;
+      annotations[row] = { ...ann, justSentEdit: undefined };
+      try {
+        node = this._buildRowNode(row, lines, annotations);
+      } finally {
+        annotations[row] = ann;
+      }
+      if (node)
+        node.appendChild(
+          buildJustSentEdit(
+            ann.justSentEdit,
+            enhance.justSent.userid,
+            enhance.onEditJustSent,
+          ),
+        );
+      return node;
     }
     // 說明行已併入所屬圖行的右欄；連續同作者推文的後續列已併進 run 首列。
     if (ann && ann.mergedInto !== undefined) return null;

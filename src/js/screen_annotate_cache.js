@@ -181,6 +181,8 @@ export function annotationsKey(input) {
     stable(e.newCommentsRow),
     // 推完文剛推的那幾則（js/just_pushed.js）：設定、到期各翻一次 ⇒ 那一幀全量重算。
     stable(e.justPushed ? e.justPushed.key : null),
+    // 剛送出的那幾則下面的「修改」鈕：同一次送出是同一個 key，離開這篇才沒有。
+    stable(e.justSent ? e.justSent.key : null),
     // 文章列表的「+N」（new_comments.listBadge）：紀錄或看板一變就換 key，整批重算。
     // 列表好讀的視窗走 rowIdentityStable，不進 key 的話讀完回列表節點會被原封沿用。
     stable(e.listNewPushKey),

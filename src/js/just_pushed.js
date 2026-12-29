@@ -115,7 +115,29 @@ function floorEnd(result, row) {
 // 一則新留言可以多行，只有標頭列帶時間 ⇒ 續行（modernBody）本來就不會被數到。補進上一則的只有最下面幾行是
 // 新的，但畫面上看不出從哪一行開始 ⇒ 整樓一起亮（只亮標頭的話，長的那一樓標頭可能在畫面外）。
 export function applyJustPushedMark(result, texts, enhance) {
-  const jp = enhance && enhance.justPushed;
+  eachJustPushed(result, texts, enhance && enhance.justPushed, (r, merged) => {
+    const row = result[r].mergedIntoComment != null ? result[r].mergedIntoComment : r;
+    const last = merged ? floorEnd(result, r) : row;
+    for (let k = row; k <= last; ++k) if (result[k] && !result[k].justPushed) result[k] = { ...result[k], justPushed: true };
+  });
+}
+
+// enhance.justSent（term_view.justSentEnhance，跟 justPushed 同一份內容，但留到離開這篇）：剛送出的那幾則下面放一顆
+// 「修改這則留言」（render/just_sent_edit.js，docs/comment-edit.md）⇒ justSentEdit: 樓號，標在那一樓的最後一列。
+// 樓號要認得出來（新留言系統才有）。手機把長留言接成一段時（要排在 applyCommentParagraphs 之後）標在那一段的第一列：
+// 整段是一個節點。
+export function applyJustSentEdit(result, texts, enhance) {
+  eachJustPushed(result, texts, enhance && enhance.justSent, (r) => {
+    const floor = result[r].modern ? Number(result[r].seq) : 0;
+    if (!(floor > 0)) return;
+    let at = floorEnd(result, r);
+    while (at > r && result[at].mergedIntoParagraph) --at;
+    if (result[at].justSentEdit !== floor) result[at] = { ...result[at], justSentEdit: floor };
+  });
+}
+
+// 由下往上找出剛送出的那幾則，逐則叫 found(標頭列, 是不是補進上一則)。
+function eachJustPushed(result, texts, jp, found) {
   if (!jp || !jp.userid || !(jp.count > 0) || !jp.minutes || !jp.minutes.length) return;
   let left = jp.count;
   // 到目前為止由下往上的每一則都是剛推的（一開始也算）⇒ 這一則在文章最後面。
@@ -138,8 +160,6 @@ export function applyJustPushedMark(result, texts, enhance) {
       continue;
     }
     --left;
-    const row = a.mergedIntoComment != null ? a.mergedIntoComment : r;
-    const last = merged ? floorEnd(result, r) : row;
-    for (let k = row; k <= last; ++k) if (result[k] && !result[k].justPushed) result[k] = { ...result[k], justPushed: true };
+    found(r, merged);
   }
 }

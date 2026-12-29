@@ -13,6 +13,17 @@
 讀看板上的文章（不是信、精華區、實況）、底列是新留言系統的（`isRatingFooter`）、那一列的帳號是自己
 （`view._selfId`）、列尾有 PTT 印的樓號。少一項就不出現，照 PTT 原本的 `E`。
 
+## 剛送出的留言下面的「修改這則留言」
+
+長推文、底部推文列送完落回文末時（`view.markJustPushed`），剛送出的那幾則下面各放一顆鈕，按了跟選單的「修改」一樣。
+
+- 哪幾則：跟「亮一下」同一個判斷（`just_pushed.js`，見 `docs/long-push.md`「剛推的那幾則」），另外要認得樓號（新留言系統）、
+  底列是新留言系統的文章。亮一下 2 秒就沒了，鈕留到離開這篇（`view._justSent`）。看 `enableCommentEdit`，不看「亮一下」的開關。
+- 標註 `justSentEdit`（樓號）在那一樓的最後一列；手機把長留言接成一段時整段是一個節點，標在第一列。
+- 鈕放在那一列自己的節點裡（`render/just_sent_edit.js`），不另外包一層，也不用浮層：浮層在右下角，剛好蓋住文末這一則。
+  字畫在 `::before`，選取與複製拿不到。
+- 直接在 PTT 原生輸入列留的、從列表送的沒有鈕，用選單。
+
 ## 每一步（upstream `bbs.c#edit_post`、`psb.c#pvcm_main`、`vtuikit.c#vtextarea`）
 
 | 送 | 等到 |
@@ -49,5 +60,6 @@
 
 ## 守護
 
-`tests/unit/comment_edit.test.js`、`comment_edit_session.test.js`、`comment_edit_modal.test.jsx`；測試站
-`my_comments.spec.js` 真的改過一則、重開文章確認；`list_new_comments.spec.js` 從手機在自己的文章裡改一則、再刪掉。
+`tests/unit/just_pushed_modern.test.js`（鈕標在哪一列）、`just_pushed.test.js`（畫法、什麼時候有）、`comment_edit.test.js`、`comment_edit_session.test.js`、`comment_edit_modal.test.jsx`；測試站
+`my_comments.spec.js` 真的改過一則、重開文章確認；`list_new_comments.spec.js` 從手機在自己的文章裡改一則、再刪掉；
+`comment_multiline.spec.js` 送完一則，在手機版面按下面的「修改」。
