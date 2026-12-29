@@ -107,6 +107,12 @@ renderer 主執行緒 556 ms/s（其餘 thread：Compositor 65、VizWebView 59�
 - 順序建議：1＋2 一起（導覽軸預設開，涵蓋多數使用者），修完用同一套實驗確認每幀約 2.2 ms；3、4 各自先量。
 - 驗收：`synthesizeScrollGesture` 實驗 `.main` Paint 掉到個位數／秒、主執行緒幀數接近 165；再抓一份 batterystats 看 CPU／top 是否低於 64% 核心。
 
+## 文章開著不動也每幀重算（已修，#696）
+- 成因：`screen_chunk.js` 對已經有 class 的塊再 `classList.add`，`MutationObserver` 照樣收到一筆 ⇒ 導覽軸重量、又走到同一行，停不下來。
+  守護 `article_nav_scroll_cost.test.jsx`「文章開著不動 ⇒ 量完就停」。
+- 還沒有的測試：開著文章／列表／主功能表不動，用 CDP `Performance.getMetrics` 看 `LayoutCount`／`RecalcStyleCount` 幾乎不變
+  （現在只有測試站的走遍間接守著）。
+
 ## 已確定可排除（CONFIRMED，模擬器）
 - 背景 JS／渲染：`document.hidden=true` 後 60 秒 App 30 ms＋renderer 80 ms，出幀 0。不變量 7＋`RENDERER_PRIORITY_IMPORTANT`＋`offscreenPreRaster` 背景不耗電。
 - 滑掉後無殘留 `ConnectionService`（返回鍵是 `moveTaskToBack`，服務會留，見 U6）。

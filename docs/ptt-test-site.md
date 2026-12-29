@@ -27,7 +27,8 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 - **`/bbs` 的橋只在 `PTT_TEST_SITE_PORT` 有值時才掛**，目的地寫死 127.0.0.1。平常 `yarn start`、正式版都沒有它
   （守護 `tests/unit/ptt_test_site.test.js`）。
 - 站名用「批踢踢實業坊」：App 靠它認登入前後的畫面，跟真 PTT 走同一條判定。
-- 帳號只有種子建的兩個，密碼每次隨機產生、在 log 裡遮掉，只活在那個 runner 上。
+- 帳號只有 `start.sh` 種的那幾個（平常用的 `e2ealice`、`e2ebob`，加上下面「留言」表裡五個特別狀態的），密碼每次隨機產生、
+  在 log 裡遮掉，只活在那個 runner 上。
 
 ## 什麼時候跑
 
@@ -41,7 +42,8 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
   壞了也不會擋 PR），log 裡「測試站開好了」那行印的就是用了哪一版。排程與手動跑一定用最新版 ⇒ PR 要對著剛改的 upstream 測時，先在 dev 手動跑一次。會影響編譯結果的東西只能放 `build.sh`。
 - 五格同時佔著 runner（帳號同時約 20 個 job）⇒ 這種 PR 的一般檢查會有幾個 job 多排隊兩分鐘；沒動到這套檔案的 PR 不受影響。
   每天的排程任何一格紅都只開一張 issue。
-- 失敗時截圖以 base64 印在 log（`SHOT <檔名> <base64>`），雲端 session 讀得到 log、下載不到 artifact。
+- 截圖以 base64 印在 log（`SHOT <檔名> <base64>`，**綠的也印**），雲端 session 讀得到 log、下載不到 artifact ⇒ 要看畫面就抓
+  那一格的 job log 把那行 `base64 -d` 出來，不必為了看圖另開試驗分支。
 
 ## 踩坑
 
@@ -51,6 +53,13 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 | 開站停在 `shmctl init`，最後一行是 notify.svc listening | `shmctl init` 逐一等每個服務返回，upstream 的 `notify.svc` 卻留在前景 ⇒ `start.sh` 包一層放到背景。同類問題看「站台指令一律限時」印出的是哪一個 |
 | `import-boards failed: connect to …/nest.svc.sock`（偶發） | `shmctl init` 返回時 nest.svc 還沒開好 socket ⇒ `start.sh` 先等到它在（最多 30 秒） |
 | `invalid UTF-8 was detected in one or more arguments` | runner 的 `timeout` 只收 UTF-8 參數，站台工具要 Big5 ⇒ `start.sh` 的 `run` 進到子行程才轉 |
+| 五格一起紅 | 先看 log 是編不過，還是 `seed_comments` 回 ERR：多半是 upstream 又搬目錄、改名或換了 nest.svc 的線上格式，不是被測 code |
+| 開文變成「要直接進入實況模式看新推文嗎？」 | 同一次登入裡連開同一篇到第 11 次，PTT 會先問（換篇歸零）⇒ 同一條 spec 不要連開同一篇超過 9 次 |
+| 「回到同一篇」認不出是哪一篇 | 種子文章沒有「※ 文章網址」⇒ `currentPostAid` 拿不到；用測試自己發的文章驗 |
+| PTT 的「按任意鍵」訊息一閃就不見 | 先看 `autoLogin._done`：自動登入還沒收手時會替使用者按掉 |
+| 點列沒反應、或變成離開 | `locator.click()` 要給 `position` 點中間（預設點可能落在左邊的離開帶）；連點之間等 `__app.dblclickTimer` 清掉（`tests/e2e/README.md`） |
+| 找不到右鍵選單的項目 | 電腦版只有成組的小按鈕有 `data-cmenu`，一般項目用文字找 |
+| 看板沒有「封存文章」 | `bin/post` 發的都是今年 ⇒ 要有封存得自己種 `.DIR.a<年>`；畫面判讀先用畫面場景 `archive_*` 驗 |
 
 ## 走遍每個畫面
 

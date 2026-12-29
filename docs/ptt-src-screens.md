@@ -227,6 +227,8 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
 - **本機重產 fixture 不必等 nightly**：`generate.sh` 要 Linux 的 clang／make／python3／iconv／node（gem.svc 另要 Go；
   `-Wl,--wrap` 是 GNU ld 的旗標，macOS 的 ld 沒有）⇒ 開一個 ubuntu Docker 容器掛進 repo 跑它即可（nightly 也是直接跑在
   ubuntu runner 上）；arm64 容器也行。
+- **下載不到 Go 模組的環境**：upstream `bof/Makefile` 的 `all` 連 Go 服務一起編，會整個停住 ⇒ 在自己那份 clone 把 `service` 從
+  `all` 拿掉只編函式庫（不 commit）。精華區場景產不出來、會沿用舊的，其餘照常。
 - **雲端 session 重產 fixture（編不了 gem.svc、下載不到 artifact 時）**：generate job 把 fixture 的 diff 印在 log
   （`FIXTURE-DIFF ` 開頭，gzip＋base64）。取最近一次 nightly，或在工作分支 dispatch 一次的 generate job log，然後
   `sed -n 's/^.*Z FIXTURE-DIFF //p' job.log | base64 -d | gunzip | git apply`。分支上的 fixture 要跟那個 run 的 commit 相同。

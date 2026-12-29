@@ -16,6 +16,9 @@ CI 紅但與被測 code 無關見 `docs/ci-troubleshooting.md`。
   拿 `error-context.md`（page snapshot 看得到 `#t` 的值）＋影片（`ffmpeg -vf fps=1` 抽格、
   `tile=6x4` 拼成一張看）。常見根因：重放 cassette 與套 pref 的先後（列表好讀要在重放前就關）、
   F4 後沒等輸入框 focus 就打字。本機要重現 CI 的開站方式加 `E2E_SERVER=bundle`。
+- **找出同一類的其他條**：在試驗分支把「前提不成立就開始」改成直接丟錯（例：`startCapture` 遇到還沒送完的 PageDown 就 throw），
+  手動 dispatch Flaky Hunt（`suite=e2e-offline`、`repeat=1`，約 5 分鐘），紅的就是全部同類；修完同一個分支 `repeat=2` 要全綠。
+  比等每天那輪碰運氣快（#744 這樣多找到 5 條）。
 - 停背景的 e2e：`pgrep -fa <pattern>` 查 PID 再 `kill <PID>`。`pkill -f <pattern>` 會連下指令的 shell
   一起殺（exit 144）。
 
@@ -47,6 +50,8 @@ CI 紅但與被測 code 無關見 `docs/ci-troubleshooting.md`。
 - 臨時 offline spec（不 commit）截圖看圖：手機／桌機、暗色／淺色（localStorage `mantine-color-scheme-value`）、
   窄螢幕。手機的 offline-mobile 視窗只有 390 高，打開按鍵面板就是「放不下」的情境；會捲動視口的畫面
   （列表卡片、好讀）要查內容有沒有躲在 App Bar 後面（#320、#321）。
+- 沒有瀏覽器的環境要看畫面：試驗分支的 spec 把截圖以 base64 印進 log，手動 dispatch Flaky Hunt
+  （`suite=e2e-offline`、`grep` 那一條、`repeat=1`，約 2 分鐘），比開 PR 便宜。測試站的截圖本來就在 log 裡（`docs/ptt-test-site.md`）。
 - CI 上點彈窗按鈕沒反應（#232、#244）：點之前 `helpers/layout.waitDialogSettled`／`waitRectStable`。
 - 看 PTT 提問畫面要走真按鍵流程（#343）：直接餵 ptt-src-screens 的幀截不到我們自己的浮層（提示泡泡、
   底部導覽）；先餵到列表、tap 底部導覽鈕、再餵提問幀（`post_flow`／`reply_prompt`），才看得到浮層蓋不蓋提問。
@@ -62,6 +67,10 @@ CI 紅但與被測 code 無關見 `docs/ci-troubleshooting.md`。
 - job 時間：`gh api repos/<owner>/<repo>/actions/runs/<id>/jobs`；step 時間：
   `gh api repos/<owner>/<repo>/actions/jobs/<id> --jq '.steps[]'`。android log 有
   `[android] launchBrowser／openScreen` 的秒數。
+- **比較兩種 CI 設定，要在同一個 job 裡新舊輪流跑**：機器之間差 1.5 倍，各跑一輪比不出來。試驗分支把 `ptt-test-site.yml` 的內容
+  換成自己的步驟、手動 dispatch（workflow 檔名要在 dev 上已經有，才能從分支 dispatch），量完丟掉。
+- 量整輪時間要避開別的 run：帳號同時約 20 個 job，跟 dev 部署、另一支 PR 或手動試驗撞在一起會多 1～2 分鐘。連續合併時等上一支
+  部署完再推下一支，比再調分片有用。
 - 已做的加速：e2e 開站用打包版（`PTTCHROME_E2E_BUNDLE=1` 保留探針的 build＋vite preview，`E2E_SERVER=bundle`；
   dev server 的未打包模組是每條開站的大宗，#346、#347、#350）；android 的 APK 背景建跟系統映像還原重疊（#353）；
   android 模擬器 e2e 分片（各開一台，片數見 `docs/android-e2e.md`「CI」）。unit 的大宗是 `pref_modal_*`（PrefModal 整份 re-render）。

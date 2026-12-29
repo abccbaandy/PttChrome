@@ -560,6 +560,9 @@ project 名，同 `image_load_conditions.offline.spec.js`）。這樣兩個 job 
   `applyPrefs({enableEasyReadingList:false})` ＝與 start step 的 settle 賽跑：輸了就 engage 送錨定 jump，
   `cchat-list-nav` 的 jump recv 沒有 Ctrl+L 全幅重繪 ⇒ footer 空白 ⇒ `pageState` 0。範例
   `offline/easy-reading-list.offline.spec.js`「原生列表：鍵盤游標底色」；scenario 卷的 `bootScenario` 已內建。
+- **開著列表好讀的 scenario 卷要答得出它自己的跳號**：接管時補頁、送鍵前對齊游標都會送「`<編號>⏎`」，沒有人回答就卡在
+  第一步、逾時後變回原生。在步驟裡放 `{ on: 'jump', num, recv: 同一個畫面 }`，答過一次之後同一個編號會重複回答。範例
+  `offline/mobile_archive_older_year.offline.spec.js`。
 - 必須先 `applyPrefs(enableEasyReading:true)` 寫 localStorage **再** `enterEasyReading()`，否則
   `easy_reading.js` 的 `_onChanged` 讀到 pref off 會立刻 `exitEasyReading`。
 - `installReplay()` 的 `addInitScript` 必須在 `page.goto` **之前**（覆寫 `window.WebSocket` 要早於 bundle）。
