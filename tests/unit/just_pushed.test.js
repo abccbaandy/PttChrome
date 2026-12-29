@@ -215,7 +215,7 @@ describe("view 狀態", () => {
     vi.useFakeTimers();
     const v = makeView();
     let footer = "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X)留言  (←)離開 ";
-    v.buf = { pageState: 3, rows: 24, cols: 80, getRowText: () => footer };
+    v.buf = { pageState: 3, rows: 24, cols: 80, getRowText: () => footer, isCursorOnInputField: () => false };
     v.markJustPushed({ userid: "me", count: 1 });
     vi.advanceTimersByTime(JUST_PUSHED_MS);
     expect(v.justPushedEnhance()).toBeNull();
