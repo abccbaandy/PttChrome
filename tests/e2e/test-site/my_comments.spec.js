@@ -92,10 +92,11 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   // 帳號那幾格才有這一項（留言內文是「回覆這則」那些）。
   const x = await someone.evaluate((el) => {
     const g = window.__app.gridGeometry();
-    return (parseInt(el.getAttribute('data-pusher-id-col'), 10) + 2) * g.chw * g.scaleX;
+    return ((parseInt(el.getAttribute('data-pusher-id-col'), 10) || 3) + 2) * g.chw * g.scaleX;
   });
   await someone.click({ button: 'right', position: { x, y: 8 } });
-  await (await menuItem(page, 'userCard')).click();
+  // 這一項的字後面帶帳號 ⇒ 不能用 menuItem（整串比對）。
+  await page.locator('.DropdownMenu').getByText(/'e2ebob'$/).filter({ hasText: /看名片|View profile/ }).click({ timeout: 10000 });
   const fields = page.getByTestId('userCardFields');
   await expect(fields).toContainText('登入次數', { timeout: 20000 });
   await expect(fields).toContainText('上次上站');
