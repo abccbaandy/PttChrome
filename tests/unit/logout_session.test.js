@@ -105,7 +105,7 @@ function makeHarness(initial) {
     listSession: { beginExternalNavigation: vi.fn() },
     boardListSession: { beginExternalNavigation: vi.fn() },
   };
-  const view = { flashListHint: (m) => hints.push(m) };
+  const view = { flashListHint: (m) => hints.push(m), hideListHint: vi.fn() };
   const session = new LogoutSession(core, view, buf, queue);
   core.logout = session;
   // server 回了一幀 next：設好畫面，交給 in-flight 命令的 expect 判。
@@ -119,7 +119,7 @@ function makeHarness(initial) {
   };
   // 逾時／probe 之後仍不符 ⇒ queue 回報 miss。
   const miss = () => queue.current.onFail("miss");
-  return { buf, queue, sent, hints, core, session, respond, miss };
+  return { buf, queue, sent, hints, view, core, session, respond, miss };
 }
 
 describe("純函式", () => {
@@ -164,7 +164,10 @@ describe("完整流程", () => {
     expect(h.queue.current.probe).toBe(false);
     expect(h.session.awaitingClose).toBe(true);
 
+    // 「登出中…」要顯示 8 秒，登出多半一秒就好 ⇒ 關線時收掉，不疊在「已登出」上。
+    expect(h.view.hideListHint).not.toHaveBeenCalled();
     expect(h.session.onConnectionClosed()).toEqual({ loggedOut: true, quitApp: false, switchTo: "" });
+    expect(h.view.hideListHint).toHaveBeenCalledWith("登出中，請稍候…");
     expect(h.session.active).toBe(false);
     expect(serializedOpHint(h.core)).toBe(null);
   });

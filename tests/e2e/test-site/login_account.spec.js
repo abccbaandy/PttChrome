@@ -3,7 +3,10 @@
 // 自動登入送完密碼看到它們就收手，後面的「按任意鍵」是原因說明，要留給使用者看。
 // 一般帳號照常登入到主功能表：這個資料夾其他每一支 spec 都從那裡開始。
 const { test, expect } = require('@playwright/test');
-const { installAutoLoginPrefs, waitBbsConnected, readScreen, attachConsole } = require('../helpers/ptt');
+const { installAutoLoginPrefs, applyPrefs, waitBbsConnected, readScreen, attachConsole } = require('../helpers/ptt');
+
+// 換帳號的後半段是手機版面，用手指點。
+test.use({ hasTouch: true });
 
 const shot = (page, name) =>
   page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
@@ -85,7 +88,8 @@ for (const [user, why, name] of [
 }
 
 // 自動登入存了兩組帳號（密碼管理員用替身，內容同 src/js/credential_pack.js 的 v2）：首頁直接換、登出後也能換。
-test('存了兩個帳號：首頁點一下就登出、換另一個登入；登出後的提示也能換回來', async ({ page }) => {
+// 第一次換是電腦版面，之後改成手機版面用手指點。
+test('存了兩個帳號：首頁點一下就登出、換另一個登入；登出後的提示也能換回來（手機）', async ({ page }) => {
   attachConsole(page);
   await page.addInitScript((pass) => {
     const cred = { id: 'e2ealice', password: 'pttchrome:v2:' + JSON.stringify([['e2ealice', pass], ['e2ebob', pass], ['e2ewrong', 'no-such-pass']]) };
@@ -114,16 +118,23 @@ test('存了兩個帳號：首頁點一下就登出、換另一個登入；登�
   await shot(page, 'switch-account-home');
   await page.locator('[data-home-account="e2ebob"]').click();
   await atHome('e2ebob');
-  await page.evaluate(() => window.__app.startLogout());
+  await page.setViewportSize({ width: 412, height: 839 });
+  await applyPrefs(page, { mobileLayout: 'on' });
+  for (const key of ['__more', '__logout', '__logoutOnly']) await page.locator(`[data-key="${key}"]`).tap();
   const back = page.locator('[data-login-as] button', { hasText: 'e2ealice' });
   await expect(back).toBeVisible({ timeout: 20000 });
+  // 只剩「已登出」：「登出中…」收掉了，PTT 最後那一頁的「繼續」也不留著（斷線了按了沒用）。
+  await expect(page.locator('.ListHint')).toHaveCSS('opacity', '0');
+  await expect(page.locator('#mobilePromptChoices')).toHaveCount(0);
   await shot(page, 'switch-account-logged-out');
-  await back.click();
+  await back.tap();
   await atHome('e2ealice');
   // 換到登不進去的：停在 PTT 說的原因，下次連線用回原本那一個。
-  await page.locator('[data-home-switch]').click();
-  await page.locator('[data-home-account="e2ewrong"]').click();
+  await page.locator('[data-home-switch]').tap();
+  await page.locator('[data-home-account="e2ewrong"]').tap();
   await expect(page.getByText(/e2ewrong 登不進去.*用回 e2ealice/)).toBeVisible({ timeout: 30000 });
   expect(await readScreen(page)).toContain('密碼不對');
   expect(await page.evaluate(() => window.__app.autoLogin.accounts().active)).toBe('e2ealice');
+  await expect(page.locator('#mobileAppBar')).not.toContainText('主功能表');
+  await shot(page, 'switch-account-rejected');
 });

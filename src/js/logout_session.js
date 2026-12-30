@@ -331,6 +331,8 @@ LogoutSession.prototype = {
     const loggedOut = this.active && this.awaitingClose;
     const quitApp = loggedOut && this.quitApp;
     const switchTo = loggedOut ? this.switchTo : '';
+    // 「登出中…」還沒到時間：不收的話會疊在接著出現的「已登出」上。
+    if (this.active && this._view && this._view.hideListHint) this._view.hideListHint(this.opHint);
     this.reset();
     return { loggedOut: loggedOut, quitApp: quitApp, switchTo: switchTo };
   },

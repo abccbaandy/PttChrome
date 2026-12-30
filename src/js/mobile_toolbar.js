@@ -69,6 +69,7 @@ import { readEffectivePrefs } from './pref_storage';
 import { promptPanelFromBuf, promptChoicesSig } from './prompt_choices';
 import { searchListMode } from './search_status';
 import { PAGE_STATE } from './screen_model';
+import { disconnectedNow } from './serialized_op_gate';
 import { endReachedFromCore } from './toolbar_end_to_top';
 
 export const EMPTY_TOOLBAR_CONTEXT = Object.freeze({
@@ -271,8 +272,9 @@ export function mobileToolbarContext(core) {
     rating: !!readEffectivePrefs().mobileRating,
     ratedBoard: core && core._screenContext ? core._screenContext.ratedBoard : null,
     // 推文提問由推文列接手（P90／P91）時不出提問選項：兩個疊在一起，點面板會繞過推文列送鍵。
+    // 斷線了也不出：最後一幀還停在 PTT 的提問（登出的「按任意鍵繼續」），按了送不出去。
     choices:
-      core && core.buf && !(core.commentBar && core.commentBar.takesOverListPrompt && core.commentBar.takesOverListPrompt())
+      core && core.buf && !disconnectedNow(core) && !(core.commentBar && core.commentBar.takesOverListPrompt && core.commentBar.takesOverListPrompt())
         ? promptPanelFromBuf(core.buf, readEffectivePrefs())
         : null
   });

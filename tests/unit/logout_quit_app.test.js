@@ -8,6 +8,7 @@
 // **檔案層級 import**：載入 App 會拖進整條主程式（見 tests/unit/module_load_cost.test.js）。
 import { App } from "../../src/js/pttchrome";
 import { acquireWire } from "../../src/js/wire_lease";
+import { EMPTY_TOOLBAR_CONTEXT } from "../../src/js/mobile_toolbar";
 
 // 什麼方法都吃、什麼都不做的替身（onClose 的收攤會碰一長串 session）。
 const inert = () => new Proxy({}, { get: () => () => {} });
@@ -113,6 +114,34 @@ describe("onClose：換帳號", () => {
       expect(app.autoLogin.useAccount).not.toHaveBeenCalled();
       expect(app.connect).not.toHaveBeenCalled();
     }
+  });
+});
+
+// 手機的工具列與 App Bar（App._screenContext）：連線換了，不可以留著上一條連線的。
+describe("手機：斷線、重新連上", () => {
+  test("斷線當下重算一次（提問面板要收，斷線不伴隨 settle）", () => {
+    const app = fakeApp({ loggedOut: true, quitApp: false });
+    app._refreshScreenContext = vi.fn(() => expect(app.connectState).toBe(2));
+    App.prototype.onClose.call(app);
+    expect(app._refreshScreenContext).toHaveBeenCalledTimes(1);
+  });
+
+  test("REGRESSION 重新連上 ⇒ App Bar 不留上一條連線的標題（登入畫面還寫著「主功能表」）", () => {
+    const seen = [];
+    const app = {
+      commandQueue: inert(),
+      conn: {},
+      buf: inert(),
+      view: inert(),
+      autoLogin: inert(),
+      updateTabIcon() {},
+      _setScreenContext: App.prototype._setScreenContext,
+      _screenContextListeners: new Set([(c) => seen.push(c.appBar.title)]),
+      _screenContext: { ...EMPTY_TOOLBAR_CONTEXT, appBar: { ...EMPTY_TOOLBAR_CONTEXT.appBar, kind: "menu", title: "主功能表" } },
+    };
+    App.prototype.onConnect.call(app);
+    app.timerEverySec.cancel();
+    expect(seen).toEqual([""]);
   });
 });
 

@@ -59,7 +59,9 @@ export const UserCardModal = ({
             style={{
               margin: 0,
               overflowX: "auto",
-              fontFamily: "var(--mantine-font-family-monospace)",
+              // 名片檔照 80 欄排（多半是圖案）：不折行，字寬跟終端機一樣。Text 的樣式會把 pre 改成折行。
+              whiteSpace: "pre",
+              fontFamily: "MingLiu, SymMingLiu, monospace",
             }}
           >
             {card.plan.join("\n")}
