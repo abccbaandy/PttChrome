@@ -1,6 +1,8 @@
 // 測試站「走遍每個畫面」的判準（tests/e2e/helpers/walk_rules.js）。
 import rules from "../e2e/helpers/walk_rules";
 const {
+  screenKey,
+  repeatShare,
   judgeClick,
   defaultYes,
   waitsAnyKey,
@@ -154,6 +156,22 @@ test("看得出在哪裡：標題列、狀態列、提問、按任意鍵、寫�
   expect(at(" 聊天室 [main]", " 聊天大廳  (Ctrl-C)離開聊天室")).toBe("寫著怎麼離開");
   expect(at(" 偏好設定列表", " 偏好設定  (↑/↓)移動 (q/←)結束")).toBe("寫著怎麼離開");
   expect(at("", "")).toBeNull();
+});
+
+test("同一個畫面：游標停在哪一列不算；PTT 在問、列表換人畫、內容不同就不是", () => {
+  const s = { ps: 2, question: null, rows: ["看板《Test》", ">   3 + 12/30 e2ebob", "    4 + 12/30 e2ebob"] };
+  const key = screenKey(s, "buffer");
+  expect(screenKey({ ...s, rows: ["看板《Test》", "    3 + 12/30 e2ebob", "●   4 + 12/30 e2ebob"] }, "buffer")).toBe(key);
+  expect(screenKey({ ...s, question: "確定刪除" }, "buffer")).not.toBe(key);
+  expect(screenKey(s, "native")).not.toBe(key);
+  expect(screenKey({ ...s, rows: ["看板《Test》", ">   3   12/30 e2ebob", ""] }, "buffer")).not.toBe(key);
+});
+
+test("同一個畫面再走到：輪著點，走幾次就把每一種、每一列都輪到", () => {
+  const got = [1, 2, 3, 4, 5, 6].map((n) => repeatShare(n, 3, 6));
+  expect(got.map((g) => g.kind)).toEqual([0, 1, 2, 0, 1, 2]);
+  expect(got.map((g) => g.row)).toEqual([0, 1, 2, 3, 4, 5]);
+  expect(repeatShare(2, 0, 6).kind).toBe(0); // 上一次沒有東西可以點
 });
 
 test("留言區的列：樓號一號接一號、續行跟著上一則、不疊在一起、不超出畫面", () => {

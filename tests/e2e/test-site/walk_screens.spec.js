@@ -5,7 +5,7 @@
 // 判準在 helpers/walk_rules.js，走法在 helpers/walk_driver.js。抓到的每一筆都印畫面與重現步驟。
 // 手機版面見 walk_mobile.spec.js，逐鍵見 walk_keys.spec.js。
 const { test, expect } = require('@playwright/test');
-const { judgeClick, looksClickable } = require('../helpers/walk_rules');
+const { judgeClick, looksClickable, screenKey, repeatShare } = require('../helpers/walk_rules');
 const { nextSingleClick } = require('../helpers/real_input');
 const { createWalk, mainMenu, menuItems } = require('../helpers/walk_driver');
 
@@ -28,6 +28,7 @@ for (const part of ['看板', '選單'])
     const w = createWalk(page, `走遍每個畫面（${part}）`);
     test.setTimeout(w.timeoutMs);
 
+    const walked = new Map(); // screenKey → { clicks: 點過幾種, times: 走到幾次 }，只記點得比較疏的那些
     // 在這個畫面上移動、點擊。reopen：重新走進來。
     // few：只點疏的那幾點。
     const probe = async (path, reopen, few) => {
@@ -35,6 +36,10 @@ for (const part of ['看板', '選單'])
       const report = { path, at: w.elapsed(), ps: first.ps, question: first.question, points: 0, clicked: [] };
       w.screens.push(report);
       let clicks = 0;
+      const key = screenKey(first, await page.evaluate(() => window.__app.buf.listRenderMode));
+      const before = few && !w.full && walked.get(key);
+      const share = before && repeatShare(before.times++, before.clicks, FEW_ROWS.length);
+      if (share) report.repeat = before.times;
       const seen = new Set();
       const box = await page.evaluate(() => {
         const r = document.querySelector('#mainContainer').getBoundingClientRect();
@@ -88,7 +93,8 @@ for (const part of ['看板', '選單'])
           const clickable = !!at.link || looksClickable(at.cursor);
           const kind = clickable ? `${at.link || ''}|${at.cursor.slice(0, 60)}` : 'none';
           if (clickable && (seen.has(kind) || clicks >= CLICKS_PER_SCREEN)) continue;
-          seen.add(kind);
+          if (clickable) seen.add(kind);
+          if (share && (clickable ? seen.size - 1 !== share.kind : row !== FEW_ROWS[share.row])) continue;
 
           const hit = await clickAndJudge(x, y, at, clickable);
           if (clickable) report.clicked.push(`${at.link || at.cursor.slice(0, 7)}→${JSON.stringify(hit.sent)}`);
@@ -113,11 +119,15 @@ for (const part of ['看板', '選單'])
         }
     };
     const visit = async (path, open, few) => {
+      const count = w.screens.length;
       if (w.timeUp()) return false;
       await open();
       const s = await w.snapshot();
       if (mainMenu(s) && s.question == null && path !== '主功能表') return false; // 沒打開
+      const key = screenKey(s, await page.evaluate(() => window.__app.buf.listRenderMode));
       await probe(path, open, few);
+      const { points, clicked } = w.screens[count];
+      if (few && points && !walked.has(key)) walked.set(key, { clicks: clicked.length, times: 1 });
       return true;
     };
 

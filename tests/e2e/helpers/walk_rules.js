@@ -13,6 +13,12 @@ const LIMITS = {
 };
 const limitsOf = (title, env) => LIMITS[title][env.PTT_TEST_WALK === 'full' ? 'full' : 'pr'];
 
+// 同一個畫面（按了沒有作用的鍵，停在原來的列表、文章）：游標在哪一列不算，PTT 有沒有在問、列表是誰在畫要一樣。
+const screenKey = (s, mode) => JSON.stringify([s.ps, s.question, mode, s.rows.map((r) => r.replace(/^[ >●]+/, ''))]);
+// PR 上，同一個畫面第 nth 次（從 1 起）再走到時只點一部分：看起來能點的 kinds 種裡輪一種、空白處的 rows 列裡輪一列。
+// 三個鍵合起來就把每一種都點過，不是每個鍵都從頭點一遍。
+const repeatShare = (nth, kinds, rows) => ({ kind: (nth - 1) % Math.max(1, kinds), row: (nth - 1) % rows });
+
 // 指標看起來能不能點。產品只有三種：auto（不能點）、pointer、url(…)（離開／翻頁的箭頭）。
 const looksClickable = (cursor) => !/^(auto|default|text|)$/.test(cursor || '');
 
@@ -219,6 +225,8 @@ function recognizeScreen({ rows, question }) {
 }
 
 module.exports = {
+  screenKey,
+  repeatShare,
   LIMITS,
   limitsOf,
   judgeClick,

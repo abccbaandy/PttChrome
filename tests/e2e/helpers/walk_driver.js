@@ -46,6 +46,7 @@ function createWalk(page, title, { prefs } = {}) {
   const w = {
     screens,
     problems,
+    full: process.env.PTT_TEST_WALK === 'full',
     timeoutMs: budgetMs + 180000,
     reconnects: 0,
     timeUp: () => Date.now() - startedAt > budgetMs,

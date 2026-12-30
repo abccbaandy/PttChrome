@@ -90,6 +90,9 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 抓到的先重新走進來再試一次：什麼都不做時它自己不送、再做又一樣，才算問題（列表會在背景抓頁，剛好撞上的印成「沒有重現」）。
 手機原樣列表的邊緣翻頁區是設定裡寫明的功能，由 `edgePagingTap` 放過；其他送鍵照樣算問題。
 
+**PR 上，按了沒有作用的鍵不重點一遍**：停在原來的列表、文章（`screenKey` 相同、已經點過疏的格點）⇒ 只輪著點一種能點的、一列空白處（`repeatShare`），
+`SCREEN` 多一個 `repeat`。每天那輪（`PTT_TEST_WALK=full`）照樣全部點。
+
 log 裡 `SCREEN {…}` 是走過的畫面（`at` 是第幾秒），`PROBLEM …` 是抓到的，附之前、之後的畫面；`8 秒都沒停下來` 是網頁一直
 有東西在改，會拖慢整段，手機也一直耗電 ⇒ 去查是誰在改，不要在 `walk_driver.js` 排除它。
 
