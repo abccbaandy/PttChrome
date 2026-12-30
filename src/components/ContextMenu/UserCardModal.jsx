@@ -75,7 +75,7 @@ export const UserCardModal = ({
             <Button
               key={a.key}
               variant="light"
-              size="xs"
+              size={mobile ? "md" : "xs"}
               disabled={state.busy}
               onClick={() => {
                 onClose();
