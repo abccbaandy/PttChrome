@@ -88,9 +88,11 @@ test('列表「+N」：讀過之後別人又留了三則 ⇒ 標 +3，點了開�
     say('e2ealice', '我選河邊');
     console.log(nest('sync-dir', 'Test').trim());
     // 從手機首頁打開（docs/my-posts.md）：在列表上看到 +1 ⇒ 首頁「我發過的文章」那一列也標；點了開回那篇，停在新的那一則。
-    await applyPrefs(page, { enableHomeDashboard: true });
-    await pressAndSettle(page, 'F5');
+    // 重新進一次板，不按 F5：上面剛按過，還在冷卻。
+    await pressAndSettle(page, 'ArrowLeft');
+    await gotoBoard(page, 'Test');
     await expect(badge(page)).toHaveAttribute('data-new-push', '+1', { timeout: 15000 });
+    await applyPrefs(page, { enableHomeDashboard: true });
     await pressAndSettle(page, 'ArrowLeft');
     await expect
       .poll(() => page.evaluate(() => { const s = window.__app.homeDashboard.state; return s.visible && !s.fetching && !!s.fetchedAt; }), { timeout: 20000 })
