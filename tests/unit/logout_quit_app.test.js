@@ -128,7 +128,7 @@ describe("換過去的帳號登不進去", () => {
   const appRejected = () => {
     const app = fakeApp({ loggedOut: false, quitApp: false });
     Object.assign(app, {
-      autoLogin: { useAccount: vi.fn(() => ({ ok: true })), loginBlockSeen: () => false, atAccountPrompt: () => true },
+      autoLogin: { useAccount: vi.fn(() => ({ ok: true })), loginBlockSeen: () => false, noteClosed: vi.fn(), atAccountPrompt: () => true },
       view: { flashListHint: vi.fn() },
       connect: vi.fn(),
       setInputAreaFocus: vi.fn(),
