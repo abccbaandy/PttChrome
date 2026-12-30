@@ -50,6 +50,7 @@ export class CommentScanner {
     this.opAuthor = opAuthor || null;
     this.modernRows = []; // modernRows[k-1] ＝第 k 樓新留言的標頭列
     this.modernMax = 0; // 看過的最大樓號
+    this.unknown = false; // meta 列之後有認不得的字（別種格式的留言？）⇒ 數到 0 則不算數
   }
 
   feed(text) {
@@ -68,7 +69,8 @@ export class CommentScanner {
         this.score = 0;
         this.modernRows = [];
         this.modernMax = 0;
-      }
+        this.unknown = false;
+      } else if (this.counter.metaSeen && !/^\s*(※|$)/.test(text)) this.unknown = true;
       return;
     }
     const f = this.counter.next(c.type);
@@ -86,6 +88,11 @@ export class CommentScanner {
   get count() {
     if (!this.counter.metaSeen) return 0;
     return this.modernMax > 0 ? this.modernMax : this.counter.seq;
+  }
+
+  // 確定一則都沒有（不是認不出來）。
+  get none() {
+    return this.counter.metaSeen && this.count === 0 && !this.unknown;
   }
 
   // 上次看到 seen 則 ⇒ 第 seen+1 則（第一則新推文）在哪一列；還沒有／沒讀到 ⇒ null。
@@ -564,7 +571,9 @@ NewComments.prototype = {
     if (!lines.length) return;
     this._sync(lines);
     const count = this._scanner.count;
-    if (!this._key || !count || count === this._saved) return;
+    if (!this._key || count === this._saved) return;
+    // 0 則也要記，不然讀完之後的第一則標不出來。
+    if (!count && (!this._scanner.none || this._seen > 0)) return;
     const view = core.view || {};
     // 新留言系統的文章沒有推噓分 ⇒ 記 null，舊系統的列表不會拿它比（boardRecords）。
     saveSeen(this._storage, this._key, count, Date.now(), null, {
