@@ -397,8 +397,20 @@ AutoLogin.prototype.useAccount = function(user) {
   const vault = sessionCred && sessionCred.vault;
   const account = findAccount(vault, user);
   if (!account) return { ok: false, reason: 'noBase' };
+  // 新的這一組還沒真的登入過：登不進去就用回原本的（_onRejected），不然以後每次開網頁都拿錯的密碼去試。
+  if (!this._fallback) this._fallback = sessionCred.user;
+  if (this._fallback === account.user) this._fallback = null;
   this._hold(vault, account, { legacy: sessionCred.legacy, needsStore: false });
   return { ok: true };
+};
+
+// 自動登入的帳密被 PTT 退回來。剛換過來的 ⇒ 換回原本那一組（下次連線生效；不自己再試，連續失敗會被 PTT 鎖）。
+AutoLogin.prototype._onRejected = function() {
+  const back = this._fallback;
+  this._fallback = null;
+  if (!back || !this._sentPass || !this.useAccount(back).ok) return;
+  this._fallback = null;
+  this._app.onAccountRejected?.(this._user, back);
 };
 
 // 首頁、登出後可以直接換成哪幾組：current（不知道就當是自動登入用的那一組）以外的。只有一組、自動登入關著或這一頁停用了 ⇒ 空的（換了也不會登入）。
@@ -638,7 +650,10 @@ AutoLogin.prototype._finishIfLoggedIn = function(screen) {
   // （不然那則提醒使用者看不到，也會跟使用者自己按的鍵重複送）。
   if (!MAIN_MENU.some(m => screen.includes(m)) &&
       !(this._sentPass && isMailListRows(screen.split('\n')))) return false;
-  if (this._sentPass) this._maybeMigrate();
+  if (this._sentPass) {
+    this._maybeMigrate();
+    this._fallback = null;
+  }
   this.stop();
   return true;
 };
@@ -728,7 +743,10 @@ AutoLogin.prototype._tick = function() {
 
   // 登入失敗 → 收手（避免重試觸發帳號鎖定，或一路空轉到 timeout）。之後是使用者自己在登入，
   // 可能是別的帳號：繼續輪詢會替那個帳號代打 2FA／重複登入，到主功能表還會存下沒驗證過的帳密。
-  if (isLoginFailedScreen(screen, this._sentPass)) this.stop();
+  if (isLoginFailedScreen(screen, this._sentPass)) {
+    this.stop();
+    this._onRejected();
+  }
 };
 
 export default AutoLogin;

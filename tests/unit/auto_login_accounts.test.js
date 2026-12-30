@@ -297,3 +297,48 @@ test('可以直接換成哪幾組：現在這個帳號以外的；自動登入�
   pm.entries.set('first', 'pw-first');
   expect((await openPage()).switchTargets()).toEqual([]);
 });
+
+describe('換過去的帳號登不進去', () => {
+  // 自動登入跑一步，畫面是 text。
+  const tick = (al, text) => {
+    al._readScreen = () => text;
+    Object.assign(al, { _user: al.accounts().active, _sentUser: true, _sentPass: true, _done: false });
+    al._tick();
+  };
+  const WRONG = '密碼不對或無此帳號。請檢查大小寫及有無輸入錯誤。\n請輸入代號，或以 guest 參觀，或以 new 註冊:';
+  const two = async () => {
+    pm.entries.set('first', packVault([acc('first'), acc('second')]));
+    const al = await openPage();
+    al._app.onAccountRejected = vi.fn();
+    return al;
+  };
+
+  it('密碼不對 ⇒ 下次連線、下次開網頁都用回原本那一組，並告訴使用者', async () => {
+    const al = await two();
+    al.useAccount('second');
+    tick(al, WRONG);
+    expect(al.accounts().active).toBe('first');
+    expect(al._app.onAccountRejected).toHaveBeenCalledExactlyOnceWith('second', 'first');
+    expect((await openPage()).cred.user).toBe('first');
+    expect(pm.stored).toEqual([]);
+  });
+  it('換過去登入成功過 ⇒ 之後就算登不進去也不換回來', async () => {
+    const al = await two();
+    al.useAccount('second');
+    tick(al, '【主功能表】');
+    tick(al, WRONG);
+    expect(al.accounts().active).toBe('second');
+    expect(al._app.onAccountRejected).not.toHaveBeenCalled();
+  });
+  it('還沒登入就連換兩次 ⇒ 退回最後一個真的能用的，不是中間那個；沒換過的照舊', async () => {
+    pm.entries.set('first', packVault([acc('first'), acc('second'), acc('third')]));
+    const al = await openPage();
+    al._app.onAccountRejected = vi.fn();
+    tick(al, WRONG);
+    expect(al._app.onAccountRejected).not.toHaveBeenCalled();
+    al.useAccount('second');
+    al.useAccount('third');
+    tick(al, WRONG);
+    expect(al.accounts().active).toBe('first');
+  });
+});
