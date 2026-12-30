@@ -50,9 +50,10 @@ for (const part of ['看板', '選單'])
       const clickAndJudge = async (x, y, at, clickable) => {
         await nextSingleClick(page); // 350ms 內的第二下 app 當成雙擊、不送鍵，連著點就測不到東西
         const r = await w.act(async () => {
+          const clicks = await w.clicks();
           await page.mouse.click(x, y);
           if (clickable) await w.settle();
-          else await page.waitForTimeout(80); // 只等我們自己的 handler 跑完，沒有要等的事件
+          else await w.clicked(clicks);
         });
         const problem = judgeClick({
           cursor: at.cursor,

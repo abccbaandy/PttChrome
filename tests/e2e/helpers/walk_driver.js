@@ -3,6 +3,7 @@
 const { expect } = require('@playwright/test');
 const { autoLoginBoot, gotoBoard, sendKey, waitScreenIdle, waitEasyReadingComplete } = require('./ptt');
 const { limitsOf, defaultYes } = require('./walk_rules');
+const { nextFrames } = require('./real_input');
 
 const snapshot = (page) =>
   page.evaluate(() => {
@@ -58,7 +59,7 @@ function createWalk(page, title, { prefs } = {}) {
     await page.evaluate(() => {
       const c = window.__app.conn;
       const prev = c.onDataSent;
-      const walk = (window.__walk = { sent: [], dom: 0 });
+      const walk = (window.__walk = { sent: [], dom: 0, clicks: 0 });
       c.onDataSent = (s) => {
         walk.sent.push(s);
         if (prev) prev(s);
@@ -81,6 +82,7 @@ function createWalk(page, title, { prefs } = {}) {
         characterData: true,
       });
       document.addEventListener('scroll', () => ++walk.dom, { capture: true, passive: true });
+      window.addEventListener('click', () => ++walk.clicks, { capture: true });
     });
     await w.settle();
   };
@@ -101,6 +103,12 @@ function createWalk(page, title, { prefs } = {}) {
         { timeout: 8000 },
       )
       .catch(async () => console.log('### 8 秒都沒停下來，最後變的是 ' + (await page.evaluate(() => window.__walk.last))));
+  };
+  // 點了空白處：click 送到、再過兩幀就看得到有沒有送鍵（handler 是同步送的）。被吃掉的 click 等不到，最多等 120ms。
+  w.clicks = () => page.evaluate(() => window.__walk.clicks);
+  w.clicked = async (before) => {
+    await page.waitForFunction((n) => window.__walk.clicks > n, before, { timeout: 120 }).catch(() => {});
+    await nextFrames(page);
   };
   w.elapsed = () => Math.round((Date.now() - startedAt) / 1000);
   w.press = async (key) => {

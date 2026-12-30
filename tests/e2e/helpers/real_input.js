@@ -249,10 +249,16 @@ async function waitClickSettled(page) {
   await nextFrames(page);
 }
 
-// 同上，但不乾等 350ms 的雙擊判定：直接取消那個計時器（跟時間到做的是同一件事）。給「走遍」這種一輪點幾百下、
+// 同上，但不乾等 350ms 的雙擊判定與放開滑鼠後的 100ms：直接做那兩個計時器時間到做的事。給「走遍」這種一輪點幾百下、
 // 每一下都是各自獨立的單擊用；雙擊本身要測的地方不要用。
 async function nextSingleClick(page) {
-  await page.evaluate(() => window.__app.cancelDblclickTimer());
+  await page.evaluate(() => {
+    const app = window.__app;
+    app.cancelDblclickTimer();
+    if (!app.mbTimer) return;
+    app.cancelMbTimer();
+    app.CmdHandler.setAttribute('SkipMouseClick', '0');
+  });
   await waitClickSettled(page);
 }
 
