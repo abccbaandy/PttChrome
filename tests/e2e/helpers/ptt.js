@@ -470,11 +470,13 @@ const bufScreenSig = () => {
 };
 
 // 畫面 settle：30ms notify 與 50ms settle 兩個計時器都清空。
+// 列表還凍著也不算靜止：按 ← 離板時，畫面已經換成主選單、列表要再過幾十毫秒才放手，
+// 這時候按的鍵會被它吞掉並提示「指令處理中」（docs/easy-reading-list.md §12a-1）。
 async function waitScreenIdle(page, timeout = 10000) {
   await page.waitForFunction(
     () => {
-      const b = window.__app.buf;
-      return !b.timerUpdate && !b._settleTimer;
+      const { buf: b, listSession: s } = window.__app;
+      return !b.timerUpdate && !b._settleTimer && !(s && s.state === 'functionMode' && s._renderMode === 'frozen');
     },
     null,
     { timeout }
