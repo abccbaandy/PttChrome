@@ -29,6 +29,8 @@
 import { normalizeOtpSecret } from './totp';
 
 export const CRED_PACK_PREFIX = 'pttchrome:v1:';
+// 多組帳號（login_accounts.js）："pttchrome:v2:" + JSON 陣列 [[帳號, 密碼, 密鑰?], …]。只有真的存了兩組以上才用。
+export const CRED_VAULT_PREFIX = 'pttchrome:v2:';
 
 const BASE32_ONLY = /^[A-Z2-7]+$/;
 
@@ -58,4 +60,22 @@ export const unpackCredential = stored => {
     return { password: stored, otpSecret: '' };
   }
   return { password: rest.slice(i + 1), otpSecret: secret };
+};
+
+export const packVault = accounts =>
+  CRED_VAULT_PREFIX +
+  JSON.stringify(accounts.map(a => (a.otpSecret ? [a.user, a.pass, a.otpSecret] : [a.user, a.pass])));
+
+// 讀不懂（被截斷、少了密碼、帳號重複）⇒ null，整筆都不用：只拿讀得懂的幾組，下次存回去就把其他的弄丟了。
+export const unpackVault = stored => {
+  try {
+    const list = JSON.parse(stored.slice(CRED_VAULT_PREFIX.length));
+    const isText = s => typeof s === 'string' && s !== '';
+    if (!Array.isArray(list) || !list.length) return null;
+    if (!list.every(a => Array.isArray(a) && isText(a[0]) && isText(a[1]) && (a[2] === undefined || isText(a[2])))) return null;
+    if (new Set(list.map(a => a[0].toLowerCase())).size !== list.length) return null;
+    return list.map(([user, pass, otpSecret]) => ({ user, pass, otpSecret: otpSecret || '' }));
+  } catch (_e) {
+    return null;
+  }
 };

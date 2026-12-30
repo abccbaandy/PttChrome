@@ -8,6 +8,7 @@
 //
 //   available()        → boolean
 //   get()              → Promise<{ id, password } | null>（使用者取消／沒有 ⇒ null）
+//   peek()             → 同 get()，但絕不跳視窗；要問使用者才拿得到 ⇒ null（APK 沒有這種讀法，恆 null）
 //   store({ id, password }) → Promise<void>（失敗吞掉：呼叫端的本機副本就是後援）
 
 import { androidBridgeAvailable, requestAndroid } from './android_bridge';
@@ -36,6 +37,16 @@ export async function getStoredCredential() {
   });
   if (cred && cred.password) return { id: cred.id, password: cred.password };
   return null;
+}
+
+export async function peekStoredCredential() {
+  if (androidBridgeAvailable() || !browserApiAvailable()) return null;
+  try {
+    const cred = await navigator.credentials.get({ password: true, mediation: 'silent' });
+    return cred && cred.password ? { id: cred.id, password: cred.password } : null;
+  } catch (e) {
+    return null;
+  }
 }
 
 export async function storeCredential({ id, password }) {

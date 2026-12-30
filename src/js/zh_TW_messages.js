@@ -1825,6 +1825,81 @@
   "tooltip_autoLoginClearLocal": {
     "message": "只會清掉本機這份副本（關閉設定頁時生效）；已存進瀏覽器密碼管理員的紀錄請到瀏覽器設定裡刪除。"
   },
+  "loginAccounts_open": {
+    "message": "加另一個帳號"
+  },
+  "loginAccounts_hint": {
+    "message": "選好用哪一個，下次連線就自動登入那一個。所有帳號存在密碼管理員的同一筆，所以不會每次都跳出來要你選。"
+  },
+  "loginAccounts_load": {
+    "message": "讀出已存的帳號"
+  },
+  "loginAccounts_loaded": {
+    "message": "讀到了。"
+  },
+  "loginAccounts_active": {
+    "message": "使用中"
+  },
+  "loginAccounts_use": {
+    "message": "改用這個"
+  },
+  "loginAccounts_used": {
+    "message": "下次連線會登入 {n}。"
+  },
+  "loginAccounts_remove": {
+    "message": "移除"
+  },
+  "loginAccounts_removeSure": {
+    "message": "確定移除"
+  },
+  "loginAccounts_removed": {
+    "message": "移除了 {n}。密碼管理員問要不要更新時請按「更新」，沒按的話它還在。"
+  },
+  "loginAccounts_add": {
+    "message": "新增，或更新已經有的帳號"
+  },
+  "loginAccounts_otpHint": {
+    "message": "沒開兩步驟驗證就留空。"
+  },
+  "loginAccounts_save": {
+    "message": "存進密碼管理員"
+  },
+  "loginAccounts_added": {
+    "message": "加好 {n} 了。密碼管理員問要不要更新時請按「更新」，沒按就沒有存進去。"
+  },
+  "loginAccounts_back": {
+    "message": "返回"
+  },
+  "loginAccounts_cost": {
+    "message": "在密碼管理員裡看，密碼欄會是所有帳號包在一起的一長串字，不能直接複製去別的地方登入；刪掉那一筆，就是全部帳號一起刪掉。"
+  },
+  "loginAccounts_error_badUser": {
+    "message": "帳號要是 2 到 12 個英文字母或數字，第一個是字母。"
+  },
+  "loginAccounts_error_noPass": {
+    "message": "請填密碼。"
+  },
+  "loginAccounts_error_badSecret": {
+    "message": "兩步驟驗證密鑰的格式不正確。"
+  },
+  "loginAccounts_error_noBase": {
+    "message": "還沒有存好的帳號。請先返回，存好第一個再加。"
+  },
+  "loginAccounts_error_cancelled": {
+    "message": "沒有讀到密碼管理員裡原本的帳號，所以什麼都沒有改。請再試一次，跳出選單時選那一筆。"
+  },
+  "loginAccounts_error_unreadable": {
+    "message": "密碼管理員裡那一筆的內容讀不懂，為了不蓋掉它，什麼都沒有改。"
+  },
+  "loginAccounts_error_full": {
+    "message": "最多存 10 個帳號，請先移除一個。"
+  },
+  "loginAccounts_error_last": {
+    "message": "最後一個帳號要到密碼管理員裡刪。"
+  },
+  "loginAccounts_error_failed": {
+    "message": "沒有成功，請再試一次。"
+  },
   "options_autoLoginDupConn": {
     "message": "偵測到重複登入時"
   },

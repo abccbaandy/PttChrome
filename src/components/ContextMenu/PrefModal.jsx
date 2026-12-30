@@ -69,6 +69,7 @@ import {
   credentialToStore,
   localCredentialStatus,
 } from "./pref_credential";
+import { LoginAccounts } from "./LoginAccounts";
 import {
   DEFAULT_PROXY_HOST,
   DEFAULT_SSH_RELAY_HOST,
@@ -973,13 +974,18 @@ const PrefAnchor = ({ anchorKey, children, className, ...rest }) => {
 // clearing the local copy here loses the password entirely when they press
 // "Never". Wiping the plaintext is auto_login.js's job — it only happens once a
 // later credentials.get() proves the store really has it.
-const storeCredential = (values) => {
+//
+// 有 autoLogin（App 裡恆有）就交給它存：密碼管理員裡可能已經是多組帳號，不能拿這一組蓋掉。
+const storeCredential = (values, autoLogin) => {
   const cred = credentialToStore(values, {
     supported: credentialStoreAvailable(),
   });
   if (!cred) return;
   // unsupported/blocked → the local copy above is the fallback
-  storeCredentialInManager(cred).catch(() => {});
+  (autoLogin?.storeFromForm
+    ? autoLogin.storeFromForm(cred)
+    : storeCredentialInManager(cred)
+  ).catch(() => {});
 };
 
 // Returns an array of children. The link elements are shared module-level
@@ -1206,6 +1212,11 @@ export const PrefModal = ({
     [startAiDownload],
   );
 
+  // 自動登入的帳號：存了多組、或按了「加另一個帳號」⇒ 那一區換成 LoginAccounts。用物件是為了讓「返回」
+  // 一定重畫：剛把帳號移到剩一組時，模式的來源（autoLogin.accounts()）變了、這裡的值沒變。
+  const autoLogin = pttchrome && pttchrome.autoLogin;
+  const [addingAccount, setAddingAccount] = useState({ on: false });
+
   // 現在關掉設定頁會存成什麼：只寫回在設定頁裡改過的格子（跟打開時的 storedSnapshot 比），
   // 其餘以儲存裡現在的值（fresh）為準。開著的期間別的分頁、雲端同步、右鍵加黑名單寫進去的
   // 改動不可以被打開那一刻的表單蓋掉（見 pref_merge.js）。
@@ -1225,7 +1236,7 @@ export const PrefModal = ({
     // Untouched form → nothing to persist or upload; uploading anyway
     // would bump updatedAt and ping every other device for nothing.
     if (!deepEqual(next, fresh)) {
-      storeCredential(next);
+      storeCredential(next, autoLogin);
       writeValues(next);
       prefSync.savePrefs(next);
     }
@@ -1241,7 +1252,7 @@ export const PrefModal = ({
       next.deepLinkHandoffNotify || next.enableNotifications,
     );
     onSave(next);
-  }, [mergeForm, onSave]);
+  }, [mergeForm, onSave, autoLogin]);
 
   // 「全部設回預設值…」：先開確認視窗，按了紅色那顆才動設定。resetLines 在打開當下算一次，
   // 收起的動畫期間內容才不會跳掉。
@@ -1257,13 +1268,13 @@ export const PrefModal = ({
       const current = mergeForm(readValuesWithDefault());
       const next = resetPrefs(current, keep);
       // 保留的帳密跟關閉設定頁同一套：剛填的也要交給瀏覽器密碼管理員。
-      if (keep) storeCredential(current);
+      if (keep) storeCredential(current, autoLogin);
       writeValues(next);
       prefSync.savePrefs(next);
       setResetOpen(false);
       onReset(next, i18n("options_resetDone"));
     },
-    [mergeForm, onReset],
+    [mergeForm, onReset, autoLogin],
   );
   // × ／點外面／Esc。確認視窗開著時 Esc 只收它（理由見 PrefResetConfirm.jsx 檔頭）。
   const onModalClose = resetOpen ? onResetCancel : onCloseClick;
@@ -1580,6 +1591,7 @@ export const PrefModal = ({
       setStoredSnapshot(stored);
       setBackupResult(null);
       setResetOpen(false);
+      setAddingAccount({ on: false });
     }
   }, [show]);
 
@@ -1591,6 +1603,9 @@ export const PrefModal = ({
   const credentialStatus = localCredentialStatus(storedSnapshot, {
     supported: credentialApi,
   });
+  const canAddAccount = credentialApi && !!autoLogin?.accounts;
+  const accountsMode =
+    canAddAccount && (addingAccount.on || autoLogin.accounts().multi);
   const hasLocalCredential = !!(
     values.autoLoginUser ||
     values.autoLoginPassword ||
@@ -2210,93 +2225,123 @@ export const PrefModal = ({
                         ? i18n("tooltip_autoLogin")
                         : i18n("tooltip_autoLoginPlaintext")}
                     </Text>
-                    {credentialApi && (
+                    {accountsMode && (
+                      <LoginAccounts
+                        autoLogin={autoLogin}
+                        onBack={() => setAddingAccount({ on: false })}
+                      />
+                    )}
+                    {credentialApi && !accountsMode && (
                       <Text className="PrefModal__warning">
                         {i18n("tooltip_autoLoginLocalCopy")}
                       </Text>
                     )}
-                    <PrefHint textKey="tooltip_autoLoginUpdate" />
+                    {!accountsMode && (
+                      <PrefHint textKey="tooltip_autoLoginUpdate" />
+                    )}
                     {/* 帳號照索引畫；密碼（type=password、PTT 長度上限）與 2FA 密鑰（前面的
                       風險警告、格式錯誤提示、離開欄位時正規化）長得不一樣，放 custom。 */}
-                    <PrefIndexRows
-                      sectionKey="options_autoLoginCredentials"
-                      values={values}
-                      placeholders={
-                        credentialApi
-                          ? {
-                              autoLoginUser: i18n("placeholder_autoLoginUser"),
-                            }
-                          : undefined
-                      }
-                      onTextInputChange={onTextInputChange}
-                      custom={{
-                        autoLoginPassword: (
-                          <PrefText
-                            label={i18n("options_autoLoginPassword")}
-                            type="password"
-                            name="autoLoginPassword"
-                            autoComplete="new-password"
-                            maxLength={72} /* PTT PW_PLAIN_LEN */
-                            placeholder={
-                              credentialApi
-                                ? i18n("placeholder_autoLoginPassword")
-                                : undefined
-                            }
-                            value={values.autoLoginPassword}
-                            onChange={onTextInputChange}
-                          />
-                        ),
-                        autoLoginOtpSecret: (
-                          <>
-                            {/* 2FA 密鑰是長期憑證，且與密碼存在同一個保險庫 → 風險必須寫在
+                    {!accountsMode && (
+                      <PrefIndexRows
+                        sectionKey="options_autoLoginCredentials"
+                        values={values}
+                        placeholders={
+                          credentialApi
+                            ? {
+                                autoLoginUser: i18n(
+                                  "placeholder_autoLoginUser",
+                                ),
+                              }
+                            : undefined
+                        }
+                        onTextInputChange={onTextInputChange}
+                        custom={{
+                          autoLoginPassword: (
+                            <PrefText
+                              label={i18n("options_autoLoginPassword")}
+                              type="password"
+                              name="autoLoginPassword"
+                              autoComplete="new-password"
+                              maxLength={72} /* PTT PW_PLAIN_LEN */
+                              placeholder={
+                                credentialApi
+                                  ? i18n("placeholder_autoLoginPassword")
+                                  : undefined
+                              }
+                              value={values.autoLoginPassword}
+                              onChange={onTextInputChange}
+                            />
+                          ),
+                          autoLoginOtpSecret: (
+                            <>
+                              {/* 2FA 密鑰是長期憑證，且與密碼存在同一個保險庫 → 風險必須寫在
                               欄位前面，並附上兩條降級做法（留空手動輸入／PTT 端改用僅新 IP
                               才驗證）。留空是刻意支援的用法，不是設定不完整。 */}
-                            <Text className="PrefModal__warning">
-                              {i18n("tooltip_autoLoginOtpSecretRisk")}
-                            </Text>
-                            {/* **不可改成 type="password"**：第二個密碼欄會讓 Chrome 把整頁判成
+                              <Text className="PrefModal__warning">
+                                {i18n("tooltip_autoLoginOtpSecretRisk")}
+                              </Text>
+                              {/* **不可改成 type="password"**：第二個密碼欄會讓 Chrome 把整頁判成
                               登入表單，抓最近的文字輸入當帳號、把密鑰當密碼跳出假的儲存提示，
                               並開始自動填入（那會讓「欄位空白＝已交給密碼管理員」的說明失真）。
                               密鑰本來就是 PTT 在終端機上以明文印出來給使用者抄的東西。 */}
-                            <PrefText
-                              label={i18n("options_autoLoginOtpSecret")}
-                              name="autoLoginOtpSecret"
-                              autoComplete="off"
-                              description={i18n("tooltip_autoLoginOtpSecret")}
-                              placeholder={
-                                credentialApi
-                                  ? i18n("placeholder_autoLoginOtpSecret")
-                                  : undefined
-                              }
-                              error={
-                                values.autoLoginOtpSecret &&
-                                !isValidOtpSecret(values.autoLoginOtpSecret)
-                                  ? i18n("tooltip_autoLoginOtpSecretInvalid")
-                                  : null
-                              }
-                              value={values.autoLoginOtpSecret}
-                              onChange={onTextInputChange}
-                              onBlur={onOtpSecretBlur}
-                            />
-                          </>
-                        ),
-                      }}
-                    />
-                    <Text size="xs" c="dimmed" mb="xs">
-                      {i18n("options_autoLoginLocalStatus_" + credentialStatus)}
-                    </Text>
-                    <Button
-                      id="autoLoginClearLocalBtn"
-                      variant="default"
-                      size="xs"
-                      disabled={!hasLocalCredential}
-                      onClick={onClearLocalCredential}
-                    >
-                      {i18n("options_autoLoginClearLocal")}
-                    </Button>
-                    <Text size="xs" c="dimmed" mt={4}>
-                      {i18n("tooltip_autoLoginClearLocal")}
-                    </Text>
+                              <PrefText
+                                label={i18n("options_autoLoginOtpSecret")}
+                                name="autoLoginOtpSecret"
+                                autoComplete="off"
+                                description={i18n("tooltip_autoLoginOtpSecret")}
+                                placeholder={
+                                  credentialApi
+                                    ? i18n("placeholder_autoLoginOtpSecret")
+                                    : undefined
+                                }
+                                error={
+                                  values.autoLoginOtpSecret &&
+                                  !isValidOtpSecret(values.autoLoginOtpSecret)
+                                    ? i18n("tooltip_autoLoginOtpSecretInvalid")
+                                    : null
+                                }
+                                value={values.autoLoginOtpSecret}
+                                onChange={onTextInputChange}
+                                onBlur={onOtpSecretBlur}
+                              />
+                            </>
+                          ),
+                        }}
+                      />
+                    )}
+                    {canAddAccount && !accountsMode && (
+                      <Button
+                        id="autoLoginAddAccountBtn"
+                        variant="default"
+                        size="xs"
+                        mb="xs"
+                        onClick={() => setAddingAccount({ on: true })}
+                      >
+                        {i18n("loginAccounts_open")}
+                      </Button>
+                    )}
+                    {/* 多組帳號時這裡通常是空的；有值＝還沒清掉的舊明文，要看得到、清得掉。 */}
+                    {(!accountsMode || hasLocalCredential) && (
+                      <>
+                        <Text size="xs" c="dimmed" mb="xs">
+                          {i18n(
+                            "options_autoLoginLocalStatus_" + credentialStatus,
+                          )}
+                        </Text>
+                        <Button
+                          id="autoLoginClearLocalBtn"
+                          variant="default"
+                          size="xs"
+                          disabled={!hasLocalCredential}
+                          onClick={onClearLocalCredential}
+                        >
+                          {i18n("options_autoLoginClearLocal")}
+                        </Button>
+                        <Text size="xs" c="dimmed" mt={4}>
+                          {i18n("tooltip_autoLoginClearLocal")}
+                        </Text>
+                      </>
+                    )}
                   </PrefSection>
                 </>
               )}
@@ -2613,7 +2658,9 @@ export const PrefModal = ({
                 >
                   {i18n("options_enableUnknownScreens")}
                 </PrefCheckbox>
-                <UnknownScreensList unknownScreens={pttchrome?.unknownScreens} />
+                <UnknownScreensList
+                  unknownScreens={pttchrome?.unknownScreens}
+                />
               </PrefAnchor>
               <PrefAnchor anchorKey="section:about_new_title">
                 <Title order={5}>{i18n("about_new_title")}</Title>
