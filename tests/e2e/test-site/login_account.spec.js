@@ -83,3 +83,41 @@ for (const [user, why, name] of [
     await expect.poll(() => readScreen(page), { timeout: 20000 }).toContain('主功能表');
   });
 }
+
+// 自動登入存了兩組帳號（密碼管理員用替身，內容同 src/js/credential_pack.js 的 v2）：首頁直接換、登出後也能換。
+test('存了兩個帳號：首頁點一下就登出、換另一個登入；登出後的提示也能換回來', async ({ page }) => {
+  attachConsole(page);
+  await page.addInitScript((pass) => {
+    const cred = { id: 'e2ealice', password: 'pttchrome:v2:' + JSON.stringify([['e2ealice', pass], ['e2ebob', pass]]) };
+    navigator.credentials.get = async () => cred;
+    navigator.credentials.store = async () => {};
+  }, process.env.PTT_PASS);
+  await installAutoLoginPrefs(page, { autoLoginUser: '', autoLoginPassword: '', autoLoginSkipWelcome: true, enableHomeDashboard: true });
+  await page.goto('/');
+  // 首頁出來、自動抓完我的最愛（這裡的帳號一個都沒加，也要抓得完；抓的時候線路有人用，換帳號會請使用者等一下）。
+  const atHome = (user) =>
+    expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const { homeDashboard: h, view } = window.__app;
+            const s = h.state;
+            return s.visible && !s.fetching && s.fetchedAt && !s.failedAt
+              ? view._selfId
+              : JSON.stringify({ visible: s.visible, fetching: s.fetching, fetchedAt: s.fetchedAt, failedAt: s.failedAt });
+          }),
+        { timeout: 60000 }
+      )
+      .toBe(user);
+  await atHome('e2ealice');
+  await page.locator('[data-home-switch]').click();
+  await shot(page, 'switch-account-home');
+  await page.locator('[data-home-account="e2ebob"]').click();
+  await atHome('e2ebob');
+  await page.evaluate(() => window.__app.startLogout());
+  const back = page.locator('[data-login-as] button');
+  await expect(back).toHaveText(/e2ealice/, { timeout: 20000 });
+  await shot(page, 'switch-account-logged-out');
+  await back.click();
+  await atHome('e2ealice');
+});

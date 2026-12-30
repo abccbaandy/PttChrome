@@ -34,6 +34,7 @@ const modalOpenNow = (isModalOpen) =>
 // 「接著看」最後看的那篇。
 // loggedOut：使用者自己按了登出（App.logout，server 正常關線）⇒ 不是連線失敗，
 // 換成藍色的「已登出」標題，只留重新連線。
+// accounts／onLoginAs：自動登入存了好幾個帳號時，登出後可以直接換成的那幾個（重新連線用的那個不在裡面）。
 // loginBlocked：斷線前畫面是 PTT 的登入封鎖（js/login_block.js）⇒ 寫明封鎖規則與「本頁自動登入
 // 已暫停」，不跑診斷（連得上，是 PTT 不讓登入）。
 // notices：斷線收攤的功能要告訴使用者的話（js/features.js#closeFeatures，例：打到一半的推文存成草稿了）。
@@ -77,6 +78,8 @@ export const ConnectionAlert = ({
   onSwitchProtocol,
   onCompose,
   loggedOut,
+  accounts,
+  onLoginAs,
   loginBlocked,
   notices,
   offline,
@@ -241,6 +244,23 @@ export const ConnectionAlert = ({
               </Button>
             )}
           </Group>
+          {accounts && accounts.length > 0 && (
+            <Group gap="xs" mt="sm" data-login-as>
+              {accounts.map((user) => (
+                <Button
+                  key={user}
+                  color="blue"
+                  variant="outline"
+                  onClick={() => onLoginAs(user)}
+                >
+                  {String(i18n("switchAccount_loginAs")).replace(
+                    "{name}",
+                    () => user,
+                  )}
+                </Button>
+              ))}
+            </Group>
+          )}
           {offlineInfo && offlineInfo.last && !loggedOut && (
             <Button
               className="PageTopAlertContinue"

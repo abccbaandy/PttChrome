@@ -610,6 +610,12 @@ App.prototype.startLogout = function(opts) {
   return this.logout.start(opts);
 };
 
+// 換帳號（首頁；自動登入存了好幾組，docs/enhanced-addon.md「多組帳號」）：照正常流程登出，PTT 關線之後 onClose 才
+// 改用那一組重連。登出失敗就什麼都沒換。
+App.prototype.switchAccount = function(user) {
+  return this.startLogout({ switchTo: user });
+};
+
 App.prototype.isConnected = function() {
   return this.connectState == 1 && !!this.conn;
 };
@@ -785,7 +791,7 @@ App.prototype.onClose = function(e) {
   // 載體回報的斷線原因（SSH：relay／tcp／hostkey…；位址開不了：address；其餘 WebSocket 沒有）。失敗提示用。
   if (this.connectedUrl) this.connectedUrl.closeReason = (e && e.detail && e.detail.reason) || null;
   // 先問：這次斷線是不是我們自己登出造成的（要在下面 disable 清佇列之前收攤）。
-  const { loggedOut, quitApp } = this.logout.onConnectionClosed();
+  const { loggedOut, quitApp, switchTo } = this.logout.onConnectionClosed();
   // PTT 的登入封鎖畫面（login_block.js）：斷線那一刻畫面上還看得到。重連就是再登入一次 ⇒
   // 本頁的自動登入停手，斷線提示講清楚規則。要在下面的 reset 之前讀畫面。
   // 只認登入途中（這條連線還沒到過主功能表）：登入後畫面可能是引用那段字的文章。上一條連線
@@ -879,9 +885,19 @@ App.prototype.onClose = function(e) {
     return;
   }
   if (loggedOut) {
-    // 正常登出：不是連線失敗，不跑診斷，只給「已登出／重新連線」。
+    const loginAs = user => {
+      this.autoLogin.useAccount(user);
+      onDismiss();
+      this.view.flashListHint(i18n('switchAccount_connecting').replace('{name}', () => user), 5000);
+    };
+    // 有話要告訴使用者（草稿存起來了…）就先停在提示上，讓他自己按。
+    if (switchTo && !notices.length) {
+      this.updateTabIcon('disconnect');
+      return loginAs(switchTo);
+    }
+    // 正常登出：不是連線失敗，不跑診斷，只給「已登出／重新連線」，存了好幾個帳號的可以直接換一個登入。
     renderInto(container, <MantineRoot><ConnectionAlert
-      onDismiss={onDismiss} loggedOut notices={notices} onCompose={composeOpener(this)} offline={this.offlineArticles} isModalOpen={isModalOpen} /></MantineRoot>);
+      onDismiss={onDismiss} loggedOut accounts={this.autoLogin?.switchTargets()} onLoginAs={loginAs} notices={notices} onCompose={composeOpener(this)} offline={this.offlineArticles} isModalOpen={isModalOpen} /></MantineRoot>);
     this.updateTabIcon('disconnect');
     return;
   }

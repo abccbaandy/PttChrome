@@ -791,7 +791,12 @@ password 欄是 `pttchrome:v2:` ＋ JSON `[[帳號, 密碼, 密鑰?], …]`。�
 - prefs 的明文在多組裡找不到同名帳號 ⇒ 不清（那是唯一一份）。
 - Debug 錄製與「認不出的畫面」遮掉每一組（`AutoLogin.redactions`）；log 與訊息不帶帳號。
 - 沒有密碼管理員的瀏覽器（Firefox、Safari）不給加：多存幾份明文不值得。
-守護：`login_accounts.test.js`、`auto_login_accounts.test.js`、`login_accounts_ui.test.jsx`。
+- **首頁、登出後直接換**（`App.switchAccount`、`AutoLogin.switchTargets`）：首頁「切換帳號」點開再點名字 ⇒ 照正常流程登出（`logout_session` 帶 `switchTo`），
+  PTT 關線後 `App.onClose` 才 `useAccount`＋重連；登出失敗、途中斷線＝什麼都沒換。自己按登出的，「已登出」提示多一排「改用 X 登入」，
+  「重新連線」照舊用原本那一組。有話要告訴使用者（草稿存起來了…）就停在提示上，不自動重連。只換這台記的帳號名，密碼管理員不動。
+- 換帳號不重新整理網頁 ⇒ 開機後只讀一次、又跟帳號有關的快取要自己認人：首頁我的最愛記 `owner`（`home_dashboard._dropOthersFavorites`）；
+  收件匣、信件往來斷線就清。黑名單、關注、最近讀過、草稿目前所有帳號共用。
+守護：`login_accounts.test.js`、`auto_login_accounts.test.js`、`login_accounts_ui.test.jsx`、`logout_quit_app.test.js`；測試站 `login_account.spec.js`（兩個帳號真的換過去再換回來）。
 
 UI 警語/placeholder 依 `window.PasswordCredential` 切換。需 secure context（localhost/HTTPS）。
 守護：`tests/unit/credential_pack.test.js`、`auto_login_credentials.test.js`、

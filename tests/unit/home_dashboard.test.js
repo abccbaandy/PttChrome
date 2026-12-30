@@ -623,6 +623,22 @@ describe("HomeDashboard：自動抓我的最愛", () => {
     expect(home.state.visible).toBe(true);
   });
 
+  test.each(["空目錄，請按 a 新增或用 y 列出全部看板後按 z 增刪", "通過認證的使用者才能新增看板喔 (可按 s 手動選取)"])(
+    "我的最愛是空的（board.c#brdlist_empty_renderer：%s）⇒ 直接 q 回來，不是失敗",
+    (text) => {
+      const { home, enqueued, hints, show, land } = makeCore();
+      show(mainMenu());
+      home.fetchFavorites();
+      const empty = favScreen([], { cursorNum: 0 });
+      empty.rowTexts[3] = " ".repeat(10) + "--- " + text + " ---";
+      land(enqueued[0], empty);
+      expect(enqueued.map((c) => c.keys)).toEqual([ZA_FAV, "q"]);
+      land(enqueued.at(-1), mainMenu());
+      expect(home.state).toMatchObject({ boards: [], fetching: false, failedAt: null, visible: true });
+      expect(hints).toHaveLength(0);
+    },
+  );
+
   test("進來停在第 2 頁：先跳 1 → 第 1 頁滿了跳 21 → 第 2 頁不滿 → 跳回原游標 25 → q", () => {
     const { home, enqueued, show, land } = makeCore();
     show(mainMenu());
@@ -682,6 +698,25 @@ describe("HomeDashboard：自動抓我的最愛", () => {
     show(mainMenu());
     vi.advanceTimersByTime(AUTO_FETCH_DELAY_MS);
     expect(enqueued).toHaveLength(1);
+  });
+
+  test("換了帳號登入 ⇒ 上一個帳號的我的最愛丟掉、重抓；同一個帳號、還不知道是誰 ⇒ 留著", () => {
+    const { core, home, enqueued, show, land } = makeCore();
+    core.view._selfId = "First";
+    show(mainMenu());
+    home.fetchFavorites();
+    land(enqueued[0], favScreen(boards(1, 3)));
+    land(enqueued[1], mainMenu());
+    core.view._selfId = null; // 剛重連，選單的狀態列還沒讀到
+    show(mainMenu());
+    core.view._selfId = "first";
+    show(mainMenu());
+    expect(home.state.boards).toHaveLength(3);
+    core.view._selfId = "second";
+    show(mainMenu());
+    expect(home.state).toMatchObject({ boards: null, savedAt: null });
+    vi.advanceTimersByTime(AUTO_FETCH_DELAY_MS);
+    expect(enqueued.slice(2).map((c) => c.keys)).toEqual([ZA_FAV]);
   });
 
   test("抓完 TTL 內回到主功能表不重抓", () => {

@@ -48,6 +48,24 @@ beforeEach(() => {
   document.body.innerHTML = "";
 });
 
+test("登出後：存了好幾個帳號的可以直接換一個登入；重新連線照舊", async () => {
+  const onLoginAs = vi.fn();
+  render(
+    <MantineProvider>
+      <ConnectionAlert
+        onDismiss={onDismiss}
+        loggedOut
+        accounts={["second", "third"]}
+        onLoginAs={onLoginAs}
+      />
+    </MantineProvider>,
+  );
+  const name = i18n("switchAccount_loginAs").replace("{name}", "third");
+  fireEvent.click(await screen.findByRole("button", { name }));
+  expect(onLoginAs).toHaveBeenCalledExactlyOnceWith("third");
+  expect(onDismiss).not.toHaveBeenCalled();
+});
+
 describe("斷線提示：終端機按鍵照擋", () => {
   test("隱藏 input#t 上的按鍵被攔下（不可漏進終端機）", () => {
     const t = mountTerminalInput();

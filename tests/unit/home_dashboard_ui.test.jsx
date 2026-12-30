@@ -56,6 +56,26 @@ function fakeHome(state) {
 const root = () => document.getElementById(HOME_DASHBOARD_ID);
 const q = (sel) => document.querySelector(sel);
 
+test("切換帳號：存了好幾個帳號才有；點開再點名字才換", () => {
+  const app = {
+    homeDashboard: fakeHome(),
+    view: { _selfId: "first" },
+    autoLogin: { switchTargets: vi.fn(() => ["second"]) },
+    switchAccount: vi.fn(),
+  };
+  const { unmount } = render(<HomeDashboard pttchrome={app} />);
+  expect(app.autoLogin.switchTargets).toHaveBeenCalledWith("first");
+  expect(q("[data-home-account]")).toBeNull();
+  fireEvent.click(q("[data-home-switch]"));
+  fireEvent.click(q('[data-home-account="second"]'));
+  expect(app.switchAccount).toHaveBeenCalledExactlyOnceWith("second");
+  expect(q("[data-home-account]")).toBeNull();
+  unmount();
+  app.autoLogin.switchTargets = () => [];
+  render(<HomeDashboard pttchrome={app} />);
+  expect(q("[data-home-switch]")).toBeNull();
+});
+
 test("不可見就不畫；可見時跟著 state 更新", () => {
   const home = fakeHome({ visible: false });
   render(<HomeDashboard pttchrome={{ homeDashboard: home }} />);

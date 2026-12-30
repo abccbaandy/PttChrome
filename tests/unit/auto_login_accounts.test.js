@@ -281,3 +281,19 @@ test('錄製檔要遮的包含每一組', async () => {
   pm.entries.set('first', packVault([acc('first'), acc('second', 'pw-second', SECRET2)]));
   expect((await openPage()).redactions()).toEqual({ ids: ['first', 'second'], secrets: ['pw-first', 'pw-second', SECRET2] });
 });
+
+test('可以直接換成哪幾組：現在這個帳號以外的；自動登入關著、只有一組、這一頁停用了 ⇒ 沒有', async () => {
+  writePrefs({});
+  pm.entries.set('first', packVault([acc('first'), acc('second'), acc('third')]));
+  const al = await openPage();
+  expect(al.switchTargets()).toEqual(['second', 'third']);
+  // 自己打帳號登入成別組的：照畫面上的帳號算。
+  expect(al.switchTargets('Second')).toEqual(['first', 'third']);
+  writePrefs({ autoLogin: false });
+  expect(al.switchTargets()).toEqual([]);
+  writePrefs({});
+  al.suspend();
+  expect(al.switchTargets()).toEqual([]);
+  pm.entries.set('first', 'pw-first');
+  expect((await openPage()).switchTargets()).toEqual([]);
+});

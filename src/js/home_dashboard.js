@@ -140,6 +140,8 @@ export function favPage(facts) {
     lastNum: lastNum,
     cursorNum: brd.cursorNum,
     newflag: brd.newflag,
+    // 一個板都沒有：PTT 在第一列寫一句話（board.c#brdlist_empty_renderer）。
+    empty: !numbered && /^\s*--- .*(空目錄|新增看板).* ---/.test(rowTexts[BRD_HEADER_ROWS] || ''),
     // 一頁滿了（body 每一列都有編號）才可能還有下一頁。
     full: numbered >= rows - 1 - BRD_HEADER_ROWS
   };
@@ -376,6 +378,8 @@ export function HomeDashboard(core) {
   this._recentNoted = null;
   const fav = readJson('homeFavorites');
   const recent = readJson('homeRecentBoards');
+  // 這份我的最愛是哪個帳號抓的（小寫；以前存的沒寫）。換了帳號就不能再列（_dropOthersFavorites）。
+  this._favOwner = (fav && fav.owner) || '';
   this._state = {
     visible: false,
     fetching: false,
@@ -442,6 +446,18 @@ HomeDashboard.prototype = {
   // 下次回首頁照 shouldFetchFavorites 重抓。已經顯示的那份先留著（重抓完才換）。
   markFavoritesStale: function() {
     this._set({ fetchedAt: null, failedAt: null });
+  },
+
+  _me: function() {
+    return String((this._core.view || {})._selfId || '').toLowerCase();
+  },
+
+  // 換了帳號登入：我的最愛是上一個帳號的 ⇒ 丟掉，照沒抓過的樣子重抓。還不知道是誰 ⇒ 先不動。
+  _dropOthersFavorites: function() {
+    const me = this._me();
+    if (!me || !this._favOwner || me === this._favOwner) return;
+    this._favOwner = '';
+    this._set({ boards: null, savedAt: null, fetchedAt: null, failedAt: null });
   },
 
   _hint: function(msg, ms, level) {
@@ -511,6 +527,7 @@ HomeDashboard.prototype = {
       this._set({ visible: false });
       return;
     }
+    this._dropOthersFavorites();
     if (!this._atHome) {
       this._atHome = true;
       this._dismissed = false;
@@ -568,7 +585,7 @@ HomeDashboard.prototype = {
     // 快取是整份寫回的：別的分頁剛整份抓過（時間比較新）就不拿手上的舊清單蓋掉它，只改畫面。
     const stored = readJson('homeFavorites');
     const newerElsewhere = !!(stored && stored.at && (!this._state.savedAt || stored.at > this._state.savedAt));
-    if (!newerElsewhere) writeJson('homeFavorites', { at: this._state.savedAt, boards: boards });
+    if (!newerElsewhere) writeJson('homeFavorites', { at: this._state.savedAt, boards: boards, owner: this._favOwner });
     this._set({ boards: boards });
   },
 
@@ -745,7 +762,8 @@ HomeDashboard.prototype = {
           finish('done');
           const boards = mergeFavEntries(pages);
           const now = Date.now();
-          writeJson('homeFavorites', { at: now, boards: boards });
+          self._favOwner = self._me();
+          writeJson('homeFavorites', { at: now, boards: boards, owner: self._favOwner });
           self._set({ fetching: false, boards: boards, fetchedAt: now, savedAt: now, failedAt: null });
           self._onSettled();
         }
@@ -768,8 +786,8 @@ HomeDashboard.prototype = {
       const p = landed;
       landed = null;
       if (origCursor == null) origCursor = p.cursorNum;
-      // newflag（按 c 的新文章模式）印的是文章總數，不是編號：只收這一頁，不翻。
-      if (p.newflag) {
+      // newflag（按 c 的新文章模式）印的是文章總數，不是編號：只收這一頁，不翻。空的也沒有頁可翻。
+      if (p.newflag || p.empty) {
         pages.push(p.entries);
         return leave();
       }

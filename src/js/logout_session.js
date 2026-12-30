@@ -100,6 +100,8 @@ export function LogoutSession(core, view, termBuf, queue) {
   this.awaitingClose = false;
   // 「登出並關閉 App」：登出成功（server 關線）後 App.onClose 關掉 APK。失敗就不關。
   this.quitApp = false;
+  // 登出後改用哪個帳號登入（App.switchAccount）；'' ＝就是登出。失敗就不換。
+  this.switchTo = '';
   this.opHint = '';
   this._closeTimer = null;
   const self = this;
@@ -148,6 +150,7 @@ LogoutSession.prototype = {
     this.active = false;
     this.awaitingClose = false;
     this.quitApp = false;
+    this.switchTo = '';
     this._clearCloseTimer();
     this.opHint = '';
     this._hint('登出失敗：' + msg + '（已停在原生畫面，可手動操作）', 6000, HINT_ERROR);
@@ -160,7 +163,7 @@ LogoutSession.prototype = {
     }
   },
 
-  // 回 true ＝開始了。沒連線／已在跑 ⇒ false。opts.quitApp ＝登出完關掉 App。
+  // 回 true ＝開始了。沒連線／已在跑 ⇒ false。opts.quitApp ＝登出完關掉 App；opts.switchTo ＝登出完改用這個帳號。
   start: function(opts) {
     if (this.active) return false;
     const core = this._core;
@@ -172,6 +175,7 @@ LogoutSession.prototype = {
     this.active = true;
     this.awaitingClose = false;
     this.quitApp = !!(opts && opts.quitApp);
+    this.switchTo = (opts && opts.switchTo) || '';
     this.opHint = '登出中，請稍候…';
     this._hint(this.opHint, 8000);
     // 登出途中自動登入不可以插手（它會在主選單以外的畫面送帳密）。
@@ -322,18 +326,20 @@ LogoutSession.prototype = {
   },
 
   // App.onClose 呼叫。loggedOut ＝這次斷線是我們登出造成的（App 改顯示「已登出」）；
-  // quitApp ＝使用者選了「登出並關閉 App」（只在 loggedOut 時為真）。
+  // quitApp ＝使用者選了「登出並關閉 App」、switchTo ＝要換成哪個帳號（都只在 loggedOut 時有值）。
   onConnectionClosed: function() {
     const loggedOut = this.active && this.awaitingClose;
     const quitApp = loggedOut && this.quitApp;
+    const switchTo = loggedOut ? this.switchTo : '';
     this.reset();
-    return { loggedOut: loggedOut, quitApp: quitApp };
+    return { loggedOut: loggedOut, quitApp: quitApp, switchTo: switchTo };
   },
 
   reset: function() {
     this.active = false;
     this.awaitingClose = false;
     this.quitApp = false;
+    this.switchTo = '';
     this.opHint = '';
     this._clearCloseTimer();
   }

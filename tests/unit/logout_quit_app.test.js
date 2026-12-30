@@ -84,6 +84,38 @@ describe("onClose", () => {
   });
 });
 
+// 換帳號（docs/enhanced-addon.md「多組帳號」）：登出成功之後才換。
+describe("onClose：換帳號", () => {
+  const appWith = (closed) => {
+    const app = fakeApp(closed);
+    app.autoLogin = {
+      noteClosed() {},
+      useAccount: vi.fn(),
+      switchTargets: () => ["second"],
+    };
+    app.view = { flashListHint: vi.fn() };
+    app.connect = vi.fn();
+    return app;
+  };
+
+  test("登出完就用那一組重連，不畫提示", () => {
+    const app = appWith({ loggedOut: true, quitApp: false, switchTo: "second" });
+    App.prototype.onClose.call(app);
+    expect(app.autoLogin.useAccount).toHaveBeenCalledWith("second");
+    expect(app.connect).toHaveBeenCalledWith(app.connectedUrl.url);
+    expect(document.getElementById("reactAlert").childElementCount).toBe(0);
+  });
+
+  test("只是登出、或換帳號途中斷線 ⇒ 不換", () => {
+    for (const loggedOut of [true, false]) {
+      const app = appWith({ loggedOut, quitApp: false, switchTo: "" });
+      App.prototype.onClose.call(app);
+      expect(app.autoLogin.useAccount).not.toHaveBeenCalled();
+      expect(app.connect).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe("startLogout", () => {
   const appWith = (connected) => ({
     isConnected: () => connected,

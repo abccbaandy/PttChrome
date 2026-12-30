@@ -2453,6 +2453,21 @@ export const en_US = {
   "home_updatedAt": {
     "message": "Updated {time}"
   },
+  "switchAccount_open": {
+    "message": "Switch account"
+  },
+  "switchAccount_from": {
+    "message": "Switch account ({name})"
+  },
+  "switchAccount_loginAs": {
+    "message": "Log in as {name}"
+  },
+  "switchAccount_hint": {
+    "message": "Logs out of the current account first"
+  },
+  "switchAccount_connecting": {
+    "message": "Logging in as {name}…"
+  },
   "home_native": {
     "message": "Native main menu"
   },
