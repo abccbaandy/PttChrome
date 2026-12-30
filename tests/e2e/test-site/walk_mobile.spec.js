@@ -62,9 +62,10 @@ test(`${TITLE}：輕點空白不偷送鍵、按鈕點得到有反應、不替你
 
   const tapAndJudge = async (x, y, target) => {
     const r = await w.act(async () => {
+      const clicks = await w.clicks();
       await tapAt(page, x, y, { settled: nextSingleClick });
       if (target) await w.settle();
-      else await page.waitForTimeout(120); // 只等 click 送到、我們自己的 handler 跑完，沒有要等的事件
+      else await w.clicked(clicks);
     });
     const problem = judgeTap({
       target,

@@ -5,7 +5,7 @@
 // 判準在 helpers/walk_rules.js，走法在 helpers/walk_driver.js。抓到的每一筆都印畫面與重現步驟。
 // 手機版面見 walk_mobile.spec.js，逐鍵見 walk_keys.spec.js。
 const { test, expect } = require('@playwright/test');
-const { judgeClick, looksClickable } = require('../helpers/walk_rules');
+const { judgeClick, looksClickable, screenKey, repeatShare } = require('../helpers/walk_rules');
 const { nextSingleClick } = require('../helpers/real_input');
 const { createWalk, mainMenu, menuItems } = require('../helpers/walk_driver');
 
@@ -21,13 +21,16 @@ const FEW_ROWS = [0, 3, 10, 18, 22, 23];
 const SKIP_MENU = new Set(['G']);
 // 看板文章列表上會開出畫面或詢問框的鍵；文章裡的同理。只看畫面，不把任何一步做完。
 const LIST_KEYS = ['Control+p', 'X', 'y', '/', '?', 'a', 'Z', '#', 'z', 'b', 'i', 'h', 'v', 'Q', 'F', 't', 'Tab', 'E', 'd', 'm', 'Control+z', 'u'];
-const ARTICLE_KEYS = ['X', 'y', 'h', 'Q', '%', '/', 'o', ':', 'F', 'b', 'Control+z', 'r'];
+const ARTICLE_KEYS = ['/', 'o', ':', 'F', 'b', 'Control+z', 'r'];
+// 同上，放在「選單」那格走：兩格的時間才差不多。
+const ARTICLE_ASK_KEYS = ['X', 'y', 'h', 'Q', '%'];
 
 for (const part of ['看板', '選單'])
   test(`走遍每個畫面（${part}）：不偷送鍵、能點的有反應、不替你回答`, async ({ page }) => {
     const w = createWalk(page, `走遍每個畫面（${part}）`);
     test.setTimeout(w.timeoutMs);
 
+    const walked = new Map(); // screenKey → { clicks: 點過幾種, times: 走到幾次 }，只記點得比較疏的那些
     // 在這個畫面上移動、點擊。reopen：重新走進來。
     // few：只點疏的那幾點。
     const probe = async (path, reopen, few) => {
@@ -35,6 +38,10 @@ for (const part of ['看板', '選單'])
       const report = { path, at: w.elapsed(), ps: first.ps, question: first.question, points: 0, clicked: [] };
       w.screens.push(report);
       let clicks = 0;
+      const key = screenKey(first, await page.evaluate(() => window.__app.buf.listRenderMode));
+      const before = few && !w.full && walked.get(key);
+      const share = before && repeatShare(before.times++, before.clicks, FEW_ROWS.length);
+      if (share) report.repeat = before.times;
       const seen = new Set();
       const box = await page.evaluate(() => {
         const r = document.querySelector('#mainContainer').getBoundingClientRect();
@@ -45,9 +52,10 @@ for (const part of ['看板', '選單'])
       const clickAndJudge = async (x, y, at, clickable) => {
         await nextSingleClick(page); // 350ms 內的第二下 app 當成雙擊、不送鍵，連著點就測不到東西
         const r = await w.act(async () => {
+          const clicks = await w.clicks();
           await page.mouse.click(x, y);
           if (clickable) await w.settle();
-          else await page.waitForTimeout(80); // 只等我們自己的 handler 跑完，沒有要等的事件
+          else await w.clicked(clicks);
         });
         const problem = judgeClick({
           cursor: at.cursor,
@@ -88,7 +96,8 @@ for (const part of ['看板', '選單'])
           const clickable = !!at.link || looksClickable(at.cursor);
           const kind = clickable ? `${at.link || ''}|${at.cursor.slice(0, 60)}` : 'none';
           if (clickable && (seen.has(kind) || clicks >= CLICKS_PER_SCREEN)) continue;
-          seen.add(kind);
+          if (clickable) seen.add(kind);
+          if (share && (clickable ? seen.size - 1 !== share.kind : row !== FEW_ROWS[share.row])) continue;
 
           const hit = await clickAndJudge(x, y, at, clickable);
           if (clickable) report.clicked.push(`${at.link || at.cursor.slice(0, 7)}→${JSON.stringify(hit.sent)}`);
@@ -113,14 +122,29 @@ for (const part of ['看板', '選單'])
         }
     };
     const visit = async (path, open, few) => {
+      const count = w.screens.length;
       if (w.timeUp()) return false;
       await open();
       const s = await w.snapshot();
       if (mainMenu(s) && s.question == null && path !== '主功能表') return false; // 沒打開
+      const key = screenKey(s, await page.evaluate(() => window.__app.buf.listRenderMode));
       await probe(path, open, few);
+      const { points, clicked } = w.screens[count];
+      if (few && points && !walked.has(key)) walked.set(key, { clicks: clicked.length, times: 1 });
       return true;
     };
 
+    const walkArticleKeys = async (keys) => {
+      for (const k of keys)
+        await visit(
+          `文章 按 ${k}`,
+          async () => {
+            await w.article();
+            await w.press(k);
+          },
+          true,
+        );
+    };
     const walkBoard = async () => {
       await visit('文章列表', w.list);
       await visit('文章（留言區）', () => w.comments());
@@ -136,15 +160,7 @@ for (const part of ['看板', '選單'])
           },
           true,
         );
-      for (const k of ARTICLE_KEYS)
-        await visit(
-          `文章 按 ${k}`,
-          async () => {
-            await w.article();
-            await w.press(k);
-          },
-          true,
-        );
+      await walkArticleKeys(ARTICLE_KEYS);
       // 上面幾個按鍵之後停著的就是這篇，也點過疏的格點 ⇒ 放最後，PR 上時間不夠就留給每天那輪。
       await visit('文章', w.article);
     };
@@ -160,6 +176,9 @@ for (const part of ['看板', '選單'])
         if (s.ps !== 1 || mainMenu(s)) continue;
         for (const [sk, sub] of menuItems(s)) await visit(`${name}／${sub}`, () => w.menu(k, sk), true);
       }
+      await w.list();
+      await w.press('End'); // 最後一篇（短的），同看板那格
+      await walkArticleKeys(ARTICLE_ASK_KEYS);
     };
     await w.run(part === '看板' ? walkBoard : walkMenus);
   });

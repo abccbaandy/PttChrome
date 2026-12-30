@@ -6,12 +6,19 @@
 // 每一段（＝workflow 的一格，標題就是 key）的時間上限與至少要走到幾個畫面。pr：PR 上的短版；full：每天排程的完整版。
 // 到時間就停在下一個畫面之前，走到的照樣判。atLeast 要比平常走到的少一截，機器慢一點不可以紅。
 const LIMITS = {
-  '走遍每個畫面（看板）': { pr: { minutes: 3.5, atLeast: 26 }, full: { minutes: 15, atLeast: 30 } },
-  '走遍每個畫面（選單）': { pr: { minutes: 3.5, atLeast: 24 }, full: { minutes: 15, atLeast: 28 } },
+  '走遍每個畫面（看板）': { pr: { minutes: 3.5, atLeast: 23 }, full: { minutes: 15, atLeast: 26 } },
+  '走遍每個畫面（選單）': { pr: { minutes: 3.5, atLeast: 28 }, full: { minutes: 15, atLeast: 32 } },
   走遍手機畫面: { pr: { minutes: 3.5, atLeast: 10 }, full: { minutes: 15, atLeast: 12 } },
   走遍常用按鍵: { pr: { minutes: 3.5, atLeast: 7 }, full: { minutes: 15, atLeast: 8 } },
 };
 const limitsOf = (title, env) => LIMITS[title][env.PTT_TEST_WALK === 'full' ? 'full' : 'pr'];
+
+// 同一個畫面（按了沒有作用的鍵，停在原來的列表、文章）：游標在哪一列、列表上已讀未讀的記號不算，PTT 有沒有在問、列表是誰在畫要一樣。
+const screenKey = (s, mode) =>
+  JSON.stringify([s.ps, s.question, mode, s.rows.map((r) => r.replace(/^[ >●]+/, '').replace(s.ps === 2 ? /^(\d+ )./ : /^$/, '$1'))]);
+// PR 上，同一個畫面第 nth 次（從 1 起）再走到時只點一部分：看起來能點的 kinds 種裡輪一種、空白處的 rows 列裡輪一列。
+// 三個鍵合起來就把每一種都點過，不是每個鍵都從頭點一遍。
+const repeatShare = (nth, kinds, rows) => ({ kind: (nth - 1) % Math.max(1, kinds), row: (nth - 1) % rows });
 
 // 指標看起來能不能點。產品只有三種：auto（不能點）、pointer、url(…)（離開／翻頁的箭頭）。
 const looksClickable = (cursor) => !/^(auto|default|text|)$/.test(cursor || '');
@@ -219,6 +226,8 @@ function recognizeScreen({ rows, question }) {
 }
 
 module.exports = {
+  screenKey,
+  repeatShare,
   LIMITS,
   limitsOf,
   judgeClick,
