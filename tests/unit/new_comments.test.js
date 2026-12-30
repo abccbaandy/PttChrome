@@ -156,6 +156,22 @@ describe("NewComments：讀完才記，重開時標第一則新推文", () => {
     expect(loadSeen(st, "test/1ABCDEFG")).toBe(5);
     expect(show(withComments(5), true)).toBe(ARTICLE.length + 3);
   });
+  // 剛發的文章第一次點進來幾乎都是這樣；不記的話，之後多的推文永遠標不出來。
+  test("讀完時一則都沒有 ⇒ 記 0，之後的第一則就是新的", () => {
+    const st = memStorage();
+    const tail = ["※ 編輯: alice (1.2.3.4 臺灣), 10/20/2026 12:01:00", ""];
+    expect(makeCore(st).show(ARTICLE.concat(tail), true)).toBeNull();
+    expect(loadSeen(st, "test/1ABCDEFG")).toBe(0);
+    expect(makeCore(st).show(withComments(2), true)).toBe(ARTICLE.length);
+  });
+  test("一則都沒數到、但網址列後面有認不得的字 ⇒ 不記；數到過的也不會被 0 蓋掉", () => {
+    const st = memStorage();
+    makeCore(st).show(ARTICLE.concat("│ 別種格式的留言"), true);
+    expect(loadSeen(st, "test/1ABCDEFG")).toBeNull();
+    saveSeen(st, "test/1ABCDEFG", 3, 1);
+    makeCore(st).show(ARTICLE, true);
+    expect(loadSeen(st, "test/1ABCDEFG")).toBe(3);
+  });
   test("沒有新推文 ⇒ 不標", () => {
     const st = memStorage();
     saveSeen(st, "test/1ABCDEFG", 3, 1);
