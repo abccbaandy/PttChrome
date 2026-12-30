@@ -1170,6 +1170,13 @@ export const PREF_SEARCH_ITEMS = [
       titleKey: "options_enableUrlAi",
       tooltipKey: "tooltip_enableUrlAi",
     },
+    {
+      key: "enableCommentDigest",
+      type: "check",
+      requires: "enableArticleTools",
+      titleKey: "options_enableCommentDigest",
+      tooltipKey: "tooltip_enableCommentDigest",
+    },
   ]),
 
   // ── 本機設定 ────────────────────────────────────────────────────

@@ -241,6 +241,64 @@ body:has(> .floatTools) .toolsBody {
   color: #9a9aa0;
 }
 
+/* 「整理留言」：按鈕原地換成一個框。 */
+.toolsDigest {
+  padding: 8px;
+  border: 1px solid #3a3a44;
+  border-radius: 6px;
+  background: #16161b;
+}
+
+.toolsDigestHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.toolsDigestHead h3 {
+  margin: 0;
+}
+
+.toolsDigestClose {
+  border-color: transparent;
+  background: transparent;
+  padding: 0 6px;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.toolsDigestPoints {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.toolsDigestPoints .toolsRow {
+  margin-top: 3px;
+  gap: 4px;
+}
+
+.toolsDigestFloor {
+  padding: 0 6px;
+  font-size: 12px;
+  color: #8ab8f0;
+}
+
+.toolsDigestNote {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #999;
+}
+
+.toolsDigest [data-tools-digest-action] {
+  margin-top: 4px;
+}
+
 .toolsSectionToggle {
   width: 100%;
   text-align: left;

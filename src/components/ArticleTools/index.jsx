@@ -5,6 +5,8 @@ import { dismissWatch } from "../../js/desktop_toolbar";
 import { SPLIT_HANDLE_PX } from "../../js/split_reader";
 import { ACTION_ICONS } from "../action_icons";
 import { toolbarItemTip } from "../DesktopToolbar/toolbar_items";
+import { DigestSection } from "./DigestSection";
+import { Button, fmt, keepFocus, swallow } from "./parts";
 import "./ArticleTools.css";
 
 // 文章工具側欄（邏輯在 js/article_tools.js，設計見 docs/article-tools.md）。
@@ -13,36 +15,6 @@ import "./ArticleTools.css";
 // 事件規則同雙欄閱讀的左欄：mousedown preventDefault（不搶 #t 焦點 ⇒ 鍵盤照常操作文章）、
 // mousedown／mouseup／click stopPropagation（App 的滑鼠入口在 window）。滾輪由
 // App._onUploadLayer 放過（它認 #articleTools），側欄自己捲。
-const keepFocus = (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-};
-const swallow = (e) => {
-  e.stopPropagation();
-};
-
-const fmt = (key, vars) =>
-  String(i18n(key) || "").replace(/\{(\w+)\}/g, (m, k) =>
-    vars && vars[k] != null ? String(vars[k]) : m,
-  );
-
-function Button({ className, onClick, children, ...rest }) {
-  return (
-    <button
-      type="button"
-      className={"toolsButton " + (className || "")}
-      onMouseDown={keepFocus}
-      onMouseUp={swallow}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      {...rest}
-    >
-      {children}
-    </button>
-  );
-}
 
 // 縮圖：候選依序試（代理 → 原址），全部失敗就整格收掉。
 function Thumb({ image, onOpen }) {
@@ -240,6 +212,9 @@ export const ArticleTools = ({ pttchrome }) => {
             )}
           </div>
         </section>
+        {pttchrome.commentDigest && (
+          <DigestSection digest={pttchrome.commentDigest} />
+        )}
         {state.mentions && state.mentions.length > 0 && (
           <section className="toolsSection" data-tools-mentions>
             <h3>{fmt("tools_mentions", { n: state.mentions.length })}</h3>

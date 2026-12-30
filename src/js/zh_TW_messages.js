@@ -1189,6 +1189,57 @@
   "tooltip_enableUrlAi": {
     "message": "同時作用於「自動連結沒寫 https:// 的網址」（撤掉只是被順口提到的網域）與「自動修復斷掉的連結」（放行真的被空白打斷的網址）。未開啟時，沒有路徑、只靠空白判定的斷掉網址一律不修復，以免把英文句子的句號誤認成網址。需先在「增強功能」開啟其中至少一項。"
   },
+  "options_enableCommentDigest": {
+    "message": "文章工具多一顆「整理留言」 (實驗性)"
+  },
+  "tooltip_enableCommentDigest": {
+    "message": "讀文章時，右邊的「文章工具」多一顆按鈕，按了才用裝置端 AI 把留言整理成幾個重點，點樓號可以看原文。留言不會傳出去，也不會多跟 PTT 要資料。需開啟文章工具側欄，視窗也要夠寬。整理結果可能有錯。"
+  },
+  "digest_title": {
+    "message": "整理留言"
+  },
+  "digest_start": {
+    "message": "整理留言"
+  },
+  "digest_stop": {
+    "message": "停止"
+  },
+  "digest_again": {
+    "message": "再整理一次"
+  },
+  "digest_close": {
+    "message": "關閉"
+  },
+  "digest_running": {
+    "message": "正在讀 {total} 則留言…"
+  },
+  "digest_usedAll": {
+    "message": "看了全部 {total} 則"
+  },
+  "digest_usedSome": {
+    "message": "看了 {total} 則中的 {used} 則"
+  },
+  "digest_partial": {
+    "message": "文章還沒讀到最後"
+  },
+  "digest_failed_none": {
+    "message": "整理不出來"
+  },
+  "digest_failed_reading": {
+    "message": "文章還在讀，等一下再按一次"
+  },
+  "digest_failed_empty": {
+    "message": "這篇沒有可以整理的留言"
+  },
+  "digest_floor": {
+    "message": "{n} 樓"
+  },
+  "digest_note": {
+    "message": "由裝置上的 AI 整理，可能有錯，請點樓號看原文"
+  },
+  "digest_floorHidden": {
+    "message": "那一樓現在沒有顯示（可能被推文篩選藏起來）"
+  },
   "options_aiStatus_unsupported": {
     "message": "此瀏覽器沒有內建 AI（Prompt API），目前僅 Chrome 148+ 桌面版支援。"
   },

@@ -1190,6 +1190,57 @@ export const en_US = {
   "tooltip_enableUrlAi": {
     "message": "Applies to both \"Auto-link domains written without https://\" (drops a domain that is merely mentioned) and \"Auto-repair broken links\" (approves an address the author really did break with stray spaces). While this is off, a broken candidate with no path that was detected from spaces alone is never repaired, so an English sentence's full stop is not mistaken for a domain. Requires at least one of those two in the Enhanced tab."
   },
+  "options_enableCommentDigest": {
+    "message": "Add a \"Sum up comments\" button to the article tools (experimental)"
+  },
+  "tooltip_enableCommentDigest": {
+    "message": "While reading an article, the article tools on the right get one more button. Press it and on-device AI boils the comments down to a few points, each linked to the original comments. Comments never leave your computer and nothing extra is requested from PTT. Needs the article tools sidebar and a wide enough window. The summary can be wrong."
+  },
+  "digest_title": {
+    "message": "Comment summary"
+  },
+  "digest_start": {
+    "message": "Sum up comments"
+  },
+  "digest_stop": {
+    "message": "Stop"
+  },
+  "digest_again": {
+    "message": "Try again"
+  },
+  "digest_close": {
+    "message": "Close"
+  },
+  "digest_running": {
+    "message": "Reading {total} comments…"
+  },
+  "digest_usedAll": {
+    "message": "Read all {total} comments"
+  },
+  "digest_usedSome": {
+    "message": "Read {used} of {total} comments"
+  },
+  "digest_partial": {
+    "message": "The article is not fully loaded yet"
+  },
+  "digest_failed_none": {
+    "message": "Could not sum up these comments"
+  },
+  "digest_failed_reading": {
+    "message": "Still loading the article, try again in a moment"
+  },
+  "digest_failed_empty": {
+    "message": "No comments to sum up here"
+  },
+  "digest_floor": {
+    "message": "#{n}"
+  },
+  "digest_note": {
+    "message": "Summed up by on-device AI and may be wrong. Click a number to read the original."
+  },
+  "digest_floorHidden": {
+    "message": "That comment is not shown right now (it may be filtered out)"
+  },
   "options_aiStatus_unsupported": {
     "message": "This browser has no built-in AI (Prompt API); only Chrome 148+ on desktop supports it."
   },
