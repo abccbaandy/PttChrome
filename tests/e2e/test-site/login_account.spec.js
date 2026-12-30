@@ -94,14 +94,17 @@ test('存了兩個帳號：首頁點一下就登出、換另一個登入；登�
   }, process.env.PTT_PASS);
   await installAutoLoginPrefs(page, { autoLoginUser: '', autoLoginPassword: '', autoLoginSkipWelcome: true, enableHomeDashboard: true });
   await page.goto('/');
-  // 首頁出來、自動抓完我的最愛（抓的時候線路有人用，換帳號會請使用者等一下）。
+  // 首頁出來、自動抓完我的最愛（這裡的帳號一個都沒加，也要抓得完；抓的時候線路有人用，換帳號會請使用者等一下）。
   const atHome = (user) =>
     expect
       .poll(
         () =>
           page.evaluate(() => {
             const { homeDashboard: h, view } = window.__app;
-            return h.state.visible && !h.state.fetching && (h.state.fetchedAt || h.state.failedAt) ? view._selfId : null;
+            const s = h.state;
+            return s.visible && !s.fetching && s.fetchedAt && !s.failedAt
+              ? view._selfId
+              : JSON.stringify({ visible: s.visible, fetching: s.fetching, fetchedAt: s.fetchedAt, failedAt: s.failedAt });
           }),
         { timeout: 60000 }
       )

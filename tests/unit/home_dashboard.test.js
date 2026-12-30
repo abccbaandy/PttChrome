@@ -623,6 +623,22 @@ describe("HomeDashboard：自動抓我的最愛", () => {
     expect(home.state.visible).toBe(true);
   });
 
+  test.each(["空目錄，請按 a 新增或用 y 列出全部看板後按 z 增刪", "通過認證的使用者才能新增看板喔 (可按 s 手動選取)"])(
+    "我的最愛是空的（board.c#brdlist_empty_renderer：%s）⇒ 直接 q 回來，不是失敗",
+    (text) => {
+      const { home, enqueued, hints, show, land } = makeCore();
+      show(mainMenu());
+      home.fetchFavorites();
+      const empty = favScreen([], { cursorNum: 0 });
+      empty.rowTexts[3] = " ".repeat(10) + "--- " + text + " ---";
+      land(enqueued[0], empty);
+      expect(enqueued.map((c) => c.keys)).toEqual([ZA_FAV, "q"]);
+      land(enqueued.at(-1), mainMenu());
+      expect(home.state).toMatchObject({ boards: [], fetching: false, failedAt: null, visible: true });
+      expect(hints).toHaveLength(0);
+    },
+  );
+
   test("進來停在第 2 頁：先跳 1 → 第 1 頁滿了跳 21 → 第 2 頁不滿 → 跳回原游標 25 → q", () => {
     const { home, enqueued, show, land } = makeCore();
     show(mainMenu());

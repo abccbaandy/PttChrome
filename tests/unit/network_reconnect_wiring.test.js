@@ -23,7 +23,7 @@ function closedApp({ loggedIn = true, loggedOut = false, opened = true, messageI
   const app = Object.create(App.prototype);
   return Object.assign(app, {
     logout: { onConnectionClosed: () => ({ loggedOut, quitApp: false }) },
-    autoLogin: { loginBlockSeen: () => false, noteClosed() {} },
+    autoLogin: { loginBlockSeen: () => false, noteClosed() {}, switchTargets: () => [] },
     conn: {},
     buf: { resetTerminalModes() {} },
     view: { flashListHint: vi.fn() },

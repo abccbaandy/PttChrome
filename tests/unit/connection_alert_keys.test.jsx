@@ -48,7 +48,7 @@ beforeEach(() => {
   document.body.innerHTML = "";
 });
 
-test("登出後：存了好幾個帳號的可以直接換一個登入；重新連線照舊", () => {
+test("登出後：存了好幾個帳號的可以直接換一個登入；重新連線照舊", async () => {
   const onLoginAs = vi.fn();
   render(
     <MantineProvider>
@@ -61,7 +61,7 @@ test("登出後：存了好幾個帳號的可以直接換一個登入；重新�
     </MantineProvider>,
   );
   const name = i18n("switchAccount_loginAs").replace("{name}", "third");
-  fireEvent.click(screen.getByRole("button", { name }));
+  fireEvent.click(await screen.findByRole("button", { name }));
   expect(onLoginAs).toHaveBeenCalledExactlyOnceWith("third");
   expect(onDismiss).not.toHaveBeenCalled();
 });

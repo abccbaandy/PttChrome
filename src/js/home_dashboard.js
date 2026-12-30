@@ -140,6 +140,8 @@ export function favPage(facts) {
     lastNum: lastNum,
     cursorNum: brd.cursorNum,
     newflag: brd.newflag,
+    // 一個板都沒有：PTT 在第一列寫一句話（board.c#brdlist_empty_renderer）。
+    empty: !numbered && /^\s*--- .*(空目錄|新增看板).* ---/.test(rowTexts[BRD_HEADER_ROWS] || ''),
     // 一頁滿了（body 每一列都有編號）才可能還有下一頁。
     full: numbered >= rows - 1 - BRD_HEADER_ROWS
   };
@@ -784,8 +786,8 @@ HomeDashboard.prototype = {
       const p = landed;
       landed = null;
       if (origCursor == null) origCursor = p.cursorNum;
-      // newflag（按 c 的新文章模式）印的是文章總數，不是編號：只收這一頁，不翻。
-      if (p.newflag) {
+      // newflag（按 c 的新文章模式）印的是文章總數，不是編號：只收這一頁，不翻。空的也沒有頁可翻。
+      if (p.newflag || p.empty) {
         pages.push(p.entries);
         return leave();
       }
