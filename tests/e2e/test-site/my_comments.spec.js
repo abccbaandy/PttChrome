@@ -66,10 +66,21 @@ async function seeListCard(page, name) {
   return before;
 }
 
-// 文章列表（游標停在「留言區」那一篇）→ 文章 → 「我的留言」。
-async function openMine(page) {
+// 手機：長按（桌機 Chromium 的長按不發 contextmenu，用真右鍵代替，docs/mobile.md）→「看名片」→ 等名片出來、退回原本的畫面。
+async function seeCardOnPhone(page, target, name) {
+  await waitScreenIdle(page);
+  await target.click({ button: 'right' });
+  await page.locator('[data-cmenu="userCard"]').click();
+  await expect(cardFields(page)).toContainText('登入次數', { timeout: 20000 });
+  await expect.poll(() => page.evaluate(() => window.__app.userCard.active), { timeout: 20000 }).toBe(false);
+  await shot(page, name);
+}
+
+// 文章列表（游標停在「留言區」那一篇）→ 文章 →（inArticle：在文章裡先做的事）→ 「我的留言」。
+async function openMine(page, inArticle = async () => {}) {
   await pressAndSettle(page, 'Enter');
   await waitEasyReadingComplete(page, { timeout: 20000 });
+  await inArticle();
   await page.locator('#t').focus();
   await page.keyboard.press('Shift+E');
   await expect.poll(() => rowText(page, 0), { timeout: 10000 }).toContain('我的留言');
@@ -197,7 +208,21 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await page.waitForFunction(() => window.__app.view.innerBounds.height === 839 && !window.__app.resizeTimeout);
   await applyPrefs(page, { mobileLayout: 'on' });
   await expect(page.locator('body')).toHaveClass(/mobile-layout/);
-  await openMine(page);
+  // 手機看名片：列表卡片；推文的帳號那一行，從名片寫信給他，不寫了還停在同一則。
+  await seeCardOnPhone(page, page.locator('.listCard[data-list-author="e2ebob"]').first(), 'user-card-phone-list');
+  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().click();
+  await expect(cardFields(page)).toHaveCount(0);
+  await openMine(page, async () => {
+    const head = page.locator('.commentCard[data-pusher="e2ebob"][data-pusher-floor="9"] .commentCardHead');
+    await head.scrollIntoViewIfNeeded();
+    const y = (await head.boundingBox()).y;
+    await seeCardOnPhone(page, head, 'user-card-phone');
+    await page.getByTestId('userCardActions').getByRole('button', { name: /^(寄信|Send mail)$/ }).click();
+    await expect(page.locator('input[name="compose_to"]')).toHaveValue('e2ebob');
+    await page.locator('[data-key="__composeClose"]').click();
+    await expect(page.locator('.composePage')).toHaveCount(0);
+    await expect.poll(async () => Math.abs((await head.boundingBox()).y - y), { timeout: 10000 }).toBeLessThan(12);
+  });
   await tapMine(page, 'my-comments-mobile-edit');
   // 放棄之後再點同一則，還是開始改。
   await page.keyboard.press('Control+c');

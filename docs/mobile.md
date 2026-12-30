@@ -188,7 +188,8 @@
 ## 提問選項（P61，`prompt_choices.js`，pref `mobilePromptChoices`，預設開）
 
 PTT 問「選一個」時，底部導覽上方浮出可點選項（`MobileToolbar` 的 `#mobilePromptChoices`），tap ＝替使用者在輸入欄打那個字＋⏎
-（vgets 一律要 ⏎ 才收）。送鍵走 `sendKeyAsUser`，跟自己打字同一條。
+（vgets 一律要 ⏎ 才收）。送鍵走 `sendKeyAsUser`，跟自己打字同一條。斷線了就不出（最後一幀常停在提問上，例：登出的「按任意鍵繼續」）；
+斷線不伴隨 settle ⇒ `App.onClose` 自己重算一次。
 
 - **只認固定字樣、認不出不出現**：發文種類（bbs.c#do_post「種類：1.… (1-N或不選)」，種類名從畫面讀）、回文對象
   （do_generalboardreply 三句整句比對）、編輯器檔案處理（edit.c#write_file：標題「檔案處理」＋選項列格式＋第 2 列提問；
@@ -420,7 +421,7 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
   pressanykey）→ 空白（`probe:false`；再遇 pressanykey 最多補 `MAX_FINAL_KEYS` 次）。認不出的畫面一律停手、不盲送。
 - 前置同 `aid_navigation._begin`（autoLogin.stop、好讀 functionMode、兩個列表 session beginExternalNavigation）；
   `serialized_op_gate` 期間吞使用者鍵。完成判定：`App.onClose` → `logout.onConnectionClosed()` 為真 ⇒
-  `ConnectionAlert loggedOut`（藍色「已登出」＋重新連線，不跑連線失敗診斷）。
+  `ConnectionAlert loggedOut`（藍色「已登出」＋重新連線，不跑連線失敗診斷）。「登出中…」在關線那一刻收掉，不疊在它上面。
 - 確認 UI（`components/LogoutConfirm`，類 Android 關機選單）：按「更多」的登出先收 sheet，再蓋全螢幕遮罩＋中間大按鈕。
   點空白處／系統返回（`registerSheetDismiss`）＝取消；「登出」＝只登出；「登出並關閉 App」只在 APK 宣告
   `quitApp` 時出現（`android_bridge.js#androidCanQuit`），登出成功（server 關線）後關 App，失敗不關
@@ -646,7 +647,7 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
   與 `_articleAuthor/_articleBoard` 同一個檔頭事件記；副標＝看板）；文章列表（listOwner 或 `boardListContextKind==='article-list'`；
   row 0 是 `【板主:x】` ⇒ 必須先於 menu）→ `parseBoardKey`（「看板《X》」被 server 省略 ⇒ 標題留空，不沿用 prev：可能是換板前的別板），
   副標＝`listSubtitle`「人氣 N · 看板中文標題」（收起的第 2 列右端＋第 0 列中段；認不出的那段不畫，投票／新信件提示不當標題）；看板列表 → row 0【X】；其他 row 0【X】（`screen_titles.parseHeaderTitle`）→ menu；
-  都不是 ⇒ 沿用 prev（不閃）。`newMail`＝row 0 含「你有新信件」（`menu.c#redraw_title`）。
+  都不是 ⇒ 沿用 prev（不閃）；prev 不跨連線（`App.onConnect` 清空，不然重新登入的畫面還寫著「主功能表」）。`newMail`＝row 0 含「你有新信件」（`menu.c#redraw_title`）。
 - 「目前這篇」（作者／看板／標題）只准成組寫（`term_view._setArticleContext`）。逐幀規則 `comment_parse.articleContextFromScreen`：
   有檔頭 ⇒ 設；首頁（`第 01~`／舊式狀態列第 1 頁）卻無檔頭（進站系統公告等）⇒ 清空；其餘沿用。離開文章 ⇒ App 的 screenSettled
   依 `shouldClearArticleContextOnSettle` 整組清空（例外：functionMode／跳行修補／pageState 5）。守護 `tests/unit/article_context.test.js`。

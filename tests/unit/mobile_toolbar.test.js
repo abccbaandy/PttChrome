@@ -364,6 +364,16 @@ describe("推文提問由推文列接手 ⇒ 不出提問面板", () => {
   });
 });
 
+// 登出後最後一幀停在「按任意鍵繼續」：斷線了還掛著「繼續」，按了只有等待條在跑、什麼都不會發生。
+test("REGRESSION 斷線了 ⇒ 不出提問面板", () => {
+  const rows = new Array(24).fill("");
+  rows[23] = " ◆ 此次停留時間: 0 小時 12 分                                  [按任意鍵繼續]";
+  const buf = { rows: 24, cols: 80, cur_y: 23, pageState: 5, getRowText: (r) => rows[r] || "", inputFieldText: () => "", inputPromptText: () => "" };
+  const at = (up) => mobileToolbarContext({ buf, view: {}, isConnected: () => up }).choices;
+  expect(at(true)).not.toBeNull();
+  expect(at(false)).toBeNull();
+});
+
 describe("choices（P61，pref mobilePromptChoices）", () => {
   const yn = (title) => promptChoices({ promptText: title + " [y/N]: ", fieldText: "", cursorRow: 22, rowTexts: [] });
   test("opts.choices 原樣帶進 context；沒給是 null", () => {

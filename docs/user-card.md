@@ -55,6 +55,7 @@ PTT 停著的那一頁。
 - 每一步都看到預期的畫面才送下一個鍵；不對就說一聲、照原路退回去，退不回去就停在 PTT 原本的畫面。
 - 「使用限制 限速中」那一頁不替使用者按掉（`activity_alert.js`）；被拒的把理由寫在框裡。
 - 戰績那一列上面是固定欄位、下面是使用者自己寫的名片檔（什麼字都可能有）⇒ 只從上面拆欄位。
+- 名片檔照 80 欄排（多半是圖案）⇒ 不折行、用終端機的字型（半形正好半格），手機放不下就左右捲。
 - 使用者名單的 `pageState` 是 2（跟列表一樣），好讀、滑鼠的列表判斷會認到它。
 
-測試：`tests/unit/user_card.test.js`、`author_posts.test.js`；測試站真的查（留言者、檔頭、列表好讀、搜尋結果、原生列表），「他在這個板的文章」也真的搜，在 `tests/e2e/test-site/my_comments.spec.js`。
+測試：`tests/unit/user_card.test.js`、`user_card_modal.test.jsx`、`author_posts.test.js`；測試站真的查（留言者、檔頭、列表好讀、搜尋結果、原生列表），「他在這個板的文章」也真的搜，手機從列表卡片與推文各看一次、從名片寫信，在 `tests/e2e/test-site/my_comments.spec.js`。

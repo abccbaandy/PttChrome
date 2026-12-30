@@ -742,6 +742,8 @@ App.prototype.onConnect = function() {
   this.buf.resetTerminalModes();
   // 自己的帳號是 per-connection（換帳號登入）：等新連線的選單狀態列再讀。
   this.view.resetSelfId?.();
+  // App Bar 認不出畫面時沿用上一個標題 ⇒ 上一條連線的不可以留下來（登入畫面寫著「主功能表」）。
+  this._setScreenContext?.(EMPTY_TOOLBAR_CONTEXT);
   console.info("pttchrome onConnect");
   this.debugRecorder?.log('app.onConnect');
   this.connectState = 1;
@@ -842,6 +844,8 @@ App.prototype.onClose = function(e) {
   const notices = closeFeatures(this, iso);
 
   iso('mbTimer', () => this.cancelMbTimer());
+  // 手機工具列：斷線不伴隨 settle，提問面板要在這裡收。
+  iso('screenContext', () => this._refreshScreenContext?.());
 
   resetLineCheck(this);
 
@@ -1174,7 +1178,11 @@ App.prototype.onScreenContextChange = function(fn) {
 App.prototype._refreshScreenContext = function() {
   // 沒人訂閱（測試以 Object.create 造的 App、工具列還沒 mount）就不必算。
   if (!this._screenContextListeners || !this._screenContextListeners.size) return;
-  var next = this.mobile ? mobileToolbarContext(this) : EMPTY_TOOLBAR_CONTEXT;
+  this._setScreenContext(this.mobile ? mobileToolbarContext(this) : EMPTY_TOOLBAR_CONTEXT);
+};
+
+App.prototype._setScreenContext = function(next) {
+  if (!this._screenContextListeners) return;
   if (sameToolbarContext(next, this._screenContext)) return;
   if (!sameAppBar(next.appBar, this._screenContext.appBar)) this.debugRecorder?.log('appBar', next.appBar);
   this._screenContext = next;
