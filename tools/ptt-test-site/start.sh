@@ -66,6 +66,15 @@ run bin/nest.ctl import-boards
 step "種子資料"
 run bin/ptt_test_seed user e2ealice "$PTT_TEST_PASS" "愛麗絲"
 run bin/ptt_test_seed user e2ebob "$PTT_TEST_PASS" "鮑伯"
+# 名片檔：框線全形、裡面半形全形混排，寬 78 欄（手機看名片要左右捲、圖不能散）。
+mkdir -p home/e/e2ebob
+iconv -f UTF-8 -t BIG5 >home/e/e2ebob/plans <<'EOF'
+╔═════════════════════════════════════╗
+║   /\_/\     鮑伯的名片                                    看到這裡 ▶    ║
+║  ( o.o )    河邊跑步、看電影、睡覺                                       ║
+║   > ^ <     12345678901234567890123456789012345678901234567890           ║
+╚═════════════════════════════════════╝
+EOF
 run bin/ptt_test_seed user e2enomail "$PTT_TEST_PASS" "沒信箱"
 run bin/ptt_test_seed user e2eidle "$PTT_TEST_PASS" "很久沒來"
 run bin/ptt_test_seed user e2eforced "$PTT_TEST_PASS" "要重設"

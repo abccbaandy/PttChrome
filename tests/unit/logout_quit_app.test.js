@@ -6,7 +6,10 @@
 // LogoutSession 本身的 byte 序列與 quitApp 旗標見 tests/unit/logout_session.test.js。
 //
 // **檔案層級 import**：載入 App 會拖進整條主程式（見 tests/unit/module_load_cost.test.js）。
+import { act, fireEvent, waitFor } from "@testing-library/react";
 import { App } from "../../src/js/pttchrome";
+import { unmountFrom } from "../../src/js/react_root";
+import { setupI18n } from "../../src/js/i18n";
 import { acquireWire } from "../../src/js/wire_lease";
 import { EMPTY_TOOLBAR_CONTEXT } from "../../src/js/mobile_toolbar";
 
@@ -14,6 +17,7 @@ import { EMPTY_TOOLBAR_CONTEXT } from "../../src/js/mobile_toolbar";
 const inert = () => new Proxy({}, { get: () => () => {} });
 
 let sent;
+beforeAll(() => setupI18n());
 beforeEach(() => {
   sent = [];
   window.__PTT_ANDROID__ = { version: "1", site: "x", quitApp: true };
@@ -114,6 +118,51 @@ describe("onClose：換帳號", () => {
       expect(app.autoLogin.useAccount).not.toHaveBeenCalled();
       expect(app.connect).not.toHaveBeenCalled();
     }
+  });
+});
+
+// 換過去的帳號登不進去（AutoLogin._onRejected）：線路還連著，手機上沒有別的地方可以重新連線。
+describe("換過去的帳號登不進去", () => {
+  const rejected = () => document.querySelector("[data-account-rejected]");
+  const button = () => [...rejected().querySelectorAll("button")].find((b) => b.textContent.includes("first"));
+  const appRejected = () => {
+    const app = fakeApp({ loggedOut: false, quitApp: false });
+    Object.assign(app, {
+      autoLogin: { useAccount: vi.fn(() => ({ ok: true })), loginBlockSeen: () => false, atAccountPrompt: () => true },
+      view: { flashListHint: vi.fn() },
+      connect: vi.fn(),
+      setInputAreaFocus: vi.fn(),
+    });
+    app.conn = { abort: vi.fn(() => App.prototype.onClose.call(app)) };
+    App.prototype.onAccountRejected.call(app, "second", "first");
+    return app;
+  };
+  const settle = (app) => App.prototype._settleRejectedAlert.call(app);
+  afterEach(() => act(() => unmountFrom(document.getElementById("reactAlert"))));
+
+  test("REGRESSION 有「用 X 重新連線」可以按：斷線、用原本那一個重連，不再畫斷線提示", async () => {
+    const app = appRejected();
+    await waitFor(() => expect(rejected()).not.toBeNull());
+    expect(app.conn.abort).not.toHaveBeenCalled();
+    fireEvent.click(button());
+    expect(app.conn.abort).toHaveBeenCalledTimes(1);
+    expect(app.autoLogin.useAccount).toHaveBeenCalledWith("first");
+    expect(app.connect).toHaveBeenCalledExactlyOnceWith(app.connectedUrl.url);
+    expect(document.getElementById("reactAlert").childElementCount).toBe(0);
+  });
+
+  test("自己打帳號登入（輸入代號那一行不見了）⇒ 收掉；那一行還沒畫出來之前不收", async () => {
+    const app = appRejected();
+    await waitFor(() => expect(rejected()).not.toBeNull());
+    app.autoLogin.atAccountPrompt = () => false;
+    settle(app);
+    expect(rejected()).not.toBeNull();
+    app.autoLogin.atAccountPrompt = () => true;
+    settle(app);
+    app.autoLogin.atAccountPrompt = () => false;
+    settle(app);
+    expect(rejected()).toBeNull();
+    expect(app.conn.abort).not.toHaveBeenCalled();
   });
 });
 

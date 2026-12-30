@@ -2466,7 +2466,16 @@ export const en_US = {
     "message": "Logs out of the current account first"
   },
   "switchAccount_rejected": {
-    "message": "{name} could not log in; see the message on screen. The next connection goes back to {back}."
+    "message": "{name} could not log in"
+  },
+  "switchAccount_rejectedText": {
+    "message": "See the message on screen. The next connection goes back to {back}."
+  },
+  "switchAccount_rejectedBack": {
+    "message": "Reconnect as {back}"
+  },
+  "switchAccount_rejectedClose": {
+    "message": "Close"
   },
   "switchAccount_connecting": {
     "message": "Logging in as {name}…"

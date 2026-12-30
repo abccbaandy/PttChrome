@@ -129,11 +129,15 @@ const twoAccounts = async ({ page }) => {
   // 換到登不進去的：停在 PTT 說的原因，下次連線用回原本那一個。
   await page.locator('[data-home-switch]').tap();
   await page.locator('[data-home-account="e2ewrong"]').tap();
-  await expect(page.getByText(/e2ewrong 登不進去.*用回 e2ealice/)).toBeVisible({ timeout: 30000 });
+  const rejected = page.locator('[data-account-rejected]');
+  await expect(rejected).toContainText('e2ewrong 登不進去', { timeout: 30000 });
   expect(await readScreen(page)).toContain('密碼不對');
   expect(await page.evaluate(() => window.__app.autoLogin.accounts().active)).toBe('e2ealice');
   await expect(page.locator('#mobileAppBar')).not.toContainText('主功能表');
   await shot(page, 'switch-account-rejected');
+  await rejected.getByRole('button', { name: '用 e2ealice 重新連線' }).tap();
+  await expect(rejected).toHaveCount(0);
+  await atHome('e2ealice');
 };
 test.describe('手指點', () => {
   test.use({ hasTouch: true });

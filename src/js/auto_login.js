@@ -413,6 +413,12 @@ AutoLogin.prototype._onRejected = function() {
   this._app.onAccountRejected?.(this._user, back);
 };
 
+// PTT 正停在輸入帳號那一行。
+AutoLogin.prototype.atAccountPrompt = function() {
+  const screen = this._readScreen();
+  return ACCOUNT_PROMPTS.some(m => screen.includes(m));
+};
+
 // 首頁、登出後可以直接換成哪幾組：current（不知道就當是自動登入用的那一組）以外的。只有一組、自動登入關著或這一頁停用了 ⇒ 空的（換了也不會登入）。
 AutoLogin.prototype.switchTargets = function(current) {
   const values = readValuesWithDefault();
