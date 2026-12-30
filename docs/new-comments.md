@@ -39,6 +39,14 @@
 - **不搶視口**：綁定後使用者自己捲了（超過兩列）、按了任何非修飾鍵（`term_view.onKeyDown`）、換了文章、離開文章 ⇒ 作廢。
 - **點得到**：桌機列的徽章原本 `pointer-events: none`，現在要收點擊（以 click 的 target 認）；它只疊在列尾的留白上，不擋任何字。手機卡片的標題行會裁切 overflow，可點範圍擴不出列高（徽章本身已是整個列高）。
 
+## 從首頁「我發過的文章」打開
+
+`recent_articles.open(entry, { fromNew: true })`：跟「接著讀」一樣先等跳文落地、確認是這一篇，才呼叫 `startFromNew`（這時已經在那篇裡，直接綁定），之後跟點徽章走同一條 `_advanceJump`，作廢條件也一樣。
+
+- 開關是 `markNewComments`（關掉就沒有那條線可停）；沒讀完過的不接手。
+- **有幾則**＝文末的推文數 − 開文時讀到的「上次看到幾則」。長文常常先看到第一則新的、還沒載到文末，所以先捲過去，讀到文末再補數字（`_advanceCount`）。
+- 沒有新的（讀到文末才知道）才套用「接著讀」；使用者先動了就兩個都不做。
+
 ## 測試
 
 新留言系統的「+N」另有測試站的 `list_new_comments.spec.js`（真的 mbbsd 的表頭與留言數）。unit：`list_new_push.test.js`（推噓分、列表數字的精確值、比對規則、紀錄格式、listBadge 的 key 與 pref）、`list_new_push_render.test.js`（真瀏覽器：列尾疊放不撐寬、放不下不畫、卡片位置）、`new_comments.test.js`（數法、紀錄存讀與上限、讀完才記、重開找列、換文章、反向讀取、functionMode、pref 關、`applyNewCommentsMark` 的標法、`annotationsKey`）。offline e2e：`new_comments.offline.spec.js`（stock-huang：第一次不標且讀完記下 49；預存 40 ⇒ 第 41 則上緣有線且不蓋上一列、跳到新推文只捲視口不送鍵；從列表點 +N 開文 ⇒ 自己捲過去；沒有新推文不標）、`mobile_list_cards`（真 tap 徽章 ⇒ 開那一篇並記下要跳）。點徽章的決策表在 `new_comments_jump.test.js`，點得到在 `list_new_push_render.test.js`。

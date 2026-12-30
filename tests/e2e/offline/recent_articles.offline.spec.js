@@ -4,6 +4,7 @@
 //   2. 文章列表按 F4 ⇒ 指令面板列出那一篇；點下去 ⇒ 走 deep link 的 AID 跳文（送鍵切到那個板）。
 //   3. 開回讀到一半的那篇（scn-deep-link 真往返）⇒ 好讀載到上次那一列後捲過去，頂端「回到開頭」
 //      捲回頂端；之後滾輪捲動停下來 ⇒ 位置記回清單。
+//   4. 從首頁「我發過的文章」開（my_posts.open）⇒ 停在上次讀完之後的第一則新推文，提示有幾則。
 // 選單、面板的點擊與焦點只有真瀏覽器驗得出來。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
@@ -184,5 +185,28 @@ test.describe('最近讀過／稍後再讀', () => {
     await expect.poll(async () => (await readStore(page)).recent[0].line || 0).toBeGreaterThan(5);
     const top = await page.evaluate(() => Math.floor(window.__app.view.currentLineIndex()));
     expect(Math.floor((await readStore(page)).recent[0].line)).toBe(top);
+  });
+
+  test('開自己發的文章、讀完之後有新推文 ⇒ 停在第一則新的，提示有幾則', async ({ page }) => {
+    test.setTimeout(90000);
+    const { board, aid } = scenario.meta;
+    const SEEN = 2;
+    await bootScenario(page, ptt, scenario);
+    await page.evaluate(
+      ({ board, aid, seen }) => {
+        localStorage.setItem('pttchrome.newComments.v1', JSON.stringify({ [board.toLowerCase() + '/' + aid]: [seen, 1] }));
+        window.__app.myPosts.open({ board, aid });
+      },
+      { board, aid, seen: SEEN }
+    );
+    await page.waitForFunction(() => {
+      const a = window.__app;
+      return a.buf.pageState === 3 && !a.aidNavigation.active && a.easyReading.easyReadingReachedPageEnd;
+    });
+    const total = await page.evaluate(() => window.__app.newComments._scanner.count);
+    expect(total).toBeGreaterThan(SEEN);
+    const count = (await label(page, 'recent_fromNewCount')).replace('{n}', String(total - SEEN));
+    await expect(page.locator('#recentResume')).toContainText(count);
+    await expect(page.locator('#mainContainer .newCommentsStart')).toBeInViewport();
   });
 });

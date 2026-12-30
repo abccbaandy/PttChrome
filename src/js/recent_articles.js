@@ -488,9 +488,25 @@ RecentArticles.prototype = {
       core.debugRecorder?.log('recentArticles.resume', { action: 'drop', key: r.key });
       return;
     }
-    er.requestScrollRestore(r.line);
-    core.debugRecorder?.log('recentArticles.resume', { action: 'apply', key: r.key, line: r.line });
-    this._showToast();
+    const self = this;
+    const restore = function() {
+      if (r.line == null) return;
+      er.requestScrollRestore(r.line);
+      core.debugRecorder?.log('recentArticles.resume', { action: 'apply', key: r.key, line: r.line });
+      self._showToast();
+    };
+    // 從新的推文看起（首頁「我發過的文章」）：沒有新的，或上次讀得更後面 ⇒ 接著上次讀到的地方。
+    const nc = r.fromNew && core.newComments;
+    const taken =
+      nc &&
+      nc.startFromNew(landed.board, landed.aid, {
+        after: r.line,
+        onFound: function(n) {
+          self._showToast(n == null ? i18n('recent_fromNew') : i18n('recent_fromNewCount').replace('{n}', n));
+        },
+        onMiss: restore
+      });
+    if (!taken) restore();
   },
 
   // 唯讀頁（離線讀存過的、看過的文章，saved_articles.js）：整篇已經畫好，直接捲到上次的位置；
@@ -524,12 +540,13 @@ RecentArticles.prototype = {
     const core = this._core;
     const er = core.easyReading;
     if (er && er.cancelScrollRestore) er.cancelScrollRestore('recent-top');
+    if (core.newComments) core.newComments.cancelJumpOnOpen();
     const disp = (core.view || {}).mainDisplay;
     if (disp) disp.scrollTop = 0;
     this._hideToast();
   },
 
-  _showToast: function() {
+  _showToast: function(message) {
     if (typeof document === 'undefined') return;
     let el = document.getElementById(RESUME_TOAST_ID);
     if (!el) {
@@ -558,7 +575,7 @@ RecentArticles.prototype = {
       el.appendChild(btn);
       document.body.appendChild(el);
     }
-    el.querySelector('.recentResumeText').textContent = i18n('recent_resumeHint');
+    el.querySelector('.recentResumeText').textContent = message || i18n('recent_resumeHint');
     el.querySelector('.recentResumeTop').textContent = i18n('recent_resumeTop');
     el.hidden = false;
     clearTimeout(this._toastTimer);
@@ -671,7 +688,8 @@ RecentArticles.prototype = {
   // 開回那一篇：跟指令面板貼文章網址同一條（deep link）。開不了（忙、沒連線）⇒ false。
   // 上次讀到一半（最近讀過那一筆有 line）且已經開跳 ⇒ 落地後接著讀（_advanceResume）。
   // 收著等登入（'pending'）不接：登入前開不了清單，這條只會是別的入口。
-  open: function(entry) {
+  // opts.fromNew：上次讀完之後有新的推文，就從第一則新的看起（new_comments.startFromNew）。
+  open: function(entry, opts) {
     const dl = this._core && this._core.deepLinkController;
     if (!entry || !dl || typeof dl.request !== 'function') return false;
     // 落地不閃「已跳至 #AID」（P51）：開回自己清單上的那篇，文章出現就是回應；讀到一半的
@@ -681,9 +699,11 @@ RecentArticles.prototype = {
     if (res === 'already') return true;
     const key = recentKey(entry.board, entry.aid);
     const line = key ? this.savedLine(key) : null;
+    const fromNew = !!(opts && opts.fromNew);
+    const resumeLine = this.resumeEnabled() ? line : null;
     this._resume =
-      res === 'navigating' && line != null && this.resumeEnabled()
-        ? { key: key, line: line, armedInst: (this._core.view || {})._articleInstanceId, at: Date.now() }
+      res === 'navigating' && key && !this._disabled() && (resumeLine != null || fromNew)
+        ? { key: key, line: resumeLine, fromNew: fromNew, armedInst: (this._core.view || {})._articleInstanceId, at: Date.now() }
         : null;
     return !!res;
   }

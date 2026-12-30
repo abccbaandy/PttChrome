@@ -163,6 +163,8 @@ describe('發文當下記的那一筆（沒有代碼）', () => {
     read('alice', 'Test', aidAt(NOW), '甲');
     core.recentArticles.open.mockReturnValueOnce(false);
     expect(posts.open(posts.list()[0])).toBe(false);
+    // 從第一則新的推文看起（recent_articles.open 的 fromNew）
+    expect(core.recentArticles.open.mock.calls[0][1]).toEqual({ fromNew: true });
     expect(core.homeDashboard.openBoard).toHaveBeenCalledTimes(1);
   });
 });

@@ -203,7 +203,7 @@ export class MyPosts {
   // 有代碼 ⇒ 跟最近讀過同一條（接著上次讀到的地方）；沒有 ⇒ 進看板讓使用者自己點，不替他搜尋。
   // 開不了（忙、沒連線）⇒ false；進看板那條自己會說原因。
   open(entry) {
-    if (entry.aid) return this._core.recentArticles.open(entry);
+    if (entry.aid) return this._core.recentArticles.open(entry, { fromNew: true });
     this._core.homeDashboard.openBoard(entry.board);
     return true;
   }

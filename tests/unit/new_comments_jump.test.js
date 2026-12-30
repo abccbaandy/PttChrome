@@ -31,6 +31,76 @@ const ARTICLE = [
 ];
 const withComments = (n) => ARTICLE.concat(Array.from({ length: n }, (_, i) => push("u" + i, "第 " + (i + 1) + " 則")));
 
+describe("startFromNew：已經落在那一篇（首頁「我發過的文章」）", () => {
+  const start = (seen, opts, board = "Test") => {
+    const h = makeCore(seen == null ? memStorage() : seeded(seen));
+    const calls = [];
+    h.open();
+    h.show(ARTICLE.slice(0, 3));
+    const taken = h.nc.startFromNew(board, "1ABCDEFG", {
+      onFound: (n) => calls.push(n),
+      onMiss: () => calls.push("miss"),
+      ...opts,
+    });
+    return { ...h, calls, taken };
+  };
+
+  test("一次載完 ⇒ 捲到第一則新的，說有幾則", () => {
+    const { show, easyReading, calls, taken } = start(3, {}, "TEST");
+    expect(taken).toBe(true);
+    show(withComments(5), true);
+    show(withComments(5), true);
+    expect(easyReading.jumped).toEqual([ARTICLE.length + 3]);
+    expect(calls).toEqual([2]);
+  });
+
+  test("還沒載到文末就看到第一則新的 ⇒ 先捲，讀到文末才說有幾則", () => {
+    const { show, easyReading, calls } = start(3);
+    show(withComments(5), false);
+    expect(calls).toEqual([null]);
+    show(withComments(9), true);
+    expect(calls).toEqual([null, 6]);
+    expect(easyReading.jumped).toHaveLength(1);
+  });
+
+  test("落地時整篇已經載完（不會再有 settle）⇒ 當場捲", () => {
+    const h = makeCore(seeded(3));
+    h.open();
+    h.show(withComments(5), true);
+    const onFound = vi.fn();
+    h.nc.startFromNew("Test", "1ABCDEFG", { onFound, onMiss: vi.fn() });
+    expect(h.easyReading.jumped).toHaveLength(1);
+    expect(onFound).toHaveBeenCalledExactlyOnceWith(2);
+  });
+
+  test("沒有新的；上次讀到的地方比第一則新的還後面 ⇒ 不捲，交還給接著讀", () => {
+    const none = start(5);
+    none.show(withComments(5), true);
+    expect([none.calls, none.easyReading.jumped]).toEqual([["miss"], []]);
+    const further = start(3, { after: ARTICLE.length + 4 });
+    further.show(withComments(6), true);
+    expect([further.calls, further.easyReading.jumped]).toEqual([["miss"], []]);
+  });
+
+  test("沒讀完過這篇 ⇒ 不接手", () => {
+    expect(start(null).taken).toBe(false);
+  });
+
+  test("使用者自己捲了、按了鍵、換了文章 ⇒ 什麼都不做", () => {
+    const scrolled = start(5);
+    scrolled.core.view.mainDisplay.scrollTop = 200;
+    scrolled.show(withComments(5), true);
+    const key = start(3);
+    key.nc.cancelJumpOnOpen();
+    key.show(withComments(5), true);
+    const left = start(3);
+    left.show(withComments(5), false);
+    left.open();
+    left.show(withComments(9), true);
+    expect([scrolled.calls, key.calls, left.calls]).toEqual([[], [], [null]]);
+  });
+});
+
 describe("nextJumpStep（純決策）", () => {
   const base = { bound: false, armedInst: 1, inst: 1, pageState: 2, ageMs: 0 };
   test("還沒綁定：等下一篇文章出現才綁；同一篇（列表上還是上一篇的編號）不綁", () => {
