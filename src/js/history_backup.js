@@ -18,6 +18,7 @@ import {
   trimReadLater,
   readLaterMapFromList,
 } from './read_later_sync';
+import { cleanMyPosts, mergeMyPosts } from './my_posts';
 import { NEW_COMMENTS_LIMIT } from './new_comments';
 import { BOARD_TABS_MAX } from './board_tabs';
 import { RECENT_LIMIT } from './home_dashboard';
@@ -31,6 +32,7 @@ export const HISTORY_BACKUP_VERSION = 1;
 export const HISTORY_BACKUP_IDS = Object.freeze([
   'recentArticles',
   'readLater',
+  'myPosts',
   'newComments',
   'boardTabs',
   'homeRecentBoards',
@@ -178,6 +180,7 @@ const KINDS = {
     clean: (v) => (isObj(v) ? normalizeReadLaterMap(v) : null),
     merge: (local, incoming, now) => trimReadLater(mergeReadLater(local || {}, incoming || {}), now),
   },
+  myPosts: { clean: (v) => (Array.isArray(v) ? cleanMyPosts(v) : null), merge: mergeMyPosts },
   newComments: { clean: cleanNewComments, merge: mergeNewComments },
   boardTabs: { clean: cleanBoardTabs, merge: mergeBoardTabs },
   homeRecentBoards: {

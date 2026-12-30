@@ -4,11 +4,13 @@
 //   1. ✕ 一按那列就不見、救不回來 ⇒ 原地換成「已移除…　復原」，按了回到原來的位置；
 //   2. 下面的列立刻往上跳，連點第二下刪到下一篇 ⇒ 列的位置不動、第二下不算；
 //   3. 離線文章復原後內容要一模一樣；寫不回去不可以裝作成功；
-//   4. 稍後閱讀復原後別台裝置也要恢復（mt 比墓碑新），加入時間照舊。
+//   4. 稍後閱讀復原後別台裝置也要恢復（mt 比墓碑新），加入時間照舊；
+//   5. 我發過的文章（js/my_posts.js）：一筆都沒有時首頁跟沒有這個功能一樣；開不了要說。
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { HomeDashboard } from "../../src/components/HomeDashboard";
 import { RecentArticles, READ_LATER_KEY } from "../../src/js/recent_articles";
 import { SavedArticles } from "../../src/js/saved_articles";
+import { MyPosts } from "../../src/js/my_posts";
 import { REMOVED_ROW_MS, UNDO_GUARD_MS } from "../../src/js/removed_rows";
 import { i18n, setupI18n } from "../../src/js/i18n";
 
@@ -114,6 +116,55 @@ describe("稍後閱讀", () => {
     wait(1000);
     act(() => fireEvent.click(undoButtons()[0]));
     expect(map()["test:" + AIDS[1]]).toEqual(readded);
+  });
+});
+
+describe("我發過的文章", () => {
+  const AID = "1gU3xHKD"; // 2026/8/09
+  let view;
+  let recent;
+  let posts;
+  const html = () => document.getElementById("homeDashboard").innerHTML;
+  const meta = () => [...document.querySelectorAll(".homeArticleMeta")].map((el) => el.textContent);
+
+  beforeEach(() => {
+    const store = new Map();
+    view = { _selfId: "alice", flashListHint: vi.fn() };
+    recent = { state: { later: [], recent: [] }, enabled: () => true, onChange: () => () => {}, open: vi.fn(() => false) };
+    posts = new MyPosts(
+      { buf: { addEventListener() {} }, view, recentArticles: recent },
+      { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+    );
+    posts.restore({ owner: "bob", board: "Test", aid: "1gU3xHKE", title: "別的帳號發的", at: 1 });
+  });
+
+  test("這個帳號一筆都沒有 ⇒ 首頁跟沒有這個功能時一樣；有了才多一區", () => {
+    const app = { homeDashboard: home, recentArticles: recent, view };
+    const { rerender } = render(<HomeDashboard pttchrome={app} />);
+    const without = html();
+    rerender(<HomeDashboard pttchrome={{ ...app, myPosts: posts }} />);
+    expect(html()).toBe(without);
+    act(() => posts.notePosted("Test", "[心得] 剛發的"));
+    act(() => posts.restore({ owner: "alice", board: "Food", aid: AID, title: "[食記] 巷口的麵" }));
+    expect(rowsOf("mine").length).toBe(2);
+    expect(meta()[0]).toMatch(new RegExp("^Test · .+ · " + i18n("myPosts_pending") + "$"));
+    expect(meta()[1]).toMatch(/^Food · (2026\/)?8\/09$/);
+  });
+
+  test("✕ ⇒ 換成一樣高的「復原」，復原後一模一樣；開不了會說", () => {
+    render(<HomeDashboard pttchrome={{ homeDashboard: home, recentArticles: recent, myPosts: posts, view }} />);
+    act(() => posts.notePosted("Test", "[心得] 剛發的"));
+    act(() => posts.restore({ owner: "alice", board: "Food", aid: AID, title: "[食記] 巷口的麵" }));
+    const before = rowsOf("mine");
+    act(() => fireEvent.click(document.querySelector("[data-home-article-remove]")));
+    expect(posts.list().map((e) => e.aid)).toEqual([AID]);
+    expect(rowsOf("mine").map((r) => [r.top, r.height])).toEqual(before.map((r) => [r.top, r.height]));
+    wait(UNDO_GUARD_MS);
+    act(() => fireEvent.click(undoButtons()[0]));
+    expect(rowsOf("mine")).toEqual(before);
+    act(() => fireEvent.click(document.querySelector(`[data-home-article="food/${AID}"]`)));
+    expect(recent.open.mock.calls[0][0]).toMatchObject({ board: "Food", aid: AID });
+    expect(view.flashListHint.mock.calls[0][0]).toBe(i18n("recent_failed"));
   });
 });
 

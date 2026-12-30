@@ -21,6 +21,7 @@
 import { HomeDashboard } from './home_dashboard';
 import { WhatsNew } from './whats_new';
 import { RecentArticles } from './recent_articles';
+import { MyPosts } from './my_posts';
 import * as prefSync from './pref_sync';
 import { SavedArticles } from './saved_articles';
 import { ReadArticles } from './read_articles';
@@ -87,9 +88,11 @@ export const HOME_FEATURES = Object.freeze([
         subscribe: (/** @type {any} */ cb) => prefSync.registerOnCloudReadLater(cb),
       }),
   },
+  // 我發過的文章（首頁列出來）：打開文章時作者是自己就記、「寫文章」頁發出去時由 compose_post 記。
+  { name: 'myPosts', pref: 'enableMyPosts', create: (app) => construct(MyPosts, app) },
 ]);
 
-/** 建構子裡最近讀過（recentArticles）之後那一段＝首頁表的後半，接著就是 PERIPHERAL_FEATURES。 @type {ReadonlyArray<FeatureDecl>} */
+/** 建構子裡我發過的文章（myPosts）之後那一段＝首頁表的後半，接著就是 PERIPHERAL_FEATURES。 @type {ReadonlyArray<FeatureDecl>} */
 export const READING_FEATURES = Object.freeze([
   // 存到本機（P64）：存好讀累積頁到 IndexedDB、在唯讀頁打開。只掛 keydown／給選單呼叫，沒有 settle。
   { name: 'savedArticles', pref: 'enableSavedArticles', create: (app) => construct(SavedArticles, app), settle: false },

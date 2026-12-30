@@ -124,6 +124,16 @@ export function loadSeen(storage, key) {
   return Array.isArray(e) && typeof e[0] === 'number' ? e[0] : null;
 }
 
+// 一次查好幾篇（首頁「我發過的文章」）：{ key: 上次讀到第幾則 }，沒讀完過的不在裡面。
+export function loadSeenCounts(storage, keys) {
+  const all = readAll(storage);
+  const out = {};
+  keys.forEach((k) => {
+    if (Array.isArray(all[k]) && typeof all[k][0] === 'number') out[k] = all[k][0];
+  });
+  return out;
+}
+
 // AID → 這篇在列表日期欄印的字（去掉前導空白）。.DIR 的 date 是發文那一刻
 // （fhdr_stamp.c 用同一個 dtime 取檔名、fhdr_set_date），檔名的時間戳就在 AID 裡；
 // 格式 include/cmbbs.h#fhdr_set_date_tm 的 "%2d/%02d"，時區是站上的 localtime（台灣，UTC+8）。

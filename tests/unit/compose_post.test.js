@@ -211,6 +211,18 @@ test('走完整段：種類、標題、內文、存檔、簽名檔；看到「�
   expect(serializedOpHint(core)).toBe(null);
 });
 
+test('看到「順利貼出佈告」當下記進「我發過的文章」，標題是 PTT 收下的那個；沒發成不記', () => {
+  const posted = (ptt, draft) => {
+    const s = setup(ptt);
+    s.core.myPosts = { notePosted: vi.fn() };
+    s.run(draft);
+    return s.core.myPosts.notePosted.mock.calls;
+  };
+  expect(posted(fakePtt())).toEqual([['Test', '[心得] 洗冷氣']]);
+  expect(posted(fakePtt(), { kind: '開箱' })).toEqual([['Test', '[開箱] 洗冷氣']]);
+  expect(posted(fakePtt({ template: ['範本'] }))).toEqual([]);
+});
+
 test('沒選種類、清單裡沒有的種類、沒設簽名檔都走得完', () => {
   let ptt = fakePtt({ noSignature: true });
   expect(setup(ptt).run({ kind: '' }).result()).toEqual({ ok: true });

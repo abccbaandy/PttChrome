@@ -261,12 +261,13 @@ export function withFavPageUnread(boards, entries) {
 // 首頁紀錄：{ kind:'home', key, offset, scrollTop, rows? }。key ＝ 視窗頂端那張卡片或那一列
 // 文章（ANCHORS 的種類＋身分），offset ＝ 它的上緣離面板上緣幾 px。只存身分＋列錨：
 // 清單更新後順序、張數會變，視窗寬度不同時一列放幾張也不同，像素對不上。
-// 同一篇可能同時在稍後閱讀、最近讀過、離線文章裡 ⇒ key 要分得出是哪一區。剛移除等「復原」的列
+// 同一篇可能同時在稍後閱讀、我發過的文章、最近讀過、離線文章裡 ⇒ key 要分得出是哪一區。剛移除等「復原」的列
 // 幾秒後就收掉，不當錨。
 const ANCHORS = {
   board: { within: '', attr: 'data-home-board' },
   recent: { within: '', attr: 'data-home-recent' },
   later: { within: '[data-home-articles="later"] ', attr: 'data-home-article' },
+  mine: { within: '[data-home-articles="mine"] ', attr: 'data-home-article' },
   read: { within: '[data-home-articles="recent"] ', attr: 'data-home-article' },
   saved: { within: '', attr: 'data-home-saved' }
 };

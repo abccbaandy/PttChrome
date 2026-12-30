@@ -53,6 +53,7 @@
 - [`ci-troubleshooting.md`](ci-troubleshooting.md)：CI 紅了但與被測 code 無關、unit coverage（CI Summary／artifact）、新增 CI job 的步驟順序與 required checks
 - [`ptt-src-screens.md`](ptt-src-screens.md)：upstream pttbbs 原始碼直接產畫面餵解析器：driver 入口／場景表／build 踩坑／nightly issue 與 routine；動 tools/ptt-src-screens 或加畫面場景前先讀
 - [`ptt-test-site.md`](ptt-test-site.md)：測試用的 PTT 站：upstream 原始碼在 CI 上架一整站、網頁實際登入送留言；動 tools/ptt-test-site、tests/e2e/test-site 或加整站往返的情境前先讀
+- [`my-posts.md`](my-posts.md)：首頁「我發過的文章」：發文後為何拿不到文章代碼（讀碼依據）、兩個來源怎麼併成一筆、換帳號；動 my_posts.js 前先讀
 - [`recent-articles.md`](recent-articles.md)：最近讀過＋稍後閱讀：只讀文末網址列記、開回去走 deep link、儀表板／指令面板／右鍵三個入口、稍後閱讀跨裝置同步；動 recent_articles.js、read_later_sync.js 前先讀
 - [`article-paragraphs.md`](article-paragraphs.md)：手機把被切成好幾列的段落與長留言接回一段、複製文章時不帶段內的換行：接與不接的規則、接合處的空白、段落裡每一列照舊有自己的列號；動 article_paragraphs.js、comment_paragraphs.js、copy_paragraphs.js 或要判斷「兩列是不是同一段」前先讀
 - [`comment-floor-jump.md`](comment-floor-jump.md)：點留言裡的 >>12 跳到那一樓：哪些可以點、怎麼回到剛才的位置；動 floor_jump.js、floor_refs.js 前先讀

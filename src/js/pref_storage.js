@@ -81,6 +81,9 @@ export const DEFAULT_PREFS = {
   // 最近讀過／稍後閱讀（js/recent_articles.js）：記下讀過的文章（只讀文末網址列）、右鍵收進
   // 稍後閱讀，首頁儀表板與指令面板點了開回去。記的時候不送鍵；開回去是使用者按的 ⇒ 不在安全模式名單內。
   enableRecentArticles: true,
+  // 我發過的文章（js/my_posts.js）：打開自己的文章、用「寫文章」頁發文時記下來，首頁列出、點了開回去。
+  // 記的時候不送鍵；開回去是使用者按的 ⇒ 不在安全模式名單內。
+  enableMyPosts: true,
   // 離線文章（P64，saved_articles.js）：好讀文章存在這台裝置、不連線也能讀。不同步。
   enableSavedArticles: true,
   // 搜尋讀過的文章（js/read_articles.js）：好讀看過的文章把文字記在這台裝置，指令面板打字找得到。
