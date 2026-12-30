@@ -776,6 +776,23 @@ pttchrome:v1:<BASE32_SECRET>:<password>      # 密碼永遠在最後
 `pref_sync.savePrefs` **不給 `autoLoginOtpSecret` 送 `deleteField()`**：它從第一天就是 local-only，
 雲端文件不可能有，加了只是每次上傳多送無用欄位（`autoLoginUser` 需要是因為它曾經上雲）。
 密鑰也已列入 `debug_recorder` 的 redact `secrets`（長期憑證，外洩要重設 2FA 才能作廢）。
+
+**多組帳號（`src/js/login_accounts.js`、`components/ContextMenu/LoginAccounts.jsx`）**：全部帳號包在密碼管理員的**同一筆**，
+password 欄是 `pttchrome:v2:` ＋ JSON `[[帳號, 密碼, 密鑰?], …]`。一組帳號存一筆的話，瀏覽器只要看到兩筆就一定跳選單、
+網頁也指定不了哪一筆 ⇒ 全自動登入就沒了。
+- **只有一組時存的內容不變**（裸密碼或 v1）；移到剩一組、而且就是那一筆的名字時也變回去。`id` 固定是第一組的帳號名，
+  **不可以跟著換**（換了就是第二筆）。
+- 這台只記上次用哪個帳號名（`autoLoginActive`，不含密碼）；有它＝這台用過多組，還沒讀到密碼管理員之前靠它知道。別台裝置
+  沒記過 ⇒ 用第一組。
+- **不可以拿單組蓋掉多組**：設定頁那三格在多組時不出現；關閉設定頁走 `AutoLogin.storeFromForm`（先無聲偷看一次，已經是多組就
+  加進去）；登入成功後的補存（`_maybeMigrate`）多組時存整筆，手上沒有完整清單就不存。加、刪之前一律重讀密碼管理員，讀不到就
+  什麼都不改。偷看不到的時候（瀏覽器要先問使用者、APK）仍可能蓋掉，但要使用者在瀏覽器的視窗按「更新」。
+- v2 讀不懂 ⇒ 整筆不用、退回本機明文，**不可以當成密碼送出去**。舊版網頁不認得 v2，會把整串當密碼送一次、失敗就停手。
+- prefs 的明文在多組裡找不到同名帳號 ⇒ 不清（那是唯一一份）。
+- Debug 錄製與「認不出的畫面」遮掉每一組（`AutoLogin.redactions`）；log 與訊息不帶帳號。
+- 沒有密碼管理員的瀏覽器（Firefox、Safari）不給加：多存幾份明文不值得。
+守護：`login_accounts.test.js`、`auto_login_accounts.test.js`、`login_accounts_ui.test.jsx`。
+
 UI 警語/placeholder 依 `window.PasswordCredential` 切換。需 secure context（localhost/HTTPS）。
 守護：`tests/unit/credential_pack.test.js`、`auto_login_credentials.test.js`、
 `pref_credential.test.js`、`pref_modal_autologin_tab.test.jsx`。

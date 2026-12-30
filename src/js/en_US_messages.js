@@ -1826,6 +1826,81 @@ export const en_US = {
   "tooltip_autoLoginClearLocal": {
     "message": "Only removes the local copy (applied when this dialog closes); delete the password manager entry in the browser's own settings."
   },
+  "loginAccounts_open": {
+    "message": "Add another account"
+  },
+  "loginAccounts_hint": {
+    "message": "Pick one and the next connection signs in with it. All accounts share a single password manager entry, so you are not asked to choose every time."
+  },
+  "loginAccounts_load": {
+    "message": "Read saved accounts"
+  },
+  "loginAccounts_loaded": {
+    "message": "Loaded."
+  },
+  "loginAccounts_active": {
+    "message": "In use"
+  },
+  "loginAccounts_use": {
+    "message": "Use this one"
+  },
+  "loginAccounts_used": {
+    "message": "The next connection signs in as {n}."
+  },
+  "loginAccounts_remove": {
+    "message": "Remove"
+  },
+  "loginAccounts_removeSure": {
+    "message": "Really remove"
+  },
+  "loginAccounts_removed": {
+    "message": "Removed {n}. Press \"Update\" when the password manager asks, otherwise it stays saved."
+  },
+  "loginAccounts_add": {
+    "message": "Add an account, or update a saved one"
+  },
+  "loginAccounts_otpHint": {
+    "message": "Leave empty if two-factor sign-in is off."
+  },
+  "loginAccounts_save": {
+    "message": "Save to password manager"
+  },
+  "loginAccounts_added": {
+    "message": "Added {n}. Press \"Update\" when the password manager asks, otherwise it is not saved."
+  },
+  "loginAccounts_back": {
+    "message": "Back"
+  },
+  "loginAccounts_cost": {
+    "message": "In the password manager, the password field holds all accounts packed into one long string, so it cannot be copied to sign in elsewhere. Deleting that entry deletes every account."
+  },
+  "loginAccounts_error_badUser": {
+    "message": "An account is 2 to 12 letters or digits and starts with a letter."
+  },
+  "loginAccounts_error_noPass": {
+    "message": "Enter the password."
+  },
+  "loginAccounts_error_badSecret": {
+    "message": "The two-factor secret is not in a valid format."
+  },
+  "loginAccounts_error_noBase": {
+    "message": "No account is saved yet. Go back and save the first one before adding another."
+  },
+  "loginAccounts_error_cancelled": {
+    "message": "Could not read the accounts already in the password manager, so nothing was changed. Try again and pick that entry when asked."
+  },
+  "loginAccounts_error_unreadable": {
+    "message": "The saved entry could not be understood. Nothing was changed, so it is not overwritten."
+  },
+  "loginAccounts_error_full": {
+    "message": "Up to 10 accounts can be saved. Remove one first."
+  },
+  "loginAccounts_error_last": {
+    "message": "Delete the last account in the password manager itself."
+  },
+  "loginAccounts_error_failed": {
+    "message": "That did not work. Please try again."
+  },
   "options_autoLoginDupConn": {
     "message": "When a duplicate login is detected"
   },

@@ -32,17 +32,29 @@ import {
   readValuesWithDefault,
   clearLegacyAutoLoginCredential
 } from './pref_storage';
-import { packCredential, unpackCredential } from './credential_pack';
+import { CRED_VAULT_PREFIX, packCredential, unpackCredential } from './credential_pack';
 import {
   credentialStoreAvailable,
   getStoredCredential,
+  peekStoredCredential,
   storeCredential
 } from './credential_store';
+import {
+  addAccount,
+  findAccount,
+  isLoginUserId,
+  readActiveUser,
+  removeAccount,
+  storedFromVault,
+  vaultFromStored,
+  writeActiveUser
+} from './login_accounts';
 import {
   isValidOtpSecret,
   totpCode,
   totpCounter,
   totpRemainingMs,
+  normalizeOtpSecret,
   TOTP_PERIOD_SEC
 } from './totp';
 import { isLoginBlockText, isLoginBlockScreen } from './login_block';
@@ -115,8 +127,13 @@ const CSI_RE = /\x1b\[[0-9;?]*[@-~]/g;
 // 清畫面之前收到的位元組最多留這麼多（切成兩包的序列、沒先清畫面的封鎖訊息都在裡面）。
 const RESIDUE_RECV_MAX = 8192;
 
-// Page-lifetime cache: { user, pass, otpSecret, legacy, needsStore }.
+// Page-lifetime cache: { user, pass, otpSecret, legacy, needsStore, vault }.
+// user/pass/otpSecret＝現在用的那一組；vault＝密碼管理員那一筆裡的全部帳號（login_accounts.js），明文、剛在設定頁
+// 填的沒有。
 let sessionCred = null;
+
+// 存的是多組帳號嗎。還沒讀到密碼管理員（自動登入關著、使用者取消了選單）時，看這台有沒有記著上次用哪一組。
+const isMulti = () => (sessionCred && sessionCred.vault ? sessionCred.vault.packed : !!readActiveUser());
 
 // 測試用：清掉 page-lifetime 快取（瀏覽器原生 ESM 不能重新執行模組，
 // vi.resetModules() 在 unit-browser 無效）。
@@ -229,11 +246,13 @@ AutoLogin.prototype.loginBlockSeen = function() {
 // edit now that the password may already live in the browser store alone.
 AutoLogin.prototype.setSessionCredential = function(user, pass, otpSecret) {
   if (!user && !pass && !otpSecret) return;
+  // 多組帳號時設定頁沒有這三格，prefs 裡若有值是還沒清掉的舊明文，不是使用者現在填的。
+  if (isMulti()) return;
   const base = sessionCred || { user: '', pass: '', otpSecret: '', legacy: false };
   if (user && pass) {
-    sessionCred = { ...base, user, pass, legacy: false };
+    sessionCred = { ...base, user, pass, legacy: false, vault: null };
   } else {
-    sessionCred = { ...base };
+    sessionCred = { ...base, vault: null };
   }
   if (otpSecret) sessionCred.otpSecret = otpSecret;
 };
@@ -268,29 +287,15 @@ AutoLogin.prototype._resolveCredential = async function(v) {
     const cred = await getStoredCredential();
     if (cred && cred.password) {
       console.info('auto_login: credential source = browser store');
-      const unpacked = unpackCredential(cred.password);
-      // A credential saved before 2FA support carries no secret; fall back to
-      // the one in prefs and re-pack it on the next successful login.
-      const otpSecret = unpacked.otpSecret || v.autoLoginOtpSecret || '';
-      const needsStore = !unpacked.otpSecret && !!otpSecret;
-      // The browser store is now the source of truth → drop any leftover
-      // plaintext credentials (username included — useless without the
-      // password) from prefs. The secret only goes once the store is proven to
-      // hold it as well, otherwise this machine holds the only copy.
-      if (v.autoLoginPassword || v.autoLoginUser || (!needsStore && v.autoLoginOtpSecret)) {
-        console.info(
-          'auto_login: clearing legacy plaintext credentials from prefs'
-        );
-        clearLegacyAutoLoginCredential({ clearSecret: !needsStore });
+      const vault = vaultFromStored(cred);
+      if (!vault) {
+        console.warn('auto_login: saved accounts are unreadable');
+        const local = legacy();
+        // 可能是更新的版本存的：登入成功也不要拿這一組去蓋掉它。
+        if (local) local.keepSaved = true;
+        return local;
       }
-      sessionCred = {
-        user: cred.id,
-        pass: unpacked.password,
-        otpSecret,
-        legacy: false,
-        needsStore
-      };
-      return sessionCred;
+      return this._useStored(vault, v);
     }
     console.info('auto_login: browser store returned no credential');
     return legacy();
@@ -299,11 +304,133 @@ AutoLogin.prototype._resolveCredential = async function(v) {
   }
 };
 
+// 密碼管理員交回來的那一筆 → 這次要用的帳號，順便收拾 prefs 裡的明文。
+AutoLogin.prototype._useStored = function(vault, v) {
+  // prefs 的明文（2FA 之前存的只有密鑰）是哪一組的：單組就是那一組；多組照帳號對，沒寫帳號的算那一筆的主人。
+  const target = vault.packed ? findAccount(vault, v.autoLoginUser || vault.id) : vault.accounts[0];
+  const active = (vault.packed && findAccount(vault, readActiveUser())) || vault.accounts[0];
+  // A credential saved before 2FA support carries no secret; fall back to
+  // the one in prefs and re-pack it on the next successful login.
+  const needsStore = !!target && !target.otpSecret && !!v.autoLoginOtpSecret;
+  if (needsStore) target.otpSecret = v.autoLoginOtpSecret;
+  // The browser store is now the source of truth → drop any leftover
+  // plaintext credentials (username included — useless without the
+  // password) from prefs. The secret only goes once the store is proven to
+  // hold it as well, otherwise this machine holds the only copy.
+  // 多組裡沒有這個帳號 ⇒ 明文是唯一的一份，留著。
+  if (target && (v.autoLoginPassword || v.autoLoginUser || (!needsStore && v.autoLoginOtpSecret))) {
+    console.info('auto_login: clearing legacy plaintext credentials from prefs');
+    clearLegacyAutoLoginCredential({ clearSecret: !needsStore });
+  }
+  this._hold(vault, active, { legacy: false, needsStore: needsStore && target === active });
+  return sessionCred;
+};
+
+AutoLogin.prototype._hold = function(vault, account, flags) {
+  sessionCred = Object.assign({ user: account.user, pass: account.pass, otpSecret: account.otpSecret || '', vault }, flags);
+  writeActiveUser(vault.packed ? account.user : '');
+};
+
+// ---- 多組帳號（設定 → 自動登入，components/ContextMenu/LoginAccounts.jsx；docs/enhanced-addon.md「多組帳號」）----
+// 每個動作都是使用者在設定頁按的；失敗回 { ok: false, reason }，什麼都沒存。訊息與 log 一律不帶帳號。
+
+AutoLogin.prototype.accounts = function() {
+  const cred = sessionCred;
+  const users = cred ? (cred.vault ? cred.vault.accounts.map(a => a.user) : [cred.user]) : [];
+  return { loaded: !!cred, multi: isMulti(), users, active: cred ? cred.user : '' };
+};
+
+AutoLogin.prototype.loadAccounts = async function() {
+  const v = readValuesWithDefault();
+  await this._resolveCredential(v);
+  return this.accounts();
+};
+
+// 動手改之前一律重讀一次密碼管理員：別的分頁、別台裝置可能剛加過帳號，拿手上的舊清單存回去就把它蓋掉了。
+AutoLogin.prototype._freshVault = async function() {
+  const held = sessionCred;
+  const cred = await getStoredCredential().catch(() => null);
+  if (cred && cred.password) {
+    const vault = vaultFromStored(cred);
+    if (!vault) return { reason: 'unreadable' };
+    // 這台補的密鑰還沒存回去（needsStore）⇒ 帶著，不然會少掉。
+    const mine = held && findAccount(vault, held.user);
+    if (mine && !mine.otpSecret) mine.otpSecret = held.otpSecret;
+    return { vault };
+  }
+  if (!held) return { reason: isMulti() ? 'cancelled' : 'noBase' };
+  // 本來就是從那裡讀來的卻讀不到＝使用者取消了選單。
+  if (held.vault || isMulti()) return { reason: 'cancelled' };
+  return { vault: { id: held.user, accounts: [{ user: held.user, pass: held.pass, otpSecret: held.otpSecret }], packed: false } };
+};
+
+AutoLogin.prototype._commitVault = async function(vault, user) {
+  const legacy = !!(sessionCred && sessionCred.legacy);
+  this._hold(vault, findAccount(vault, user) || vault.accounts[0], { legacy, needsStore: false });
+  await storeCredential(storedFromVault(vault));
+  return { ok: true };
+};
+
+// 加一組；已經有的帳號＝更新它的密碼與密鑰。不會換成用它。
+AutoLogin.prototype.addAccount = async function({ user, pass, otpSecret }) {
+  const secret = normalizeOtpSecret(otpSecret);
+  if (!isLoginUserId(user)) return { ok: false, reason: 'badUser' };
+  if (!pass) return { ok: false, reason: 'noPass' };
+  if (secret && !isValidOtpSecret(secret)) return { ok: false, reason: 'badSecret' };
+  const { vault, reason } = await this._freshVault();
+  if (!vault) return { ok: false, reason };
+  const next = addAccount(vault, { user, pass, otpSecret: secret });
+  if (!next) return { ok: false, reason: 'full' };
+  return this._commitVault(next, sessionCred ? sessionCred.user : vault.accounts[0].user);
+};
+
+AutoLogin.prototype.removeAccount = async function(user) {
+  const { vault, reason } = await this._freshVault();
+  if (!vault) return { ok: false, reason };
+  const next = removeAccount(vault, user);
+  if (!next) return { ok: false, reason: 'last' };
+  return this._commitVault(next, sessionCred && sessionCred.user);
+};
+
+// 換成用這一組，下次連線生效。密碼管理員裡的東西不動，只改這台記的帳號名。
+AutoLogin.prototype.useAccount = function(user) {
+  const vault = sessionCred && sessionCred.vault;
+  const account = findAccount(vault, user);
+  if (!account) return { ok: false, reason: 'noBase' };
+  this._hold(vault, account, { legacy: sessionCred.legacy, needsStore: false });
+  return { ok: true };
+};
+
+// 設定頁那三格（單組）關閉時要存的一筆。密碼管理員裡其實已經是多組（別台裝置加的、這台還沒讀過）⇒ 加進去，
+// 不能拿單組蓋掉。
+AutoLogin.prototype.storeFromForm = async function(cred) {
+  if (isMulti()) return;
+  const saved = await peekStoredCredential();
+  if (!saved || !saved.password.startsWith(CRED_VAULT_PREFIX)) return storeCredential(cred);
+  const vault = vaultFromStored(saved);
+  const { password, otpSecret } = unpackCredential(cred.password);
+  const next = vault && addAccount(vault, { user: cred.id, pass: password, otpSecret });
+  if (next) await this._commitVault(next, cred.id);
+};
+
+// Debug 錄製要遮的：每一組的帳號、密碼、密鑰。
+AutoLogin.prototype.redactions = function() {
+  const list = (sessionCred && sessionCred.vault && sessionCred.vault.accounts) || [];
+  return { ids: list.map(a => a.user), secrets: list.flatMap(a => [a.pass, a.otpSecret]).filter(Boolean) };
+};
+
 // Login succeeded and the browser store either doesn't have these credentials
 // yet (legacy plaintext) or holds a copy without the OTP secret → offer to
 // save/update them. Plaintext is wiped later, on a successful get().
 AutoLogin.prototype._maybeMigrate = function() {
   if (!(this._usedLegacy || this._needsStore) || !credentialStoreAvailable()) return;
+  if (sessionCred && sessionCred.keepSaved) return;
+  if (isMulti()) {
+    // 整筆一起存；手上沒有完整清單（讀不到那一筆、用明文登入的）就不存，存了會把其他帳號蓋掉。
+    const vault = sessionCred && sessionCred.vault;
+    if (findAccount(vault, this._user)) storeCredential(storedFromVault(vault)).catch(() => {});
+    return;
+  }
   storeCredential({
     id: this._user,
     password: packCredential(this._pass, this._otpSecret)

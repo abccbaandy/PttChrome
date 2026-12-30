@@ -34,6 +34,7 @@ export const STORAGE_KEYS = Object.freeze({
   splitReaderCollapsed: 'pttchrome.splitReader.collapsed.v1',
   floatToolsPos: 'pttchrome.floatToolsPos',
   unknownScreens: 'pttchrome.unknownScreens.v1',
+  autoLoginActive: 'pttchrome.autoLogin.active.v1',
 });
 
 /** IndexedDB 資料庫名（存到本機的整篇文章，容量比 localStorage 大）。 */
@@ -87,6 +88,7 @@ export const USER_DATA = Object.freeze([
   { id: 'splitReaderCollapsed', store: 'localStorage', owner: 'src/js/split_reader.js', kind: 'ui', cloud: 'none', backup: false, limit: '一個旗標' },
   { id: 'floatToolsPos', store: 'localStorage', owner: 'src/js/mobile_layout.js', kind: 'ui', cloud: 'none', backup: false, limit: '一組座標' },
   { id: 'unknownScreens', store: 'localStorage', owner: 'src/js/unknown_screens.js', kind: 'history', cloud: 'none', backup: false, limit: 'UNKNOWN_SCREENS_LIMIT 頁（滿了丟最舊的）' },
+  { id: 'autoLoginActive', store: 'localStorage', owner: 'src/js/login_accounts.js', kind: 'ui', cloud: 'none', backup: false, limit: '一個帳號名（不含密碼）' },
   { id: 'savedArticles', store: 'indexedDB', owner: 'src/js/saved_articles_store.js', kind: 'history', cloud: 'none', backup: true, limit: 'SAVED_ARTICLES_LIMIT 篇' },
   { id: 'readArticles', store: 'indexedDB', owner: 'src/js/read_articles_store.js', kind: 'history', cloud: 'none', backup: false, limit: 'READ_ARTICLES_LIMIT 篇（滿了丟最舊的）' },
 ]);

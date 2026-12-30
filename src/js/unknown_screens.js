@@ -161,7 +161,7 @@ export class UnknownScreens {
       cols: e.cols,
       rows: e.lines,
       meta: { unknownScreen: { at: new Date(e.at).toISOString(), board: e.board, rows: e.rows, sig: e.sig }, build: e.build },
-      redact: { ids: [prefs.autoLoginUser, app.view && app.view._selfId].filter(Boolean) }
+      redact: { ids: [prefs.autoLoginUser, app.view && app.view._selfId, ...(app.autoLogin?.redactions?.().ids || [])].filter(Boolean) }
     });
   }
 }

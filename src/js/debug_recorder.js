@@ -549,6 +549,7 @@ export class DebugRecorder {
     // 自動登入的帳密多半在密碼管理員裡、不在 prefs ⇒ 連同它手上那一組、登入後認出的帳號一起遮
     //（送出的密碼本來就沒進緩衝，這是第二道）。
     const auto = app.autoLogin || {};
+    const others = auto.redactions ? auto.redactions() : { ids: [], secrets: [] };
     return serializeRecording({
       events,
       cols: (app.buf && app.buf.cols) || 80,
@@ -562,10 +563,10 @@ export class DebugRecorder {
         extraMeta
       ),
       redact: {
-        ids: [prefs && prefs.autoLoginUser, auto._user, app.view && app.view._selfId].filter(Boolean),
+        ids: [prefs && prefs.autoLoginUser, auto._user, app.view && app.view._selfId, ...others.ids].filter(Boolean),
         // The 2FA secret is a long-lived credential — leaking it in a recording
         // means the account's second factor has to be reset to revoke it.
-        secrets: [prefs && prefs.autoLoginPassword, prefs && prefs.autoLoginOtpSecret, auto._pass, auto._otpSecret].filter(
+        secrets: [prefs && prefs.autoLoginPassword, prefs && prefs.autoLoginOtpSecret, auto._pass, auto._otpSecret, ...others.secrets].filter(
           Boolean
         ),
       },
