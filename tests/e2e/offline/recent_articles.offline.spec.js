@@ -208,5 +208,9 @@ test.describe('最近讀過／稍後再讀', () => {
     const count = (await label(page, 'recent_fromNewCount')).replace('{n}', String(total - SEEN));
     await expect(page.locator('#recentResume')).toContainText(count);
     await expect(page.locator('#mainContainer .newCommentsStart')).toBeInViewport();
+    console.log('SHOT new-desk ' + (await page.screenshot({ type: 'jpeg', quality: 60 })).toString('base64'));
+    await page.setViewportSize({ width: 390, height: 780 });
+    await waitPreviewsSettled(page);
+    console.log('SHOT new-narrow ' + (await page.screenshot({ type: 'jpeg', quality: 60 })).toString('base64'));
   });
 });
