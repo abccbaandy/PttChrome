@@ -220,220 +220,82 @@ const SIXTY = (() => {
   return l;
 })();
 
-test('A1 讀回六十行', async ({ page }) => {
+test('C1 扣掉檔頭再比一次', async ({ page }) => {
   test.setTimeout(240000);
   await boot(page);
-  await step('A1', async () => {
+  await step('C1', async () => {
+    const T = '試驗六十行二';
     await toBoard(page, 'Test');
-    await post(page, '試驗六十行', SIXTY);
-    const file = readArticle('試驗六十行');
-    log(`發出去之後的文章檔（${file.length} 行）頭 5 行、尾 8 行：\n${[...file.slice(0, 5), '…', ...file.slice(-8)].map(vis).join('\n')}`);
+    await post(page, T, SIXTY);
+    const file = readArticle(T);
     await openEditor(page);
-    await snap(page, 'A1 編輯器第一頁');
     const got = await readEditor(page);
-    await snap(page, 'A1 編輯器最後一頁');
-    diffLines('打進去的 → 編輯器讀回來的', SIXTY, got);
+    log(`檔頭四行：${JSON.stringify(got.slice(0, 4))}；最後兩行：${JSON.stringify(got.slice(-2))}`);
+    diffLines('打進去的 → 編輯器第 5 行起', SIXTY, got.slice(4));
+    diffLines('文章檔去掉「-- ※」那段 → 編輯器', file.slice(0, 64), got);
     await abandon(page);
-    await bottom(page, 'A1 放棄之後', 24);
-    diffLines('放棄後的文章檔', file, readArticle('試驗六十行'));
+    const st = () => fs.statSync(articleFile(T)).mtimeMs;
+    const m0 = st();
+    await openEditor(page);
+    await send(page, K.ctrlX);
+    await send(page, 's\r', { quiet: 500 });
+    await bottom(page, '沒改就存之後', 2);
+    await page.waitForTimeout(1500);
+    diffLines('沒改就存（再等 1.5 秒）', file, readArticle(T));
+    log(`檔案時間 ${m0 === st() ? '沒變' : '變了'}`);
+    await step('C1 遠端照使用者的改法：最後一行', async () => {
+      await openEditor(page);
+      for (let i = 0; i < 2; i++) await send(page, K.pgdn);
+      const s = await screen(page);
+      log(`第三頁底列 ${s.rows[23].slice(-10)} 游標列 ${s.y}`);
+      for (let i = 0; i < 18; i++) await send(page, K.down, { ms: 800, quiet: 30 });
+      await bottom(page, '走到最後一行內文附近', 24);
+      await send(page, K.ctrlK);
+      await send(page, '這一行換掉', { conv: true });
+      await send(page, K.ctrlX);
+      await send(page, 's\r', { quiet: 500 });
+      diffLines('改後段一行', file, readArticle(T));
+    });
   });
 });
 
-test('A2 長行', async ({ page }) => {
+test('C2 長行與色碼補看', async ({ page }) => {
   test.setTimeout(240000);
   await boot(page);
-  await step('A2', async () => {
-    const ruler = (n) => Array.from({ length: n }, (_, i) => ((i + 1) % 10 === 0 ? String.fromCharCode(65 + (((i + 1) / 10 - 1) % 26)) : String((i + 1) % 10))).join('');
-    const lines = ['短的一行', ruler(78), ruler(79), ruler(80), ruler(81), ruler(100), '字'.repeat(39), `a${'字'.repeat(39)}`, '字'.repeat(40), `a${'字'.repeat(60)}`, ruler(200), ruler(500), '最後一行 '.repeat(3)];
+  await step('C2', async () => {
+    const T = '試驗長行二';
+    const n80 = `${'0123456789'.repeat(8)}END`;
     await toBoard(page, 'Test');
-    await post(page, '試驗長行', lines);
-    diffLines('打進去的 → 文章檔（扣掉檔頭四行）', lines, readArticle('試驗長行').slice(4));
+    await post(page, T, [n80, '短', `${K.ctrlU}[1;31m${'紅'.repeat(30)}${K.ctrlU}[m尾巴`, `${K.ctrlU}[1;31m${'紅'.repeat(40)}${K.ctrlU}[m尾巴`, `下一行${K.ctrlU}*s 是代換碼`, `游離的 ${K.ctrlU} 後面`, '真的 * 星號', '一字雙色：@@']);
     await openEditor(page);
-    await snap(page, 'A2 剛打開');
-    await shot(page, 'a2-open');
-    for (let i = 0; i < lines.length; i++) {
-      await send(page, K.end, { ms: 600 });
-      const s = await screen(page);
-      const w = [...lines[i]].reduce((n, c) => n + (c.charCodeAt(0) < 128 ? 1 : 2), 0);
-      log(`第 ${i + 1} 行（${w} 欄）按 End：底列 ${JSON.stringify(s.rows[23].slice(-16))} 游標欄 ${s.x}，這列畫面：${JSON.stringify(s.rows[s.y])}`);
-      if ([5, 9, 10].includes(i)) await snap(page, `A2 第 ${i + 1} 行按 End 之後整頁`);
-      if (i === 10) await shot(page, 'a2-end');
-      await send(page, K.home, { ms: 600 });
-      await send(page, K.down, { ms: 600 });
-    }
+    // 一字雙色：把 @@ 換成「前半位元組 ESC[1;33m 後半位元組」。
+    for (let i = 0; i < 11; i++) await send(page, K.down, { ms: 800, quiet: 30 });
+    await snap(page, 'C2 打開');
+    await send(page, K.home, { ms: 600 });
+    await send(page, K.ctrlK);
+    await send(page, '一字雙色：', { conv: true });
+    await send(page, `\xa4${K.ctrlU}[1;33m\xa4${K.ctrlU}[m完`);
+    await snap(page, 'C2 打了一字雙色');
+    for (let y = 4; y < 13; y++) log(`第 ${y + 1} 行顏色：${await attrs(page, y)}`);
+    await shot(page, 'c2');
     await send(page, K.bof);
-    for (let i = 0; i < 5; i++) await send(page, K.down, { ms: 600 });
-    // 用 → 一格格走：什麼時候開始捲。
-    for (let i = 1; i <= 80; i++) {
+    for (let i = 0; i < 4; i++) await send(page, K.down, { ms: 800, quiet: 30 });
+    for (let i = 1; i <= 83; i++) {
       await send(page, K.right, { ms: 600, quiet: 30 });
       if (i >= 77) {
         const s = await screen(page);
-        log(`第 6 行按 → 第 ${i} 次：游標欄 ${s.x} 底列 ${JSON.stringify(s.rows[23].slice(-10))} 畫面 ${JSON.stringify(s.rows[s.y].slice(0, 20))}`);
+        log(`83 欄的行按 → 第 ${i} 次：游標欄 ${s.x} 底列 ${JSON.stringify(s.rows[23].slice(-10))} 這列 ${JSON.stringify(s.rows[s.y])}`);
       }
+    }
+    for (let i = 0; i < 2; i++) await send(page, K.down, { ms: 800 });
+    for (let i = 0; i < 2; i++) {
+      await send(page, K.end, { ms: 800 });
+      const s = await screen(page);
+      log(`有色碼的行按 End：底列 ${JSON.stringify(s.rows[23].slice(-10))} 這列 ${JSON.stringify(s.rows[s.y])}`);
+      await send(page, K.home, { ms: 800 });
+      await send(page, K.down, { ms: 800 });
     }
     await abandon(page);
-  });
-});
-
-test('A3 色碼', async ({ page }) => {
-  test.setTimeout(240000);
-  await boot(page);
-  await step('A3', async () => {
-    const U = K.ctrlU;
-    const lines = [
-      '真的星號：* ** *[1;31m 這是打出來的字，不是色碼',
-      `${U}[1;31m紅字${U}[m後面普通`,
-      `${U}[1;33;44m黃字藍底*裡面有星號*${U}[0m尾`,
-      `${U}[m`,
-      `只有開頭沒有關 ${U}[1;32m綠到底`,
-      `下一行${U}*s 是 PTT 代換碼`,
-      `游離的 ${U} 後面沒有色碼`,
-      '最後一行 * 星號',
-    ];
-    await toBoard(page, 'Test');
-    await post(page, '試驗色碼', lines);
-    const file = readArticle('試驗色碼');
-    log(`文章檔：\n${file.map(vis).join('\n')}`);
-    await openEditor(page);
-    await snap(page, 'A3 編輯器（預設）');
-    for (let y = 0; y < 9; y++) log(`預設 第 ${y + 1} 行顏色：${await attrs(page, y)}`);
-    await shot(page, 'a3-plain');
-    await send(page, K.ctrlV);
-    await snap(page, 'A3 ^V 之後');
-    for (let y = 0; y < 9; y++) log(`^V 第 ${y + 1} 行顏色：${await attrs(page, y)}`);
-    await shot(page, 'a3-ansi');
-    await send(page, K.ctrlV);
-    // 換掉沒有色碼的一行、存檔，色碼的行有沒有變。
-    for (let i = 0; i < 7; i++) await send(page, K.down, { ms: 800 });
-    await send(page, K.ctrlK);
-    await send(page, '改過的最後一行', { conv: true });
-    await send(page, K.ctrlX);
-    await send(page, 's\r', { quiet: 400 });
-    await snap(page, 'A3 存檔後');
-    diffLines('改一行存檔 前 → 後', file, readArticle('試驗色碼'));
-  });
-});
-
-test('A4 改一行', async ({ page }) => {
-  test.setTimeout(240000);
-  await boot(page);
-  await step('A4', async () => {
-    const T = '試驗改一行';
-    const lines = SIXTY.slice(0, 30);
-    await toBoard(page, 'Test');
-    await post(page, T, lines);
-    const f0 = readArticle(T);
-    const name0 = articleFile(T);
-    await openEditor(page);
-    for (let i = 0; i < 14; i++) await send(page, K.down, { ms: 800, quiet: 30 });
-    await bottom(page, '走到第 15 行', 10);
-    await send(page, `${K.ctrlY}`);
-    await bottom(page, '^Y 之後', 24);
-    await send(page, '新的第十五行（^Y 再打字再 Enter）\r', { conv: true });
-    await snap(page, '打完新的一行');
-    await send(page, K.ctrlX);
-    await snap(page, 'A4 ^X 之後問什麼');
-    await send(page, 's');
-    await send(page, '\r', { quiet: 500 });
-    await snap(page, 'A4 存檔之後');
-    const f1 = readArticle(T);
-    diffLines('^Y 換一行存檔 前 → 後', f0, f1);
-    log(`檔名 ${path.basename(name0)} → ${path.basename(articleFile(T))}`);
-
-    await step('A4 ^K 換一行', async () => {
-      await openEditor(page);
-      for (let i = 0; i < 20; i++) await send(page, K.down, { ms: 800, quiet: 30 });
-      await send(page, K.ctrlK);
-      await send(page, '新的第二十一行（^K 再打字）', { conv: true });
-      await send(page, K.ctrlX);
-      await send(page, 's\r', { quiet: 500 });
-      await bottom(page, '存檔之後', 24);
-      diffLines('^K 換一行存檔 前 → 後', f1, readArticle(T));
-    });
-    const f2 = readArticle(T);
-    await step('A4 改了之後 ^X a', async () => {
-      await openEditor(page);
-      await send(page, `${K.ctrlY}${K.ctrlY}`);
-      await send(page, '不要存的字', { conv: true });
-      await send(page, K.ctrlX);
-      await send(page, 'a\r', { quiet: 400 });
-      await bottom(page, '^X a 之後', 24);
-      diffLines('^X a 放棄 前 → 後', f2, readArticle(T));
-    });
-    await step('A4 改了之後 ^Q', async () => {
-      await openEditor(page);
-      await send(page, `${K.ctrlY}不要存`, { conv: true });
-      await send(page, K.ctrlQ);
-      await bottom(page, '^Q 問什麼', 24);
-      await send(page, 'y', { quiet: 400 });
-      await bottom(page, '^Q y 之後', 24);
-      diffLines('^Q y 放棄 前 → 後', f2, readArticle(T));
-    });
-    await step('A4 什麼都沒改就存', async () => {
-      await openEditor(page);
-      await send(page, K.ctrlX);
-      await send(page, 's\r', { quiet: 500 });
-      diffLines('沒改就存 前 → 後', f2, readArticle(T));
-    });
-    await step('A4 編輯到一半斷線', async () => {
-      await openEditor(page);
-      await send(page, `${K.ctrlY}斷線前打的字`, { conv: true });
-      await page.evaluate(() => window.__app.conn.abort());
-      await page.waitForTimeout(2000);
-      diffLines('編輯中斷線 前 → 後', f2, readArticle(T).map((l) => l));
-      const h = path.join(HOME, 'home/e/e2ealice');
-      log(`家目錄：${fs.readdirSync(h).join(' ')}`);
-      // 收掉備份，免得下一個 test 登入被問「有一篇文章尚未完成」。
-      for (const f of ['bak']) if (fs.existsSync(path.join(h, f))) {
-        log(`bak 開頭：${vis(big5(fs.readFileSync(path.join(h, f))).slice(0, 60))}`);
-        fs.unlinkSync(path.join(h, f));
-      }
-    });
-  });
-});
-
-test('A5 自己也留過言', async ({ page }) => {
-  test.setTimeout(240000);
-  await boot(page);
-  await step('A5', async () => {
-    const T = '試驗自己留言';
-    await toBoard(page, 'Test');
-    await post(page, T, ['第一行', '第二行', '第三行']);
-    await send(page, '\x1b[4~');
-    await send(page, 'X');
-    for (let i = 0; i < 6; i++) {
-      const s = await bottom(page, `A5 留言第 ${i + 1} 步`, 6);
-      const near = s.rows.slice(-5).join('\n');
-      if (/文章列表|文章選讀/.test(s.rows[23]) && i > 0) break;
-      if (/確定|\[y\/N\]|\[Y\/n\]/i.test(near)) await send(page, 'y\r', { quiet: 400 });
-      else if (/任意鍵/.test(near)) await send(page, ' ');
-      else if (s.rows[s.y].slice(0, 40).includes('e2ealice') || /留言/.test(near)) await send(page, '自己的留言\r', { conv: true, quiet: 300 });
-      else await send(page, '\r');
-    }
-    const f0 = readArticle(T);
-    log(`留言後的文章檔：\n${f0.map(vis).join('\n')}`);
-    await send(page, '\x1b[4~');
-    await send(page, 'E');
-    await snap(page, 'A5 列表上按 E');
-    await send(page, '\r');
-    await bottom(page, 'A5 直接按 Enter', 24);
-    await send(page, 'E');
-    await send(page, '1');
-    await bottom(page, 'A5 按 1（還沒 Enter）', 3);
-    if (!/編輯文章/.test((await screen(page)).rows[23])) await send(page, '\r');
-    await snap(page, 'A5 選 1 之後');
-    await send(page, K.ctrlK);
-    await send(page, '改過的第一行', { conv: true });
-    await send(page, K.ctrlX);
-    await send(page, 's\r', { quiet: 500 });
-    await bottom(page, 'A5 存檔後', 24);
-    diffLines('有留言的文章改一行 前 → 後', f0, readArticle(T));
-    await send(page, '\r');
-    await snap(page, 'A5 打開文章');
-    await send(page, 'E');
-    await bottom(page, 'A5 在文章裡按 E', 24);
-    await send(page, 'q\r');
-    await bottom(page, 'A5 答 q 之後', 24);
   });
 });
 
@@ -479,160 +341,70 @@ const move = async (page, from, to) => {
   await send(page, `${to}\r`);
 };
 
-test('B1 加四個、搬兩個、直接斷線', async ({ page, browser }) => {
-  test.setTimeout(300000);
-  await boot(page);
-  await step('B1a 加看板與 M 的畫面', async () => {
-    log(`一開始：${favState()}`);
-    await toFav(page);
-    await snap(page, '一開始的我的最愛');
-    for (const b of ['Test', 'Rated', 'NextRead', 'SYSOP']) {
-      await send(page, 'a');
-      if (b === 'Test') await snap(page, '按 a');
-      await send(page, `${b}\r`);
-    }
-    await snap(page, '加了四個');
-    log(`加完（還沒離開）：${favState()}`);
-    await send(page, '3\r', { ms: 1000 });
-    await bottom(page, '3 Enter 跳到第 3 個', 24);
-    await send(page, 'M');
-    await snap(page, '第 3 個按 M');
-    await send(page, '1\r');
-    await snap(page, '輸入 1 之後');
-    await move(page, 4, 2);
-    await order(page, '再把第 4 個搬到第 2 個');
-  });
-  await step('B1b 直接斷線', async () => {
-    const before = favState();
-    log(`斷線前：${before}`);
-    await drop(page);
-    log(await favWritten(before));
-    const p2 = await another(browser);
-    await toFav(p2);
-    await order(p2, '直接斷線、重新登入');
-    await move(p2, 1, 4);
-    await order(p2, '第 1 個搬到第 4 個');
-    const b2 = favState();
-    await send(p2, K.left);
-    await bottom(p2, '← 之後', 24);
-    log(`← 回主選單之後：${favState() === b2 ? '沒有寫檔' : '寫檔了 ' + favState()}`);
-    await drop(p2);
-    log(await favWritten(b2));
-    await p2.context().close();
-    const p3 = await another(browser);
-    await toFav(p3);
-    await order(p3, '← 到主選單後斷線、重新登入');
-    await p3.context().close();
-    await new Promise((r) => setTimeout(r, 1500));
-  });
-});
-
-test('B2 舊連線還在時重新登入', async ({ page, browser }) => {
-  test.setTimeout(300000);
-  await boot(page);
-  await step('B2a 踢掉舊的（Y）', async () => {
-    await toFav(page);
-    await order(page, 'A 登入');
-    await move(page, 4, 1);
-    await order(page, 'A 把第 4 個搬到第 1 個，不離開');
-    const before = favState();
-    const p2 = await another(browser, { autoLoginDupConn: 'Y' });
-    log(`B 登入（答 Y）之後：${favState() === before ? '沒有寫檔' : '寫檔了'}`);
-    await toFav(p2);
-    await order(p2, 'B 看到的');
-    // 不踢（N）：C 進來看到舊的；兩邊各改各的，後斷的蓋掉先斷的。
-    await step('B2b 不踢（N）', async () => {
-      await move(p2, 1, 3);
-      await order(p2, 'B 把第 1 個搬到第 3 個，不離開');
-      const p3 = await another(browser, { autoLoginDupConn: 'N' });
-      await toFav(p3);
-      await order(p3, 'C 登入（答 N）看到的');
-      await move(p3, 4, 1);
-      await order(p3, 'C 把第 4 個搬到第 1 個');
-      let f = favState();
-      await drop(p2);
-      log(`B 斷線：${await favWritten(f)}`);
-      f = favState();
-      await drop(p3);
-      log(`C 斷線：${await favWritten(f)}`);
-      await p2.context().close();
-      await p3.context().close();
-      const p4 = await another(browser);
-      await toFav(p4);
-      await order(p4, '最後留下來的');
-      await p4.context().close();
-      await new Promise((r) => setTimeout(r, 1500));
-    });
-  });
-});
-
-test('B3 編號、範圍、新文章模式、關鍵字、目錄', async ({ page }) => {
-  test.setTimeout(300000);
+test('D 新文章模式的游標、目錄裡的編號、第二頁的編號', async ({ page }) => {
+  test.setTimeout(240000);
   await boot(page);
   await toFav(page);
-  await step('B3a 超出範圍', async () => {
-    await order(page, '開始');
-    await send(page, '2\r', { ms: 1000 });
-    for (const v of ['0', '5', '99', 'abc', '', '-1']) {
-      await send(page, 'M');
-      await send(page, `${v}\r`);
-      await bottom(page, `M 輸入 ${JSON.stringify(v)}`, 3);
-      if (/任意鍵/.test((await screen(page)).rows[23])) await send(page, ' ');
+  await step('D1', async () => {
+    for (const b of ['Test', 'SYSOP', 'Rated', 'NextRead']) {
+      await send(page, 'a');
+      await send(page, `${b}\r`);
     }
+    await send(page, 'c');
+    await send(page, '1\r', { ms: 1000 });
+    await snap(page, 'D1 c 模式、停在第 1 個');
+    await send(page, '4\r', { ms: 1000 });
+    await bottom(page, 'D1 c 模式按 4 Enter', 24);
     await send(page, 'M');
-    await send(page, K.ctrlC);
-    await bottom(page, 'M 之後按 ^C', 3);
-    if (/任意鍵/.test((await screen(page)).rows[23])) await send(page, ' ');
-    await order(page, '都不成立之後');
+    await send(page, '1\r');
+    await snap(page, 'D1 c 模式：第 4 個搬到 1');
+    await send(page, '2\r', { ms: 1000 });
     await send(page, 'M');
-    await send(page, '12345');
-    await bottom(page, 'M 連打 12345', 3);
-    await send(page, '\r');
-    if (/任意鍵/.test((await screen(page)).rows[23])) await send(page, ' ');
+    await send(page, '1\r');
+    await snap(page, 'D1 c 模式：第 2 個搬到 1（看游標有沒有自己跳到未讀）');
+    await send(page, 'c');
+    await order(page, 'D1 切回來');
   });
-  await step('B3b 分隔線與目錄', async () => {
-    await send(page, '3\r', { ms: 1000 });
-    await send(page, 'L');
-    await snap(page, '第 3 個按 L');
-    await send(page, '5\r', { ms: 1000 });
+  await step('D2 第二頁', async () => {
+    for (let i = 0; i < 22; i++) await send(page, 'L', { quiet: 40 });
+    await send(page, '26\r', { ms: 1000 });
+    await snap(page, 'D2 第 26 個');
+    await send(page, 'M');
+    await send(page, '2\r');
+    await snap(page, 'D2 第 26 個搬到 2');
+    await send(page, '1\r', { ms: 1000 });
+    await order(page, 'D2 第一頁');
+  });
+  await step('D3 目錄裡', async () => {
+    await send(page, '1\r', { ms: 1000 });
     await send(page, 'g');
-    await snap(page, '第 5 個按 g');
-    await send(page, 'T');
-    await bottom(page, 'T 改名', 3);
-    await send(page, `${K.ctrlY}`);
-    await send(page, '我的目錄\r', { conv: true });
-    await order(page, 'T 改名後');
-    await move(page, 1, 4);
-    await order(page, '有分隔線：第 1 個搬到第 4 個');
-    await send(page, 'd');
-    await bottom(page, 'd 問什麼', 3);
-    await send(page, 'n\r');
-  });
-  await step('B3c 新文章模式', async () => {
-    await send(page, 'c');
-    await snap(page, '按 c');
-    await send(page, '\x1b[1~', { ms: 1000 });
-    const s = await screen(page);
-    log(`Home 後游標列 ${s.y - 2}`);
+    await order(page, 'D3 加了目錄');
+    await send(page, K.right);
+    await snap(page, 'D3 進目錄');
+    for (const b of ['SYSOP', 'Test', 'Rated']) {
+      await send(page, 'a');
+      await send(page, `${b}\r`);
+    }
+    await snap(page, 'D3 目錄裡加三個（有的已經在外面）');
     await send(page, 'M');
-    await bottom(page, 'c 模式按 M', 24);
-    await send(page, '3\r');
-    await snap(page, 'c 模式：第 1 個搬到 3');
-    await send(page, 'c');
-    await order(page, '再按 c 切回來');
-  });
-  await step('B3d 關鍵字', async () => {
-    await send(page, '/');
-    await bottom(page, '按 /', 24);
-    await send(page, '測試\r', { conv: true });
-    await snap(page, '關鍵字結果');
-    await send(page, 'M');
-    await snap(page, '關鍵字時按 M');
-    if (/任意鍵|←/.test((await screen(page)).rows[23])) await send(page, ' ');
-    await send(page, 'd');
-    await bottom(page, '關鍵字時按 d', 3);
-    await send(page, 'n\r');
+    await send(page, '1\r');
+    await order(page, 'D3 目錄裡搬到 1');
+    const f = favState();
     await send(page, K.left);
-    await order(page, '← 之後');
+    log(`離開目錄：${favState() === f ? '沒有寫檔' : '寫檔了'}`);
+    await send(page, K.left);
+    log(`回主選單：${favState() === f ? '沒有寫檔' : '寫檔了'}`);
+    // 進一個看板再回來也不寫。
+    await toFav(page);
+    log(`再進我的最愛：${favState() === f ? '沒有寫檔' : '寫檔了'}`);
+    await order(page, 'D3 再進來');
+    // 正常離站。
+    await send(page, K.left);
+    await send(page, 'g');
+    await send(page, '\r');
+    await bottom(page, '離站問什麼', 24);
+    await send(page, 'y\r', { quiet: 600 });
+    await bottom(page, '答 y 之後', 24);
+    log(`離站：${favState() === f ? '沒有寫檔' : '寫檔了'}`);
   });
 });
