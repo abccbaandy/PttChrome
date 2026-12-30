@@ -2,7 +2,7 @@
 
 動 `my_posts.js`、首頁的「我發過的文章」一區前先讀。
 
-pref `enableMyPosts`，預設開。首頁列出自己發的文章（看板、發文日期、上次看到幾則），點了開回那篇。只是清單：不主動去看板查、不通知。
+pref `enableMyPosts`，預設開。首頁列出自己發的文章（看板、發文日期、有沒有新推文、上次看到幾則），點了開回那篇。只是清單：不主動去看板查、不通知。
 
 ## 發文之後拿不到文章代碼
 
@@ -24,14 +24,20 @@ PTT 發完文不會告訴你那篇的代碼，也不把游標移過去（`mbbsd/
 - **有代碼的走 `recentArticles.open`**：連點、失敗提示都跟最近讀過同一套；多帶 `fromNew`：上次讀完之後有新的推文，就停在第一則新的，頂端提示有幾則（`new_comments.startFromNew`，見 `new-comments.md`）。沒有新的、沒讀完過、上次讀到的地方比第一則新的還後面 ⇒ 接著上次讀到的地方。
 - **只列現在登入的帳號**：每一筆存 `owner`。還沒到過選單、不知道是誰 ⇒ 不列。
 - **上次看到幾則**：新推文標記的紀錄（`new_comments.loadSeenCounts`，讀完一次才有），這裡不另外存。
+- **有新推文 +N**：使用者自己走到文章列表、這一頁上看得到自己的文章時，settle 時記下讀完之後多了幾（`_noteList`）。一個 byte 都不送，不主動去看板查。
+  - 比對與數字就是列表的「+N」（`new_comments.pageNewPushesOf`，見 `new-comments.md`「列表的 +N」）。舊系統的 N 是推噓分的差、不是則數 ⇒ 字寫「有新推文 +N」，不可以寫成「N 則」。
+  - 認不出、對到好幾筆、數字不精確（爆、空白）⇒ 不動，已經記下的留著。同一筆紀錄在這一頁對到兩列而且數字不同（同一天同一串發了兩篇）也算分不出。看清楚了、沒有比讀完時多 ⇒ 記 0，跟列表一致。
+  - **歸零不用寫**：記的時候一起存看到的時間（`moreAt`），之後又讀完一次，新推文標記的紀錄時間比它新 ⇒ 不算了。
+  - 列表「+N」（`listNewPushCount`）關著 ⇒ 不記，首頁也不標（兩個開關都關時讀完也不會記，留著會一直掛在那裡）。
+  - 第二行寫不下時截最後面，所以「有新推文」排在「上次看到」前面。
 - 依發文時間排，全部帳號合計最多 `MY_POSTS_LIMIT` 篇，滿了丟最舊的。✕ 可以移除、可以復原；移除之後又打開那篇會再記。
-- 存在 `pttchrome.myPosts.v1`（陣列，`{ owner, board, aid, title, at }`，沒有代碼時 `aid` 是空字串），不上雲，進設定備份的閱讀紀錄。
+- 存在 `pttchrome.myPosts.v1`（陣列，`{ owner, board, aid, title, at, more?, moreAt? }`，沒有代碼時 `aid` 是空字串；`more`／`moreAt`＝在列表上看到多了幾、什麼時候看到的，舊資料沒有），不上雲，進設定備份的閱讀紀錄（匯入時兩邊都有的那篇，`more` 留比較晚看到的）。
 
 ## 還沒做
 
-- 在列表上看到自己的文章有新留言時一起更新數字。
+- 打開時一則推文都沒有的文章，讀完不會留下紀錄（`new_comments._onSettled`），所以之後有推文也不會標。
 - 文章被刪掉：AID 跳文會提示找不到，清單不會自己移除（按 ✕）。
 
 ## 測試
 
-unit：`my_posts.test.js`（什麼時候記、換帳號、補代碼、上限、別的分頁、點下去走哪一條）、`home_remove_undo.test.jsx`（首頁那一區：沒有任何一筆時首頁不變、移除與復原）、`compose_post.test.js`（發出去才記、標題照 PTT 收下的）、`history_backup.test.js`（匯入合併）。offline e2e：`home_dashboard.offline.spec.js`（只列這個帳號的、點了進看板）。測試站：`compose_post.spec.js`（真的發一篇：先記一筆沒有代碼的，重開之後補上）。
+unit：`my_posts.test.js`（什麼時候記、換帳號、補代碼、上限、別的分頁、點下去走哪一條、在列表上看到多了幾）、`home_remove_undo.test.jsx`（首頁那一區：沒有任何一筆時首頁不變、移除與復原）、`compose_post.test.js`（發出去才記、標題照 PTT 收下的）、`history_backup.test.js`（匯入合併）。offline e2e：`home_dashboard.offline.spec.js`（只列這個帳號的、逛過列表之後標有新推文、點了進看板）。測試站：`compose_post.spec.js`（真的發一篇：先記一筆沒有代碼的，重開之後補上）。

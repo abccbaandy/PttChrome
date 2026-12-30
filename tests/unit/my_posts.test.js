@@ -3,6 +3,7 @@
 //   2. 發文當下記的那筆（沒有代碼）與之後打開的同一篇變成兩筆；同標題連發兩篇時認錯。
 //   3. 別人的文章、認不出是哪一篇的也被記進來；開關關掉還在記。
 //   4. 沒有代碼的那筆點下去替使用者搜尋。
+//   5. 列表上看到自己的文章多了推文，首頁沒跟著變；讀完了還掛著；認不出來時把記著的洗掉或記錯篇。
 // 首頁那一區的畫面在 home_remove_undo.test.jsx。
 const prefOverride = vi.hoisted(() => ({}));
 vi.mock('../../src/js/pref_storage', async (importOriginal) => {
@@ -11,6 +12,7 @@ vi.mock('../../src/js/pref_storage', async (importOriginal) => {
 });
 import { DEFAULT_PREFS, NATIVE_SAFE_MODE_KEYS } from '../../src/js/pref_storage';
 import { MY_POSTS_LIMIT, MyPosts, cleanMyPosts, mergeMyPosts, postDateText } from '../../src/js/my_posts';
+import { NewComments, postDateOfAid, saveSeen } from '../../src/js/new_comments';
 import { STORAGE_KEYS } from '../../src/js/user_data_keys';
 import { fnToAid } from '../../src/js/aid_codec';
 
@@ -33,7 +35,7 @@ function memStorage() {
 function setup(storage = memStorage()) {
   const listeners = [];
   const core = {
-    buf: { pageState: 3, addEventListener: (_type, fn) => listeners.push(fn) },
+    buf: { pageState: 3, addEventListener: (_type, fn) => listeners.push(fn), getRowText: () => '' },
     view: { _selfId: 'alice', _articleAuthor: null, _articleTitle: null },
     aidNavigation: { findLocalPostAid: vi.fn(() => core.current) },
     recentArticles: { open: vi.fn(() => true) },
@@ -67,7 +69,7 @@ describe('記下來', () => {
     read('alice', 'Test', aid, '[心得] 換了新鍵盤');
     read('alice', 'Test', aid, '[心得] 換了新鍵盤');
     expect(posts.list()).toEqual([
-      { owner: 'alice', board: 'Test', aid, title: '[心得] 換了新鍵盤', at: NOW - 86400000, key: 'test/' + aid, date: '12/27', seen: null },
+      { owner: 'alice', board: 'Test', aid, title: '[心得] 換了新鍵盤', at: NOW - 86400000, key: 'test/' + aid, date: '12/27', seen: null, more: 0 },
     ]);
   });
 
@@ -178,6 +180,116 @@ test('上次看到幾則：拿新推文標記記的數字，沒讀完過的沒�
   expect(posts.list().map((e) => e.seen)).toEqual([38, null]);
 });
 
+// 使用者自己走到文章列表時順便記（new_comments.pageNewPushesOf，比對跟列表的「+N」同一套）。
+describe('在列表上看到自己的文章多了推文', () => {
+  const A = aidAt(NOW - 86400000); // 12/27
+  const HEAD = '   編號    日 期 作  者       文  章  標  題';
+  const row = (num, push, author, title, date = '12/27') =>
+    String(num).padStart(7) + '  ' + push.padStart(2) + date.padStart(5) + ' ' + author.padEnd(13) + '□ ' + title;
+
+  // 讀完過 A：38 則、推噓分 20。
+  function setupList() {
+    const s = setup();
+    const { core, posts, settle, read, storage } = s;
+    core.newComments = new NewComments({ buf: core.buf }, storage);
+    read('alice', 'Test', A, '[心得] 鍵盤');
+    const readToEnd = (aid, score, count = 38) =>
+      saveSeen(storage, 'test/' + aid, count, Date.now(), null, { score, author: 'alice', subject: '[心得] 鍵盤', date: postDateOfAid(aid) });
+    readToEnd(A, 20);
+    const list = (rows, o = {}) => {
+      vi.setSystemTime(Date.now() + 1000);
+      const texts = { 0: '【板主:x】  看板《' + (o.board || 'Test') + '》', 2: o.head ?? HEAD, 23: o.foot || ' 文章選讀  (y)回應(X)推文' };
+      rows.forEach((t, i) => (texts[3 + i] = t));
+      Object.assign(core.buf, { pageState: 2, rows: 24, cols: 80, getRowText: (r) => texts[r] || '' });
+      settle();
+    };
+    const more = () => posts.list().find((e) => e.aid === A).more;
+    return { ...s, list, more, readToEnd };
+  }
+  const mine = (push) => row(7, push, 'alice', '[心得] 鍵盤');
+
+  test('記下多了幾、跟著列表變；一樣的不重寫；讀完就歸零', () => {
+    const { list, more, readToEnd, storage, posts } = setupList();
+    expect(more()).toBe(0);
+    list([row(6, '9', 'bob', '[心得] 鍵盤'), mine('23')]);
+    expect(more()).toBe(3);
+    expect(posts.list()[0].seen).toBe(38);
+    const raw = storage.getItem(STORAGE_KEYS.myPosts);
+    list([mine('23')]);
+    expect(storage.getItem(STORAGE_KEYS.myPosts)).toBe(raw);
+    list([mine('30')]);
+    expect(more()).toBe(10);
+    vi.setSystemTime(Date.now() + 1000);
+    readToEnd(A, 30, 50);
+    expect(more()).toBe(0);
+    list([mine('30')]);
+    expect(more()).toBe(0);
+    list([mine('31')]);
+    expect(more()).toBe(1);
+    // 看清楚了、沒有比上次讀完多 ⇒ 跟列表一樣不標。
+    list([mine('30')]);
+    expect(more()).toBe(0);
+  });
+
+  test('認不出來 ⇒ 不記，已經記下的留著', () => {
+    const { list, more } = setupList();
+    list([mine('23')]);
+    [
+      [[mine('爆')]],
+      [[mine('')]],
+      [[row(7, '40', 'alice', '[心得] 別的')]],
+      [[row(7, '40', 'alice', '[心得] 鍵盤', '12/26')]],
+      [[mine('40')], { board: 'Food' }],
+      // 新留言系統的評分、認不出表頭
+      [[mine('40')], { foot: ' 文章選讀  (y)回應(X)留言', head: HEAD.replace('編號  ', '編號推') }],
+      [[mine('40')], { foot: ' 文章選讀  (y)回應(X)留言', head: '' }],
+      [[]],
+    ].forEach(([rows, o]) => {
+      list(rows, o);
+      expect(more()).toBe(3);
+    });
+  });
+
+  test('同一天同一串發了兩篇：讀過其中一篇、兩篇都讀過，都分不出是哪一篇 ⇒ 不記', () => {
+    const { list, more, readToEnd } = setupList();
+    list([mine('23'), row(8, '40', 'alice', '[心得] 鍵盤')]);
+    expect(more()).toBe(0);
+    list([mine('23'), row(8, '', 'alice', '[心得] 鍵盤')]);
+    expect(more()).toBe(0);
+    readToEnd(aidAt(NOW - 86400000 + 5000), 1);
+    list([mine('23')]);
+    expect(more()).toBe(0);
+  });
+
+  test('置底又列一次的同一篇照樣算；新留言系統比的是留言數', () => {
+    const { list, more } = setupList();
+    list([mine('23'), mine('23').replace('      7', '    ★ ')]);
+    expect(more()).toBe(3);
+    list([mine('45')], { foot: ' 文章選讀  (y)回應(X)留言' });
+    expect(more()).toBe(7);
+  });
+
+  test('開關：列表「+N」關著、我發過的文章關著都不記；列表「+N」關掉之後首頁也不標', () => {
+    const { list, more } = setupList();
+    for (const pref of ['listNewPushCount', 'enableMyPosts']) {
+      prefOverride[pref] = false;
+      list([mine('23')]);
+      delete prefOverride[pref];
+      expect(more()).toBe(0);
+    }
+    list([mine('23')]);
+    prefOverride.listNewPushCount = false;
+    expect(more()).toBe(0);
+  });
+
+  test('這一板沒有自己的文章 ⇒ 不比對', () => {
+    const { core, list } = setupList();
+    const ask = vi.spyOn(core.newComments, 'pageNewPushesOf');
+    list([mine('23')], { board: 'Food' });
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
 test('移除、復原', () => {
   const { posts, read } = setup();
   read('alice', 'Test', aidAt(NOW), 'A');
@@ -203,6 +315,19 @@ describe('設定備份', () => {
       cleanMyPosts([null, post({ board: 'a b' }), post({ owner: '<b>' }), post({ at: 'x' }), post({ aid: 'short', at: 0 }), post({ aid, title: 3 })]),
     ).toEqual([post({ aid, title: '' })]);
     expect(cleanMyPosts('x')).toEqual([]);
+  });
+
+  test('在列表上看到多了幾：舊資料沒有也讀得動、壞的丟掉；匯入時留比較晚看到的', () => {
+    const seen = (more, moreAt) => post({ aid, more, moreAt });
+    expect(cleanMyPosts([seen(3, 5)])).toEqual([seen(3, 5)]);
+    [seen('3', 5), seen(-1, 5), seen(1.5, 5), seen(3), seen(3, 'x'), post({ aid })].forEach((e) =>
+      expect(Object.keys(cleanMyPosts([e])[0])).toEqual(['owner', 'board', 'aid', 'title', 'at']),
+    );
+    expect(mergeMyPosts([seen(3, 5)], [seen(7, 9)])).toEqual([seen(7, 9)]);
+    expect(mergeMyPosts([seen(0, 9)], [seen(3, 5)])).toEqual([seen(0, 9)]);
+    expect(mergeMyPosts([post({ aid })], [seen(3, 5)])).toEqual([seen(3, 5)]);
+    expect(mergeMyPosts([seen(3, 5)], [post({ aid })])).toEqual([seen(3, 5)]);
+    expect(mergeMyPosts([post()], [seen(3, 5)])).toEqual([seen(3, 5)]);
   });
 
   test('匯入：這台已經打開過的那篇，不會因為檔案裡還沒有代碼就多一筆；反過來也會補上', () => {

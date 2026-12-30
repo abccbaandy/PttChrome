@@ -124,12 +124,13 @@ export function loadSeen(storage, key) {
   return Array.isArray(e) && typeof e[0] === 'number' ? e[0] : null;
 }
 
-// 一次查好幾篇（首頁「我發過的文章」）：{ key: 上次讀到第幾則 }，沒讀完過的不在裡面。
-export function loadSeenCounts(storage, keys) {
+// 一次查好幾篇（首頁「我發過的文章」）：{ key: { count: 上次讀到第幾則, at: 那次讀完的時間 } }，
+// 沒讀完過的不在裡面。
+export function loadSeenRecords(storage, keys) {
   const all = readAll(storage);
   const out = {};
   keys.forEach((k) => {
-    if (Array.isArray(all[k]) && typeof all[k][0] === 'number') out[k] = all[k][0];
+    if (Array.isArray(all[k]) && typeof all[k][0] === 'number') out[k] = { count: all[k][0], at: all[k][1] || 0 };
   });
   return out;
 }
@@ -183,7 +184,7 @@ export function listRecommendValue(recommend) {
   return v >= 1 && v <= 99 ? v : null;
 }
 
-// 某一板的紀錄 → [{ author, subject, score, date? }]（只收帶身分的新格式紀錄）。score ＝讀完時的數字，跟列表上
+// 某一板的紀錄 → [{ key, at, author, subject, score, date? }]（只收帶身分的新格式紀錄；at ＝讀完的時間）。score ＝讀完時的數字，跟列表上
 // 那一欄同一種才比得起來：列表是推噓分 ⇒ 紀錄的推噓分；byComments（留言數）⇒ 讀到第幾則（樓號）。
 export function boardRecords(all, board, byComments) {
   const out = [];
@@ -195,20 +196,15 @@ export function boardRecords(all, board, byComments) {
     if (!Array.isArray(e) || e.length < 5 || !e[3] || !e[4]) continue;
     const score = byComments ? e[0] : e[2];
     if (typeof score !== 'number') continue;
-    const r = { author: e[3], subject: e[4], score: score };
+    const r = { key: k, at: e[1] || 0, author: e[3], subject: e[4], score: score };
     if (typeof e[5] === 'string' && e[5]) r.date = e[5];
     out.push(r);
   }
   return out;
 }
 
-// 列表的一列 → 讀完之後多了幾分（> 0 才回數字）；認不出、對到零筆或多筆、推文數不精確 ⇒ null。
-export function listNewPush(records, text) {
-  if (!records || !records.length) return null;
-  const e = parseListEntry(text || '');
-  if (!e || e.deleted || e.locked) return null;
-  const now = listRecommendValue(e.recommend);
-  if (now == null) return null;
+// 列表的一列（parseListEntry 的結果 e）是哪一筆紀錄；認不出、對到零筆或多筆 ⇒ null。
+function recordOfRow(records, text, e) {
   const id = listRowIdentity(text);
   if (!id) return null;
   let hit = null;
@@ -220,9 +216,41 @@ export function listNewPush(records, text) {
     if (hit) return null; // 同作者同主題好幾篇讀過：分不出是哪一篇，不標
     hit = r;
   }
-  if (!hit || hit.score <= -100 || hit.score >= 100) return null;
-  const d = now - hit.score;
+  return hit;
+}
+
+// 那一筆紀錄讀完之後多了幾分（可以是 0 或負的）；讀完時已經到上下限、現在的數字不精確 ⇒ null。
+function sinceRecord(hit, now) {
+  return now == null || hit.score <= -100 || hit.score >= 100 ? null : now - hit.score;
+}
+
+// 列表的一列 → 讀完之後多了幾分（> 0 才回數字）；認不出、對到零筆或多筆、推文數不精確 ⇒ null。
+export function listNewPush(records, text) {
+  if (!records || !records.length) return null;
+  const e = parseListEntry(text || '');
+  if (!e || e.deleted || e.locked) return null;
+  const now = listRecommendValue(e.recommend);
+  if (now == null) return null;
+  const hit = recordOfRow(records, text, e);
+  const d = hit && sinceRecord(hit, now);
   return d > 0 ? d : null;
+}
+
+// 整頁列表 → [{ key, at, more }]：每一筆認得出的紀錄多了幾（0 ＝看清楚了，沒有新的）。比對跟 listNewPush
+// 同一套，另外不收：數字不精確的、同一筆對到兩列而且數字不同（同一天同一串發了兩篇，分不出是哪一篇）。
+export function pageNewPushes(records, texts) {
+  const byKey = new Map();
+  for (const text of records.length ? texts : []) {
+    const e = parseListEntry(text || '');
+    if (!e || e.deleted || e.locked) continue;
+    const hit = recordOfRow(records, text, e);
+    if (!hit) continue;
+    const d = sinceRecord(hit, listRecommendValue(e.recommend));
+    const more = d == null ? null : Math.max(0, d);
+    const prev = byKey.get(hit.key);
+    byKey.set(hit.key, { key: hit.key, at: hit.at, more: prev && prev.more !== more ? null : more });
+  }
+  return [...byKey.values()].filter((x) => x.more != null);
 }
 
 // 點了「+N」徽章之後，開文後要不要捲到新推文（純決策，tests/unit/new_comments_jump.test.js）。
@@ -474,7 +502,7 @@ NewComments.prototype = {
     return this._scanner.rowAfter(this._seen);
   },
 
-  // term_view 畫文章列表時問：{ key, fn(text) }（key 進 annotationsKey）；關掉／認不出板 ⇒ null。
+  // term_view 畫文章列表時問：{ key, fn(text), records }（key 進 annotationsKey）；關掉／認不出板 ⇒ null。
   listBadge: function(board) {
     if (!board || !this._storage || !readEffectivePrefs().listNewPushCount || this._disabled()) return null;
     // 列表每一幀都會問：原文沒變就沿用上次解析的結果（別的分頁寫的也認得出來）。
@@ -493,10 +521,22 @@ NewComments.prototype = {
     if (!records.length) return null;
     return {
       key: lb + '#' + c.rev,
+      records: records,
       fn: function(text) {
         return listNewPush(records, text);
       }
     };
+  },
+
+  // 首頁「我發過的文章」（my_posts.js）在列表靜止時問：這一頁上 author 的文章各多了幾（pageNewPushes）。
+  // 該不該比、跟哪種數字比都照 listBadge（開關關掉、認不出表頭 ⇒ 空的）。
+  pageNewPushesOf: function(board, author) {
+    const badge = this.listBadge(board);
+    const mine = badge ? badge.records.filter((r) => r.author === author) : [];
+    if (!mine.length) return [];
+    const texts = [];
+    for (let r = LIST_HEADER_ROW + 1; r < this._core.buf.rows - 1; ++r) texts.push(this._rowText(r));
+    return pageNewPushes(mine, texts);
   },
 
   _rowText: function(row) {
