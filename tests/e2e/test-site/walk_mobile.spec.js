@@ -5,7 +5,7 @@
 // 判準在 helpers/walk_rules.js；沒有滑鼠指標可看，「能不能點」從看得到的東西判斷。
 const { test, devices } = require('@playwright/test');
 const { tapTarget, judgeTap, edgePagingTap, judgeButtonLayout, waitsAnyKey } = require('../helpers/walk_rules');
-const { tapAt } = require('../helpers/real_input');
+const { tapAt, nextSingleClick } = require('../helpers/real_input');
 const { bottomOverlayViolations } = require('../helpers/overlay_guard');
 const { createWalk, mainMenu, lastRow } = require('../helpers/walk_driver');
 const { walkComments } = require('../helpers/walk_comments');
@@ -62,7 +62,7 @@ test(`${TITLE}：輕點空白不偷送鍵、按鈕點得到有反應、不替你
 
   const tapAndJudge = async (x, y, target) => {
     const r = await w.act(async () => {
-      await tapAt(page, x, y);
+      await tapAt(page, x, y, { settled: nextSingleClick });
       if (target) await w.settle();
       else await page.waitForTimeout(120); // 只等 click 送到、我們自己的 handler 跑完，沒有要等的事件
     });
@@ -158,7 +158,7 @@ test(`${TITLE}：輕點空白不偷送鍵、按鈕點得到有反應、不替你
     const b = (await buttons(BARS)).find((o) => o.key === key);
     if (!b || b.disabled) return null;
     const r = await w.act(async () => {
-      await tapAt(page, (b.rect.left + b.rect.right) / 2, (b.rect.top + b.rect.bottom) / 2);
+      await tapAt(page, (b.rect.left + b.rect.right) / 2, (b.rect.top + b.rect.bottom) / 2, { settled: nextSingleClick });
       await w.settle();
     });
     return { ...r, problem: judgeTap({ target: `按鈕「${b.label}」`, sends: r.sent, reacted: r.changed || r.dom > 0 }) };

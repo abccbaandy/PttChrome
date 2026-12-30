@@ -6,7 +6,7 @@
 // 手機版面見 walk_mobile.spec.js，逐鍵見 walk_keys.spec.js。
 const { test, expect } = require('@playwright/test');
 const { judgeClick, looksClickable } = require('../helpers/walk_rules');
-const { waitClickSettled } = require('../helpers/real_input');
+const { nextSingleClick } = require('../helpers/real_input');
 const { createWalk, mainMenu, menuItems } = require('../helpers/walk_driver');
 
 // 一個畫面裡，看起來能點的最多點幾種（點完要重新走進來）。
@@ -43,7 +43,7 @@ for (const part of ['看板', '選單'])
       });
       // 點一下，照 at（點之前的指標、連結）判。
       const clickAndJudge = async (x, y, at, clickable) => {
-        await waitClickSettled(page); // 350ms 內的第二下 app 當成雙擊、不送鍵，連著點就測不到東西
+        await nextSingleClick(page); // 350ms 內的第二下 app 當成雙擊、不送鍵，連著點就測不到東西
         const r = await w.act(async () => {
           await page.mouse.click(x, y);
           if (clickable) await w.settle();
