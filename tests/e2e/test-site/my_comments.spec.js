@@ -147,14 +147,28 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
   await waitEasyReadingComplete(page, { timeout: 20000 });
   await expect(header).toBeInViewport({ timeout: 10000 });
-  // 「他在這個板的文章」：退回列表、送出搜尋作者。測試站沒有起搜尋服務 ⇒ PTT 收下之後說服務異常，列表還是原來那份。
+  // 「他在這個板的文章」：退回列表、搜尋作者，停在搜尋結果，每一列都是他寫的。
+  const POSTS = /^(他在這個板的文章|Their posts on this board)$/;
+  const onlyBob = async () => {
+    await expect.poll(() => rowText(page, -1), { timeout: 20000 }).toContain('系列文章');
+    await expect.poll(() => listState(page), { timeout: 10000 }).toMatchObject({ mode: 'buffer' });
+    await waitScreenIdle(page);
+    const authors = await page.locator('#mainContainer [data-list-author]').evaluateAll((els) => els.map((el) => el.getAttribute('data-list-author')));
+    expect(authors.length).toBeGreaterThan(0);
+    expect(new Set(authors)).toEqual(new Set(['e2ebob']));
+  };
   await waitScreenIdle(page);
-  await seeCard(page, header, 9, 'user-card-actions', /^(他在這個板的文章|Their posts on this board)$/);
-  await expect.poll(() => rowText(page, -1), { timeout: 20000 }).toContain('搜尋服務異常');
-  await pressAndSettle(page, ' ');
+  await seeCard(page, header, 9, 'user-card-actions', POSTS);
+  await onlyBob();
+  await shot(page, 'user-card-posts');
+  // 在搜尋結果上再按一次：先退到完整列表再搜，條件不會疊上去 ⇒ 一次 ← 就回到完整列表。
+  await seeCard(page, page.locator('#mainContainer [type="bbsrow"][data-list-author="e2ebob"]').first(), 19, 'user-card-results', POSTS);
+  await onlyBob();
+  await pressAndSettle(page, 'ArrowLeft');
+  await expect.poll(() => rowText(page, -1), { timeout: 10000 }).toContain('文章列表');
   await expect.poll(() => listState(page), { timeout: 10000 }).toMatchObject({ mode: 'buffer' });
   expect(await state(page)).toBe(2);
-  // 文章列表上的作者：列表好讀、原生列表。搜尋結果在 unit 守（測試站沒有起搜尋服務）。
+  // 文章列表上的作者：列表好讀、原生列表。
   expect(await seeListCard(page, 'user-card-list')).toMatchObject({ mode: 'buffer' });
   await applyPrefs(page, { enableEasyReadingList: false });
   await expect.poll(() => listState(page), { timeout: 10000 }).toMatchObject({ mode: 'native', state: 'idle' });
