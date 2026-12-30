@@ -73,6 +73,10 @@ async function seeCardOnPhone(page, target, name) {
   await page.locator('[data-cmenu="userCard"]').click();
   await expect(cardFields(page)).toContainText('登入次數', { timeout: 20000 });
   await expect.poll(() => page.evaluate(() => window.__app.userCard.active), { timeout: 20000 }).toBe(false);
+  // 名片檔的圖不折行：五行就是五行高，放不下的往右捲。
+  const plan = page.getByTestId('userCardPlan');
+  const size = await plan.evaluate((el) => ({ lines: Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)), scrolls: el.scrollWidth > el.clientWidth }));
+  expect(size).toEqual({ lines: 5, scrolls: true });
   await shot(page, name);
 }
 

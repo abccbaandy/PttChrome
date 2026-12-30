@@ -135,6 +135,7 @@ import {
 import { setImageFitEnabled } from './image_fit';
 import PasteShortcutAlert from '../components/PasteShortcutAlert';
 import ConnectionAlert from '../components/ConnectionAlert';
+import AccountRejectedAlert from '../components/AccountRejectedAlert';
 import ContextMenu from '../components/ContextMenu';
 import { renderInto, unmountFrom } from './react_root';
 import { setBellEnabled } from './bell';
@@ -451,6 +452,7 @@ export const App = function() {
       healInFlight: this.buf.easyReadingHealInFlight
     })) this.view.clearArticleContext();
     this._refreshScreenContext();
+    this._settleRejectedAlert();
     // 提問出現／消失 ⇒ 浮動提示換位置，不蓋住 PTT 的提問（status_hint.hintPlacement）。
     if (this.view.placeListHint) this.view.placeListHint();
     this._busyEvent({ type: 'settled' });
@@ -888,12 +890,19 @@ App.prototype.onClose = function(e) {
     this.updateTabIcon('disconnect');
     return;
   }
+  const loginAs = user => {
+    this.autoLogin.useAccount(user);
+    onDismiss();
+    this.view.flashListHint(i18n('switchAccount_connecting').replace('{name}', () => user), 5000);
+  };
+  // 「用 X 重新連線」（onAccountRejected）：這次斷線是我們自己關的。
+  const rejoinAs = this._rejoinAs;
+  this._rejoinAs = null;
+  if (rejoinAs) {
+    this.updateTabIcon('disconnect');
+    return loginAs(rejoinAs);
+  }
   if (loggedOut) {
-    const loginAs = user => {
-      this.autoLogin.useAccount(user);
-      onDismiss();
-      this.view.flashListHint(i18n('switchAccount_connecting').replace('{name}', () => user), 5000);
-    };
     // 有話要告訴使用者（草稿存起來了…）就先停在提示上，讓他自己按。
     if (switchTo && !notices.length) {
       this.updateTabIcon('disconnect');
@@ -928,10 +937,36 @@ App.prototype.onClose = function(e) {
     loginBlocked={loginBlocked} notices={notices} isModalOpen={isModalOpen} /></MantineRoot>);
 };
 
-// 換過去的帳號登不進去（AutoLogin._onRejected）：PTT 的說明還在畫面上，這裡只說下次會用哪一個。
+// 換過去的帳號登不進去（AutoLogin._onRejected）：PTT 的說明還在畫面上，給一顆用回原本帳號的鈕（手機沒有別的地方可以按）。
 App.prototype.onAccountRejected = function(user, back) {
-  this.view.flashListHint(
-    i18n('switchAccount_rejected').replace('{name}', () => user).replace('{back}', () => back), 10000, HINT_ERROR);
+  const container = document.getElementById('reactAlert');
+  // 同一個容器後來可能換成別的框（斷線、貼上）⇒ 只收自己畫的。
+  const close = () => {
+    this._rejectedAlert = null;
+    if (container.querySelector('[data-account-rejected]')) unmountFrom(container);
+  };
+  const onReconnect = () => {
+    close();
+    this._rejoinAs = back;
+    this.conn.abort();
+  };
+  const onClose = () => {
+    close();
+    this.setInputAreaFocus();
+  };
+  this._rejectedAlert = { close, atPrompt: false };
+  // 「正在改用 X 登入…」會疊在這個框的標題上。
+  this.view.hideListHint();
+  renderInto(container, <MantineRoot><AccountRejectedAlert
+    user={user} back={back} onReconnect={onReconnect} onClose={onClose} /></MantineRoot>);
+};
+
+// 使用者自己打帳號登入了（輸入代號那一行不見了）⇒ 收掉「登不進去」。那一行可能比說明晚一點才到，先看到過才算。
+App.prototype._settleRejectedAlert = function() {
+  const alert = this._rejectedAlert;
+  if (!alert) return;
+  if (this.autoLogin.atAccountPrompt()) alert.atPrompt = true;
+  else if (alert.atPrompt) alert.close();
 };
 
 // 斷線提示框的「先寫文章」（js/compose_page.js，沒連線也能寫）；功能關著就沒有這顆鈕。

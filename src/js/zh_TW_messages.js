@@ -2465,7 +2465,16 @@
     "message": "會先登出現在的帳號"
   },
   "switchAccount_rejected": {
-    "message": "{name} 登不進去，原因看畫面上的說明。下次連線會用回 {back}"
+    "message": "{name} 登不進去"
+  },
+  "switchAccount_rejectedText": {
+    "message": "原因看畫面上的說明。下次連線會用回 {back}。"
+  },
+  "switchAccount_rejectedBack": {
+    "message": "用 {back} 重新連線"
+  },
+  "switchAccount_rejectedClose": {
+    "message": "關閉"
   },
   "switchAccount_connecting": {
     "message": "正在改用 {name} 登入…"
