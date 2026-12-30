@@ -102,6 +102,55 @@ test.describe('文章工具側欄', () => {
     await expect(page.locator('#t')).toBeFocused();
   });
 
+  // 模型是假的（CI 的 Chromium 沒有）：驗接線——真的從累積頁取到留言、放不下時只送一部分、點樓號捲到那一則。
+  test('整理留言：按了才問模型，框裡列出重點，點樓號捲到那一則，不送鍵', async ({ page }) => {
+    test.setTimeout(90000);
+    await page.addInitScript(() => {
+      window.__lmPrompts = [];
+      const session = {
+        contextWindow: 2600,
+        contextUsage: 0,
+        measureContextUsage: (text) => Promise.resolve(text.length),
+        prompt: (text) => {
+          window.__lmPrompts.push(text);
+          const sent = [...text.matchAll(/^\[(\d+)\]/gm)].map((m) => Number(m[1]));
+          const points = [
+            { text: '多數人說是韌體問題，更新之後就好了', floors: [sent[0], sent[2], sent[5]] },
+            { text: '有人實測兩個版本，附了數字', floors: [sent[7], 9999] },
+            { text: '這一點的樓號是編的', floors: [8888] },
+          ];
+          return Promise.resolve(JSON.stringify({ points }));
+        },
+        clone: () => Promise.resolve(session),
+        destroy: () => {},
+      };
+      window.LanguageModel = { availability: () => Promise.resolve('available'), create: () => Promise.resolve(session) };
+    });
+    await boot(page, WIDE, { enableAi: true, enableCommentDigest: true });
+    const start = page.locator('[data-tools-digest-start]');
+    await expect(start).toBeVisible();
+    expect(await page.evaluate(() => window.__lmPrompts.length)).toBe(0);
+    await page.evaluate(() => (window.__app.view.mainDisplay.scrollTop = 0));
+    await startCapture(page);
+    await start.click();
+    const box = page.locator('[data-tools-digest="done"]');
+    await expect(box).toContainText('多數人說是韌體問題');
+    await expect(box).toContainText(`看了 ${article.meta.commentCount} 則中的`);
+    await expect(box).not.toContainText('編的');
+    await expect(box.locator('[data-tools-digest-row]')).toHaveCount(4);
+    const floor = box.locator('[data-tools-digest-row]').last();
+    const row = await floor.getAttribute('data-tools-digest-row');
+    await floor.click();
+    const rowBox = await waitRectStable(page, `#mainContainer [type="bbsrow"][srow="${row}"]`);
+    const viewBox = await waitRectStable(page, '#BBSWindow > .main');
+    expect(rowBox.top).toBeGreaterThanOrEqual(viewBox.top - 1);
+    expect(rowBox.top).toBeLessThan(viewBox.top + viewBox.height);
+    expect(await takeCapture(page)).toBe('');
+    await expect(page.locator('#t')).toBeFocused();
+    await box.locator('[data-tools-digest-close]').click();
+    await expect(start).toBeVisible();
+  });
+
   test('視窗不夠寬 ⇒ 不出現', async ({ page }) => {
     test.setTimeout(90000);
     await boot(page, NARROW);

@@ -7,6 +7,7 @@ import {
   destroyPromptApi,
   ensurePromptApiModel,
   promptOnce,
+  promptRoom,
 } from "../../src/js/prompt_api";
 
 // 可組態的假 Prompt API（比照 caption_ai_client.test.js）。
@@ -90,5 +91,36 @@ describe("ensurePromptApiModel（AI 總開關）", () => {
   test("create 失敗 → 回報當下的 availability，不 throw", async () => {
     installLM({ availability: "downloadable", createError: "boom" });
     expect(await ensurePromptApiModel()).toBe("downloadable");
+  });
+});
+
+// 要先看放得下多少才組得出 prompt 的功能（整理留言）。
+describe("promptRoom／promptOnce 的函式 prompt", () => {
+  test("量得到 ⇒ 還剩幾個 token；現在的名稱與舊名都吃；缺一個就當量不到", async () => {
+    const measured = [];
+    const measure = function (text, opts) {
+      measured.push([this.tag, text, opts]);
+      return Promise.resolve(7);
+    };
+    const now = promptRoom({ tag: "now", contextWindow: 9000, contextUsage: 100, measureContextUsage: measure }, { a: 1 });
+    expect(now.room).toBe(8900);
+    expect(await now.measure("x")).toBe(7);
+    const old = promptRoom({ tag: "old", inputQuota: 6000, inputUsage: 0, measureInputUsage: measure });
+    expect(old.room).toBe(6000);
+    await old.measure("y");
+    expect(measured).toEqual([["now", "x", { a: 1 }], ["old", "y", undefined]]);
+    expect(promptRoom({ contextWindow: 9000 })).toEqual({ room: null, measure: null });
+    expect(promptRoom({})).toEqual({ room: null, measure: null });
+  });
+
+  test("組 prompt 途中就中止 ⇒ 不推論", async () => {
+    const state = installLM();
+    const run = new AbortController();
+    const text = async () => {
+      run.abort();
+      return "hi";
+    };
+    await expect(promptOnce("digest", "sys", text, { signal: run.signal })).rejects.toThrow();
+    expect(state.prompts).toBe(0);
   });
 });

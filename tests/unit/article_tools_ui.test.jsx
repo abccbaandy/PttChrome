@@ -288,3 +288,74 @@ describe("電腦版工具列併在最上面", () => {
     expect(cells()).toContain("share");
   });
 });
+
+describe("整理留言（js/comment_digest.js）", () => {
+  const mount = (state) => {
+    const listeners = new Set();
+    const digest = {
+      state: { available: true, status: "idle", reason: null, points: null, total: 0, used: 0, complete: true, ...state },
+      onChange: (fn) => (listeners.add(fn), () => listeners.delete(fn)),
+      push: (patch) => {
+        digest.state = { ...digest.state, ...patch };
+        listeners.forEach((fn) => fn(digest.state));
+      },
+      start: vi.fn(),
+      close: vi.fn(),
+      jumpTo: vi.fn(),
+    };
+    render(<ArticleTools pttchrome={{ articleTools: fakeTools(), commentDigest: digest }} />);
+    return digest;
+  };
+  const box = () => q("[data-tools-digest]");
+
+  test("不能用就沒有按鈕；能用才出現，按了開始", () => {
+    const d = mount({ available: false });
+    expect(q("[data-tools-digest-start]")).toBeNull();
+    act(() => d.push({ available: true }));
+    fireEvent.click(q("[data-tools-digest-start]"));
+    expect(d.start).toHaveBeenCalledTimes(1);
+    expect(box()).toBeNull();
+  });
+
+  test("進行中 ⇒ 只有「停止」", () => {
+    const d = mount({ status: "running", total: 412 });
+    expect(box().textContent).toContain("412");
+    expect(q("[data-tools-digest-close]")).toBeNull();
+    fireEvent.click(q('[data-tools-digest-action="stop"]'));
+    expect(d.close).toHaveBeenCalledTimes(1);
+  });
+
+  test("完成 ⇒ 看了幾則、每點的樓號點得到、固定寫可能有錯；模型寫的字當純文字", () => {
+    const d = mount({
+      status: "done",
+      total: 412,
+      used: 150,
+      complete: false,
+      points: [
+        { text: '<img src=x onerror="alert(1)"> 更新後就好了', floors: [{ floor: 23, row: 40 }, { floor: 57, row: 80 }] },
+        { text: "已經退貨", floors: [{ floor: 301, row: 330 }] },
+      ],
+    });
+    expect(box().textContent).toContain(i18n("digest_usedSome").replace("{total}", "412").replace("{used}", "150"));
+    expect(box().textContent).toContain(i18n("digest_partial"));
+    expect(box().textContent).toContain(i18n("digest_note"));
+    expect(box().textContent).toContain('<img src=x onerror="alert(1)">');
+    expect(box().querySelector("img")).toBeNull();
+    fireEvent.click(q('[data-tools-digest-row="80"]'));
+    expect(d.jumpTo.mock.calls).toEqual([[80]]);
+    fireEvent.click(q('[data-tools-digest-action="again"]'));
+    expect(d.start).toHaveBeenCalledWith(true);
+    fireEvent.click(q("[data-tools-digest-close]"));
+    expect(d.close).toHaveBeenCalledTimes(1);
+    act(() => d.push({ used: 412, complete: true }));
+    expect(box().textContent).toContain(i18n("digest_usedAll").replace("{total}", "412"));
+    expect(box().textContent).not.toContain(i18n("digest_partial"));
+  });
+
+  test.each(["none", "reading", "empty"])("做不出來（%s）⇒ 說原因，可以再試或關掉", (reason) => {
+    mount({ status: "failed", reason });
+    expect(box().textContent).toContain(i18n("digest_failed_" + reason));
+    expect(q('[data-tools-digest-action="again"]')).not.toBeNull();
+    expect(q("[data-tools-digest-close]")).not.toBeNull();
+  });
+});

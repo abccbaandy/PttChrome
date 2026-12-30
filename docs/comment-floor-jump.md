@@ -20,6 +20,10 @@
 - 亮一下用 `element.animate`，不寫 class、style：捲動錨點的祖先不可以有 inline style（`scroll_anchor.js`）。
 - 先放開文末黏著（`easy_reading.releaseBottomStick`），不然按過 End 的長文會被拉回文末。
 
+## 從別的清單跳過來
+
+`showRow(row)`（文章工具的「整理留言」）：一樣捲過去、整則亮一下，但不記來源、不出現返回鈕（清單還在旁邊）。
+
 ## 回到剛才的位置
 
 - 上緣那顆鈕寫出來源樓號；連跳幾次就一層一層退。回去時來源那一則停在原來的高度（記的是「離視口頂端多遠」，

@@ -512,6 +512,11 @@ export class ModernCommentThread {
   }
 }
 
+// 文章內推文的 id 黑名單（userid 是小寫）。比對只准在這個檔與 list_row_filter.js（list_row_filter_usage.test.js）。
+export function isBlockedCommenter(userid, blacklist) {
+  return !!(blacklist && blacklist.has(userid));
+}
+
 export function parseComment(text) {
   if (!text) return null;
   const m = text.match(COMMENT_RE);
@@ -567,7 +572,7 @@ export function annotateComment(text, ctx) {
     ctx.showFloorNumbers && ctx.floorCounter
       ? ctx.floorCounter.next(c.type)
       : undefined;
-  const blocked = !!(ctx.blacklist && ctx.blacklist.has(c.userid));
+  const blocked = isBlockedCommenter(c.userid, ctx.blacklist);
   const filtered = !blocked && isFilteredOut(c.userid, ctx, c.type);
   const hidden = blocked || filtered;
   const result = {
@@ -667,7 +672,7 @@ function annotateModernComment(text, ctx) {
     if (thread.userid !== ctx.selfId && mentionsUser(next.body, ctx.selfId)) r.mentionsSelf = true;
     return r;
   }
-  const blocked = !!(ctx.blacklist && ctx.blacklist.has(h.userid));
+  const blocked = isBlockedCommenter(h.userid, ctx.blacklist);
   const filtered = !blocked && isFilteredOut(h.userid, ctx);
   const hidden = blocked || filtered;
   const cols = modernHeaderCols(text, h);
