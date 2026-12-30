@@ -131,6 +131,7 @@ const twoAccounts = async ({ page }) => {
   await page.locator('[data-home-account="e2ewrong"]').tap();
   const rejected = page.locator('[data-account-rejected]');
   await expect(rejected).toContainText('e2ewrong 登不進去', { timeout: 30000 });
+  await expect(page.locator('.ListHint')).toHaveCSS('opacity', '0');
   expect(await readScreen(page)).toContain('密碼不對');
   expect(await page.evaluate(() => window.__app.autoLogin.accounts().active)).toBe('e2ealice');
   await expect(page.locator('#mobileAppBar')).not.toContainText('主功能表');

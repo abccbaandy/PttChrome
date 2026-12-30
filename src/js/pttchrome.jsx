@@ -955,6 +955,8 @@ App.prototype.onAccountRejected = function(user, back) {
     this.setInputAreaFocus();
   };
   this._rejectedAlert = { close, atPrompt: false };
+  // 「正在改用 X 登入…」會疊在這個框的標題上。
+  this.view.hideListHint();
   renderInto(container, <MantineRoot><AccountRejectedAlert
     user={user} back={back} onReconnect={onReconnect} onClose={onClose} /></MantineRoot>);
 };

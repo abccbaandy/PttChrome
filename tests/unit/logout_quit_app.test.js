@@ -129,7 +129,7 @@ describe("換過去的帳號登不進去", () => {
     const app = fakeApp({ loggedOut: false, quitApp: false });
     Object.assign(app, {
       autoLogin: { useAccount: vi.fn(() => ({ ok: true })), loginBlockSeen: () => false, noteClosed: vi.fn(), atAccountPrompt: () => true },
-      view: { flashListHint: vi.fn() },
+      view: { flashListHint: vi.fn(), hideListHint: vi.fn() },
       connect: vi.fn(),
       setInputAreaFocus: vi.fn(),
     });
@@ -144,6 +144,7 @@ describe("換過去的帳號登不進去", () => {
     const app = appRejected();
     await waitFor(() => expect(rejected()).not.toBeNull());
     expect(app.conn.abort).not.toHaveBeenCalled();
+    expect(app.view.hideListHint).toHaveBeenCalled(); // 「正在改用 X 登入…」不疊在標題上
     fireEvent.click(button());
     expect(app.conn.abort).toHaveBeenCalledTimes(1);
     expect(app.autoLogin.useAccount).toHaveBeenCalledWith("first");
