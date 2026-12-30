@@ -6,10 +6,10 @@
 // 每一段（＝workflow 的一格，標題就是 key）的時間上限與至少要走到幾個畫面。pr：PR 上的短版；full：每天排程的完整版。
 // 到時間就停在下一個畫面之前，走到的照樣判。atLeast 要比平常走到的少一截，機器慢一點不可以紅。
 const LIMITS = {
-  '走遍每個畫面（看板）': { pr: { minutes: 3.5, atLeast: 18 }, full: { minutes: 15, atLeast: 30 } },
-  '走遍每個畫面（選單）': { pr: { minutes: 3.5, atLeast: 14 }, full: { minutes: 15, atLeast: 28 } },
-  走遍手機畫面: { pr: { minutes: 3.5, atLeast: 6 }, full: { minutes: 15, atLeast: 12 } },
-  走遍常用按鍵: { pr: { minutes: 3.5, atLeast: 5 }, full: { minutes: 15, atLeast: 8 } },
+  '走遍每個畫面（看板）': { pr: { minutes: 3.5, atLeast: 26 }, full: { minutes: 15, atLeast: 30 } },
+  '走遍每個畫面（選單）': { pr: { minutes: 3.5, atLeast: 24 }, full: { minutes: 15, atLeast: 28 } },
+  走遍手機畫面: { pr: { minutes: 3.5, atLeast: 10 }, full: { minutes: 15, atLeast: 12 } },
+  走遍常用按鍵: { pr: { minutes: 3.5, atLeast: 7 }, full: { minutes: 15, atLeast: 8 } },
 };
 const limitsOf = (title, env) => LIMITS[title][env.PTT_TEST_WALK === 'full' ? 'full' : 'pr'];
 

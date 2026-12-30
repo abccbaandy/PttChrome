@@ -83,7 +83,8 @@ function createWalk(page, title, { prefs } = {}) {
     });
     await w.settle();
   };
-  // 送出的東西、畫面都停下來 250ms。
+  // 送出的東西、畫面都停下來 150ms（站就在同一台機器上，回應很快）。列表要 400ms：它安靜 250ms 之後才繼續在背景抓頁
+  // （list_session.js#RESUME_QUIET_MS），等得比那短，下一下就會撞上它送的鍵。
   w.settle = async () => {
     await waitScreenIdle(page);
     await page.evaluate(() => (window.__walk.n = -1));
@@ -93,7 +94,7 @@ function createWalk(page, title, { prefs } = {}) {
           const w = window.__walk;
           const now = performance.now();
           if (w.n !== w.sent.length || w.d !== w.dom) Object.assign(w, { n: w.sent.length, d: w.dom, at: now });
-          return now - w.at > 250;
+          return now - w.at > (window.__app.buf.pageState === 2 ? 400 : 150);
         },
         null,
         { timeout: 8000 },

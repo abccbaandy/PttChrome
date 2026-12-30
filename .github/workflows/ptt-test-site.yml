@@ -32,11 +32,12 @@ jobs:
       fail-fast: false
       matrix:
         # 「走遍」那幾格的 grep 是測試標題，要跟 tests/e2e/helpers/walk_rules.js 的 LIMITS 一致
-        # （tests/unit/ptt_test_site.test.js 守）。其餘的 spec 照檔名分兩格，新的檔沒有特別寫就在「功能」。
+        # （tests/unit/ptt_test_site.test.js 守）。其餘的 spec 照檔名分兩格，新的檔沒有特別寫就在「功能」；
+        # 「留言」多放兩個讀文章的，兩格才一樣長。
         # 加了情境先看那一格的秒數：不要讓任何一格比走遍的（約 250 秒）慢。
         include:
-          - { name: 留言, key: comments, args: "'test-site/(comment|my_comments|list_new_comments)'" }
-          - { name: 功能, key: features, args: "'test-site/(?!comment|my_comments|list_new_comments|walk_)'" }
+          - { name: 留言, key: comments, args: "'test-site/(comment|my_comments|list_new_comments|markdown_post|resize_article)'" }
+          - { name: 功能, key: features, args: "'test-site/(?!comment|my_comments|list_new_comments|markdown_post|resize_article|walk_)'" }
           - { name: 電腦-看板, key: board, args: --grep 走遍每個畫面（看板） }
           - { name: 電腦-選單, key: menus, args: --grep 走遍每個畫面（選單） }
           - { name: 手機, key: mobile, args: --grep 走遍手機畫面 }

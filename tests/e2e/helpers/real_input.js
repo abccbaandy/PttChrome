@@ -249,6 +249,13 @@ async function waitClickSettled(page) {
   await nextFrames(page);
 }
 
+// 同上，但不乾等 350ms 的雙擊判定：直接取消那個計時器（跟時間到做的是同一件事）。給「走遍」這種一輪點幾百下、
+// 每一下都是各自獨立的單擊用；雙擊本身要測的地方不要用。
+async function nextSingleClick(page) {
+  await page.evaluate(() => window.__app.cancelDblclickTimer());
+  await waitClickSettled(page);
+}
+
 // 文章頁浮動工具「⋯」（render/merge_buttons.js#createFloatingTools）：桌機用真滑鼠
 // 移到圓鈕上讓 CSS :hover 展開面板，等面板真的可見才回來。之後 page.click 面板裡的
 // 按鈕時滑鼠直線移過去，途中仍在 .floatTools 範圍內（面板用 padding 接圓鈕），不會收合。
@@ -259,8 +266,8 @@ async function hoverFloatTools(page) {
 
 // 真的輕點一下（瀏覽器自己產生 touch／pointer 與相容滑鼠事件）。先等上一下的雙擊判定過去：
 // 350ms 內的第二下 app 當成雙擊、不送鍵，連著點就測不到東西。
-async function tapAt(page, x, y) {
-  await waitClickSettled(page);
+async function tapAt(page, x, y, { settled = waitClickSettled } = {}) {
+  await settled(page);
   await page.touchscreen.tap(x, y);
 }
 
@@ -367,4 +374,5 @@ module.exports = {
   dropFiles,
   nextFrames,
   waitClickSettled,
+  nextSingleClick,
 };
