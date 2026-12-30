@@ -516,6 +516,7 @@ test.describe('手機推文卡片', () => {
         ruleH: rule ? rule.getBoundingClientRect().height : null,
         footerShown: getComputedStyle(footer).display !== 'none',
         appTitle: window.__app.view._articleTitle,
+        appAuthor: window.__app.view._articleAuthor,
         docScrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
@@ -526,5 +527,10 @@ test.describe('手機推文卡片', () => {
     expect(m.ruleH).toBe(0);
     expect(m.footerShown).toBe(false);
     expect(m.docScrollWidth).toBeLessThanOrEqual(m.innerWidth);
+    // 作者那一列整列都是這個人：開選單就有「看名片」（docs/user-card.md）。
+    await page.locator('#mainContainer .articleMeta--author').click({ button: 'right' });
+    const card = page.locator(CONTEXT_SHEET).first().locator('[data-cmenu="userCard"]');
+    await expect(card).toBeVisible();
+    expect(((await card.getAttribute('aria-label')) || (await card.textContent())).toLowerCase()).toContain(m.appAuthor);
   });
 });

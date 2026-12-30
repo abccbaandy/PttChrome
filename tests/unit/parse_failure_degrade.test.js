@@ -41,6 +41,7 @@ import {
 import { boardFavTargetFromFacts, boardFavResponse } from "../../src/js/board_fav_toggle";
 import { markReadPromptShown } from "../../src/js/mark_all_read";
 import { parseRawModeFromPrefRow, pmorePrefScreenSeen, rawModePrefRowVisible } from "../../src/js/pmore_pref";
+import { classifyCardScreen } from "../../src/js/user_card";
 import { landedOnBoard } from "../../src/js/aid_navigation";
 import { functionModeExitDecision } from "../../src/js/easy_reading";
 import { parseStatusRow } from "../../src/js/string_util";
@@ -247,6 +248,13 @@ describe("文章列表指紋：真實畫面通過，任一要素壞掉就不接�
 
     test.each(Object.entries(LIST_MUTATIONS))(`${name}：%s → 不是 clean-list`, (_m, mutate) => {
       expect(classifyListScreen(mutated(src, mutate)).kind).not.toBe("clean-list");
+    });
+
+    // 看名片：退回列表了沒有。只有底列空著的那一張也算（舊版跳號後就長那樣）。
+    test.each(Object.entries(LIST_MUTATIONS))(`${name}：%s → 看名片不當成退回列表`, (m, mutate) => {
+      const kindOf = (f) => classifyCardScreen({ ...f, kind: classifyListScreen(f).kind }).kind;
+      expect(kindOf(listFacts(src))).toBe("list");
+      expect(kindOf(mutated(src, mutate)) === "list").toBe(m === "底列還沒畫（半繪）");
     });
   }
 });

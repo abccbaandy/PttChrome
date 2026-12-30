@@ -89,6 +89,8 @@ describe("手指下是什麼（articleTextRegion）", () => {
         <span type="bbsrow" class="commentCard"><div data-type="bbsline"><i id="angel">小天使推文</i></div></span>
         <span type="bbsrow" data-pusher="abc"><div data-type="bbsline"><i id="plain">不排成卡片的推文</i></div></span>
         <span type="bbsrow" class="commentCard commentCardCont" data-pusher="abc" data-pusher-cont="abc"><div data-type="bbsline"><i id="cont">續行</i></div></span>
+        <span type="bbsrow" class="articleMeta articleMeta--author"><span data-type="bbsline"><i id="author">e2ealice</i></span></span>
+        <span type="bbsrow" class="articleMeta articleMeta--title"><span data-type="bbsline"><i id="title">標題</i></span></span>
         <div id="gap"></div>
       </div>
       <div class="mobileToolbarBar"><i id="bar">推文</i></div>`;
@@ -99,6 +101,8 @@ describe("手指下是什麼（articleTextRegion）", () => {
     mount();
     expect(at("body")).toBe("body");
     expect(at("comment")).toBe("comment");
+    expect(at("title")).toBe("body");
+    expect(at("author")).toBe("author"); // 長按檔頭的作者是開選單
     for (const id of ["cont", "angel", "plain"]) expect(at(id), id).toBe("comment");
     for (const id of ["link", "own", "gap", "bar"]) expect(at(id), id).toBeNull();
     expect(articleTextRegion(null, { reflow: true })).toBeNull();
@@ -186,6 +190,7 @@ describe("要不要放行給系統選字（longPressSelects）", () => {
     expect(longPressSelects(press)).toBe(true);
     expect(longPressSelects({ ...press, region: "comment" })).toBe(true);
     expect(longPressSelects({ ...press, region: "commentHead" })).toBe(false);
+    expect(longPressSelects({ ...press, region: "author" })).toBe(false);
     expect(longPressSelects({ ...press, region: null })).toBe(false);
   });
   test("沒選到字（空白處）、開關關著 ⇒ 照舊", () => {

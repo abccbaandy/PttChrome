@@ -44,6 +44,8 @@ describe("決策表", () => {
     ["long-push", "done", "bottom", "none", "none"],
     ["long-push", "cancel", "origin", "none", "none"],
     ["long-push", "fail", "none", "none", "none"],
+    ["user-card", "done", "origin", "none", "none"],
+    ["user-card", "fail", "none", "origin", "none"],
     ["aid-jump", "done", "none", "none", "none"],
     ["aid-back", "done", "origin", "none", "none"],
     ["aid-board-pick", "done", "none", "none", "none"],

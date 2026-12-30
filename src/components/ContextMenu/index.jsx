@@ -104,6 +104,7 @@ import {
   isTouchContextMenu,
   contextMenuDisposition,
   shouldClearTouchSelection,
+  headerAuthorTarget,
   listBlacklistTargets,
   copyTextFor,
   copyPreviews,
@@ -499,6 +500,20 @@ function pusherIdOf(pttchrome, rowElement, pusher) {
   if (cont) return cont;
   const byline = pttchrome.view && pttchrome.view._articleByline;
   return displayUserId(rowElement.textContent, pusher, byline && byline.author);
+}
+
+// 文章檔頭的作者（context_menu_items.headerAuthorTarget）；不是檔頭那一列 ⇒ null。
+function headerAuthorAt(pttchrome, target, col) {
+  // 看整列（bbsrow）：手機的檔頭卡片，名字右邊的空白在 bbsline 外面。
+  const row = target.closest ? target.closest('[type="bbsrow"]') : null;
+  const byline = pttchrome.view && pttchrome.view._articleByline;
+  if (!row || !byline) return null;
+  return headerAuthorTarget({
+    rowText: row.textContent,
+    col,
+    wholeRow: row.classList.contains("articleMeta--author"),
+    author: byline.author,
+  });
 }
 
 // 手機「選取文字」頁（P81）的長按目標：長按的那一列的 data-row（＝畫面那一份 lines 的索引，
@@ -940,14 +955,16 @@ export const ContextMenu = ({ pttchrome }) => {
               keyword,
             );
         }
-        if (blacklistAuthorTarget) {
-          blacklistAuthorExists = parseBlacklist(prefs.blacklist).has(
-            blacklistAuthorTarget.toLowerCase(),
-          );
-          followAuthorExists = parseBlacklist(prefs.followList).has(
-            blacklistAuthorTarget.toLowerCase(),
-          );
-        }
+      } else if (normalEnabled) {
+        blacklistAuthorTarget = headerAuthorAt(pttchrome, target, pos.col);
+      }
+      if (blacklistAuthorTarget) {
+        blacklistAuthorExists = parseBlacklist(prefs.blacklist).has(
+          blacklistAuthorTarget.toLowerCase(),
+        );
+        followAuthorExists = parseBlacklist(prefs.followList).has(
+          blacklistAuthorTarget.toLowerCase(),
+        );
       }
       // 「回覆這則」：整列推文都算（一列只有一個推文者）；推文列要看得到才給（它在
       // 好讀文章、推文列開關與安全模式都過了才出現 ⇒ 不另判）。小天使匿名推文不是帳號。
@@ -1008,8 +1025,7 @@ export const ContextMenu = ({ pttchrome }) => {
         selEnabled,
         blacklistAuthorTarget,
         blacklistAuthorExists,
-        // 只有文章裡：從列表查要另外顧列表的狀態（docs/user-card.md）。
-        userCardEnabled: pttchrome.buf.pageState === PAGE_STATE.READING,
+        userCardEnabled: !!pttchrome.userCard?.available?.(),
         followEnabled: !!prefs.enableFollowList,
         followAuthorExists,
         blacklistTitleTarget,

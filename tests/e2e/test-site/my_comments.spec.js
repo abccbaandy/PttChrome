@@ -1,6 +1,7 @@
 // 連自己架的 PTT（docs/ptt-test-site.md）：新留言系統可以改自己的留言。文章裡按 E 是「我的留言」清單，
 // 點（手機是點一下）自己的留言就開始改；以前這張畫面被當成文章，點下去變成翻頁。
-// 右鍵留言的「修改這則留言」也在這裡走一遍（手機長按、自己的文章在 list_new_comments.spec.js）。
+// 右鍵留言的「修改這則留言」也在這裡走一遍（手機長按、自己的文章在 list_new_comments.spec.js）；
+// 「看名片」（docs/user-card.md）也是：留言者、檔頭的作者、文章列表上的作者。
 const { test, expect } = require('@playwright/test');
 const { autoLoginBoot, applyPrefs, gotoBoard, pressAndSettle, waitEasyReadingComplete, waitScreenIdle } = require('../helpers/ptt');
 const { menuItem } = require('../helpers/site_comments');
@@ -30,6 +31,41 @@ async function tapMine(page, name) {
   await shot(page, name);
 }
 
+// 右鍵第 col 欄的帳號 → 「看名片」→ 等名片出來 → 關掉。
+const cardFields = (page) => page.getByTestId('userCardFields');
+async function seeCard(page, row, col, name) {
+  const x = await page.evaluate((c) => {
+    const g = window.__app.gridGeometry();
+    return c * g.chw * g.scaleX;
+  }, col);
+  await row.click({ button: 'right', position: { x, y: 8 } });
+  // 這一項的字後面帶帳號 ⇒ 不能用 menuItem（整串比對）。
+  await page.locator('.DropdownMenu').getByText(/'e2ebob'$/).filter({ hasText: /看名片|View profile/ }).click({ timeout: 10000 });
+  await expect(cardFields(page)).toContainText('登入次數', { timeout: 20000 });
+  await expect(cardFields(page)).toContainText('上次上站');
+  await shot(page, name);
+  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().click();
+  await expect(cardFields(page)).toHaveCount(0, { timeout: 20000 });
+}
+
+// 列表現在的樣子：誰在畫、選著哪一篇、視口頂端是哪一篇；原生列表看 PTT 的游標在哪一列（列表好讀的背景補頁會移它，不看）。
+const listState = (page) =>
+  page.evaluate(() => {
+    const { listSession: s, buf } = window.__app;
+    const at = s.readingPosition();
+    return { mode: buf.listRenderMode, state: s.state, selected: s._selectedNum, top: at && at.topNum, row: buf.listRenderMode === 'native' ? buf.cur_y : null };
+  });
+// 從列表第一列的作者查，關掉後停在同一份列表、同一列。
+async function seeListCard(page, name) {
+  await waitScreenIdle(page);
+  const before = await listState(page);
+  await seeCard(page, page.locator('#mainContainer [type="bbsrow"][data-list-author="e2ebob"]').first(), 19, name);
+  await waitScreenIdle(page);
+  expect(await state(page)).toBe(2);
+  expect(await listState(page)).toEqual(before);
+  return before;
+}
+
 // 文章列表（游標停在「留言區」那一篇）→ 文章 → 「我的留言」。
 async function openMine(page) {
   await pressAndSettle(page, 'Enter');
@@ -41,7 +77,7 @@ async function openMine(page) {
 
 // 電腦與手機版面在同一次登入裡做（每多登入一次，「功能」那格就慢十幾秒）。
 test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', async ({ page }) => {
-  test.setTimeout(150000);
+  test.setTimeout(180000);
   await autoLoginBoot(page);
   await gotoBoard(page, 'Test');
   await pressAndSettle(page, 'Home');
@@ -96,26 +132,34 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   const before = await top();
   const whereBefore = await where();
   // 帳號那幾格才有這一項（留言內文是「回覆這則」那些）。
-  const x = await someone.evaluate((el) => {
-    const g = window.__app.gridGeometry();
-    return ((parseInt(el.getAttribute('data-pusher-id-col'), 10) || 3) + 2) * g.chw * g.scaleX;
-  });
-  await someone.click({ button: 'right', position: { x, y: 8 } });
-  // 這一項的字後面帶帳號 ⇒ 不能用 menuItem（整串比對）。
-  await page.locator('.DropdownMenu').getByText(/'e2ebob'$/).filter({ hasText: /看名片|View profile/ }).click({ timeout: 10000 });
-  const fields = page.getByTestId('userCardFields');
-  await expect(fields).toContainText('登入次數', { timeout: 20000 });
-  await expect(fields).toContainText('上次上站');
-  await shot(page, 'user-card');
-  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().click();
-  await expect(fields).toHaveCount(0, { timeout: 20000 });
+  const idCol = await someone.evaluate((el) => parseInt(el.getAttribute('data-pusher-id-col'), 10) || 3);
+  await seeCard(page, someone, idCol + 2, 'user-card');
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
   await waitEasyReadingComplete(page, { timeout: 20000 });
   await expect
     .poll(async () => Math.abs((await top()) - before), { timeout: 10000, message: `看名片前 ${JSON.stringify(whereBefore)}、後 ${JSON.stringify(await where())}` })
     .toBeLessThan(30);
+  // 檔頭的作者（「作者  帳號 (暱稱)」）：關掉後還在同一篇，檔頭還在眼前。
+  const header = page.locator('#mainContainer [type="bbsrow"]').filter({ hasText: /^\s*作者\s+e2ebob/ }).first();
+  await header.scrollIntoViewIfNeeded();
+  await waitScreenIdle(page);
+  await seeCard(page, header, 9, 'user-card-header');
+  await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  await expect(header).toBeInViewport({ timeout: 10000 });
   await pressAndSettle(page, 'ArrowLeft');
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(2);
+  // 文章列表上的作者：列表好讀、原生列表。搜尋結果在 unit 守（測試站沒有起搜尋服務）。
+  expect(await seeListCard(page, 'user-card-list')).toMatchObject({ mode: 'buffer' });
+  await applyPrefs(page, { enableEasyReadingList: false });
+  await expect.poll(() => listState(page), { timeout: 10000 }).toMatchObject({ mode: 'native', state: 'idle' });
+  await seeListCard(page, 'user-card-native');
+  await applyPrefs(page, { enableEasyReadingList: true });
+  await expect.poll(() => listState(page), { timeout: 10000 }).toMatchObject({ mode: 'buffer' });
+  // PTT 的游標被背景補頁移過 ⇒ 重新接管時不一定停在「留言區」那一篇，走回去。
+  await waitScreenIdle(page);
+  await pressAndSettle(page, 'Home');
+  await pressAndSettle(page, 'ArrowDown');
   await page.setViewportSize({ width: 412, height: 839 });
   await page.waitForFunction(() => window.__app.view.innerBounds.height === 839 && !window.__app.resizeTimeout);
   await applyPrefs(page, { mobileLayout: 'on' });

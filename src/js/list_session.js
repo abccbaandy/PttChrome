@@ -231,6 +231,11 @@ export function isJumpParkedListScreen(facts) {
   return parseListArticleNumLoose(row) != null || isPinnedListRow(row);
 }
 
+// 停在文章列表上：乾淨的列表，或舊版跳號後底列留空的那一張。facts 形狀同上。
+export function isArticleListLanding(facts) {
+  return !!facts && (facts.kind === 'clean-list' || (!!facts.rowTexts && isJumpParkedListScreen(facts)));
+}
+
 // Classify one settle window's dirty-row burst (term_buf settleSnapshot
 // .changedRows — the rows the SERVER wrote during the quiet period). This is a
 // fast-path HINT only: completion decisions always use the final screen
@@ -1791,6 +1796,50 @@ ListSession.prototype = {
     this._enterFunctionMode();
   },
 
+  // ---- 蓋在列表上、做完原樣還原的來回（看名片，js/user_card.js）----
+  // 只給 PTT 自己存、還原整個畫面的那種（talk.c#talk_key_hook 的 ^U：scr_dump／scr_restore）：
+  // 列表內容與真游標都沒動過 ⇒ 畫面凍住就好，不必同步游標、不必切原生，回來也不必重建。
+  // 命令由呼叫端自己排進共用佇列；步數不固定、中途要看畫面決定怎麼退，所以不走
+  // _beginLandingTransaction 的固定序列。
+
+  overlayTripReady: function() {
+    return this.state === 'active' && this._renderMode === 'buffer';
+  },
+
+  // 現在這一幀的 facts（同 settle 給佇列 expect 的那一份）。
+  currentFacts: function() {
+    return this._collectFacts(null);
+  },
+
+  // 回凍住前的列表紀錄（給閱讀紀錄當書籤）；列表好讀沒在畫 ⇒ null，呼叫端走
+  // beginExternalNavigation。書籤的游標記 PTT 的真游標：這趟不同步選取，回不來、改走
+  // rebuild 時要比的是「真游標有沒有被移過」。
+  beginOverlayTrip: function() {
+    if (!this.overlayTripReady()) return null;
+    const record = Object.assign({}, this.readingPosition(), { cursorNum: this._serverNum });
+    this.state = transitionListSession(this.state, { type: 'key', keyClass: 'transact' }).next;
+    this._freezeForTransaction();
+    // 每一步的預算由呼叫端定（PTT 兩次查詢太近會多等 2 秒）⇒ 後盾放到上限。
+    this._frozenStepBudgetMs = FROZEN_WATCHDOG_MAX_MS;
+    this._armFrozenWatchdog();
+    return record;
+  },
+
+  // landed：呼叫端看到 PTT 退回列表了。真的是同一個板 ⇒ 解凍，選取與捲動位置一律不動；
+  // 不是 ⇒ 切原生鏡像（靜置探針接手）。回傳有沒有接回來。
+  endOverlayTrip: function(landed) {
+    if (this.state !== 'functionMode' || this._renderMode !== 'frozen') return false;
+    this._frozenStepBudgetMs = 0;
+    const facts = this.currentFacts();
+    if (!landed || !isArticleListLanding(facts) || parseBoardKey(facts.rowTexts[0]) !== this._boardName) {
+      this._enterFunctionMode();
+      return false;
+    }
+    this.state = 'active';
+    this._resumeInPlace(facts, { keepView: true });
+    return true;
+  },
+
   // 送出 passthrough 序列的第 i 步，並在它落地後才排下一步（單步序列＝原本的
   // 行為，一字未改：expect 恆真、無 onDone/onFail、NATIVE_PASSTHROUGH_MS）。
   // onLanding（凍結序列專用）：最後一步 onDone 之後收到那一步 expect 判定的那一幀
@@ -2226,7 +2275,9 @@ ListSession.prototype = {
   // 就是 server 那一頁」設計的，會把 _topNum 重設成原生畫面第一列並設
   // _anchorOverride ⇒ 使用者自己捲出來的位置被 read.c 的分頁蓋掉，視野瞬間跳走。
   // 這裡只做兩件事：採用落點當選取／server 游標，然後把它帶進視野（不變量 N6）。
-  _resumeInPlace: function(facts) {
+  // opts.keepView（endOverlayTrip）：PTT 的游標不是使用者移的 ⇒ 只記真游標，選取與視野都不動。
+  _resumeInPlace: function(facts, opts) {
+    const keepView = !!(opts && opts.keepView);
     this._holdReason = null;
     this._cancelResumeProbe();
     this._resumedAt = Date.now();
@@ -2234,7 +2285,8 @@ ListSession.prototype = {
     this._renderMode = 'buffer';
     this._setLoading(false);
     this._view.hideCursor();
-    if (facts && facts.cursorRowNum != null) {
+    if (keepView) this._serverNum = facts.cursorRowNum;
+    else if (facts && facts.cursorRowNum != null) {
       this._serverNum = facts.cursorRowNum;
       this._selectedNum = facts.cursorRowNum;
       this._selectedPinnedKey = null;
@@ -2258,6 +2310,7 @@ ListSession.prototype = {
     // 同步重繪：把落地那一頁併回緩衝（t 的 tag 標記之類的逐列變化靠這一趟生效）。
     // 錨（_topNum/_topPinnedKey/_scrollFrac）一律不碰。
     this._forceRedraw();
+    if (keepView) return;
     const seq = this._sequence();
     const pos = this._cursorPos(seq);
     if (pos >= 0 && !this._isPosVisible(seq, pos)) {

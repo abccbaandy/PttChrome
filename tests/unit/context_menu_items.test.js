@@ -10,6 +10,7 @@ import {
   copyTextFor,
   copyPreviews,
   truncateMiddle,
+  headerAuthorTarget,
   listBlacklistTargets,
   displayUserId
 } from "../../src/js/context_menu_items";
@@ -33,6 +34,26 @@ describe("displayUserId", () => {
   test("找不到 ⇒ 用原值；沒有帳號 ⇒ null", () => {
     expect(displayUserId("", "abc")).toBe("abc");
     expect(displayUserId("推 x", null)).toBe(null);
+  });
+});
+
+describe("headerAuthorTarget（文章檔頭的作者）", () => {
+  const ROW = " 作者  e2eAlice (小明)                                        看板  Test ";
+  const at = (o) => headerAuthorTarget({ rowText: ROW, col: 8, author: "e2eAlice", ...o });
+  test("帳號與暱稱那一段有，看板那一段沒有", () => {
+    expect(at()).toBe("e2eAlice");
+    expect(at({ col: 17 })).toBe("e2eAlice");
+    expect(at({ col: ROW.indexOf("看板") + 4 })).toBeNull(); // 「作者」「小明」各多佔兩格
+  });
+  test("開燈的純文字檔頭、手機檔頭卡片（整列、沒有空白）也認得", () => {
+    expect(at({ rowText: "作者: e2eAlice (小明) 看板: Test" })).toBe("e2eAlice");
+    expect(at({ rowText: "作者e2eAlice (小明)", wholeRow: true, col: 70 })).toBe("e2eAlice");
+  });
+  test("轉錄內文裡別篇的檔頭、站外寄件人、系統文章、不是檔頭 ⇒ 沒有", () => {
+    expect(at({ author: "e2ebob" })).toBeNull();
+    expect(at({ rowText: " 作者  bob.lee@example.com", author: "bob" })).toBeNull();
+    expect(at({ rowText: " 作者  [系統]            看板  Test", author: null })).toBeNull();
+    expect(at({ rowText: " 標題  作者 e2eAlice" })).toBeNull();
   });
 });
 

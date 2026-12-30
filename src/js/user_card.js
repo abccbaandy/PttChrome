@@ -1,6 +1,6 @@
-// 看某個帳號的 PTT 名片，不離開文章（docs/user-card.md）。畫面序列（upstream mbbsd/talk.c）：
-//   文章 ^U（talk_key_hook，自己存還原畫面）⇒ 使用者名單 Q（userlist_cmd_query_input → t_query）⇒
-//   「請輸入使用者代號:」帳號⏎ ⇒ 名片（my_query）⇒ 任意鍵 ⇒ 使用者名單 ← ⇒ 原本的文章。
+// 看某個帳號的 PTT 名片，不離開文章、文章列表（docs/user-card.md）。畫面序列（upstream mbbsd/talk.c）：
+//   文章或列表 ^U（talk_key_hook，自己存還原畫面）⇒ 使用者名單 Q（userlist_cmd_query_input → t_query）⇒
+//   「請輸入使用者代號:」帳號⏎ ⇒ 名片（my_query）⇒ 任意鍵 ⇒ 使用者名單 ← ⇒ 原本的文章或列表。
 // 沒有這個帳號 ⇒ 不畫名片，直接回使用者名單。
 //
 // 使用者按了才查，一次一個人：PTT 會把查詢算進限速，兩次太近也會多等。不存任何人的資料。
@@ -10,6 +10,7 @@ import { isLiveStatusRow } from './live_mode';
 import { atPagerStatusRow } from './long_push_gate';
 import { parseVmsgText } from './push_screen';
 import { SLOW_STATUS, activityAlertHint, parseActivityAlert } from './activity_alert';
+import { isArticleListLanding } from './list_session';
 import { recordFor } from './reading_record';
 import { holdWireWhile } from './wire_lease';
 import { disconnectedNow, promptPendingNow, serializedOpHint } from './serialized_op_gate';
@@ -55,7 +56,10 @@ export function parseUserCard(rowTexts, rows) {
   return { id: head[1], nick: head[2].trim(), fields: fields, plan: none ? [] : plan };
 }
 
-export function classifyCardScreen(rowTexts, rows) {
+// facts＝列表 session 每次 settle 算好的那一份（list_session._collectFacts）：rowTexts、rows，認列表另外
+// 要游標、反白與 kind。
+export function classifyCardScreen(facts) {
+  const { rowTexts, rows } = facts;
   const t = rowTexts || [];
   const last = String(t[rows - 1] || '');
   const alert = parseActivityAlert(t, rows);
@@ -66,6 +70,7 @@ export function classifyCardScreen(rowTexts, rows) {
   if (t.slice(0, 4).some((s) => /^\s*請輸入使用者代號:/.test(String(s || '')))) return { kind: 'askId' };
   if (USERS_FOOTER_RE.test(last)) return { kind: 'users' };
   if (atPagerStatusRow(last)) return { kind: 'article' };
+  if (isArticleListLanding(facts)) return { kind: 'list' };
   return { kind: 'other' };
 }
 
@@ -85,8 +90,10 @@ export function UserCardSession(core, view, termBuf, queue) {
 UserCardSession.prototype = {
   _reset: function(id) {
     this._id = id;
+    this._home = 'article'; // 從哪裡查的、要退回哪裡：'article' | 'list'
+    this._listFrozen = false; // 列表好讀由 beginOverlayTrip 凍著，收尾要 endOverlayTrip
     this._bookmark = null;
-    this._closing = false; // 使用者已經按了關閉，等退回文章
+    this._closing = false; // 使用者已經按了關閉，等退回去
     this._backSteps = 0;
   },
 
@@ -95,11 +102,26 @@ UserCardSession.prototype = {
     if (this.onChange) this.onChange(this.state);
   },
 
+  // 選單要不要放「看名片」：文章裡、文章列表上（含搜尋結果；信箱、看板列表不算）。
+  available: function() {
+    return this._termBuf.pageState === PAGE_STATE.READING || this._onList();
+  },
+
+  _onList: function() {
+    const ls = this._core.listSession;
+    return !!ls && (ls.overlayTripReady() || isArticleListLanding(ls.currentFacts()));
+  },
+
   // 現在查得了嗎：回提示用的語系鍵，可以就回 null（同 CommentEditSession.blocked）。
   blocked: function() {
     const buf = this._termBuf;
     if (disconnectedNow(this._core)) return 'longPushError_disconnected';
     if (this.active || serializedOpHint(this._core)) return 'longPushError_busy';
+    if (this._onList()) {
+      // 列表好讀的背景補頁也會開提問（跳號）；^U 排在它後面，不必擋。
+      const free = this._core.listSession.overlayTripReady() || !promptPendingNow(this._core);
+      return free ? null : 'longPushError_busy';
+    }
     if (buf.pageState !== PAGE_STATE.READING) return 'longPushError_notArticle';
     const last = buf.getRowText(buf.rows - 1, 0, buf.cols);
     if (isLiveStatusRow(last) || !atPagerStatusRow(last) || promptPendingNow(this._core)) return 'longPushError_busy';
@@ -114,12 +136,17 @@ UserCardSession.prototype = {
       return false;
     }
     this._reset(id);
+    if (this._onList()) this._home = 'list';
     this.active = true;
-    // 看到第幾列要在切到原生鏡像之前量。
-    this._bookmark = recordFor(this._core).begin('long-push', { view: this._view, buf: this._termBuf });
+    const ls = this._core.listSession;
+    const list = this._home === 'list' ? ls.beginOverlayTrip() : null;
+    this._listFrozen = !!list;
+    // 看到第幾列要在切到原生鏡像之前量（列表好讀的那份 beginOverlayTrip 量好了）。
+    const own = { view: this._view, buf: this._termBuf };
+    this._bookmark = recordFor(this._core).begin('user-card', list ? { ...own, list: list, listOwner: ls } : own);
     const er = this._core.easyReading;
-    if (er && er._enterFunctionMode) er._enterFunctionMode();
-    for (const s of [this._core.listSession, this._core.boardListSession])
+    if (this._home === 'article' && er && er._enterFunctionMode) er._enterFunctionMode();
+    for (const s of [list ? null : ls, this._core.boardListSession])
       if (s && s.beginExternalNavigation) s.beginExternalNavigation();
     this._emit({ phase: 'loading' });
     this._step(waterballGuardKey(this._termBuf) + KEY_USERS, ['users'], () =>
@@ -139,7 +166,7 @@ UserCardSession.prototype = {
       timeoutMs: STEP_MS,
       hardTimeoutMs: STEP_HARD_MS,
       expect: (snapshot, facts) => {
-        const s = classifyCardScreen(facts.rowTexts, facts.rows);
+        const s = classifyCardScreen(facts);
         return expect(s) ? s : false;
       },
       onDone: (s) => this.active && onDone(s),
@@ -178,15 +205,12 @@ UserCardSession.prototype = {
     this._back();
   },
 
-  // 照原路退回文章：看眼前是哪一張就收哪一層，畫面換了才收下一層。
+  // 照原路退回文章或列表：看眼前是哪一張就收哪一層，畫面換了才收下一層。
   _back: function() {
-    const buf = this._termBuf;
-    const rowTexts = [];
-    for (let y = 0; y < buf.rows; ++y) rowTexts.push(buf.getRowText(y, 0, buf.cols));
-    const now = classifyCardScreen(rowTexts, buf.rows).kind;
+    const now = classifyCardScreen(this._core.listSession.currentFacts()).kind;
     let keys = { card: KEY_DISMISS, alert: KEY_DISMISS, notice: KEY_DISMISS, askId: '\r', users: KEY_LEFT }[now];
-    if (now === 'article') {
-      // 一開始就沒離開過的（^U 沒反應）請 pmore 重畫一次，好讀才會接回來。
+    if (now === this._home) {
+      // 一開始就沒離開過的（^U 沒反應）請 PTT 重畫一次，好讀才會接回來。
       if (this._backSteps) return this._finish(true);
       keys = '\f';
     }
@@ -199,20 +223,24 @@ UserCardSession.prototype = {
     );
   },
 
-  // landed：真的回到文章了。長頁一直都在（easy_reading.awayFromArticle），但重畫之後各列的高度要重量一次，
+  // landed：真的回到原本的文章或列表了。文章的長頁一直都在（easy_reading.awayFromArticle），但重畫之後各列的高度要重量一次，
   // 只照原來的像素捲會偏掉好幾列 ⇒ 照「第幾列」還原。回來那一幀已經畫完、不會再有下一頁 ⇒ 馬上套用。
   _finish: function(landed) {
-    const rec = recordFor(this._core);
-    rec.end(this._bookmark, landed ? 'cancel' : 'fail', { only: 'article' });
-    rec.releaseExternal();
+    // 先放掉：列表切回原生時會清佇列，在飛那一步的 onFlushed 不可以再收一次尾。
     this.active = false;
+    // 列表好讀可能不接（退回來的不是同一個板）⇒ 一樣算沒回來。
+    if (this._listFrozen) landed = this._core.listSession.endOverlayTrip(!!landed);
+    const rec = recordFor(this._core);
+    rec.end(this._bookmark, landed ? 'done' : 'fail', { only: this._home });
+    rec.releaseExternal();
     if (this._closing || (this.state && this.state.phase === 'loading')) this._emit(null);
+    if (this._home === 'list') return;
     const er = this._core.easyReading;
     if (landed && er && er._advanceScrollRestore) er._advanceScrollRestore();
     if (er && er.onWireIdle) er.onWireIdle({ force: true });
   },
 
-  // 關掉框。還沒退回文章 ⇒ 等退完才關：先關的話使用者的下一個鍵會打進使用者名單。
+  // 關掉框。還沒退回去 ⇒ 等退完才關：先關的話使用者的下一個鍵會打進使用者名單。
   close: function() {
     if (!this.state) return;
     if (!this.active) return this._emit(null);

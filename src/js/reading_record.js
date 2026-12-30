@@ -69,6 +69,14 @@ export const RESTORE_TABLE = {
     cancel: cell('origin'),
     fail: NONE
   },
+  // 看名片（user_card.js）。文章：退回同一篇 ⇒ 原列；停在別的畫面 ⇒ 不動。列表：順利退回時
+  // 畫面一直凍著、沒什麼要還原（list_session.endOverlayTrip）；停在別的畫面 ⇒ 之後回到同一份
+  // 列表再還原。
+  'user-card': {
+    done: cell('origin'),
+    cancel: NONE,
+    fail: cell(null, 'origin')
+  },
   // AID 跳文：目的地就是結果（不還原）；返回的列由返回堆疊的錨帶（end 的 opts）。
   'aid-jump': { done: NONE, cancel: NONE, fail: NONE },
   'aid-back': { done: cell('origin'), cancel: NONE, fail: NONE },
