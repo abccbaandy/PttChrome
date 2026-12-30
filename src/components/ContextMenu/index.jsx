@@ -17,6 +17,7 @@ import LongPushProgressModal from "./LongPushProgressModal";
 import LongPushErrorModal from "./LongPushErrorModal";
 import CommentEditModal from "./CommentEditModal";
 import UserCardModal from "./UserCardModal";
+import { searchAuthorPosts } from "../../js/author_posts";
 import AidBoardChoiceModal from "./AidBoardChoiceModal";
 import { PAGE_STATE } from "../../js/screen_model";
 
@@ -219,6 +220,44 @@ const setNativeSafeMode = (pttchrome, on) => {
   } catch (e) {
     console.error("指令面板：套用安全模式時出錯", e);
   }
+};
+
+// 名片框裡的鈕（UserCardModal）：跟右鍵選單同一組處理，對象換成名片上的帳號。自己的名片只留文章。
+const userCardActions = (pttchrome, { card: { id }, posts }) => {
+  const prefs = readEffectivePrefs();
+  const listed = (key) => parseBlacklist(prefs[key]).has(id.toLowerCase());
+  const mine =
+    id.toLowerCase() === String(pttchrome.view._selfId || "").toLowerCase();
+  const menu = (key) => () =>
+    menuHandlerByEventKey[key](pttchrome, { blacklistAuthorTarget: id });
+  const follow = listed("followList")
+    ? "removeAuthorFollow"
+    : "addAuthorFollow";
+  return [
+    posts && {
+      key: "posts",
+      label: i18n("userCard_posts"),
+      run: () => searchAuthorPosts(pttchrome, id),
+    },
+    !mine &&
+      pttchrome.composePage?.available?.() && {
+        key: "mail",
+        label: i18n("userCard_mail"),
+        run: menu("mailAuthor"),
+      },
+    !mine &&
+      prefs.enableFollowList && {
+        key: "follow",
+        label: i18n("cmenu_" + follow),
+        run: menu(follow),
+      },
+    !mine &&
+      !listed("blacklist") && {
+        key: "blacklist",
+        label: i18n("cmenu_addAuthorBlacklist"),
+        run: menu("addAuthorBlacklist"),
+      },
+  ].filter(Boolean);
 };
 
 const menuHandlerByEventKey = {
@@ -2263,6 +2302,7 @@ export const ContextMenu = ({ pttchrome }) => {
       <UserCardModal
         state={userCard}
         onClose={() => pttchrome.userCard.close()}
+        actions={(state) => userCardActions(pttchrome, state)}
         mobile={mobile}
         pttchrome={pttchrome}
       />

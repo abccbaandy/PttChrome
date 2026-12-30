@@ -70,7 +70,9 @@ function setup(opts = {}) {
   const easyReading = { _enterFunctionMode: vi.fn(), onWireIdle: vi.fn() };
   const core = { buf, view, isConnected: () => true, easyReading, listSession };
   const s = new UserCardSession(core, view, buf, queue);
-  return { s, ptt, view, core, next: () => run(held.shift()), held };
+  const states = [];
+  s.onChange = (state) => states.push(state || {});
+  return { s, ptt, view, core, states, next: () => run(held.shift()), held };
 }
 
 describe("名片畫面", () => {
@@ -104,6 +106,8 @@ describe("看名片", () => {
     expect(t.ptt.screen).toBe("article");
     expect(t.s.active).toBe(false);
     expect(t.s.state).toMatchObject({ phase: "card", id: "e2ebob" });
+    // 框裡的鈕：退回來之前不能按。
+    expect(t.states.filter((x) => x.phase === "card").map((x) => x.busy)).toEqual([true, false]);
     t.s.close();
     expect(t.s.state).toBeNull();
   });
@@ -291,7 +295,7 @@ describe("從列表好讀看名片", () => {
     const t = setupList({ listRows: SEARCH });
     t.ls._selectMode = true;
     t.s.open("e2ebob");
-    expect(t.s.state).toMatchObject({ phase: "card" });
+    expect(t.s.state).toMatchObject({ phase: "card", busy: false, posts: true });
     expect(t.ls).toMatchObject({ state: "active", _selectMode: true, _selectedNum: 350040, _topNum: 350010 });
   });
   it("限速中那一頁不替使用者按掉 ⇒ 列表切回原生；之後回到同一份列表會還原捲動位置", () => {

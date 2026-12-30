@@ -64,7 +64,7 @@
 - [`editor-input.md`](editor-input.md)：編輯器輸入框：送法＝貼上漏斗、stripNonBig5、只在 pageState 6；動 editor_input.js 前先讀
 - [`compose-page.md`](compose-page.md)：「寫文章」頁：草稿怎麼存、發到看板與回信的每一步等什麼畫面、什麼時候停手；動 compose_page.js、compose_mail.js、compose_drafts.js、compose_post.js、components/ComposePage 前先讀
 - [`mail-thread.md`](mail-thread.md)：跟同一個人的信排成一串：對方的信從哪裡來、怎麼對回信箱那一列、什麼時候送鍵；動 mail_thread.js、components/MailThread 前先讀
-- [`user-card.md`](user-card.md)：在文章或文章列表看某個帳號的 PTT 名片：每一步等什麼畫面、怎麼退回原處、什麼時候停手；動 user_card.js 前先讀
+- [`user-card.md`](user-card.md)：在文章或文章列表看某個帳號的 PTT 名片：每一步等什麼畫面、怎麼退回原處、什麼時候停手、框裡的鈕（他在這個板的文章）；動 user_card.js、author_posts.js 前先讀
 - [`comment-edit.md`](comment-edit.md)：修改、刪除自己的留言（新留言系統）：每一步等什麼畫面、原文怎麼從文字區讀回來、什麼時候停手；動 comment_edit.js、comment_edit_session.js 前先讀
 - [`unknown-screens.md`](unknown-screens.md)：PTT 改版後認不出來的留言留一份在這台裝置：什麼時候記、不記哪些、存檔格式；動 unknown_screens.js 前先讀
 - [`open-cache.md`](open-cache.md)：開站快取 Service Worker：只快取帶 hash 檔、網頁 network-first、ignoreVary、換 build 才清、開關移除；動 public/sw.js 或 open_cache.js 前先讀

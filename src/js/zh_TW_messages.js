@@ -1729,6 +1729,18 @@
   "userCard_noPlan": {
     "message": "目前沒有名片檔"
   },
+  "userCard_posts": {
+    "message": "他在這個板的文章"
+  },
+  "userCard_postsSearching": {
+    "message": "正在找他的文章…"
+  },
+  "userCard_postsFailed": {
+    "message": "沒搜到：PTT 的畫面跟預期不同，先停手了。"
+  },
+  "userCard_mail": {
+    "message": "寄信"
+  },
   "userCard_close": {
     "message": "關閉"
   },

@@ -1730,6 +1730,18 @@ export const en_US = {
   "userCard_noPlan": {
     "message": "No profile text"
   },
+  "userCard_posts": {
+    "message": "Their posts on this board"
+  },
+  "userCard_postsSearching": {
+    "message": "Looking for their posts…"
+  },
+  "userCard_postsFailed": {
+    "message": "Search stopped: PTT showed an unexpected screen."
+  },
+  "userCard_mail": {
+    "message": "Send mail"
+  },
   "userCard_close": {
     "message": "Close"
   },
