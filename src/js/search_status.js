@@ -137,6 +137,13 @@ const HIDDEN = {
   busyYear: null
 };
 
+// 手機的這一條佔滿 App Bar 下面一整排，終端機從它下面開始，不蓋住第一張卡片。高度要跟 SearchStatus.css 一致。
+export const SEARCH_STRIP_PX = 36;
+export function searchStripPx(core) {
+  const s = core && core.mobile && core.searchStatus && core.searchStatus.state;
+  return s && s.visible ? SEARCH_STRIP_PX : 0;
+}
+
 export function SearchStatus(core) {
   this._core = core;
   this._listeners = new Set();
@@ -178,7 +185,11 @@ SearchStatus.prototype = {
   _set: function(patch) {
     const next = Object.assign({}, this._state, patch);
     if (Object.keys(patch).every((k) => next[k] === this._state[k])) return;
+    const core = this._core;
+    const before = searchStripPx(core);
     this._state = next;
+    // 手機：終端機要往下讓一條（App._onVisualViewport）。refresh 會在 render 途中被叫，改版面會重入 ⇒ 晚一拍。
+    if (searchStripPx(core) !== before) setTimeout(() => core._onVisualViewport?.(), 0);
     this._listeners.forEach(function(fn) {
       fn(next);
     });

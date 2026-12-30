@@ -100,7 +100,7 @@ import { isNextArticleTarget } from './next_article';
 import { isCommentBarTarget } from './comment_bar';
 import { isArticleNavTarget } from './article_nav';
 import { isBoardTabsTarget } from './board_tabs';
-import { isSearchStatusTarget } from './search_status';
+import { isSearchStatusTarget, searchStripPx } from './search_status';
 import { isFollowOnlyTarget } from './follow_only';
 import { isListFastScrollTarget } from './list_fast_scroll';
 import { isEditorInputTarget } from './editor_input';
@@ -1304,7 +1304,7 @@ App.prototype._onVisualViewport = function() {
   document.documentElement.style.setProperty('--safe-top', chrome.safeTop + 'px');
   document.documentElement.style.setProperty('--safe-bottom', chrome.safeBottom + 'px');
   if (this.view && this.view.setTopInset)
-    this.view.setTopInset(this.mobile ? chrome.top : 0);
+    this.view.setTopInset(this.mobile ? chrome.top + searchStripPx(this) : 0);
   var bottomInset = this.mobile ? chrome.bottom : inset;
   // 底部浮動提示（term_view 的 flashListHint／讀取中／T2 輸入框）靠它讓開工具列與鍵盤。
   document.documentElement.style.setProperty('--term-bottom-inset', bottomInset + 'px');
