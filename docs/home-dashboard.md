@@ -9,7 +9,8 @@
 ## 規則
 
 - **稍後再讀／最近讀過兩區**（`recent_articles.js`，見 `docs/recent-articles.md`）：清單在 `pttchrome.recentArticles`，面板只照畫；點一列走 deep link、✕ 只移出清單。
-- **文章三區的總篇數與「看全部」**（稍後閱讀、離線文章、最近讀過；共用 `ArticleGroup`）：標題後面是總篇數，收起時各列 `HOME_ARTICLE_LIMIT`＝8 篇，超過才有「看全部 N 篇」／「收起」。不送鍵、沒有開關。
+- **我發過的文章一區**（`my_posts.js`，見 `docs/my-posts.md`）：只列現在登入的帳號發的；一筆都沒有就沒有這一區。每列兩行、列高固定（「復原」列才會一樣高）。
+- **文章各區的總篇數與「看全部」**（稍後閱讀、我發過的文章、離線文章、最近讀過；共用 `ArticleGroup`）：標題後面是總篇數，收起時各列 `HOME_ARTICLE_LIMIT`＝8 篇，超過才有「看全部 N 篇」／「收起」。不送鍵、沒有開關。
   - 篇數只算還在的；列哪 8 列、要不要那顆按鈕看「畫出來的列」（含剛移除等「復原」的）⇒ 等的那 6 秒版面一像素都不動，9 篇移除 1 篇時按鈕跟那一列同時收掉。
   - 展開狀態各區各自，放在 `HomeDashboard`（離開首頁時各區元件會卸載），重新整理網頁才回到收起。
   - 收起後標題在視窗上面 ⇒ 捲回看得到標題；看得到就不動。
@@ -23,7 +24,7 @@
 - **列的讀法**（`parseFavRow`，board.c#brdlist_renderer）：編號（`%6d`／舊版 `%7d`）→ 未讀「ˇ」→ 板名 → 類別 → `◎Σ☆` → 中文敘述 34 格。未讀看「編號與板名之間有沒有 ˇ」，不靠欄位位置。分隔線、目錄、禁入不收。按 `y` 列全部看板（variant `all`）不收；按 `c` 的新文章模式（row2「總數」）只收那一頁、不翻。
 - **進看板**＝搜尋彈窗的「前往看板」同一條（`submitSearch(core, 'board', name)`，`s<板>⏎`，閱讀紀錄 `board-search`）。**開信箱**＝`Ctrl+Z m`。
 - **手機**：標題「首頁」與「原生主選單」都放在 App Bar（`MobileAppBar` 訂 `homeDashboard.onChange`，面板開著就把標題換成「首頁」、右邊多一顆「原生主選單」）；面板自己不再畫那一行大標題，只有新信時留一行放「開信箱」。理由：App Bar 寫「主功能表」、底下又一行「首頁」，兩行標題吃掉一排卡片。桌機照舊。
-- 閱讀紀錄：面板的捲動位置是 `home` 紀錄（`readingPosition`：面板頂端那張卡片或那一列文章＋離上緣幾 px，只存身分不存像素；key 帶區別 `later:`／`read:`／`saved:`，同一篇可能三區都有）。最近讀過、最近去過的看板點進去的那個會排到最前面 ⇒ 頂端那個連同後面各個一起記（`rows`），還原時用第一個沒往前移的，不跟著跳到清單開頭。從面板出發的交易——點看板／最近看板（`board-search`）、點文章（`deep-link-jump`）、抓最愛（`home-favorites`）、開信箱（`home-mail`）——不論結果都交回待還原錨，面板下一次畫出來（或更新完重畫）時由外殼的 `useLayoutEffect` 呼叫 `applyPendingViewport` 套用；那張卡片不在了就不動。按「原生主選單」或打字收起面板 ⇒ 作廢。debug 錄製檔 `homeDashboard.viewportRestore`（saved／applied／dropped）。
+- 閱讀紀錄：面板的捲動位置是 `home` 紀錄（`readingPosition`：面板頂端那張卡片或那一列文章＋離上緣幾 px，只存身分不存像素；key 帶區別 `later:`／`mine:`／`read:`／`saved:`，同一篇可能每區都有）。最近讀過、最近去過的看板點進去的那個會排到最前面 ⇒ 頂端那個連同後面各個一起記（`rows`），還原時用第一個沒往前移的，不跟著跳到清單開頭。從面板出發的交易——點看板／最近看板（`board-search`）、點文章（`deep-link-jump`）、抓最愛（`home-favorites`）、開信箱（`home-mail`）——不論結果都交回待還原錨，面板下一次畫出來（或更新完重畫）時由外殼的 `useLayoutEffect` 呼叫 `applyPendingViewport` 套用；那張卡片不在了就不動。按「原生主選單」或打字收起面板 ⇒ 作廢。debug 錄製檔 `homeDashboard.viewportRestore`（saved／applied／dropped）。
 - 快取：`pttchrome.homeFavorites.v1`（清單＋時間，跨重整保留只為了先畫出來；已讀標記只對這次登入有意義，所以「新鮮」只算這一頁抓過的）、`pttchrome.homeRecentBoards.v1`（最近看板，文章列表 settle 時記）。
 - 滑鼠：面板在 `#BBSWindow` 外。App 的滑鼠入口在 window（滾輪是 capture），`_onUploadLayer` 認 `#homeDashboard` 放過；按鈕 mousedown `preventDefault`（不搶 `#t` 焦點）＋ stopPropagation。
 - e2e：`installReplay` 預設把 `enableHomeDashboard` 關掉（畫主功能表的 spec 不能被面板擋住、多送 byte），live 的自動登入 prefs 也關掉；只有 `home_dashboard.offline.spec.js` 以 `bootOffline(page, ptt, { homeDashboard: true })` 打開。

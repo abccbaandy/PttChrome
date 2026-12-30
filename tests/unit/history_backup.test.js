@@ -224,6 +224,7 @@ describe('匯入檔不可信', () => {
     const src = memStorage({
       recentArticles: { recent: [art('Test', 'AAAAAAAA', 5, { line: 3 })] },
       readLater: { [lk('Test', 'AAAAAAAA')]: later('Test', 'AAAAAAAA', 1, 1) },
+      myPosts: [{ owner: 'someone', board: 'Test', aid: '', title: 't', at: 5 }],
       newComments: { 'test/AAAAAAAA': [1, 2] },
       boardTabs: [{ name: 'Test', at: 1 }],
       homeRecentBoards: ['Test'],
@@ -231,7 +232,7 @@ describe('匯入檔不可信', () => {
       uploadHistory: [{ url: 'https://i.example/a.png', at: 1 }],
     });
     const dst = memStorage();
-    expect(importHistory(exportOf(src), dst, NOW)).toMatchObject({ ok: true, kinds: 7, failed: 0 });
+    expect(importHistory(exportOf(src), dst, NOW)).toMatchObject({ ok: true, kinds: HISTORY_BACKUP_IDS.length, failed: 0 });
     for (const id of HISTORY_BACKUP_IDS) expect(read(dst, id), id).toEqual(read(src, id));
   });
 });

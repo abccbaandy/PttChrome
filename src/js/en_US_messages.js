@@ -2177,6 +2177,21 @@ export const en_US = {
   "recent_failed": {
     "message": "Can't open this article right now, please try again"
   },
+  "options_enableMyPosts": {
+    "message": "My posts"
+  },
+  "tooltip_enableMyPosts": {
+    "message": "Lists the articles you posted (up to 50) on the home dashboard; click to reopen. A post is remembered when you open it or send it from the Write page. Kept on this device only, and only the signed-in account's posts are shown. Never searches boards by itself and never notifies you."
+  },
+  "myPosts_section": {
+    "message": "My posts"
+  },
+  "myPosts_seen": {
+    "message": "{n} comments last time"
+  },
+  "myPosts_pending": {
+    "message": "Not opened yet, goes to the board"
+  },
   "cmenu_readLater": {
     "message": "Read later"
   },
@@ -4007,7 +4022,7 @@ export const en_US = {
     "message": "Reading history"
   },
   "tooltip_historyBackup": {
-    "message": "Export recently read, read later, new-push marks, board tabs, recent boards, search and upload history to a file, and import it on another device. Importing merges with this device instead of replacing it; no account or password is included."
+    "message": "Export recently read, read later, my posts, new-push marks, board tabs, recent boards, search and upload history to a file, and import it on another device. Importing merges with this device instead of replacing it; no account or password is included."
   },
   "options_historyExportBtn": {
     "message": "Export reading history"

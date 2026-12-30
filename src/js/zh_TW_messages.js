@@ -2176,6 +2176,21 @@
   "recent_failed": {
     "message": "現在開不了這篇，請稍候再試"
   },
+  "options_enableMyPosts": {
+    "message": "我發過的文章"
+  },
+  "tooltip_enableMyPosts": {
+    "message": "首頁列出你發過的文章（最多 50 篇），點了直接開回那篇。打開自己的文章、或用「寫文章」頁發文時才會記下來，只存在這台、只列現在登入的帳號；不會自動去看板找，也不會通知。"
+  },
+  "myPosts_section": {
+    "message": "我發過的文章"
+  },
+  "myPosts_seen": {
+    "message": "上次看到 {n} 則"
+  },
+  "myPosts_pending": {
+    "message": "還沒打開過，點了進看板"
+  },
   "cmenu_readLater": {
     "message": "稍後閱讀"
   },
@@ -4006,7 +4021,7 @@
     "message": "閱讀紀錄"
   },
   "tooltip_historyBackup": {
-    "message": "把最近讀過、稍後閱讀、新推文標記、看板分頁、最近看板、搜尋與上傳紀錄匯出成一個檔案，換裝置或重灌時再匯入。匯入會跟這台的紀錄合併，不會蓋掉；不含帳號密碼。"
+    "message": "把最近讀過、稍後閱讀、我發過的文章、新推文標記、看板分頁、最近看板、搜尋與上傳紀錄匯出成一個檔案，換裝置或重灌時再匯入。匯入會跟這台的紀錄合併，不會蓋掉；不含帳號密碼。"
   },
   "options_historyExportBtn": {
     "message": "匯出閱讀紀錄"

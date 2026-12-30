@@ -58,6 +58,28 @@ test.describe('首頁儀表板', () => {
     await expect(page.locator('#t')).toBeFocused();
   });
 
+  // 我發過的文章（docs/my-posts.md）：帳號由主功能表底列認（someone）。
+  test('我發過的文章：只列現在這個帳號的；還沒有文章代碼的點了只進看板', async ({ page }) => {
+    await bootHome(page);
+    await page.evaluate(() => {
+      const at = Date.now();
+      localStorage.setItem(
+        'pttchrome.myPosts.v1',
+        JSON.stringify([
+          { owner: 'someone', board: 'Stock', aid: '', title: '[心得] 剛發出去的', at },
+          { owner: 'another', board: 'Test', aid: '', title: '別的帳號發的', at },
+          { owner: 'someone', board: 'Test', aid: '1gU3xHKD', title: '[心得] 換了新鍵盤', at },
+        ])
+      );
+    });
+    await fetchFlow(page);
+    const mine = page.locator('[data-home-articles="mine"] .homeArticle');
+    await expect(mine).toHaveText([/剛發出去的.*Stock/, /換了新鍵盤.*Test · .*8\/09/]);
+    await mine.first().click();
+    await expect.poll(() => peekCapture(page)).toContain('s');
+    expect(await takeCapture(page)).toBe('s\f');
+  });
+
   test('面板開著用真鍵盤打字 ⇒ 面板收起、鍵照常送給 PTT', async ({ page }) => {
     await bootHome(page);
     await fetchFlow(page);

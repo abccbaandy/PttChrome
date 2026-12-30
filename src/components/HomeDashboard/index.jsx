@@ -222,6 +222,78 @@ function ArticleSection({
   );
 }
 
+// 我發過的文章（js/my_posts.js）的一區：第二行是看板、發文日期、上次看到幾則。發出去之後還沒打開過的
+// 不知道文章代碼 ⇒ 點了進看板，第二行寫明。
+function MyPostsSection({ list, posts, onFail, removed, expanded, onToggle }) {
+  const rows = mergeRemovedRows(
+    list,
+    removed.list,
+    (e) => e.key,
+    (e) => e.at,
+  );
+  if (!rows.length) return null;
+  const undo = (key) => {
+    const row = removed.pick(key);
+    if (!row) return;
+    posts.restore(row.item);
+    removed.drop(key);
+  };
+  const metaOf = (e) =>
+    [
+      e.board,
+      e.date,
+      !e.aid && i18n("myPosts_pending"),
+      e.seen != null && fmt("myPosts_seen", { n: e.seen }),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  return (
+    <ArticleGroup
+      titleKey="myPosts_section"
+      source="mine"
+      rows={rows}
+      expanded={!!expanded.mine}
+      onToggle={onToggle}
+      renderRow={({ key, item: e, removed: gone }) =>
+        gone ? (
+          <RemovedRow
+            key={key}
+            id={key}
+            title={e.title}
+            onUndo={() => undo(key)}
+          />
+        ) : (
+          <div key={key} className="homeArticleRow">
+            <Button
+              className="homeArticle"
+              data-home-article={key}
+              title={e.title}
+              onClick={() => {
+                if (!posts.open(e)) onFail();
+              }}
+            >
+              <span className="homeArticleTitle">{titleOf(e)}</span>
+              <span className="homeArticleMeta">{metaOf(e)}</span>
+            </Button>
+            <Button
+              className="homeArticleRemove"
+              data-home-article-remove={key}
+              aria-label={i18n("recent_remove")}
+              title={i18n("recent_remove")}
+              onClick={() => {
+                removed.add(key, e);
+                posts.remove(key);
+              }}
+            >
+              ✕
+            </Button>
+          </div>
+        )
+      }
+    />
+  );
+}
+
 // 離線文章（P64，js/saved_articles.js）的一區。點一列＝在這一頁疊唯讀頁（不連線）；✕＝刪掉這台的存檔。
 function SavedSection({ list, saved, removed, expanded, onToggle }) {
   const rows = mergeRemovedRows(
@@ -355,6 +427,8 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
   const [state, setState] = useState(() => (home ? home.state : null));
   const [mobile, setMobile] = useState(() => !!(pttchrome && pttchrome.mobile));
   const recent = pttchrome && pttchrome.recentArticles;
+  const myPosts = pttchrome && pttchrome.myPosts;
+  const [, redrawMyPosts] = useReducer((n) => n + 1, 0);
   const [articles, setArticles] = useState(() =>
     recent ? recent.state : null,
   );
@@ -365,6 +439,7 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
   );
   const rootRef = useRef(null);
   const laterRemoved = useRemovedRows();
+  const mineRemoved = useRemovedRows();
   const savedRemoved = useRemovedRows();
   // 哪幾區按了「看全部」。放在這裡而不是各區：離開首頁時各區會卸載，回來要仍是展開的。
   const [expanded, setExpanded] = useState({});
@@ -379,6 +454,7 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
     if (!recent || typeof recent.onChange !== "function") return undefined;
     return recent.onChange((s) => setArticles(s));
   }, [recent]);
+  useEffect(() => myPosts?.onChange(redrawMyPosts), [myPosts]);
   // 離線文章：面板出現時重讀一次（IndexedDB 是非同步的，別的分頁存的也跟得上）。
   const visible = !!(state && state.visible);
   useEffect(() => {
@@ -532,6 +608,16 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
             recent={recent}
             onFail={onArticleFail}
             removed={laterRemoved}
+            expanded={expanded}
+            onToggle={toggleExpanded}
+          />
+        )}
+        {myPosts?.enabled() && (
+          <MyPostsSection
+            list={myPosts.list()}
+            posts={myPosts}
+            onFail={onArticleFail}
+            removed={mineRemoved}
             expanded={expanded}
             onToggle={toggleExpanded}
           />
