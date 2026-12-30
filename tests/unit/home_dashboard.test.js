@@ -684,6 +684,25 @@ describe("HomeDashboard：自動抓我的最愛", () => {
     expect(enqueued).toHaveLength(1);
   });
 
+  test("換了帳號登入 ⇒ 上一個帳號的我的最愛丟掉、重抓；同一個帳號、還不知道是誰 ⇒ 留著", () => {
+    const { core, home, enqueued, show, land } = makeCore();
+    core.view._selfId = "First";
+    show(mainMenu());
+    home.fetchFavorites();
+    land(enqueued[0], favScreen(boards(1, 3)));
+    land(enqueued[1], mainMenu());
+    core.view._selfId = null; // 剛重連，選單的狀態列還沒讀到
+    show(mainMenu());
+    core.view._selfId = "first";
+    show(mainMenu());
+    expect(home.state.boards).toHaveLength(3);
+    core.view._selfId = "second";
+    show(mainMenu());
+    expect(home.state).toMatchObject({ boards: null, savedAt: null });
+    vi.advanceTimersByTime(AUTO_FETCH_DELAY_MS);
+    expect(enqueued.slice(2).map((c) => c.keys)).toEqual([ZA_FAV]);
+  });
+
   test("抓完 TTL 內回到主功能表不重抓", () => {
     const { home, enqueued, show, land } = makeCore();
     show(mainMenu());

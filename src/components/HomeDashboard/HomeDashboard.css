@@ -242,6 +242,16 @@
   gap: 8px;
 }
 
+.homeAccounts {
+  align-items: center;
+  justify-content: flex-end;
+  margin: -4px 0 16px;
+}
+
+.homeAccounts .homeStatus {
+  flex: 0 1 auto;
+}
+
 .homeChip {
   border-radius: 999px;
 }

@@ -164,7 +164,7 @@ describe("完整流程", () => {
     expect(h.queue.current.probe).toBe(false);
     expect(h.session.awaitingClose).toBe(true);
 
-    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: true, quitApp: false });
+    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: true, quitApp: false, switchTo: "" });
     expect(h.session.active).toBe(false);
     expect(serializedOpHint(h.core)).toBe(null);
   });
@@ -175,9 +175,9 @@ describe("完整流程", () => {
     h.respond(CONFIRM);
     h.respond(STAY);
     expect(h.sent).toEqual([KEY_GOODBYE, KEY_CONFIRM, " "]);
-    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: true, quitApp: true });
+    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: true, quitApp: true, switchTo: "" });
     // 用過就清：下一次（重連後）的斷線不會再關 App。
-    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: false, quitApp: false });
+    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: false, quitApp: false, switchTo: "" });
   });
 
   test("已在主選單 ⇒ 第一鍵就是 G⏎（不送 ←）", () => {
@@ -246,13 +246,27 @@ describe("停手條件（不盲送）", () => {
     h.miss();
     expect(h.session.active).toBe(false);
     expect(h.session.quitApp).toBe(false);
-    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: false, quitApp: false });
+    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: false, quitApp: false, switchTo: "" });
+  });
+
+  test("換帳號：PTT 關線才交出要換成誰；中途失敗 ⇒ 忘掉，之後的斷線不換", () => {
+    const h = makeHarness(ARTICLE);
+    h.session.start({ switchTo: "bob" });
+    h.session.awaitingClose = true;
+    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: true, quitApp: false, switchTo: "bob" });
+    const f = makeHarness(ARTICLE);
+    f.session.start({ switchTo: "bob" });
+    expect(f.respond(ARTICLE)).toBe(false);
+    f.miss();
+    f.session.start();
+    f.session.awaitingClose = true;
+    expect(f.session.onConnectionClosed()).toEqual({ loggedOut: true, quitApp: false, switchTo: "" });
   });
 
   test("中途斷線（還沒等關線）⇒ 不關 App", () => {
     const h = makeHarness(ARTICLE);
     h.session.start({ quitApp: true });
-    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: false, quitApp: false });
+    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: false, quitApp: false, switchTo: "" });
   });
 
   test("停在多行文字區（草稿還沒送）⇒ 一個鍵都不送、什麼都不動，請使用者先完成或取消", () => {
@@ -299,7 +313,7 @@ describe("停手條件（不盲送）", () => {
   test("中途斷線（不是在等關線）⇒ 不算登出", () => {
     const h = makeHarness(ARTICLE);
     h.session.start();
-    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: false, quitApp: false });
+    expect(h.session.onConnectionClosed()).toEqual({ loggedOut: false, quitApp: false, switchTo: "" });
     // 之後佇列被清（onFlushed）不再冒出失敗提示。
     h.queue.current.onFlushed();
     expect(h.hints.some((m) => m.indexOf("登出失敗") === 0)).toBe(false);

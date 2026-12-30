@@ -401,6 +401,14 @@ AutoLogin.prototype.useAccount = function(user) {
   return { ok: true };
 };
 
+// 首頁、登出後可以直接換成哪幾組：current（不知道就當是自動登入用的那一組）以外的。只有一組、自動登入關著或這一頁停用了 ⇒ 空的（換了也不會登入）。
+AutoLogin.prototype.switchTargets = function(current) {
+  const values = readValuesWithDefault();
+  const { users, active } = this.accounts();
+  if (!values.autoLogin || this._suspended || users.length < 2) return [];
+  return users.filter(u => u.toLowerCase() !== String(current || active).toLowerCase());
+};
+
 // 設定頁那三格（單組）關閉時要存的一筆。密碼管理員裡其實已經是多組（別台裝置加的、這台還沒讀過）⇒ 加進去，
 // 不能拿單組蓋掉。
 AutoLogin.prototype.storeFromForm = async function(cred) {

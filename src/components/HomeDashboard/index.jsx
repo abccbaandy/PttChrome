@@ -448,6 +448,7 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
   const savedRemoved = useRemovedRows();
   // 哪幾區按了「看全部」。放在這裡而不是各區：離開首頁時各區會卸載，回來要仍是展開的。
   const [expanded, setExpanded] = useState({});
+  const [switching, setSwitching] = useState(false);
   const toggleExpanded = (source) =>
     setExpanded((s) => ({ ...s, [source]: !s[source] }));
 
@@ -489,6 +490,9 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
   const articleData = showArticles ? recent.state : articles;
   const onArticleFail = () =>
     pttchrome.view?.flashListHint?.(i18n("recent_failed"), 3000);
+  // 自動登入存了好幾個帳號才有「切換帳號」。
+  const me = pttchrome.view?._selfId;
+  const others = pttchrome.autoLogin?.switchTargets?.(me) || [];
   const boards = state.boards;
   const status = state.fetching
     ? i18n("home_updating")
@@ -541,9 +545,9 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
       onClick={swallow}
     >
       <div className="homeInner">
-        {/* 手機：標題「首頁」與「原生主選單」都在 App Bar（MobileAppBar），這一行只在有新信時
-          出現（放「開信箱」鈕）。桌機照舊。 */}
-        {(!mobile || state.newMail) && (
+        {/* 手機：標題「首頁」與「原生主選單」都在 App Bar（MobileAppBar），這一行只在有新信（「開信箱」鈕）
+          或存了好幾個帳號（「切換帳號」鈕）時出現。桌機照舊。 */}
+        {(!mobile || state.newMail || others.length > 0) && (
           <div className="homeHeader">
             {!mobile && <h2 className="homeTitle">{i18n("home_title")}</h2>}
             {state.newMail && (
@@ -556,11 +560,40 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
               </Button>
             )}
             <span className="homeSpacer" />
+            {others.length > 0 && (
+              <Button
+                data-home-switch
+                aria-expanded={switching}
+                onClick={() => setSwitching(!switching)}
+              >
+                {me
+                  ? fmt("switchAccount_from", { name: me })
+                  : i18n("switchAccount_open")}
+              </Button>
+            )}
             {!mobile && (
               <Button data-home-native onClick={() => home.dismiss()}>
                 {i18n("home_native")}
               </Button>
             )}
+          </div>
+        )}
+        {switching && others.length > 0 && (
+          <div className="homeChips homeAccounts" data-home-accounts>
+            {others.map((name) => (
+              <Button
+                key={name}
+                className="homeChip"
+                data-home-account={name}
+                onClick={() => {
+                  setSwitching(false);
+                  pttchrome.switchAccount(name);
+                }}
+              >
+                {fmt("switchAccount_loginAs", { name })}
+              </Button>
+            ))}
+            <span className="homeStatus">{i18n("switchAccount_hint")}</span>
           </div>
         )}
         {pttchrome.whatsNew && (

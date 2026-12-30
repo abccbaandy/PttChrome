@@ -2452,6 +2452,21 @@
   "home_updatedAt": {
     "message": "更新於 {time}"
   },
+  "switchAccount_open": {
+    "message": "切換帳號"
+  },
+  "switchAccount_from": {
+    "message": "切換帳號（{name}）"
+  },
+  "switchAccount_loginAs": {
+    "message": "改用 {name} 登入"
+  },
+  "switchAccount_hint": {
+    "message": "會先登出現在的帳號"
+  },
+  "switchAccount_connecting": {
+    "message": "正在改用 {name} 登入…"
+  },
   "home_native": {
     "message": "原生主選單"
   },
