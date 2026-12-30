@@ -17,7 +17,7 @@ import LongPushProgressModal from "./LongPushProgressModal";
 import LongPushErrorModal from "./LongPushErrorModal";
 import CommentEditModal from "./CommentEditModal";
 import UserCardModal from "./UserCardModal";
-import { canSearchAuthorPosts, searchAuthorPosts } from "../../js/author_posts";
+import { searchAuthorPosts } from "../../js/author_posts";
 import AidBoardChoiceModal from "./AidBoardChoiceModal";
 import { PAGE_STATE } from "../../js/screen_model";
 
@@ -223,7 +223,7 @@ const setNativeSafeMode = (pttchrome, on) => {
 };
 
 // 名片框裡的鈕（UserCardModal）：跟右鍵選單同一組處理，對象換成名片上的帳號。自己的名片只留文章。
-const userCardActions = (pttchrome, id) => {
+const userCardActions = (pttchrome, { card: { id }, posts }) => {
   const prefs = readEffectivePrefs();
   const listed = (key) => parseBlacklist(prefs[key]).has(id.toLowerCase());
   const mine =
@@ -234,7 +234,7 @@ const userCardActions = (pttchrome, id) => {
     ? "removeAuthorFollow"
     : "addAuthorFollow";
   return [
-    canSearchAuthorPosts(pttchrome) && {
+    posts && {
       key: "posts",
       label: i18n("userCard_posts"),
       run: () => searchAuthorPosts(pttchrome, id),
@@ -2302,7 +2302,7 @@ export const ContextMenu = ({ pttchrome }) => {
       <UserCardModal
         state={userCard}
         onClose={() => pttchrome.userCard.close()}
-        actions={(id) => userCardActions(pttchrome, id)}
+        actions={(state) => userCardActions(pttchrome, state)}
         mobile={mobile}
         pttchrome={pttchrome}
       />

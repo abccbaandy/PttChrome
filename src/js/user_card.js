@@ -11,6 +11,7 @@ import { atPagerStatusRow } from './long_push_gate';
 import { parseVmsgText } from './push_screen';
 import { SLOW_STATUS, activityAlertHint, parseActivityAlert } from './activity_alert';
 import { isArticleListLanding } from './list_session';
+import { articleHasBoardList } from './author_posts';
 import { recordFor } from './reading_record';
 import { holdWireWhile } from './wire_lease';
 import { disconnectedNow, promptPendingNow, serializedOpHint } from './serialized_op_gate';
@@ -80,7 +81,8 @@ export function UserCardSession(core, view, termBuf, queue) {
   this._termBuf = termBuf;
   this._queue = queue;
   this.active = false;
-  // 框的狀態（null＝沒開）：{ phase: 'loading'|'card'|'closing'|'error', id, card, message, busy }；busy＝還沒退回原本的畫面。
+  // 框的狀態（null＝沒開）：{ phase: 'loading'|'card'|'closing'|'error', id, card, message, busy, posts }；
+  // busy＝還沒退回原本的畫面，posts＝這裡找得到他在這個板的文章（author_posts.js）。
   this.state = null;
   this.onChange = null;
   this._reset('');
@@ -91,6 +93,7 @@ UserCardSession.prototype = {
   _reset: function(id) {
     this._id = id;
     this._home = 'article'; // 從哪裡查的、要退回哪裡：'article' | 'list'
+    this._posts = false;
     this._listFrozen = false; // 列表好讀由 beginOverlayTrip 凍著，收尾要 endOverlayTrip
     this._bookmark = null;
     this._closing = false; // 使用者已經按了關閉，等退回去
@@ -98,7 +101,7 @@ UserCardSession.prototype = {
   },
 
   _emit: function(patch) {
-    this.state = patch && Object.assign({ id: this._id, card: null, message: '' }, patch, { busy: this.active });
+    this.state = patch && Object.assign({ id: this._id, card: null, message: '' }, patch, { busy: this.active, posts: this._posts });
     if (this.onChange) this.onChange(this.state);
   },
 
@@ -137,6 +140,8 @@ UserCardSession.prototype = {
     }
     this._reset(id);
     if (this._onList()) this._home = 'list';
+    // 出發前就看好：回來那一刻列表好讀可能正在背景補頁，看畫面認不出是列表。
+    this._posts = this._home === 'list' || articleHasBoardList(this._core);
     this.active = true;
     const ls = this._core.listSession;
     const list = this._home === 'list' ? ls.beginOverlayTrip() : null;

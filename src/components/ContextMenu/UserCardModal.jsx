@@ -5,7 +5,7 @@ import MobileSheet from "../MobileSheet";
 
 // 某個帳號的 PTT 名片（docs/user-card.md）。state 由 UserCardSession 推上來：
 //   loading 查詢中｜card 有名片｜closing 按了關閉、等退回文章｜error 查不到
-// actions（帳號 ⇒ [{ key, label, run }]）：看到名片之後能做的事，按了先關框。還沒退回原本的畫面（state.busy）不能按。
+// actions（state ⇒ [{ key, label, run }]）：看到名片之後能做的事，按了先關框。還沒退回原本的畫面（state.busy）不能按。
 export const UserCardModal = ({
   state,
   onClose,
@@ -71,7 +71,7 @@ export const UserCardModal = ({
         ))}
       {card && (
         <Group gap="xs" data-testid="userCardActions">
-          {actions(card.id).map((a) => (
+          {actions(state).map((a) => (
             <Button
               key={a.key}
               variant="light"

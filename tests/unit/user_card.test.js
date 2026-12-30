@@ -295,7 +295,7 @@ describe("從列表好讀看名片", () => {
     const t = setupList({ listRows: SEARCH });
     t.ls._selectMode = true;
     t.s.open("e2ebob");
-    expect(t.s.state).toMatchObject({ phase: "card" });
+    expect(t.s.state).toMatchObject({ phase: "card", busy: false, posts: true });
     expect(t.ls).toMatchObject({ state: "active", _selectMode: true, _selectedNum: 350040, _topNum: 350010 });
   });
   it("限速中那一頁不替使用者按掉 ⇒ 列表切回原生；之後回到同一份列表會還原捲動位置", () => {

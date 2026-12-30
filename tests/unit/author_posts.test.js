@@ -2,7 +2,7 @@
 // 認得出來的列表才往下走，條件不疊在原本的搜尋結果上。
 // real-input: tests/e2e/test-site/my_comments.spec.js（從文章按鈕一路走到 PTT 收下）
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { canSearchAuthorPosts, searchAuthorPosts } from "../../src/js/author_posts";
+import { articleHasBoardList, searchAuthorPosts } from "../../src/js/author_posts";
 import { i18n } from "../../src/js/i18n";
 
 const LEFT = "\x1b[D";
@@ -11,6 +11,10 @@ const HEAD = { 0: "【板主:nobody】      看板《Test》", 2: "   編號    
 const SCREENS = {
   article: at({ 0: " 作者  e2ebob" }, "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X)留言  (←)離開 "),
   list: at(HEAD, " 文章列表  (y)回應(X)推文(^X)轉錄"),
+  digest: at(HEAD, " 文摘列表  (y)回應(X)推文(^X)轉錄"),
+  year: at({ ...HEAD, 0: "【 Test 】   2024 年的封存文章        看板《Test》" }, " 封存文章  (y)回應"),
+  yearFound: at({ ...HEAD, 0: "【 Test 】   2024 年的封存文章        系列《Test》" }, " 封存文章  (y)回應"),
+  jump: at(HEAD, " 跳至第幾項: "),
   found: at(HEAD, " 系列文章  (y)回應(X)推文(^X)轉錄"),
   ask: at(HEAD, "搜尋作者: "),
   mail: at({ 0: "郵件選單" }, " 鴻雁往返  (R)回信"),
@@ -22,15 +26,15 @@ function setup(screen, { under = "list" } = {}) {
     rows: 24,
     rowTexts: SCREENS[ptt.screen],
     curY: ptt.screen === "ask" ? 23 : 5,
-    kind: /^(list|found)$/.test(ptt.screen) ? "clean-list" : "transient",
+    kind: /^(list|found|digest|year|yearFound)$/.test(ptt.screen) ? "clean-list" : "transient",
   });
   const press = (keys) => {
     ptt.sent.push(keys);
-    if (keys === LEFT) ptt.screen = ptt.screen === "article" ? under : "list";
+    if (keys === LEFT) ptt.screen = ptt.screen === "article" ? under : ptt.screen === "yearFound" ? "year" : "list";
     else if (keys === "a") ptt.screen = "ask";
     else if (ptt.screen === "ask") ptt.screen = "found";
   };
-  const session = () => ({ beginExternalNavigation: vi.fn(), endExternalNavigation: vi.fn(), currentFacts: facts });
+  const session = () => ({ beginExternalNavigation: vi.fn(), endExternalNavigation: vi.fn(), currentFacts: facts, overlayTripReady: () => false });
   const noted = vi.fn();
   const core = {
     isConnected: () => true,
@@ -78,6 +82,19 @@ describe("他在這個板的文章", () => {
   });
   it("已經在搜尋結果 ⇒ 先退到完整列表，不疊條件", () => {
     expect(go(setup("found"))).toEqual([LEFT, "a", "e2ebob\r"]);
+    expect(go(setup("digest"))).toEqual([LEFT, "a", "e2ebob\r"]);
+  });
+  it("封存那一年的列表 ⇒ 就在那一年搜；搜過了才先退", () => {
+    expect(go(setup("year"))).toEqual(["a", "e2ebob\r"]);
+    expect(go(setup("yearFound"))).toEqual([LEFT, "a", "e2ebob\r"]);
+  });
+  it("列表好讀正在背景補頁（PTT 那邊開著跳號提問）⇒ 問列表 session 是不是搜尋結果", () => {
+    const t = setup("found");
+    t.core.listSession.overlayTripReady = () => true;
+    t.ptt.screen = "jump";
+    // 退到完整列表之後 session 也跟著是完整列表。
+    t.core.listSession.readingPosition = () => ({ mode: t.ptt.screen === "jump" ? "select" : "plain" });
+    expect(go(t)).toEqual([LEFT, "a", "e2ebob\r"]);
   });
   it("在文章 ⇒ 先回列表；那份列表是搜尋結果就再退一次；列表 session 停泊後放開", () => {
     const t = setup("article");
@@ -94,13 +111,11 @@ describe("他在這個板的文章", () => {
   });
   it("站內信、精華區的文章沒有這顆鈕", () => {
     const { core } = setup("article");
-    expect(canSearchAuthorPosts(core)).toBe(true);
+    expect(articleHasBoardList(core)).toBe(true);
     core.buf.pagerFromEssence = true;
-    expect(canSearchAuthorPosts(core)).toBe(false);
+    expect(articleHasBoardList(core)).toBe(false);
     core.buf.pagerFromEssence = false;
     core.view._articleBoard = null;
-    expect(canSearchAuthorPosts(core)).toBe(false);
-    expect(canSearchAuthorPosts(setup("list").core)).toBe(true);
-    expect(canSearchAuthorPosts(setup("mail").core)).toBe(false);
+    expect(articleHasBoardList(core)).toBe(false);
   });
 });
