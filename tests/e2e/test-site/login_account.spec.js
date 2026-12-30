@@ -2,7 +2,6 @@
 //   閒置帳號（很久沒上站）要收信箱驗證碼；沒有聯絡信箱、站方要求重設信箱的要先設定；還沒認證、停權的有一頁說明。
 // 自動登入送完密碼看到它們就收手，後面的「按任意鍵」是原因說明，要留給使用者看。
 // 一般帳號照常登入到主功能表：這個資料夾其他每一支 spec 都從那裡開始。
-const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { test, expect } = require('@playwright/test');
@@ -129,9 +128,8 @@ const twoAccounts = async ({ page }) => {
       .poll(() => page.evaluate(() => { const b = window.__app.buf; return `${b.pageState} ${b.getRowText(0, 0, b.cols)}`; }), { timeout: 20000 })
       .toMatch(new RegExp(`^2 .*《${name}》`));
   await expect(cards).toHaveCount(0);
-  // 有一篇登入之後才發的（同一支 upstream 工具），才有「有新文章」可以看。
-  fs.writeFileSync(path.join(SITE, 'post.home'), 'home body\n');
-  execFileSync(path.join(SITE, 'bin/post'), ['Test', '[test] home', 'e2ebob', 'post.home'], { cwd: SITE, timeout: 30000 });
+  // 有一篇登入之後才發的（同一支 upstream 工具；內文借用 start.sh 寫好的一份），才有「有新文章」可以看。
+  execFileSync(path.join(SITE, 'bin/post'), ['Test', '[test] home', 'e2ebob', 'next.6'], { cwd: SITE, timeout: 30000 });
   await page.locator('[data-home-native]').click();
   await pressAndSettle(page, 'f');
   await pressAndSettle(page, 'ArrowRight');
