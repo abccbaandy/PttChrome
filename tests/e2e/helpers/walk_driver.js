@@ -83,7 +83,7 @@ function createWalk(page, title, { prefs } = {}) {
     });
     await w.settle();
   };
-  // 送出的東西、畫面都停下來 250ms。
+  // 送出的東西、畫面都停下來 150ms（站就在同一台機器上，回應幾毫秒就到）。
   w.settle = async () => {
     await waitScreenIdle(page);
     await page.evaluate(() => (window.__walk.n = -1));
@@ -93,7 +93,7 @@ function createWalk(page, title, { prefs } = {}) {
           const w = window.__walk;
           const now = performance.now();
           if (w.n !== w.sent.length || w.d !== w.dom) Object.assign(w, { n: w.sent.length, d: w.dom, at: now });
-          return now - w.at > 250;
+          return now - w.at > 150;
         },
         null,
         { timeout: 8000 },
