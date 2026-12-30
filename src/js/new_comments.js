@@ -317,9 +317,51 @@ NewComments.prototype = {
     this._jump = { armedInst: view._articleInstanceId, at: Date.now(), bound: false };
   },
 
+  // 已經落在要看的那一篇（首頁「我發過的文章」，recent_articles._advanceResume）：載到第一則新推文
+  // 就捲過去。讀完過這篇、開關開著才接（回 true）；接了之後恰好叫一次 onFound 或 onMiss，使用者
+  // 自己動了、換了文章則都不叫。
+  //   after    上次讀到哪一列（可省）：比第一則新推文還後面 ⇒ 不往回拉，當成沒有（onMiss）。
+  //   onFound(n)  捲過去了；n ＝新的有幾則，還沒讀到文末時是 null，讀到了再叫一次帶數字的。
+  //   onMiss()    沒有新推文。
+  startFromNew: function(board, aid, opts) {
+    if (this._disabled() || !readEffectivePrefs().markNewComments) return false;
+    if (loadSeen(this._storage, articleKey(board, aid)) == null) return false;
+    const view = this._core.view || {};
+    const disp = view.mainDisplay;
+    const inst = view._articleInstanceId;
+    this._counting = null;
+    this._jump = { bound: true, boundInst: inst, at: Date.now(), top: disp ? disp.scrollTop : 0, opts: opts };
+    // 整篇可能已經載完，之後不會再有 settle。
+    this._advanceJump();
+    return true;
+  },
+
   // 使用者按了別的鍵（term_view.onKeyDown）、點了別的列：作廢。
   cancelJumpOnOpen: function() {
     this._jump = null;
+    this._counting = null;
+  },
+
+  // startFromNew 捲過去時還沒讀到文末：讀到了才知道有幾則。
+  _advanceCount: function() {
+    const c = this._counting;
+    if (!c) return;
+    const buf = this._core.buf;
+    const er = this._core.easyReading;
+    if (c.inst !== (this._core.view || {})._articleInstanceId || !buf || !screenOf(buf).inArticle) {
+      this._counting = null;
+      return;
+    }
+    const n = er && er.easyReadingReachedPageEnd && !this._reversing() ? this._newCount() : null;
+    if (n == null) return;
+    this._counting = null;
+    c.onFound(n);
+  },
+
+  _newCount: function() {
+    this._sync(this._core.buf.pageLines || []);
+    const n = this._seen == null ? 0 : this._scanner.count - this._seen;
+    return n > 0 ? n : null;
   },
 
   _advanceJump: function() {
@@ -340,7 +382,11 @@ NewComments.prototype = {
         if (this._seen != null) row = this._scanner.rowAfter(this._seen);
       }
     }
+    const opts = j.opts;
+    // 接著上次讀到的地方比第一則新推文還後面 ⇒ 不往回拉。
+    const passed = !!(opts && row != null && opts.after != null && opts.after > row);
     const chh = view.chh || 16;
+    const userScrolled = !!(j.bound && disp && Math.abs(disp.scrollTop - j.top) > chh * 2);
     const step = nextJumpStep({
       bound: j.bound,
       armedInst: j.armedInst,
@@ -348,7 +394,7 @@ NewComments.prototype = {
       inst: view._articleInstanceId,
       pageState: buf ? screenOf(buf).pageState : null,
       ageMs: now - j.at,
-      userScrolled: !!(j.bound && disp && Math.abs(disp.scrollTop - j.top) > chh * 2),
+      userScrolled: userScrolled,
       row: row,
       reachedEnd: !!(er && er.easyReadingReachedPageEnd)
     });
@@ -360,12 +406,20 @@ NewComments.prototype = {
       this._advanceJump();
       return;
     }
-    if (step === 'jump') {
+    if (step === 'jump' && !passed) {
       // 那一列還沒畫進 DOM（量不到）⇒ 留著，下一次 settle 再試。
       if (!er.scrollToArticleRow(row)) return;
       core.debugRecorder?.log('newComments.jumpOnOpen', { row: row });
     }
     this._jump = null;
+    if (!opts) return;
+    if (step === 'jump' && !passed) {
+      const n = er.easyReadingReachedPageEnd ? this._newCount() : null;
+      if (n == null) this._counting = { inst: j.boundInst, onFound: opts.onFound };
+      opts.onFound(n);
+    } else if (passed || (inArticle && er.easyReadingReachedPageEnd && view._articleInstanceId === j.boundInst && !userScrolled)) {
+      opts.onMiss();
+    }
   },
 
   _reset: function(head) {
@@ -457,6 +511,7 @@ NewComments.prototype = {
 
   _onSettled: function() {
     this._advanceJump();
+    this._advanceCount();
     const core = this._core;
     const er = core.easyReading;
     const buf = core.buf;

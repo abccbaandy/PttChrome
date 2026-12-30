@@ -2296,6 +2296,12 @@
   "recent_resumeHint": {
     "message": "接著上次讀到的地方"
   },
+  "recent_fromNew": {
+    "message": "從新的推文看起"
+  },
+  "recent_fromNewCount": {
+    "message": "以下 {n} 則是新推文"
+  },
   "recent_resumeTop": {
     "message": "回到開頭"
   },

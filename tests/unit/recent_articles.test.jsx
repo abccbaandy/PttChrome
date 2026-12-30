@@ -459,6 +459,53 @@ describe("接著上次讀到的地方", () => {
     expect(core.easyReading.requestScrollRestore).toHaveBeenCalledExactlyOnceWith(80);
   });
 
+  // 首頁「我發過的文章」（docs/my-posts.md）：有新的推文就從那裡看起，其餘照「接著讀」。
+  describe("fromNew：從新的推文看起", () => {
+    const openAt = (line, takes) => {
+      const core = readingCore();
+      core.newComments = { startFromNew: vi.fn(() => takes), cancelJumpOnOpen: vi.fn() };
+      const ra = new RecentArticles(core, memStorage());
+      core.settle();
+      if (line) {
+        core.view.line = line;
+        ra.samplePosition();
+      }
+      core.buf.pageState = 2;
+      core.settle();
+      ra.open(A1, { fromNew: true });
+      expect(core.newComments.startFromNew).not.toHaveBeenCalled();
+      core.buf.pageState = 3;
+      core.view._articleInstanceId = 2;
+      core.landed = { board: A1.board, aid: A1.aid };
+      core.settle();
+      return core;
+    };
+    const text = () => document.querySelector("#recentResume .recentResumeText")?.textContent;
+
+    test("沒讀到一半也接；找到了只提示有幾則，不另外捲", () => {
+      const core = openAt(null, true);
+      const [board, aid, opts] = core.newComments.startFromNew.mock.calls[0];
+      expect([board, aid, opts.after]).toEqual([A1.board, A1.aid, null]);
+      opts.onFound(null);
+      expect(text()).toBe(i18n("recent_fromNew"));
+      opts.onFound(3);
+      expect(text()).toBe(i18n("recent_fromNewCount").replace("{n}", "3"));
+      expect(core.easyReading.requestScrollRestore).not.toHaveBeenCalled();
+      fireEvent.click(document.querySelector("#recentResume button"));
+      expect(core.newComments.cancelJumpOnOpen).toHaveBeenCalled();
+    });
+
+    test("沒有新的 ⇒ 接著上次讀到的地方；沒讀完過（不接手）⇒ 馬上接著讀", () => {
+      const core = openAt(80, true);
+      expect(core.easyReading.requestScrollRestore).not.toHaveBeenCalled();
+      expect(core.newComments.startFromNew.mock.calls[0][2].after).toBe(80);
+      core.newComments.startFromNew.mock.calls[0][2].onMiss();
+      expect(core.easyReading.requestScrollRestore.mock.calls).toEqual([[80]]);
+      expect(openAt(80, false).easyReading.requestScrollRestore.mock.calls).toEqual([[80]]);
+      expect(openAt(null, false).easyReading.requestScrollRestore).not.toHaveBeenCalled();
+    });
+  });
+
   test("落在別篇、沒讀到一半、開關關掉 ⇒ 不捲", () => {
     const core = readingCore();
     const ra = new RecentArticles(core, memStorage());

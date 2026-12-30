@@ -2297,6 +2297,12 @@ export const en_US = {
   "recent_resumeHint": {
     "message": "Picking up where you left off"
   },
+  "recent_fromNew": {
+    "message": "Starting from the new comments"
+  },
+  "recent_fromNewCount": {
+    "message": "{n} new comments from here"
+  },
   "recent_resumeTop": {
     "message": "Back to top"
   },
