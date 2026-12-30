@@ -31,9 +31,9 @@ async function tapMine(page, name) {
   await shot(page, name);
 }
 
-// 右鍵第 col 欄的帳號 → 「看名片」→ 等名片出來 → 關掉。
+// 右鍵第 col 欄的帳號 → 「看名片」→ 等名片出來 → 關掉（button：改按框裡的這顆鈕，框也會關）。
 const cardFields = (page) => page.getByTestId('userCardFields');
-async function seeCard(page, row, col, name) {
+async function seeCard(page, row, col, name, button = /^(關閉|Close)$/) {
   const x = await page.evaluate((c) => {
     const g = window.__app.gridGeometry();
     return c * g.chw * g.scaleX;
@@ -44,7 +44,7 @@ async function seeCard(page, row, col, name) {
   await expect(cardFields(page)).toContainText('登入次數', { timeout: 20000 });
   await expect(cardFields(page)).toContainText('上次上站');
   await shot(page, name);
-  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().click();
+  await page.getByRole('button', { name: button }).last().click();
   await expect(cardFields(page)).toHaveCount(0, { timeout: 20000 });
 }
 
@@ -147,8 +147,13 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await expect.poll(() => state(page), { timeout: 10000 }).toBe(3);
   await waitEasyReadingComplete(page, { timeout: 20000 });
   await expect(header).toBeInViewport({ timeout: 10000 });
-  await pressAndSettle(page, 'ArrowLeft');
-  await expect.poll(() => state(page), { timeout: 10000 }).toBe(2);
+  // 「他在這個板的文章」：退回列表、送出搜尋作者。測試站沒有起搜尋服務 ⇒ PTT 收下之後說服務異常，列表還是原來那份。
+  await waitScreenIdle(page);
+  await seeCard(page, header, 9, 'user-card-actions', /^(他在這個板的文章|Their posts on this board)$/);
+  await expect.poll(() => rowText(page, -1), { timeout: 20000 }).toContain('搜尋服務異常');
+  await pressAndSettle(page, ' ');
+  await expect.poll(() => listState(page), { timeout: 10000 }).toMatchObject({ mode: 'buffer' });
+  expect(await state(page)).toBe(2);
   // 文章列表上的作者：列表好讀、原生列表。搜尋結果在 unit 守（測試站沒有起搜尋服務）。
   expect(await seeListCard(page, 'user-card-list')).toMatchObject({ mode: 'buffer' });
   await applyPrefs(page, { enableEasyReadingList: false });

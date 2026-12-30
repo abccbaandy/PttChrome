@@ -5,7 +5,14 @@ import MobileSheet from "../MobileSheet";
 
 // 某個帳號的 PTT 名片（docs/user-card.md）。state 由 UserCardSession 推上來：
 //   loading 查詢中｜card 有名片｜closing 按了關閉、等退回文章｜error 查不到
-export const UserCardModal = ({ state, onClose, mobile, pttchrome }) => {
+// actions（帳號 ⇒ [{ key, label, run }]）：看到名片之後能做的事，按了先關框。還沒退回原本的畫面（state.busy）不能按。
+export const UserCardModal = ({
+  state,
+  onClose,
+  actions,
+  mobile,
+  pttchrome,
+}) => {
   const card = state && state.card;
   const waiting =
     !!state && (state.phase === "loading" || state.phase === "closing");
@@ -62,6 +69,24 @@ export const UserCardModal = ({ state, onClose, mobile, pttchrome }) => {
             {i18n("userCard_noPlan")}
           </Text>
         ))}
+      {card && (
+        <Group gap="xs" data-testid="userCardActions">
+          {actions(card.id).map((a) => (
+            <Button
+              key={a.key}
+              variant="light"
+              size="xs"
+              disabled={state.busy}
+              onClick={() => {
+                onClose();
+                a.run();
+              }}
+            >
+              {a.label}
+            </Button>
+          ))}
+        </Group>
+      )}
     </Stack>
   );
   const buttons = (

@@ -80,7 +80,7 @@ export function UserCardSession(core, view, termBuf, queue) {
   this._termBuf = termBuf;
   this._queue = queue;
   this.active = false;
-  // 框的狀態（null＝沒開）：{ phase: 'loading'|'card'|'closing'|'error', id, card, message }
+  // 框的狀態（null＝沒開）：{ phase: 'loading'|'card'|'closing'|'error', id, card, message, busy }；busy＝還沒退回原本的畫面。
   this.state = null;
   this.onChange = null;
   this._reset('');
@@ -98,7 +98,7 @@ UserCardSession.prototype = {
   },
 
   _emit: function(patch) {
-    this.state = patch && Object.assign({ id: this._id, card: null, message: '' }, patch);
+    this.state = patch && Object.assign({ id: this._id, card: null, message: '' }, patch, { busy: this.active });
     if (this.onChange) this.onChange(this.state);
   },
 
@@ -233,7 +233,8 @@ UserCardSession.prototype = {
     const rec = recordFor(this._core);
     rec.end(this._bookmark, landed ? 'done' : 'fail', { only: this._home });
     rec.releaseExternal();
-    if (this._closing || (this.state && this.state.phase === 'loading')) this._emit(null);
+    // 名片留著：框裡的鈕要等回到原本的畫面才能按。
+    this._emit(this._closing || (this.state && this.state.phase === 'loading') ? null : this.state);
     if (this._home === 'list') return;
     const er = this._core.easyReading;
     if (landed && er && er._advanceScrollRestore) er._advanceScrollRestore();

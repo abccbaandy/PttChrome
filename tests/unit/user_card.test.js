@@ -70,7 +70,9 @@ function setup(opts = {}) {
   const easyReading = { _enterFunctionMode: vi.fn(), onWireIdle: vi.fn() };
   const core = { buf, view, isConnected: () => true, easyReading, listSession };
   const s = new UserCardSession(core, view, buf, queue);
-  return { s, ptt, view, core, next: () => run(held.shift()), held };
+  const states = [];
+  s.onChange = (state) => states.push(state || {});
+  return { s, ptt, view, core, states, next: () => run(held.shift()), held };
 }
 
 describe("名片畫面", () => {
@@ -104,6 +106,8 @@ describe("看名片", () => {
     expect(t.ptt.screen).toBe("article");
     expect(t.s.active).toBe(false);
     expect(t.s.state).toMatchObject({ phase: "card", id: "e2ebob" });
+    // 框裡的鈕：退回來之前不能按。
+    expect(t.states.filter((x) => x.phase === "card").map((x) => x.busy)).toEqual([true, false]);
     t.s.close();
     expect(t.s.state).toBeNull();
   });
