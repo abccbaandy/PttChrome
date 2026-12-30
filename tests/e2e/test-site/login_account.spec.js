@@ -3,7 +3,9 @@
 // 自動登入送完密碼看到它們就收手，後面的「按任意鍵」是原因說明，要留給使用者看。
 // 一般帳號照常登入到主功能表：這個資料夾其他每一支 spec 都從那裡開始。
 const { test, expect } = require('@playwright/test');
-const { installAutoLoginPrefs, applyPrefs, waitBbsConnected, readScreen, attachConsole } = require('../helpers/ptt');
+const {
+  installAutoLoginPrefs, applyPrefs, waitBbsConnected, readScreen, attachConsole, pressAndSettle, waitScreenIdle, waitEasyReadingComplete,
+} = require('../helpers/ptt');
 
 const shot = (page, name) =>
   page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
@@ -115,8 +117,53 @@ const twoAccounts = async ({ page }) => {
   await shot(page, 'switch-account-home');
   await page.locator('[data-home-account="e2ebob"]').click();
   await atHome('e2ebob');
+  // 首頁的我的最愛：先用 PTT 自己的「a」加三個板，更新後照順序列出來，點了進得去；看完最新一篇回來，那個板不再標新文章。
+  const cards = page.locator('[data-home-board]');
+  const names = () => cards.evaluateAll((els) => els.map((el) => el.dataset.homeBoard + (el.dataset.unread === undefined ? '' : ' 新')));
+  const inBoard = (name) =>
+    expect
+      .poll(() => page.evaluate(() => { const b = window.__app.buf; return `${b.pageState} ${b.getRowText(0, 0, b.cols)}`; }), { timeout: 20000 })
+      .toMatch(new RegExp(`^2 .*《${name}》`));
+  await expect(cards).toHaveCount(0);
+  await page.locator('[data-home-native]').click();
+  await pressAndSettle(page, 'f');
+  await pressAndSettle(page, 'ArrowRight');
+  for (const name of ['Test', 'Rated', 'NextRead']) {
+    // 加在游標那一列後面還是前面由 PTT 決定，下面只比有哪些。
+    await pressAndSettle(page, 'a');
+    await page.keyboard.type(name);
+    await pressAndSettle(page, 'Enter');
+    await expect.poll(() => readScreen(page), { timeout: 10000 }).toMatch(new RegExp(`\\d+\\s+ˇ?\\s*${name}\\s`));
+  }
+  const favOrder = (await readScreen(page)).split('\n').map((t) => (/^[>●\s]*\d+\s+ˇ?\s*([A-Za-z]\S+)\s/.exec(t) || [])[1]).filter(Boolean);
+  await pressAndSettle(page, 'ArrowLeft');
+  await atHome('e2ebob');
+  await page.locator('[data-home-refresh]').click();
+  await expect.poll(async () => (await names()).map((n) => n.split(' ')[0]), { timeout: 20000 }).toEqual(favOrder);
+  await atHome('e2ebob');
+  console.log('### 首頁的最愛：' + (await names()).join('、'));
+  await shot(page, 'home-favorites');
+  await expect(page.locator('[data-home-board="NextRead"]')).toHaveAttribute('data-unread', '');
+  await page.locator('[data-home-board="NextRead"]').click();
+  await inBoard('NextRead');
+  await waitScreenIdle(page);
+  await pressAndSettle(page, 'End');
+  await pressAndSettle(page, 'Enter');
+  await waitEasyReadingComplete(page, { timeout: 20000 });
+  for (let i = 0; i < 4 && !(await page.evaluate(() => window.__app.homeDashboard.state.visible)); i++) await pressAndSettle(page, 'ArrowLeft');
+  await atHome('e2ebob');
+  await expect(page.locator('[data-home-board="NextRead"]')).not.toHaveAttribute('data-unread', '');
+  await expect(page.locator('[data-home-recent="NextRead"]')).toBeVisible();
   await page.setViewportSize({ width: 412, height: 839 });
   await applyPrefs(page, { mobileLayout: 'on' });
+  // 手機：同一份最愛，點了一樣進得去、退回來。
+  await expect(cards).toHaveCount(3);
+  await shot(page, 'home-favorites-mobile');
+  await page.locator('[data-home-board="Rated"]').tap();
+  await inBoard('Rated');
+  await waitScreenIdle(page);
+  await pressAndSettle(page, 'ArrowLeft');
+  await atHome('e2ebob');
   for (const key of ['__more', '__logout', '__logoutOnly']) await page.locator(`[data-key="${key}"]`).tap();
   const back = page.locator('[data-login-as] button', { hasText: 'e2ealice' });
   await expect(back).toBeVisible({ timeout: 20000 });
