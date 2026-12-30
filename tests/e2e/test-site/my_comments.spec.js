@@ -10,7 +10,7 @@ const state = (page) => page.evaluate(() => window.__app.buf.pageState);
 const rowText = (page, y) => page.evaluate((r) => window.__app.buf.getRowText(r < 0 ? window.__app.buf.rows + r : r, 0, 80), y);
 const kind = (page) => page.evaluate(() => window.__app.buf.promptKind());
 const shot = (page, name) =>
-  page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
+  page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 }).then((b) => /^user-card-(actions|posts|mobile)/.test(name) && console.log(`SHOT ${name} ${b.toString('base64')}`));
 
 // 清單上的第一則：點下去要開始改（單行的留言先開單行輸入，多行的直接開文字區）。
 async function tapMine(page, name) {
@@ -189,4 +189,11 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await page.keyboard.press('Control+c');
   await tapMine(page, 'my-comments-mobile-again');
   await page.keyboard.press('Control+c');
+  await page.evaluate(() => {
+    const plan = ['大家好', '歡迎寄信'];
+    window.__app.userCard.onChange({ phase: 'card', id: 'e2ebob', busy: false, message: '', card: { id: 'e2ebob', nick: '鮑伯', fields: [{ label: '登入次數', value: '1000 次' }], plan } });
+  });
+  await expect(cardFields(page)).toBeVisible();
+  await expect(cardFields(page)).toBeInViewport();
+  await shot(page, 'user-card-mobile');
 });
