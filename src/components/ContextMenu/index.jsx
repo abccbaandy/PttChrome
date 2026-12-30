@@ -504,13 +504,14 @@ function pusherIdOf(pttchrome, rowElement, pusher) {
 
 // 文章檔頭的作者（context_menu_items.headerAuthorTarget）；不是檔頭那一列 ⇒ null。
 function headerAuthorAt(pttchrome, target, col) {
-  const line = target.closest ? target.closest('[data-type="bbsline"]') : null;
+  // 看整列（bbsrow）：手機的檔頭卡片，名字右邊的空白在 bbsline 外面。
+  const row = target.closest ? target.closest('[type="bbsrow"]') : null;
   const byline = pttchrome.view && pttchrome.view._articleByline;
-  if (!line || !byline) return null;
+  if (!row || !byline) return null;
   return headerAuthorTarget({
-    rowText: line.textContent,
+    rowText: row.textContent,
     col,
-    wholeRow: !!line.closest(".articleMeta--author"),
+    wholeRow: row.classList.contains("articleMeta--author"),
     author: byline.author,
   });
 }

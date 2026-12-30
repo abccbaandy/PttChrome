@@ -40,4 +40,4 @@ PTT 停著的那一頁。
 - 戰績那一列上面是固定欄位、下面是使用者自己寫的名片檔（什麼字都可能有）⇒ 只從上面拆欄位。
 - 使用者名單的 `pageState` 是 2（跟列表一樣），點一列等於 Enter＝邀請聊天（PTT 會再問一次）。
 
-測試：`tests/unit/user_card.test.js`；測試站真的查（留言者、檔頭、列表好讀、搜尋結果、原生列表）在 `tests/e2e/test-site/my_comments.spec.js`。
+測試：`tests/unit/user_card.test.js`；測試站真的查（留言者、檔頭、列表好讀、原生列表）在 `tests/e2e/test-site/my_comments.spec.js`；搜尋結果只有 unit（測試站沒有起搜尋服務）。
