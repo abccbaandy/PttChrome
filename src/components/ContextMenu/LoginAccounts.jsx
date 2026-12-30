@@ -17,6 +17,7 @@ export function LoginAccounts({ autoLogin, onBack }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null); // { error, text }
   const [removing, setRemoving] = useState(""); // 移除要按兩次：密碼拿掉就找不回來
+  const [unread, setUnread] = useState(false); // 讀不到密碼管理員裡那一筆：可能是取消，也可能已經刪了
 
   const run = async (action, doneKey, name) => {
     setBusy(true);
@@ -30,6 +31,7 @@ export function LoginAccounts({ autoLogin, onBack }) {
     }
     setBusy(false);
     setState(autoLogin.accounts());
+    setUnread(!r.ok && r.reason === "cancelled");
     setMsg(
       r.ok
         ? { text: fill(doneKey, name) }
@@ -192,6 +194,25 @@ export function LoginAccounts({ autoLogin, onBack }) {
       >
         {msg && msg.text}
       </Text>
+      {unread && state.multi && (
+        <>
+          <Text size="xs" c="dimmed" mt="xs" mb={4}>
+            {i18n("loginAccounts_forgetHint")}
+          </Text>
+          <Button
+            variant="default"
+            size="xs"
+            disabled={busy}
+            data-login-accounts-forget
+            onClick={() => {
+              autoLogin.forgetAccounts();
+              onBack();
+            }}
+          >
+            {i18n("loginAccounts_forget")}
+          </Button>
+        </>
+      )}
       <Text className="PrefModal__warning">{i18n("loginAccounts_cost")}</Text>
     </div>
   );

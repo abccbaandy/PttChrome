@@ -1882,6 +1882,12 @@
   "loginAccounts_back": {
     "message": "返回"
   },
+  "loginAccounts_forget": {
+    "message": "重新填一個帳號"
+  },
+  "loginAccounts_forgetHint": {
+    "message": "已經在密碼管理員刪掉那一筆的話，按這顆從一個帳號重新開始。"
+  },
   "loginAccounts_cost": {
     "message": "在密碼管理員裡看，密碼欄會是所有帳號包在一起的一長串字，不能直接複製去別的地方登入；刪掉那一筆，就是全部帳號一起刪掉。"
   },

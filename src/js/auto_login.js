@@ -413,6 +413,14 @@ AutoLogin.prototype._onRejected = function() {
   this._app.onAccountRejected?.(this._user, back);
 };
 
+// 密碼管理員裡那一筆已經被使用者刪了，這台卻還記著用過多組 ⇒ 忘掉，設定頁回到一組帳號那三格重新填。讀不到分不出是
+// 刪了還是取消了選單，所以只在使用者自己按的時候做；密碼管理員不動，那一筆其實還在的話下次讀到就恢復。
+AutoLogin.prototype.forgetAccounts = function() {
+  if (sessionCred && sessionCred.vault) sessionCred = null;
+  this._fallback = null;
+  writeActiveUser('');
+};
+
 // PTT 正停在輸入帳號那一行。
 AutoLogin.prototype.atAccountPrompt = function() {
   const screen = this._readScreen();

@@ -137,6 +137,18 @@ test("這台記得是多組、還沒讀過密碼管理員 ⇒ 按「讀出已存
   expect(q('[data-login-account="second"] [data-login-account-use]')).toBeNull();
 });
 
+test("密碼管理員那一筆刪了：讀不到之後可以重新填一個帳號", async () => {
+  window.localStorage.setItem("pttchrome.autoLogin.active.v1", "second");
+  await openTab({ load: false });
+  expect(q("[data-login-accounts-forget]")).toBeNull();
+  fireEvent.click(q("[data-login-accounts-load]"));
+  await waitFor(() => expect(q("[data-login-accounts-forget]")).not.toBeNull());
+  fireEvent.click(q("[data-login-accounts-forget]"));
+  await waitFor(() => expect(q('[name="autoLoginPassword"]')).not.toBeNull());
+  expect(q("[data-login-accounts]")).toBeNull();
+  expect(window.localStorage.getItem("pttchrome.autoLogin.active.v1")).toBeNull();
+});
+
 test("沒有密碼管理員的瀏覽器：不給加", async () => {
   hideCredentialApi();
   await openTab();

@@ -193,6 +193,47 @@ describe('移除', () => {
   });
 });
 
+describe('密碼管理員那一筆被使用者刪了', () => {
+  test('讀不到 ⇒ 加不進去；重新開始之後填的一組存得進去、下次自動登入', async () => {
+    await install2();
+    let al = await openPage();
+    pm.entries.clear();
+    expect(await al.addAccount(acc('third'))).toEqual({ ok: false, reason: 'cancelled' });
+    al = await openPage();
+    expect(al.accounts()).toMatchObject({ loaded: false, multi: true });
+    al.forgetAccounts();
+    expect(al.accounts()).toMatchObject({ loaded: false, multi: false });
+    await al.storeFromForm({ id: 'third', password: 'pw-third' });
+    al = await openPage();
+    expect(al.cred).toMatchObject({ user: 'third', pass: 'pw-third' });
+    expect(al.accounts().multi).toBe(false);
+  });
+
+  test('其實只是取消了選單 ⇒ 那一筆沒動，下次讀到就恢復多組', async () => {
+    await install2();
+    const before = pm.entries.get('first');
+    let al = await openPage();
+    al.forgetAccounts();
+    expect(pm.entries.get('first')).toBe(before);
+    al = await openPage();
+    expect(al.accounts()).toMatchObject({ multi: true, users: ['first', 'second'] });
+  });
+
+  test('還有本機明文的那一組留著', async () => {
+    writePrefs({ autoLoginUser: 'first', autoLoginPassword: 'pw-first' });
+    window.localStorage.setItem(STORAGE_KEYS.autoLoginActive, 'second');
+    const al = await openPage();
+    al.forgetAccounts();
+    expect(al.accounts()).toEqual({ loaded: true, multi: false, users: ['first'], active: 'first' });
+  });
+
+  async function install2() {
+    writePrefs({});
+    pm.entries.set('first', packVault([acc('first'), acc('second')]));
+    window.localStorage.setItem(STORAGE_KEYS.autoLoginActive, 'second');
+  }
+});
+
 describe('不拿單組蓋掉多組', () => {
   const BOTH = [acc('first'), acc('second')];
   const form = { id: 'first', password: 'pw-first-new' };

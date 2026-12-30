@@ -1883,6 +1883,12 @@ export const en_US = {
   "loginAccounts_back": {
     "message": "Back"
   },
+  "loginAccounts_forget": {
+    "message": "Start over with one account"
+  },
+  "loginAccounts_forgetHint": {
+    "message": "If you already deleted that entry in your password manager, press this to start again with one account."
+  },
   "loginAccounts_cost": {
     "message": "In the password manager, the password field holds all accounts packed into one long string, so it cannot be copied to sign in elsewhere. Deleting that entry deletes every account."
   },
