@@ -61,6 +61,7 @@ tests/e2e/test-site/*.spec.js ── Playwright project `test-site`
 | PTT 的「按任意鍵」訊息一閃就不見 | 先看 `autoLogin._done`：自動登入還沒收手時會替使用者按掉 |
 | 點列沒反應、或變成離開 | `locator.click()` 要給 `position` 點中間（預設點可能落在左邊的離開帶）；連點之間等 `__app.dblclickTimer` 清掉（`tests/e2e/README.md`） |
 | 找不到右鍵選單的項目 | 電腦版只有成組的小按鈕有 `data-cmenu`，一般項目用文字找 |
+| 開了 `hasTouch` 之後讀不到「主功能表」、登入逾時 | App 看到觸控就進手機版面，標題列收起來了 ⇒ 電腦那一段要先設 `mobileLayout: 'off'`；要用手指點才需要 `hasTouch` |
 | 看板沒有「封存文章」 | `bin/post` 發的都是今年 ⇒ 要有封存得自己種 `.DIR.a<年>`；畫面判讀先用畫面場景 `archive_*` 驗 |
 
 ## 走遍每個畫面

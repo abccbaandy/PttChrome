@@ -5,9 +5,6 @@
 const { test, expect } = require('@playwright/test');
 const { installAutoLoginPrefs, applyPrefs, waitBbsConnected, readScreen, attachConsole } = require('../helpers/ptt');
 
-// 換帳號的後半段是手機版面，用手指點。
-test.use({ hasTouch: true });
-
 const shot = (page, name) =>
   page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
 
@@ -88,15 +85,15 @@ for (const [user, why, name] of [
 }
 
 // 自動登入存了兩組帳號（密碼管理員用替身，內容同 src/js/credential_pack.js 的 v2）：首頁直接換、登出後也能換。
-// 第一次換是電腦版面，之後改成手機版面用手指點。
-test('存了兩個帳號：首頁點一下就登出、換另一個登入；登出後的提示也能換回來（手機）', async ({ page }) => {
+// 第一次換是電腦版面，之後改成手機版面用手指點（要 hasTouch；有觸控時 App 自己會進手機版面 ⇒ 先關著）。
+const twoAccounts = async ({ page }) => {
   attachConsole(page);
   await page.addInitScript((pass) => {
     const cred = { id: 'e2ealice', password: 'pttchrome:v2:' + JSON.stringify([['e2ealice', pass], ['e2ebob', pass], ['e2ewrong', 'no-such-pass']]) };
     navigator.credentials.get = async () => cred;
     navigator.credentials.store = async () => {};
   }, process.env.PTT_PASS);
-  await installAutoLoginPrefs(page, { autoLoginUser: '', autoLoginPassword: '', autoLoginSkipWelcome: true, enableHomeDashboard: true });
+  await installAutoLoginPrefs(page, { autoLoginUser: '', autoLoginPassword: '', autoLoginSkipWelcome: true, enableHomeDashboard: true, mobileLayout: 'off' });
   await page.goto('/');
   // 首頁出來、自動抓完我的最愛（這裡的帳號一個都沒加，也要抓得完；抓的時候線路有人用，換帳號會請使用者等一下）。
   const atHome = (user) =>
@@ -137,4 +134,8 @@ test('存了兩個帳號：首頁點一下就登出、換另一個登入；登�
   expect(await page.evaluate(() => window.__app.autoLogin.accounts().active)).toBe('e2ealice');
   await expect(page.locator('#mobileAppBar')).not.toContainText('主功能表');
   await shot(page, 'switch-account-rejected');
+};
+test.describe('手指點', () => {
+  test.use({ hasTouch: true });
+  test('存了兩個帳號：首頁點一下就登出、換另一個登入；登出後的提示也能換回來（手機）', twoAccounts);
 });

@@ -7,9 +7,6 @@ const { test, expect } = require('@playwright/test');
 const { autoLoginBoot, applyPrefs, gotoBoard, pressAndSettle, readScreen, waitEasyReadingComplete, waitScreenIdle, attachConsole } = require('../helpers/ptt');
 const { menuItem } = require('../helpers/site_comments');
 
-// 手機版面那一段用手指點首頁的那一列。
-test.use({ hasTouch: true });
-
 const SITE = process.env.PTT_TEST_HOME || '/tmp/ptt-test-site';
 const nest = (...args) => execFileSync(path.join(SITE, 'bin/nest.ctl'), args, { cwd: SITE, timeout: 30000, encoding: 'utf8' });
 const pageState = (page) => page.evaluate(() => window.__app.buf.pageState);
@@ -102,7 +99,7 @@ test('列表「+N」：讀過之後別人又留了三則 ⇒ 標 +3，點了開�
     await expect(row).toContainText('有新推文 +1');
     await row.scrollIntoViewIfNeeded();
     await shot(page, 'my-posts-phone');
-    await row.tap();
+    await row.click();
     await expect.poll(() => pageState(page), { timeout: 20000 }).toBe(3);
     await expect(page.locator('.newCommentsStart')).toBeInViewport({ timeout: 20000 });
     await expect(page.locator('.newCommentsStart')).toContainText('我選河邊');

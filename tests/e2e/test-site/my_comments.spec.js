@@ -6,9 +6,6 @@ const { test, expect } = require('@playwright/test');
 const { autoLoginBoot, applyPrefs, gotoBoard, pressAndSettle, waitEasyReadingComplete, waitScreenIdle } = require('../helpers/ptt');
 const { menuItem } = require('../helpers/site_comments');
 
-// 手機版面那一段用手指點（只多了觸控，電腦那一段照舊用滑鼠）。
-test.use({ hasTouch: true });
-
 const state = (page) => page.evaluate(() => window.__app.buf.pageState);
 const rowText = (page, y) => page.evaluate((r) => window.__app.buf.getRowText(r < 0 ? window.__app.buf.rows + r : r, 0, 80), y);
 const kind = (page) => page.evaluate(() => window.__app.buf.promptKind());
@@ -73,7 +70,7 @@ async function seeListCard(page, name) {
 async function seeCardOnPhone(page, target, name) {
   await waitScreenIdle(page);
   await target.click({ button: 'right' });
-  await page.locator('[data-cmenu="userCard"]').tap();
+  await page.locator('[data-cmenu="userCard"]').click();
   await expect(cardFields(page)).toContainText('登入次數', { timeout: 20000 });
   await expect.poll(() => page.evaluate(() => window.__app.userCard.active), { timeout: 20000 }).toBe(false);
   await shot(page, name);
@@ -213,16 +210,16 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await expect(page.locator('body')).toHaveClass(/mobile-layout/);
   // 手機看名片：列表卡片；推文的帳號那一行，從名片寫信給他，不寫了還停在同一則。
   await seeCardOnPhone(page, page.locator('.listCard[data-list-author="e2ebob"]').first(), 'user-card-phone-list');
-  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().tap();
+  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().click();
   await expect(cardFields(page)).toHaveCount(0);
   await openMine(page, async () => {
     const head = page.locator('.commentCard[data-pusher="e2ebob"][data-pusher-floor="9"] .commentCardHead');
     await head.scrollIntoViewIfNeeded();
     const y = (await head.boundingBox()).y;
     await seeCardOnPhone(page, head, 'user-card-phone');
-    await page.getByTestId('userCardActions').getByRole('button', { name: /^(寄信|Send mail)$/ }).tap();
+    await page.getByTestId('userCardActions').getByRole('button', { name: /^(寄信|Send mail)$/ }).click();
     await expect(page.locator('input[name="compose_to"]')).toHaveValue('e2ebob');
-    await page.locator('[data-key="__composeClose"]').tap();
+    await page.locator('[data-key="__composeClose"]').click();
     await expect(page.locator('.composePage')).toHaveCount(0);
     await expect.poll(async () => Math.abs((await head.boundingBox()).y - y), { timeout: 10000 }).toBeLessThan(12);
   });
