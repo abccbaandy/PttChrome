@@ -30,6 +30,7 @@
 | `pttchrome.prefsync.enabled` | `pref_sync.js` | 介面 | 否 | 否 | 一個旗標 |
 | `pttchrome.recentArticles.v1` | `recent_articles.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `RECENT_ARTICLES_LIMIT` 篇 |
 | `pttchrome.readLater.v2` | `recent_articles.js` | 紀錄 | 稍後閱讀同步（`read_later_sync.js`） | 有（閱讀紀錄一區） | `READ_LATER_LIMIT` 篇 |
+| `pttchrome.myPosts.v1` | `my_posts.js` | 紀錄（含發文的帳號） | 否 | 有（閱讀紀錄一區） | `MY_POSTS_LIMIT` 篇（滿了丟最舊的） |
 | `pttchrome.newComments.v1` | `new_comments.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `NEW_COMMENTS_LIMIT` 篇 |
 | `pttchrome.boardTabs.v1` | `board_tabs.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `BOARD_TABS_MAX` 個 |
 | `pttchrome.homeFavorites.v1` | `home_dashboard.js` | 快取 | 否 | 否 | `FAV_MAX_PAGES` 頁 |
@@ -64,7 +65,7 @@ Mantine 自己的色彩模式鍵、Firebase SDK 自己的登入狀態（IndexedD
    storage（不是容量滿）照舊安靜放棄、不清任何東西。IndexedDB（存到本機）不在這條路上。
 3. **跨分頁同步**：只有看板分頁聽 `storage` 事件（畫面即時跟著別的視窗變），其餘畫面不會即時跟著別的分頁變。寫入時會不會蓋掉
    別的分頁剛寫的，看擁有者是「寫之前從 storage 重讀」還是「拿開機時讀進記憶體的那份寫回」：
-   - 寫前重讀（兩個分頁交錯操作也不會掉資料）：最近讀過、稍後閱讀（`recent_articles.js` 每次比對原文）、
+   - 寫前重讀（兩個分頁交錯操作也不會掉資料）：最近讀過、稍後閱讀（`recent_articles.js` 每次比對原文）、我發過的文章（`my_posts.js` 同）、
      新推文標記（`new_comments.saveSeen`）、搜尋紀錄、上傳紀錄、首頁「最近看板」（`home_dashboard._noteRecent`）、
      長推文與編輯器輸入框草稿（別的分頁清掉時不寫回）、設定（見下）、看板分頁（L 11/17 決定同一台的視窗共用一組，
      `board_tabs.js#_reload`，見 `docs/board-tabs.md`「多個視窗」）。
@@ -77,6 +78,6 @@ Mantine 自己的色彩模式鍵、Firebase SDK 自己的登入狀態（IndexedD
 4. **設定備份涵蓋全部**：已完成（P98，L 11/17 同意）。設定 → 設定備份分三區：設定（`pref_backup.js`）、離線文章
    （`saved_articles.js`，IndexedDB）、閱讀紀錄（`history_backup.js`：`USER_DATA` 裡 `backup: true` 的 localStorage 紀錄，
    守護 `tests/unit/history_backup.test.js`）。閱讀紀錄匯入＝**跟這台合併**：有時間欄的同一筆取新的（最近讀過 `at`、
-   稍後閱讀照同步規則 `mt`、新推文標記、看板分頁），沒有時間欄的（最近看板、搜尋紀錄、上傳紀錄同網址）這台的優先，
+   稍後閱讀照同步規則 `mt`、新推文標記、看板分頁），我發過的文章取聯集（`my_posts.js#mergeMyPosts`），沒有時間欄的（最近看板、搜尋紀錄、上傳紀錄同網址）這台的優先，
    各自照擁有者的上限截；每筆照擁有者的形狀檢查，網址欄位只收 http(s)。草稿、介面狀態、快取不備份。
    新增一種紀錄要不要進備份：`USER_DATA` 標 `backup: true` 並在 `history_backup.js#HISTORY_BACKUP_IDS` 補 clean／merge。

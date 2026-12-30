@@ -70,10 +70,11 @@ async function drawBoardPrompt(page) {
 }
 
 // 一頁就讀完的文章：標頭、文末網址列（最近讀過靠它認出本篇）、pmore 狀態列。
+// 作者不是登入的帳號（helpers/main_menu 的 someone）：自己的文章會多記進首頁「我發過的文章」。
 async function drawArticle(page, board, title, url) {
   const footer = '  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X/%)推文(h)說明(←)離開 ';
   let d = '\x1b[H\x1b[2J';
-  d += at(1) + '作者  someone (某人) 看板 ' + board;
+  d += at(1) + '作者  writer (某人) 看板 ' + board;
   d += at(2) + '標題  ' + title;
   d += at(20) + '※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4 (臺灣)';
   d += at(21) + '※ 文章網址: ' + url;

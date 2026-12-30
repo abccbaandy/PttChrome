@@ -55,6 +55,10 @@ async function reopenLatest(page) {
   return readScreen(page);
 }
 
+// 首頁「我發過的文章」（docs/my-posts.md）：發文當下記一筆沒有代碼的，打開那篇之後補上、還是一筆。
+const myPosts = (page) =>
+  page.evaluate(() => window.__app.myPosts.list().map((e) => [e.board, e.title, e.aid ? '有代碼' : '沒有代碼']));
+
 test('寫文章頁發得出去：從主功能表、從看板裡各發一篇，重開看得到完整內文', async ({ page }) => {
   test.setTimeout(180000);
   const logs = attachConsole(page);
@@ -67,10 +71,12 @@ test('寫文章頁發得出去：從主功能表、從看板裡各發一篇，�
       body: '第一行：從主功能表發的\n\n第三行：中間空一行\n結尾\u00a0END',
       tag: 'compose-menu',
     });
+    expect(await myPosts(page)).toEqual([['Test', '[心得] 寫文章頁第一篇', '沒有代碼']]);
     let text = await reopenLatest(page);
     await shot(page, 'compose-menu-reopened');
     for (const s of ['[心得] 寫文章頁第一篇', '第一行：從主功能表發的', '第三行：中間空一行', '結尾 END'])
       expect(text).toContain(s);
+    await expect.poll(() => myPosts(page)).toEqual([['Test', '[心得] 寫文章頁第一篇', '有代碼']]);
 
     // 看板裡、60 行，種類不在 PTT 的清單裡。
     await gotoBoard(page, 'Test');

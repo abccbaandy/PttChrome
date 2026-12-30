@@ -290,6 +290,30 @@
   color: #aaa;
 }
 
+/* 我發過的文章：標題一行、看板／日期／上次看到幾則一行。列高固定，移除後換成的「復原」列才會一樣高。 */
+[data-home-articles="mine"] .homeArticleRow {
+  height: 56px;
+}
+
+[data-home-articles="mine"] .homeArticle {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 1px;
+}
+
+[data-home-articles="mine"] .homeArticleTitle {
+  flex: none;
+}
+
+.homeArticleMeta {
+  font-size: 12px;
+  color: #999;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 /* 剛移除的那一列：跟文章列同高（padding 在文字上，按鈕不撐高）。 */
 .homeArticleRemoved {
   flex: 1 1 auto;

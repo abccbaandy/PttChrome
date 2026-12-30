@@ -404,6 +404,7 @@ ComposePost.prototype = {
   },
 
   _typeTitle: function(typed, whole, kind) {
+    this._run.title = whole;
     const same = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
     this._step(u2b(typed), [kind || 'title'], () => this._openEditor(), {
       ok: (s) => same(s.field, whole),
@@ -451,7 +452,10 @@ ComposePost.prototype = {
 
   // 已經發出去了：收掉「請按任意鍵繼續」回到列表。這一步失敗也不影響結果。
   _posted: function() {
-    this._run.posted = true;
+    const run = this._run;
+    run.posted = true;
+    // 回文的標題由 PTT 帶（草稿裡就是「Re: …」）。
+    this._core.myPosts?.notePosted(run.post.board, run.title || run.post.title);
     this._finishing(KEY_ANY, (facts) => facts.kind === 'clean-list', () => this._end({ ok: true }));
   },
 

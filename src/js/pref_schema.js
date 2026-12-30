@@ -234,6 +234,12 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_resumeRecentArticles",
     },
     {
+      key: "enableMyPosts",
+      type: "check",
+      titleKey: "options_enableMyPosts",
+      tooltipKey: "tooltip_enableMyPosts",
+    },
+    {
       key: "enableSavedArticles",
       type: "check",
       titleKey: "options_enableSavedArticles",
