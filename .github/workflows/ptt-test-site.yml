@@ -32,14 +32,15 @@ jobs:
       fail-fast: false
       matrix:
         # 「走遍」那幾格的 grep 是測試標題，要跟 tests/e2e/helpers/walk_rules.js 的 LIMITS 一致
-        # （tests/unit/ptt_test_site.test.js 守）；其餘的 spec 都在「功能」，只有評分那兩條搬到最閒的「按鍵」
-        # （約一分鐘，「功能」是最慢的一格）。
+        # （tests/unit/ptt_test_site.test.js 守）。其餘的 spec 照檔名分兩格，新的檔沒有特別寫就在「功能」。
+        # 加了情境先看那一格的秒數：不要讓任何一格比走遍的（約 250 秒）慢。
         include:
-          - { name: 功能, key: features, args: "--grep-invert '走遍|評分'" }
+          - { name: 留言, key: comments, args: "'test-site/(comment|my_comments|list_new_comments)'" }
+          - { name: 功能, key: features, args: "'test-site/(?!comment|my_comments|list_new_comments|walk_)'" }
           - { name: 電腦-看板, key: board, args: --grep 走遍每個畫面（看板） }
           - { name: 電腦-選單, key: menus, args: --grep 走遍每個畫面（選單） }
           - { name: 手機, key: mobile, args: --grep 走遍手機畫面 }
-          - { name: 按鍵, key: keys, args: "--grep '走遍常用按鍵|評分'" }
+          - { name: 按鍵, key: keys, args: --grep 走遍常用按鍵 }
     # 直接跑在 runner 上（不進 Playwright image）：要 clang 與 Go 編 upstream，瀏覽器用 runner 內建的 Chrome。
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -79,13 +80,30 @@ jobs:
           path: ${{ env.PTT_TEST_HOME }}
           key: ptt-test-site-built-${{ hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c') }}-${{ env.UPSTREAM }}
           restore-keys: ${{ github.event_name == 'pull_request' && format('ptt-test-site-built-{0}-', hashFiles('tools/ptt-test-site/build.sh', 'tools/ptt-test-site/seed.c')) || '' }}
-      # runner 沒有中文字型，截圖會整片方框。兩件互不相干，一起做。
+      # runner 沒有中文字型，截圖會整片方框。apt 的來源快慢差很多（10～60 秒）⇒ 字型檔存成快取；
+      # ccache 只有要重編時才裝。
+      - name: Restore the CJK font
+        id: font
+        uses: actions/cache@v6
+        with:
+          path: ~/.fonts
+          key: ptt-test-site-font-wqy-microhei
       - name: Install packages and a CJK font
+        env:
+          APT: ${{ steps.font.outputs.cache-hit != 'true' && 'fonts-wqy-microhei' || '' }} ${{ steps.site.outputs.cache-matched-key == '' && 'ccache' || '' }}
         run: |
-          (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends fonts-wqy-microhei ccache) >/tmp/apt.log 2>&1 &
+          (
+            set -e
+            [ -n "${APT// /}" ] || exit 0
+            sudo apt-get update -qq
+            # shellcheck disable=SC2086
+            sudo apt-get install -y -qq --no-install-recommends $APT
+            case "$APT" in *fonts*) mkdir -p ~/.fonts && cp -L /usr/share/fonts/truetype/wqy/*.ttc ~/.fonts/ ;; esac
+          ) >/tmp/apt.log 2>&1 &
           apt=$!
           yarn install --immutable
           wait "$apt" || { cat /tmp/apt.log; exit 1; }
+          fc-list | grep -qi 'wqy\|WenQuanYi' || { echo "沒有中文字型"; exit 1; }
       - name: Clone upstream pttbbs
         if: steps.site.outputs.cache-matched-key == ''
         run: |
@@ -122,7 +140,7 @@ jobs:
       - name: Build upstream
         if: steps.site.outputs.cache-matched-key == ''
         run: sh tools/ptt-test-site/build.sh "$RUNNER_TEMP/pttbbs"
-      # 要在建站之前存：建站之後就有密碼與資料了。五格同時存同一個鍵，只有一格會成功，其餘是警告。
+      # 要在建站之前存：建站之後就有密碼與資料了。六格同時存同一個鍵，只有一格會成功，其餘是警告。
       - name: Save the built site
         if: steps.site.outputs.cache-matched-key == ''
         uses: actions/cache/save@v6

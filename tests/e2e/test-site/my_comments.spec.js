@@ -75,7 +75,7 @@ async function openMine(page) {
   await expect.poll(() => rowText(page, 0), { timeout: 10000 }).toContain('我的留言');
 }
 
-// 電腦與手機版面在同一次登入裡做（每多登入一次，「功能」那格就慢十幾秒）。
+// 電腦與手機版面在同一次登入裡做（每多登入一次，「留言」那格就慢十幾秒）。
 test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', async ({ page }) => {
   test.setTimeout(180000);
   await autoLoginBoot(page);
