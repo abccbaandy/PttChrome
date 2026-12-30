@@ -173,6 +173,20 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await applyPrefs(page, { enableEasyReadingList: false });
   await expect.poll(() => listState(page), { timeout: 10000 }).toMatchObject({ mode: 'native', state: 'idle' });
   await seeListCard(page, 'user-card-native');
+  // 線上使用者名單（^U）：點一列＝看名片，不是邀請聊天；關掉還在名單上。
+  await page.locator('#t').focus();
+  await page.keyboard.press('Control+u');
+  await expect.poll(() => rowText(page, -1), { timeout: 10000 }).toMatch(/^\s*休閒聊天/);
+  await waitScreenIdle(page);
+  await page.waitForFunction(() => !window.__app.dblclickTimer);
+  await page.locator('#mainContainer [data-type="bbsline"]').nth(3).click({ position: { x: 300, y: 8 } });
+  await expect(cardFields(page)).toContainText('登入次數', { timeout: 20000 });
+  await shot(page, 'user-card-users');
+  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().click();
+  await expect(cardFields(page)).toHaveCount(0, { timeout: 20000 });
+  expect(await rowText(page, -1)).toMatch(/^\s*休閒聊天/);
+  await pressAndSettle(page, 'ArrowLeft');
+  await expect.poll(() => rowText(page, -1), { timeout: 10000 }).toContain('文章');
   await applyPrefs(page, { enableEasyReadingList: true });
   await expect.poll(() => listState(page), { timeout: 10000 }).toMatchObject({ mode: 'buffer' });
   // PTT 的游標被背景補頁移過 ⇒ 重新接管時不一定停在「留言區」那一篇，走回去。
