@@ -794,6 +794,8 @@ password 欄是 `pttchrome:v2:` ＋ JSON `[[帳號, 密碼, 密鑰?], …]`。�
 - **首頁、登出後直接換**（`App.switchAccount`、`AutoLogin.switchTargets`）：首頁「切換帳號」點開再點名字 ⇒ 照正常流程登出（`logout_session` 帶 `switchTo`），
   PTT 關線後 `App.onClose` 才 `useAccount`＋重連；登出失敗、途中斷線＝什麼都沒換。自己按登出的，「已登出」提示多一排「改用 X 登入」，
   「重新連線」照舊用原本那一組。有話要告訴使用者（草稿存起來了…）就停在提示上，不自動重連。只換這台記的帳號名，密碼管理員不動。
+- **換過去卻登不進去**（密碼存錯、帳號不存在）：停在 PTT 的登入畫面讓使用者看原因，這台記的帳號名換回上一個真的能用的
+  （`AutoLogin._onRejected`），不自己再試（連續失敗會被鎖）。登入成功過一次就不再換回。
 - 換帳號不重新整理網頁 ⇒ 開機後只讀一次、又跟帳號有關的快取要自己認人：首頁我的最愛記 `owner`（`home_dashboard._dropOthersFavorites`）；
   收件匣、信件往來斷線就清。黑名單、關注、最近讀過、草稿目前所有帳號共用。
 守護：`login_accounts.test.js`、`auto_login_accounts.test.js`、`login_accounts_ui.test.jsx`、`logout_quit_app.test.js`；測試站 `login_account.spec.js`（兩個帳號真的換過去再換回來）。
