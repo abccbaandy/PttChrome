@@ -2,11 +2,15 @@
 //   閒置帳號（很久沒上站）要收信箱驗證碼；沒有聯絡信箱、站方要求重設信箱的要先設定；還沒認證、停權的有一頁說明。
 // 自動登入送完密碼看到它們就收手，後面的「按任意鍵」是原因說明，要留給使用者看。
 // 一般帳號照常登入到主功能表：這個資料夾其他每一支 spec 都從那裡開始。
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { test, expect } = require('@playwright/test');
 const {
   installAutoLoginPrefs, applyPrefs, waitBbsConnected, readScreen, attachConsole, pressAndSettle, waitScreenIdle, waitEasyReadingComplete,
 } = require('../helpers/ptt');
 
+const SITE = process.env.PTT_TEST_HOME || '/tmp/ptt-test-site';
 const shot = (page, name) =>
   page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
 
@@ -125,6 +129,9 @@ const twoAccounts = async ({ page }) => {
       .poll(() => page.evaluate(() => { const b = window.__app.buf; return `${b.pageState} ${b.getRowText(0, 0, b.cols)}`; }), { timeout: 20000 })
       .toMatch(new RegExp(`^2 .*《${name}》`));
   await expect(cards).toHaveCount(0);
+  // 有一篇登入之後才發的（同一支 upstream 工具），才有「有新文章」可以看。
+  fs.writeFileSync(path.join(SITE, 'post.home'), 'home body\n');
+  execFileSync(path.join(SITE, 'bin/post'), ['Test', '[test] home', 'e2ebob', 'post.home'], { cwd: SITE, timeout: 30000 });
   await page.locator('[data-home-native]').click();
   await pressAndSettle(page, 'f');
   await pressAndSettle(page, 'ArrowRight');
@@ -143,17 +150,17 @@ const twoAccounts = async ({ page }) => {
   await atHome('e2ebob');
   console.log('### 首頁的最愛：' + (await names()).join('、'));
   await shot(page, 'home-favorites');
-  await expect(page.locator('[data-home-board="NextRead"]')).toHaveAttribute('data-unread', '');
-  await page.locator('[data-home-board="NextRead"]').click();
-  await inBoard('NextRead');
+  await expect(page.locator('[data-home-board="Test"]')).toHaveAttribute('data-unread', '');
+  await page.locator('[data-home-board="Test"]').click();
+  await inBoard('Test');
   await waitScreenIdle(page);
   await pressAndSettle(page, 'End');
   await pressAndSettle(page, 'Enter');
   await waitEasyReadingComplete(page, { timeout: 20000 });
   for (let i = 0; i < 4 && !(await page.evaluate(() => window.__app.homeDashboard.state.visible)); i++) await pressAndSettle(page, 'ArrowLeft');
   await atHome('e2ebob');
-  await expect(page.locator('[data-home-board="NextRead"]')).not.toHaveAttribute('data-unread', '');
-  await expect(page.locator('[data-home-recent="NextRead"]')).toBeVisible();
+  await expect(page.locator('[data-home-board="Test"]')).not.toHaveAttribute('data-unread', '');
+  await expect(page.locator('[data-home-recent="Test"]')).toBeVisible();
   await page.setViewportSize({ width: 412, height: 839 });
   await applyPrefs(page, { mobileLayout: 'on' });
   // 手機：同一份最愛，點了一樣進得去、退回來。

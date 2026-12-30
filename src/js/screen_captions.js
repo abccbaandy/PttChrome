@@ -63,8 +63,8 @@ export function isCommentListScreen(headerRowText, lastRowText) {
   return COMMENT_LIST_CAPTION_RE.test(lastRowText || '') && COMMENT_LIST_HEADER_RE.test(headerRowText || '');
 }
 
-// 編輯器（vedit）底列最右側的狀態框：`%s│%c%c%c%c%3d:%3d`（插入/取代、aipr 四旗標、
-// 行:欄）。舊版 edit.c:471-479、新版 edit.c#edit_msg（CONFIRMED 讀碼 @ piaip.newui
+// 編輯器（vedit）底列最右側的狀態框：`%s│%c%c%c%c%3d:%3d`（插入/取代、aipm 四旗標、
+// 行:欄）。第四個旗標 upstream 803c4c3 起是 m/M（Markdown），以前是 r/R。舊版 edit.c:471-479、新版 edit.c#edit_msg（CONFIRMED 讀碼 @ piaip.newui
 // 7e35b24e）格式相同，caption 是 EDITOR_CAPTIONS 之一，只有中段改成動態按鈕 ⇒ 兩者就是
 // 新舊都成立的錨點（公告範例 `||插入|5ipr||` 與 source 不符，以 source 為準）。
 // 只要求結尾是行:欄；它擋掉「內文剛好以 編輯文章 開頭」的誤判。

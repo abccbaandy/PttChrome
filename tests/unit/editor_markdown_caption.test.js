@@ -33,7 +33,7 @@ function editorBuf(markdown) {
     // 右側狀態框是接在 caption 之後連續印的 ⇒ 重畫整條，維持 80 欄內。
     const y = buf.cur_y + 1, x = buf.cur_x + 1;
     p.feed("\x1b[24;1H\x1b[0;34;46m" + u2b(" 編輯 Markdown ") + "\x1b[0;30;47m" + u2b(" (^X)檔案處理 (^G)格式") +
-      " ".repeat(13) + u2b("(^Z)說明║插入│aipr║  1:  1") + "\x1b[m\x1b[" + y + ";" + x + "H");
+      " ".repeat(13) + u2b("(^Z)說明║插入│aipM║  1:  1") + "\x1b[m\x1b[" + y + ";" + x + "H");
   }
   buf.notify();
   clearTimeout(buf.timerUpdate);
