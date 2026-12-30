@@ -88,7 +88,7 @@ for (const [user, why, name] of [
 test('存了兩個帳號：首頁點一下就登出、換另一個登入；登出後的提示也能換回來', async ({ page }) => {
   attachConsole(page);
   await page.addInitScript((pass) => {
-    const cred = { id: 'e2ealice', password: 'pttchrome:v2:' + JSON.stringify([['e2ealice', pass], ['e2ebob', pass]]) };
+    const cred = { id: 'e2ealice', password: 'pttchrome:v2:' + JSON.stringify([['e2ealice', pass], ['e2ebob', pass], ['e2ewrong', 'no-such-pass']]) };
     navigator.credentials.get = async () => cred;
     navigator.credentials.store = async () => {};
   }, process.env.PTT_PASS);
@@ -115,9 +115,15 @@ test('存了兩個帳號：首頁點一下就登出、換另一個登入；登�
   await page.locator('[data-home-account="e2ebob"]').click();
   await atHome('e2ebob');
   await page.evaluate(() => window.__app.startLogout());
-  const back = page.locator('[data-login-as] button');
-  await expect(back).toHaveText(/e2ealice/, { timeout: 20000 });
+  const back = page.locator('[data-login-as] button', { hasText: 'e2ealice' });
+  await expect(back).toBeVisible({ timeout: 20000 });
   await shot(page, 'switch-account-logged-out');
   await back.click();
   await atHome('e2ealice');
+  // 換到登不進去的：停在 PTT 說的原因，下次連線用回原本那一個。
+  await page.locator('[data-home-switch]').click();
+  await page.locator('[data-home-account="e2ewrong"]').click();
+  await expect(page.getByText(/e2ewrong 登不進去.*用回 e2ealice/)).toBeVisible({ timeout: 30000 });
+  expect(await readScreen(page)).toContain('密碼不對');
+  expect(await page.evaluate(() => window.__app.autoLogin.accounts().active)).toBe('e2ealice');
 });

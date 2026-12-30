@@ -924,6 +924,12 @@ App.prototype.onClose = function(e) {
     loginBlocked={loginBlocked} notices={notices} isModalOpen={isModalOpen} /></MantineRoot>);
 };
 
+// 換過去的帳號登不進去（AutoLogin._onRejected）：PTT 的說明還在畫面上，這裡只說下次會用哪一個。
+App.prototype.onAccountRejected = function(user, back) {
+  this.view.flashListHint(
+    i18n('switchAccount_rejected').replace('{name}', () => user).replace('{back}', () => back), 10000, HINT_ERROR);
+};
+
 // 斷線提示框的「先寫文章」（js/compose_page.js，沒連線也能寫）；功能關著就沒有這顆鈕。
 function composeOpener(app) {
   const compose = app.composePage;

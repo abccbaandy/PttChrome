@@ -2464,6 +2464,9 @@
   "switchAccount_hint": {
     "message": "會先登出現在的帳號"
   },
+  "switchAccount_rejected": {
+    "message": "{name} 登不進去，原因看畫面上的說明。下次連線會用回 {back}"
+  },
   "switchAccount_connecting": {
     "message": "正在改用 {name} 登入…"
   },
