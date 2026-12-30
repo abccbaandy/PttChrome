@@ -286,6 +286,14 @@ states：`idle → active ⇄ functionMode`；`active → opening → suspended 
 使用者看到畫面翻面兩次。守護：`reading_record_list.test.js`／`reading_record_board_list.test.js`「落地即回」兩組
 （不推進計時器就斷言回到好讀）、offline `list_landing_resume.offline.spec.js`（真 F5：送出板名時仍凍著、全程沒有原生幀）。
 
+### 蓋在列表上的來回（`beginOverlayTrip`／`endOverlayTrip`，看名片）
+
+PTT 自己存、還原整個畫面的功能（`^U`，`talk.c#talk_key_hook` 的 `scr_dump`／`scr_restore`）做完，列表內容與真游標都沒動過
+⇒ 凍住畫面（同凍結交易）→ 呼叫端自己在共用佇列排命令、中途看畫面決定怎麼退 → 退回同一個板就 `_resumeInPlace({ keepView: true })`：
+只記真游標，**選取與捲動錨都不動**、不重建。不必先同步游標（那個人的帳號是打進去的，跟游標列無關），也不看
+`enableListNativeAutoResume`（全程沒有切原生）。退回來的不是同一個板、或停在別的畫面 ⇒ 切原生鏡像，交給靜置探針。
+**會重寫列表的功能不可以用**（真游標、已讀標記、編號空間會變的走上面兩種）。守護 `user_card.test.js`「從列表好讀看名片」。
+
 ### 靜置探針（`resume-probe`，2026-09-03；pref `enableListNativeAutoResume`）
 
 `holdReason === 'passthrough'` 期間維護一個計時器（`_scheduleResumeProbe`）：

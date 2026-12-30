@@ -382,7 +382,7 @@ Chromium 長按**先選字、後發 contextmenu** ⇒ 事件到時選取必不�
 Android App 裡長按**好讀文章的字（內文、推文）**直接是系統選字，不用先開選取模式；快速搜尋放在系統的選字列上（`docs/android-app.md`「選字列」）。
 選取、把手、複製、分享都是系統的，我們只決定放不放行，不模擬。
 - **有沒有作用看 App**：`androidCanSelectMenu()`（App 宣告 `selectMenu`）。舊版 App、手機瀏覽器維持上一節的樣子；開關關掉也是。
-- 哪裡放行：`articleTextRegion` 看手指下是內文（`body`）、推文的字（`comment`）還是推文卡片的標頭（`commentHead`：帳號、樓號、時間），
+- 哪裡放行：`articleTextRegion` 看手指下是內文（`body`）、推文的字（`comment`）推文卡片的標頭（`commentHead`：帳號、樓號、時間）還是文章檔頭的作者列（`author`，長按開選單），
   連結、按鈕、圖片、列表、選單都不是文章文字；`SELECT_REGIONS` 列出長按直接選字的區塊（`body`、`comment`）。空白處沒選到字 ⇒ 照舊。
 - **推文的選單**：長按標頭那一行直接開；長按字則在選字列的「複製」後面多一顆「這則推文」，按了清掉選取、開同一個選單
   （`App.openContextMenuAt`），對象是選取起點那一則（合併塊＝那一行）。只有整段選取都在推文裡才放（`selectedComment`）。

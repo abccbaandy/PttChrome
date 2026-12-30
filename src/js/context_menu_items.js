@@ -9,7 +9,8 @@
 import { formatArticleCode } from "./article_link_target";
 import { buildDeepLink } from "./deep_link";
 import { articleUrl } from "./article_tools";
-import { stripListTitleMark } from "./comment_parse";
+import { isBlacklistableUserId, stripListTitleMark } from "./comment_parse";
+import { textCellWidth } from "./string_util";
 
 // 右鍵當下要畫哪一組選項。
 //
@@ -175,6 +176,20 @@ export function listBlacklistTargets({ cards, region, listAuthor, listTitle }) {
     author: region === "author" ? author : null,
     title: region === "title" ? title : null,
   };
+}
+
+// 文章檔頭「作者  id (暱稱)      看板  X」：指到作者這一段 ⇒ 帳號（畫面上的大小寫），否則 null。
+//   author＝這篇的原PO（term_view._articleByline.author）。那一列的帳號要跟它一樣：轉錄的內文裡也有
+//     別篇的檔頭；站內信的外部寄件人（a.b@x.y）只看得到開頭一段，也不算帳號。
+//   wholeRow＝手機的檔頭卡片（render/article_meta_card.js，看板欄已經拿掉）：整列都算。
+export function headerAuthorTarget({ rowText, col, wholeRow, author }) {
+  const text = String(rowText || "").replace(/\u00a0/g, " ");
+  const m = /^\s*作者[:：]?\s*([0-9A-Za-z]+)(?=[\s(]|$)/.exec(text);
+  if (!m || !author || m[1].toLowerCase() !== String(author).toLowerCase()) return null;
+  if (!isBlacklistableUserId(m[1])) return null;
+  const board = text.lastIndexOf("看板");
+  if (!wholeRow && board > 0 && col >= textCellWidth(text.slice(0, board))) return null;
+  return m[1];
 }
 
 // 「回覆這則」預填的開頭：有樓號（新留言系統，PTT 印在列尾）⇒「>>12 」，網頁版會變成連到那一樓的連結

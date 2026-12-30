@@ -17,7 +17,7 @@ import {
 
 // ---- 長按哪裡選字 ----
 
-/** 長按直接選字的區塊。推文卡片的標頭（帳號、樓號、時間）不在裡面：長按那一行開推文選單。 */
+/** 長按直接選字的區塊。推文卡片的標頭（帳號、樓號、時間）、文章檔頭的作者列不在裡面：長按那一行開選單。 */
 const SELECT_REGIONS = Object.freeze(['body', 'comment']);
 /** 推文的列：單行、合併塊、新留言系統的續行都帶 data-pusher；小天使匿名推文沒有，靠卡片的 class。 */
 const COMMENT_ROW = '#mainContainer [data-pusher], #mainContainer .commentCard';
@@ -26,7 +26,7 @@ const COMMENT_ROW = '#mainContainer [data-pusher], #mainContainer .commentCard';
  * 手指下是好讀文章的哪一種文字；null ＝不是文章文字（連結、按鈕、圖片、列表、選單、浮層…）。
  * @param {Element | null | undefined} target
  * @param {{ reflow: boolean }} env reflow＝term_view.reflow（手機好讀文章的換行版面）
- * @returns {'body' | 'comment' | 'commentHead' | null}
+ * @returns {'body' | 'comment' | 'commentHead' | 'author' | null}
  */
 export function articleTextRegion(target, { reflow }) {
   if (!reflow || !target || typeof target.closest !== 'function') return null;
@@ -34,6 +34,7 @@ export function articleTextRegion(target, { reflow }) {
     return null;
   if (!target.closest('#mainContainer [data-type="bbsline"]')) return null;
   if (target.closest('.commentCardHead, .commentCardFollowMark')) return 'commentHead';
+  if (target.closest('.articleMeta--author')) return 'author';
   return target.closest(COMMENT_ROW) ? 'comment' : 'body';
 }
 
