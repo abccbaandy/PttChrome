@@ -70,7 +70,7 @@
 
 ## 頻率限制
 
-**同一篇連續開 10 次後 PTT 會先問要不要進實況**（upstream f1a32e2，`more.c#live_check_repeat`；真 PTT 是否上線未知）：
+**18 秒內連續開同一篇 10 次後 PTT 會先問要不要進實況**（upstream f1a32e2，`livepost.c#live_check_repeat`；真 PTT 是否上線未知）：
 次數只算用 `←` 離開的（`livepost.c#live_check_repeat`）；`#`、`Q`、`s` 離開會歸零（`live_reset_repeat`），所以重新整理本篇（AID 重開）自己不會累積，只有從搜尋結果重開（`←⏎`）會 ⇒ 第 11 次的 ⏎ 換來底列「要直接進入實況模式看新推文嗎？ [Y/n]: 」。
 開文那一步認出底列輸入欄就停手（`open_prompt.js`），停在原生畫面提示使用者自己回答，不替他答（預設 Y）。
 
