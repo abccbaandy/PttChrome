@@ -28,6 +28,7 @@ import { ReadArticles } from './read_articles';
 import { OfflineArticles } from './offline_articles';
 import { SplitReader } from './split_reader';
 import { ArticleTools } from './article_tools';
+import { CommentDigest } from './comment_digest';
 import { SelectTextPage } from './select_text_page';
 import { ArticleFind } from './article_find';
 import { FloorJump } from './floor_jump';
@@ -104,6 +105,8 @@ export const READING_FEATURES = Object.freeze([
   { name: 'splitReader', pref: 'enableSplitReading', create: (app) => construct(SplitReader, app) },
   // 文章工具側欄（好讀文章時右邊空白放 AID／推文統計／推文者／圖片牆）。
   { name: 'articleTools', pref: 'enableArticleTools', create: (app) => construct(ArticleTools, app) },
+  // 側欄的「整理留言」（裝置端 AI，按了才跑，預設關）。
+  { name: 'commentDigest', pref: 'enableCommentDigest', create: (app) => construct(CommentDigest, app) },
   // 手機「選取文字」頁（P81）：好讀文章的文字開成可原生選取的全螢幕頁。由「更多」呼叫，沒有 settle。
   { name: 'selectTextPage', pref: 'mobileSelectTextPage', create: (app) => construct(SelectTextPage, app), settle: false },
   // 手機文章內找字（P75）：好讀文章「更多」→ 找字，標亮並逐一跳到每一處。

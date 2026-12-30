@@ -33,6 +33,7 @@ export const FEATURE_SETTING = {
   開燈: "showLightsOnButton",
   翻譯漫畫圖文並排: "showMergeCaptionButton",
   "圖文並排 AI 校正（實驗性，需 Chrome）": "enableCaptionAi",
+  "整理留言（實驗性，需 Chrome）": "enableCommentDigest",
   // 📋 看板與文章列表
   首頁儀表板: "enableHomeDashboard",
   離線文章: "enableSavedArticles",

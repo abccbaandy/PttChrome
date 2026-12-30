@@ -86,3 +86,15 @@ test("連跳兩次一層一層退回原位；換一篇就收掉", () => {
   act(() => jump.refresh());
   expect(button()).toBeNull();
 });
+
+test("從清單跳過來（整理留言）⇒ 捲過去、整則亮一下，不出現返回鈕；那一列沒畫出來 ⇒ false、不捲", () => {
+  const { core, jump } = make([[1], ...body(30), [2], [2, true], [3], ...body(30)]);
+  expect(jump.showRow(31)).toBe(true);
+  expect(flashed).toEqual([31, 32]);
+  expect(main.scrollTop).toBe(29 * ROW);
+  expect(jump.state.visible).toBe(false);
+  core.view.mainContainer.children[0].remove();
+  const at = main.scrollTop; // 上面少一列，瀏覽器自己會補償捲動位置 ⇒ 拿掉之後才量
+  expect(jump.showRow(0)).toBe(false);
+  expect(main.scrollTop).toBe(at);
+});

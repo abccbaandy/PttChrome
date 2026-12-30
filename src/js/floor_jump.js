@@ -160,6 +160,19 @@ FloorJump.prototype = {
     return true;
   },
 
+  // 從文章外面的清單跳過來（文章工具的「整理留言」）：捲過去、整則亮一下。清單還留在旁邊 ⇒ 不記來源、
+  // 不出現「回到剛才的位置」。那一列沒畫出來（篩選、黑名單）⇒ false。
+  showRow: function(row) {
+    if (!this._inEasyArticle()) return false;
+    const rows = [this._rowNode(row)];
+    if (!rows[0]) return false;
+    for (let el; (el = this._rowNode(row + rows.length)) && !headOf(el); ) rows.push(el);
+    renderChunksAround(rows[0]);
+    if (!this._isInView(rows[0])) this._scroll(offsetTopWithin(rows[0], this._disp()) - CONTEXT_ROWS * rows[0].offsetHeight);
+    rows.forEach(flash);
+    return true;
+  },
+
   back: function() {
     const at = this._stack.pop();
     if (at && this._inEasyArticle()) {

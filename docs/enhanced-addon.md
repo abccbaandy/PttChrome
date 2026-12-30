@@ -624,6 +624,7 @@ index.jsx#onContextMenu` 開選單當下 `readValuesWithDefault()` 現讀，**�
 |---|---|---|
 | `enableAi` | false | **總閘門**。勾選＝帶著 user activation 觸發模型下載（`prompt_api.js#ensurePromptApiModel`）；取消勾選＝`destroyPromptApi()` 釋放常駐 session |
 | `enableCaptionAi` | false | 好讀圖文並排的 AI 校正配對（`docs/merge-caption-ai-assist.md`） |
+| `enableCommentDigest` | false | 文章工具側欄的「整理留言」（`docs/comment-digest.md`）；依附 `enableArticleTools`，兩個 AI 開關的 AND 在 `comment_digest.js` |
 | `enableUrlAi` | false | 網址類 AI 複核，**一次管兩個增強功能**：裸網域連結（撤誤連）與 URL 修復的 gray 候選（放行）。依附 `enableBareDomainLink \|\| enableAutoFixUrl`（兩個都關才反灰） |
 
 - **AND 的單一 choke point 在 `term_view.js#_renderScreenLines`**：`captionAiEnabled = enableAi &&

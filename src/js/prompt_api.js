@@ -1,7 +1,8 @@
 // 裝置端 AI（Chrome Prompt API，`window.LanguageModel`）的**共用瀏覽器層**。
-// 兩個功能建在它上面：
+// 三個功能建在它上面：
 //   - caption_ai.js  好讀圖文並排的說明段配對（單向擴張）
 //   - url_ai.js      裸網域自動連結的複核（單向收縮）
+//   - comment_digest.js  文章工具的「整理留言」（按了才跑）
 // 各功能自己的純函式（prompt 組裝／schema／解析／fallback 語意）留在各自的
 // *_logic.js，這裡只管 session 生命週期、逾時與 clone 推論的樣板。
 //
@@ -139,14 +140,31 @@ function withTimeout(promise, ms, onTimeout) {
   });
 }
 
-// 單次推論，回傳模型的原始回覆字串；任何失敗（session 建不起來／逾時／例外）
-// 一律 throw，由呼叫端決定 fallback。
+// 這個 session 還放得下幾個 token、一段 prompt 要用掉幾個：{ room, measure(text) }；
+// 量不到 ⇒ { room: null, measure: null }。contextWindow／measureContextUsage 是
+// 官方文件現在的名稱，inputQuota／measureInputUsage 是舊名，兩個都吃。
+export function promptRoom(session, promptOpts) {
+  const limit = session.contextWindow ?? session.inputQuota;
+  const used = session.contextUsage ?? session.inputUsage ?? 0;
+  const fn = session.measureContextUsage || session.measureInputUsage;
+  if (!(limit > 0) || typeof fn !== "function")
+    return { room: null, measure: null };
+  return {
+    room: limit - used,
+    measure: (text) => fn.call(session, text, promptOpts),
+  };
+}
+
+// 單次推論，回傳模型的原始回覆字串；任何失敗（session 建不起來／逾時／例外／
+// opts.signal 中止）一律 throw，由呼叫端決定 fallback。
+// text 可以是函式 (session) => string：要先看放得下多少才組得出 prompt 的功能用。
 //
 // 每次都用 clone 推論：base session 的 context 不被前一次的問答污染（同一篇文章
 // 的相鄰候選內容相似，累積 context 會讓答案互相帶偏）。
 export async function promptOnce(key, systemPrompt, text, opts = {}) {
   let clone = null;
   let isClone = false;
+  let onAbort = null;
   try {
     const session = await baseSession(key, systemPrompt);
     isClone = typeof session.clone === "function";
@@ -157,12 +175,19 @@ export async function promptOnce(key, systemPrompt, text, opts = {}) {
     if (opts.responseConstraint)
       promptOpts.responseConstraint = opts.responseConstraint;
     if (controller) promptOpts.signal = controller.signal;
+    if (controller && opts.signal) {
+      onAbort = () => controller.abort();
+      opts.signal.addEventListener("abort", onAbort);
+    }
+    const input = typeof text === "function" ? await text(clone) : text;
+    if (opts.signal && opts.signal.aborted) throw new Error("aborted");
     return await withTimeout(
-      clone.prompt(text, promptOpts),
+      clone.prompt(input, promptOpts),
       opts.timeoutMs === undefined ? DEFAULT_TIMEOUT_MS : opts.timeoutMs,
       () => controller && controller.abort(),
     );
   } finally {
+    if (onAbort) opts.signal.removeEventListener("abort", onAbort);
     if (isClone && clone && typeof clone.destroy === "function") {
       try {
         clone.destroy();

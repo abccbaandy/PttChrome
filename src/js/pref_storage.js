@@ -461,6 +461,9 @@ export const DEFAULT_PREFS = {
   // 裸網域的裝置端 AI 複核。預設關，理由同 enableCaptionAi。開啟後只會**減少**
   // 誤連的連結（單向收縮），且依附 enableBareDomainLink。
   enableUrlAi: false,
+  // 文章工具側欄的「整理留言」（comment_digest.js）。預設關，理由同上；按了才推論。
+  // 不送鍵 ⇒ 不在安全模式清單。
+  enableCommentDigest: false,
 
   // enhanced add-on
   // 文章頁「⋯」浮動工具（render/merge_buttons.js）裡的圖文並排／開燈鈕。關掉＝按鈕
