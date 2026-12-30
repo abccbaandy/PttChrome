@@ -29,6 +29,8 @@ const KIND = 'user-card';
 const SKIP_LABELS = new Set(['經濟狀況', '私人信箱']);
 // 使用者名單的底列（talk.c#userlist 的 caption；開著好友列表時標題會換，底列不變）。
 const USERS_FOOTER_RE = /^\s*休閒聊天\s/;
+// 使用者名單的一列（talk.c#userlist_renderer）：編號或 UID、呼叫器兩格（「* 」「X)」「f 」…）、帳號。
+const USERS_ROW_RE = /^\D?\s*\d+\s+(?:[*fX ][) ]\s*)?([A-Za-z][A-Za-z0-9]{1,11})(?=\s|$)/;
 const CHESS_RE = /《\s*五子棋\s*》/;
 const USER_ID_RE = /^[A-Za-z][A-Za-z0-9]{1,11}$/;
 
@@ -55,6 +57,14 @@ export function parseUserCard(rowTexts, rows) {
   while (plan.length && !plan[0]) plan.shift();
   const none = plan.length === 1 && /^《個人名片》\S+ 目前沒有名片$/.test(plan[0]);
   return { id: head[1], nick: head[2].trim(), fields: fields, plan: none ? [] : plan };
+}
+
+// 使用者名單上第 row 列的帳號；不是使用者名單、那一列沒有人（離站中、空白）⇒ null。
+export function userListRowId(rowTexts, row) {
+  const t = rowTexts || [];
+  if (row < 3 || row >= t.length - 1 || !USERS_FOOTER_RE.test(String(t[t.length - 1] || ''))) return null;
+  const m = USERS_ROW_RE.exec(String(t[row] || ''));
+  return m ? m[1] : null;
 }
 
 // facts＝列表 session 每次 settle 算好的那一份（list_session._collectFacts）：rowTexts、rows，認列表另外
@@ -92,7 +102,7 @@ export function UserCardSession(core, view, termBuf, queue) {
 UserCardSession.prototype = {
   _reset: function(id) {
     this._id = id;
-    this._home = 'article'; // 從哪裡查的、要退回哪裡：'article' | 'list'
+    this._home = 'article'; // 從哪裡查的、要退回哪裡：'article' | 'list' | 'users'（使用者名單上點一列）
     this._posts = false;
     this._listFrozen = false; // 列表好讀由 beginOverlayTrip 凍著，收尾要 endOverlayTrip
     this._bookmark = null;
@@ -131,17 +141,35 @@ UserCardSession.prototype = {
     return null;
   },
 
-  open: function(id) {
+  // 使用者名單上點一列（App._sendRowEnter）：看他的名片。PTT 的 Enter 是邀請聊天，點一下太容易按到。
+  // 回 true＝這一下是我們的（忙的時候給提示，也不送 Enter）。
+  openFromUserList: function(row) {
+    const buf = this._termBuf;
+    const rows = [];
+    for (let r = 0; r < buf.rows; ++r) rows.push(buf.getRowText(r, 0, buf.cols));
+    const id = userListRowId(rows, row);
+    if (!id) return false;
+    this.open(id, true);
+    return true;
+  },
+
+  _usersBlocked: function() {
+    if (disconnectedNow(this._core)) return 'longPushError_disconnected';
+    return this.active || serializedOpHint(this._core) || promptPendingNow(this._core) ? 'longPushError_busy' : null;
+  },
+
+  open: function(id, fromUsers) {
     if (!USER_ID_RE.test(String(id || ''))) return false;
-    const blocked = this.blocked();
+    const blocked = fromUsers ? this._usersBlocked() : this.blocked();
     if (blocked) {
       this._view.flashListHint(i18n(blocked), 5000);
       return false;
     }
     this._reset(id);
-    if (this._onList()) this._home = 'list';
+    if (fromUsers) this._home = 'users';
+    else if (this._onList()) this._home = 'list';
     // 出發前就看好：回來那一刻列表好讀可能正在背景補頁，看畫面認不出是列表。
-    this._posts = this._home === 'list' || articleHasBoardList(this._core);
+    this._posts = this._home === 'list' || (this._home === 'article' && articleHasBoardList(this._core));
     this.active = true;
     const ls = this._core.listSession;
     const list = this._home === 'list' ? ls.beginOverlayTrip() : null;
@@ -154,11 +182,14 @@ UserCardSession.prototype = {
     for (const s of [list ? null : ls, this._core.boardListSession])
       if (s && s.beginExternalNavigation) s.beginExternalNavigation();
     this._emit({ phase: 'loading' });
-    this._step(waterballGuardKey(this._termBuf) + KEY_USERS, ['users'], () =>
-      this._step('Q', ['askId'], () =>
+    const guard = waterballGuardKey(this._termBuf);
+    // 已經在使用者名單 ⇒ 直接查。照帳號查，不移游標：名單隨時會重排。
+    const ask = (keys) =>
+      this._step(keys, ['askId'], () =>
         this._step(id + '\r', ['card', 'users', 'alert', 'notice'], (s) => this._onAnswer(s))
-      )
-    );
+      );
+    if (fromUsers) ask(guard + 'Q');
+    else this._step(guard + KEY_USERS, ['users'], () => ask('Q'));
     return true;
   },
 
@@ -240,7 +271,7 @@ UserCardSession.prototype = {
     rec.releaseExternal();
     // 名片留著：框裡的鈕要等回到原本的畫面才能按。
     this._emit(this._closing || (this.state && this.state.phase === 'loading') ? null : this.state);
-    if (this._home === 'list') return;
+    if (this._home !== 'article') return;
     const er = this._core.easyReading;
     if (landed && er && er._advanceScrollRestore) er._advanceScrollRestore();
     if (er && er.onWireIdle) er.onWireIdle({ force: true });

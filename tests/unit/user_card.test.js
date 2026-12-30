@@ -1,6 +1,6 @@
 // 看名片的送鍵流程：假的 PTT 照 upstream（mbbsd/talk.c）的順序換畫面。
 import { describe, expect, it, vi } from "vitest";
-import { UserCardSession, classifyCardScreen, parseUserCard } from "../../src/js/user_card";
+import { UserCardSession, classifyCardScreen, parseUserCard, userListRowId } from "../../src/js/user_card";
 import { i18n } from "../../src/js/i18n";
 import { EasyReading } from "../../src/js/easy_reading";
 import { ListSession } from "../../src/js/list_session";
@@ -26,7 +26,7 @@ function setup(opts = {}) {
   ptt.rows = () =>
     ({
       article: () => at({ 0: " 作者  e2ealice" }, PAGER),
-      users: () => at({ 1: " 排序:[代號] 站上:3" }, USERS),
+      users: () => at({ 1: " 排序:[代號] 站上:3", 3: ">     1   e2ebob       鮑伯              127.0.0.1", 4: "      2                < 離站中..>" }, USERS),
       ask: () => at({ 0: "【 查詢網友 】", 1: "請輸入使用者代號: " }, ""),
       card: () => at({ ...CARD, 6: "《個人名片》e2ebob 目前沒有名片" }, PAUSE),
       denied: () => at({ 0: " 使用限制  未查詢 ", 2: "  查詢太頻繁" }, PAUSE),
@@ -39,6 +39,7 @@ function setup(opts = {}) {
     if (s === ptt.home && keys === "\x15" && !ptt.dead) ptt.screen = "users";
     else if (s === "users" && keys === "Q") ptt.screen = "ask";
     else if (s === "users" && keys === "\x1b[D") ptt.screen = ptt.home;
+    else if (s === "users" && keys === "\r") ptt.screen = "talk";
     else if (s === "ask") ptt.screen = ptt.answer || "card";
     else if (s === "card" || s === "denied" || s === "slow") ptt.screen = "users";
   };
@@ -159,6 +160,37 @@ describe("看名片", () => {
     t.s.onDisconnect();
     expect(t.s.active).toBe(false);
     expect(t.s.state.phase).toBe("error");
+  });
+});
+
+describe("使用者名單上點一列", () => {
+  it("那一列的帳號：編號或 UID、呼叫器記號不影響；離站中、空白、不是使用者名單 ⇒ 沒有", () => {
+    const row = (text, last = USERS) => userListRowId(at({ 3: text }, last), 3);
+    expect(row(">     1   e2ealice     愛麗絲            127.0.0.1")).toBe("e2ealice");
+    expect(row("     12 * Bob99        鮑伯")).toBe("Bob99");
+    expect(row("      3 X)carol        ")).toBe("carol");
+    expect(row("      4 f dave         戴夫")).toBe("dave");
+    expect(row(" 123456 * eve          伊芙")).toBe("eve");
+    expect(row("      5                < 離站中..>")).toBeNull();
+    expect(row("")).toBeNull();
+    expect(row("      1   e2ealice     愛麗絲", " 文章列表  (y)回應")).toBeNull();
+    expect(userListRowId(at({ 2: "   編號 P 代號         暱稱" }, USERS), 2)).toBeNull();
+  });
+  it("查完停在使用者名單，不送 Enter（＝不邀請聊天）、不移游標", () => {
+    const t = setup({ screen: "users" });
+    expect(t.s.openFromUserList(3)).toBe(true);
+    expect(t.ptt.sent).toEqual(["Q", "e2ebob\r", " "]);
+    expect(t.ptt.screen).toBe("users");
+    expect(t.s.state).toMatchObject({ phase: "card", id: "e2ebob", posts: false, busy: false });
+    expect(t.core.listSession.endExternalNavigation).toHaveBeenCalledTimes(1);
+  });
+  it("沒有人的那一列 ⇒ 不是我們的；忙的時候給提示、也不送 Enter", () => {
+    const t = setup({ screen: "users" });
+    expect(t.s.openFromUserList(4)).toBe(false);
+    t.s.active = true;
+    expect(t.s.openFromUserList(3)).toBe(true);
+    expect(t.view.flashListHint).toHaveBeenCalled();
+    expect(t.ptt.sent).toEqual([]);
   });
 });
 

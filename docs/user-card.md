@@ -27,6 +27,12 @@ PTT 停著的那一頁。
 - **原生列表**（列表好讀關著、或正停在原生畫面）：列表 session 用 `beginExternalNavigation` 停泊，畫面照 PTT 的走。
 - 搜尋結果、文摘、封存列表都算列表；信箱、看板列表不算（`isArticleListLanding`）。
 
+## 線上使用者名單
+
+在名單上點一列（手機點一下）＝看那個人的名片，關掉還在名單上（`App._sendRowEnter` → `openFromUserList`）。PTT 的 Enter 在這裡是邀請聊天
+（`userlist_cmd_talk`，會再問一次），點一下太容易按到；要聊天照舊按 Enter 或 →。照帳號查（`Q`），不移游標：名單隨時會重排。
+離站中、空白的列認不出帳號 ⇒ 照原本的走。
+
 ## 文章檔頭的作者
 
 `context_menu_items.headerAuthorTarget`：「作者  帳號 (暱稱)」那一段（看板欄不算；手機的檔頭卡片整列都算），而且帳號要跟這篇的原 PO 一樣
@@ -49,6 +55,6 @@ PTT 停著的那一頁。
 - 每一步都看到預期的畫面才送下一個鍵；不對就說一聲、照原路退回去，退不回去就停在 PTT 原本的畫面。
 - 「使用限制 限速中」那一頁不替使用者按掉（`activity_alert.js`）；被拒的把理由寫在框裡。
 - 戰績那一列上面是固定欄位、下面是使用者自己寫的名片檔（什麼字都可能有）⇒ 只從上面拆欄位。
-- 使用者名單的 `pageState` 是 2（跟列表一樣），點一列等於 Enter＝邀請聊天（PTT 會再問一次）。
+- 使用者名單的 `pageState` 是 2（跟列表一樣），好讀、滑鼠的列表判斷會認到它。
 
 測試：`tests/unit/user_card.test.js`、`author_posts.test.js`；測試站真的查（留言者、檔頭、列表好讀、搜尋結果、原生列表），「他在這個板的文章」也真的搜，在 `tests/e2e/test-site/my_comments.spec.js`。

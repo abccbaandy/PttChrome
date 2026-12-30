@@ -2192,6 +2192,8 @@ App.prototype.onMouse_click = function (e) {
 // 共用）。targetRow < 0、或看不出真游標在哪一列 ＝什麼都不做。底列是水球時的處理見該函式。
 App.prototype._sendRowEnter = function(targetRow) {
   var self = this;
+  // 線上使用者名單：點一列＝看他的名片（docs/user-card.md）。聊天照舊用鍵盤 Enter。
+  if (targetRow >= 0 && this.userCard?.openFromUserList(targetRow)) return;
   if (targetRow >= 0 && needsCursorSync(this.buf)) {
     syncCursorThenEnter(this, targetRow, function() { self._sendRowEnter(targetRow); });
     return;
