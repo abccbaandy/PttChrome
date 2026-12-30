@@ -52,7 +52,7 @@ test.describe('手機文摘標示（P97）', () => {
     await enterDigest(page);
     await expect(pill(page)).toBeVisible();
     await expect(pill(page)).toContainText(await i18n(page, 'digestStatus_label'));
-    // 標示在 App Bar 下面、不蓋住第一張卡片的點擊區以外的東西：至少整顆在視窗裡。
+    // 標示在 App Bar 下面自己佔一排：整條在視窗裡（不蓋住列表由 mobile_archive_older_year 守）。
     const box = await pill(page).boundingBox();
     const vw = page.viewportSize().width;
     expect(box.x).toBeGreaterThanOrEqual(0);

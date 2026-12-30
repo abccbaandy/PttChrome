@@ -331,6 +331,23 @@ describe("文摘標示（P97，手機列表卡片）", () => {
     expect(h.sent).toEqual(["Tab"]);
   });
 
+  // 手機這一條自己佔一排 ⇒ 出現、收起都要叫版面重算（App._onVisualViewport），不在 render 途中直接改。
+  test("手機：出現與收起各重排一次版面，桌機不重排", async () => {
+    for (const mobile of [true, false]) {
+      const { ctl, core, show } = makeCore(screen());
+      core.mobile = mobile;
+      core.searchStatus = ctl;
+      core._onVisualViewport = vi.fn();
+      show(screen(SELECT));
+      expect(core._onVisualViewport).not.toHaveBeenCalled();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(core._onVisualViewport).toHaveBeenCalledTimes(mobile ? 1 : 0);
+      show(screen());
+      await new Promise((r) => setTimeout(r, 0));
+      expect(core._onVisualViewport).toHaveBeenCalledTimes(mobile ? 2 : 0);
+    }
+  });
+
   // term_view 換卡片版面時在 render 途中重判（refresh(true)）：只重算顯示，不拿過渡幀推進搜尋條件記憶。
   test("refresh(true) 不推進搜尋條件記憶", () => {
     const { ctl, core, show } = makeCore(screen());

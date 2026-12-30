@@ -80,7 +80,7 @@
 
 ## 搜尋狀態列（`search_status.js`）
 
-停在搜尋結果時，終端機右上角（蓋在標題列右段「系列《板》」上；手機在 App Bar 下方靠右）浮一條
+停在搜尋結果時，終端機右上角（蓋在標題列右段「系列《板》」上；手機在 App Bar 下面佔一整排、列表往下讓，不蓋住第一筆）浮一條
 「搜尋中：標題「Re」・作者「abc」 ＋條件 ✕」（`components/SearchStatus`，pref `enableSearchStatus` 預設開）。
 
 | 項目 | 規則 | 理由 |

@@ -1,6 +1,7 @@
 /* 搜尋狀態列（SearchStatus/index.jsx）。桌機：終端機右上角，蓋在標題列右段「系列《板》」上
    （那一格說的就是「在搜尋結果裡」，這條把它說清楚）；位置由 js/search_status.js 量好、
-   inline style 寫進來。手機：App Bar 正下方靠右（高度同 MobileAppBar.css）。
+   inline style 寫進來。手機：App Bar 正下方一整排（高度同 MobileAppBar.css），
+   終端機從它下面開始（search_status.js#SEARCH_STRIP_PX，高度要一致）。
    z-index 同 AidBackButton：高於終端機（≤3），低於 Mantine overlay（200）。
    AID「返回原文」也在上緣置中，兩個同時出現時往下讓一排。 */
 .searchStatus {
@@ -68,10 +69,35 @@
 }
 
 .searchStatus--mobile {
-  top: calc(48px + var(--safe-top, 0px) + 8px);
-  right: 8px;
+  top: calc(48px + var(--safe-top, 0px));
+  left: 0;
+  right: 0;
+  max-width: none;
+  height: 36px;
+  padding: 0 8px 0 16px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.searchStatus--mobile .searchStatusLabel {
+  flex: 1;
+}
+
+.searchStatus--mobile .searchStatusBtn {
+  height: 28px;
+  min-width: 28px;
 }
 
 body:has(#aidBackButton) .searchStatus {
   margin-top: 44px;
+}
+
+/* 手機這一條貼著 App Bar 不動（終端機照它的高度讓位），換「返回原文」往下。 */
+body:has(#aidBackButton) .searchStatus--mobile {
+  margin-top: 0;
+}
+
+body:has(.searchStatus--mobile) .aidBackButton {
+  margin-top: 36px;
 }

@@ -1,6 +1,7 @@
 // @unit-env browser
 import { App } from '../../src/js/pttchrome';
 import { MOBILE_APPBAR_PX, MOBILE_TOOLBAR_PX, mobileRowsHeight, mobileTermGeometry } from '../../src/js/mobile_layout';
+import { SEARCH_STRIP_PX } from '../../src/js/search_status';
 // 原始碼掃描（下方 main.jsx 契約）：瀏覽器沒有 fs，用 ?raw 讀進來。
 import mainJsxSource from '../../src/js/main.jsx?raw';
 
@@ -423,6 +424,18 @@ describe('App 手機模式：軟鍵盤與 visualViewport', () => {
     app.mobileLayoutMode = 'off';
     app.applyMobileLayout();
     expect(app.view.setTopInset).toHaveBeenLastCalledWith(0);
+  });
+
+  // 搜尋結果只有一兩篇時捲不動，蓋住的標題就一直看不到。
+  test('REGRESSION 搜尋狀態列佔 App Bar 下面一排：終端機再往下讓一條，收起就歸還', () => {
+    const app = makeApp();
+    app.view.setTopInset = vi.fn();
+    app.searchStatus = { state: { visible: true } };
+    app._onVisualViewport();
+    expect(app.view.setTopInset).toHaveBeenLastCalledWith(MOBILE_APPBAR_PX + SEARCH_STRIP_PX);
+    app.searchStatus.state = { visible: false };
+    app._onVisualViewport();
+    expect(app.view.setTopInset).toHaveBeenLastCalledWith(MOBILE_APPBAR_PX);
   });
 
   test('按鍵面板展開：面板高度併進終端機底部 inset（不改 --kb-inset），收起歸還', () => {

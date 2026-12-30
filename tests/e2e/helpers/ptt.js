@@ -483,11 +483,16 @@ async function waitScreenIdle(page, timeout = 10000) {
 
 // 等 buf 畫面與 before 不同（逾時不丟錯，回 false）。waitForFunction 的 callback 看不到
 // 模組作用域，所以把 bufScreenSig 的原始碼帶進去重建（同 replay.js#isBbsSocketUrl 的作法）。
-function waitScreenChanged(page, before, timeout = 10000) {
+// listNum：列表好讀按鍵前選到的編號；給了的話，選到別篇而且列表停下來也算變了。
+function waitScreenChanged(page, before, timeout = 10000, listNum = undefined) {
   return page
     .waitForFunction(
-      ({ src, before }) => new Function('return (' + src + ')()')() !== before,
-      { src: bufScreenSig.toString(), before },
+      ({ src, before, listNum }) => {
+        const s = window.__app.listSession;
+        if (listNum !== undefined && s._selectedNum !== listNum && s.state === 'idle') return true;
+        return new Function('return (' + src + ')()')() !== before;
+      },
+      { src: bufScreenSig.toString(), before, listNum },
       { timeout }
     )
     .then(() => true)
@@ -495,10 +500,21 @@ function waitScreenChanged(page, before, timeout = 10000) {
 }
 
 // 按一個鍵，等畫面真的變了（PTT 對某些鍵零回應 ⇒ 等不到不丟錯，回 false）再等 settle。
+// 列表好讀裡的移動鍵多半只動自己的游標、不送給 PTT ⇒ buf 不會變，乾等 10 秒（測試站一條測試就多 20 秒）。
+// 游標動了、列表也停下來就算數；連游標都沒動（已經在頂端）最多等 1 秒。
+const LIST_MOVE_KEYS = ['Home', 'End', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'];
 async function pressAndSettle(page, key, opts = {}) {
   const before = await page.evaluate(bufScreenSig);
+  const selected = LIST_MOVE_KEYS.includes(key)
+    ? await page.evaluate(() => {
+        const { buf, listSession: s } = window.__app;
+        return buf.listRenderMode === 'buffer' && s ? { num: s._selectedNum } : null;
+      })
+    : null;
   await sendKey(page, key);
-  const changed = await waitScreenChanged(page, before, opts.timeout);
+  const changed = selected
+    ? await waitScreenChanged(page, before, opts.timeout || 1000, selected.num)
+    : await waitScreenChanged(page, before, opts.timeout);
   await waitScreenIdle(page);
   return changed;
 }

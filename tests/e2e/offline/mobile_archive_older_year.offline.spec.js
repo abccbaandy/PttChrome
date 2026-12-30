@@ -61,6 +61,13 @@ test('在 2024 年的搜尋結果點「往前一年找」⇒ 停在 2023 年的�
     expect(box.x + box.width).toBeLessThanOrEqual(vw + 0.5);
   }
   expect((await label(page).boundingBox()).width).toBeGreaterThan(50);
+  // 自己佔一排：列表從它下面開始，第一篇的標題看得到。
+  await expect
+    .poll(async () => {
+      const b = await bar(page).boundingBox();
+      return (await cards(page).first().boundingBox()).y - (b.y + b.height);
+    })
+    .toBeGreaterThanOrEqual(0);
 
   await bar(page).locator('[data-search-status="older"]').tap();
   // 停在哪一步、送過什麼，紅了直接看得到。

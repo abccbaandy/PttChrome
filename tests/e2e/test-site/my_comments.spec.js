@@ -210,8 +210,25 @@ test('文章裡按 E，點自己的留言就開始改：電腦、手機版面', 
   await expect(page.locator('body')).toHaveClass(/mobile-layout/);
   // 手機看名片：列表卡片；推文的帳號那一行，從名片寫信給他，不寫了還停在同一則。
   await seeCardOnPhone(page, page.locator('.listCard[data-list-author="e2ebob"]').first(), 'user-card-phone-list');
-  await page.getByRole('button', { name: /^(關閉|Close)$/ }).last().click();
+  await page.getByRole('button', { name: POSTS }).click();
   await expect(cardFields(page)).toHaveCount(0);
+  await onlyBob();
+  // 手機的搜尋狀態列自己佔一排：結果少到捲不動時，第一篇也看得到。
+  const strip = page.locator('.searchStatus--mobile');
+  await expect
+    .poll(async () => {
+      const b = await strip.boundingBox();
+      return (await page.locator('.listCard').first().boundingBox()).y - (b.y + b.height);
+    }, { timeout: 10000 })
+    .toBeGreaterThanOrEqual(0);
+  await shot(page, 'user-card-phone-posts');
+  await strip.locator('[data-search-status="leave"]').click();
+  await expect.poll(() => rowText(page, -1), { timeout: 10000 }).toContain('文章列表');
+  await expect(strip).toHaveCount(0);
+  await expect.poll(() => listState(page), { timeout: 10000 }).toMatchObject({ mode: 'buffer' });
+  await waitScreenIdle(page);
+  await pressAndSettle(page, 'Home');
+  await pressAndSettle(page, 'ArrowDown');
   await openMine(page, async () => {
     const head = page.locator('.commentCard[data-pusher="e2ebob"][data-pusher-floor="9"] .commentCardHead');
     await head.scrollIntoViewIfNeeded();
