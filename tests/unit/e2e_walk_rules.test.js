@@ -158,13 +158,13 @@ test("看得出在哪裡：標題列、狀態列、提問、按任意鍵、寫�
   expect(at("", "")).toBeNull();
 });
 
-test("同一個畫面：游標停在哪一列不算；PTT 在問、列表換人畫、內容不同就不是", () => {
+test("同一個畫面：游標停在哪一列、讀過沒有不算；PTT 在問、列表換人畫、內容不同就不是", () => {
   const s = { ps: 2, question: null, rows: ["看板《Test》", ">   3 + 12/30 e2ebob", "    4 + 12/30 e2ebob"] };
   const key = screenKey(s, "buffer");
-  expect(screenKey({ ...s, rows: ["看板《Test》", "    3 + 12/30 e2ebob", "●   4 + 12/30 e2ebob"] }, "buffer")).toBe(key);
+  expect(screenKey({ ...s, rows: ["看板《Test》", "    3 + 12/30 e2ebob", "●   4   12/30 e2ebob"] }, "buffer")).toBe(key); // 讀過了
   expect(screenKey({ ...s, question: "確定刪除" }, "buffer")).not.toBe(key);
   expect(screenKey(s, "native")).not.toBe(key);
-  expect(screenKey({ ...s, rows: ["看板《Test》", ">   3   12/30 e2ebob", ""] }, "buffer")).not.toBe(key);
+  expect(screenKey({ ...s, rows: ["看板《Test》", ">   3 + 12/30 e2ebob", ""] }, "buffer")).not.toBe(key);
 });
 
 test("同一個畫面再走到：輪著點，走幾次就把每一種、每一列都輪到", () => {
