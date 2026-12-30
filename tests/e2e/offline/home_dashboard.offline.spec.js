@@ -59,8 +59,9 @@ test.describe('首頁儀表板', () => {
   });
 
   // 我發過的文章（docs/my-posts.md）：帳號由主功能表底列認（someone）。
-  test('我發過的文章：只列現在這個帳號的；還沒有文章代碼的點了只進看板', async ({ page }) => {
-    await bootHome(page);
+  // 使用者自己走到列表、看到自己的文章多了推文 ⇒ 回首頁那一列跟著標（整段一個 byte 都不多送）。
+  test('我發過的文章：只列現在這個帳號的；列表上看到多了推文會標；還沒有文章代碼的點了只進看板', async ({ page }) => {
+    await bootHome(page, { enableEasyReadingList: false });
     await page.evaluate(() => {
       const at = Date.now();
       localStorage.setItem(
@@ -68,13 +69,18 @@ test.describe('首頁儀表板', () => {
         JSON.stringify([
           { owner: 'someone', board: 'Stock', aid: '', title: '[心得] 剛發出去的', at },
           { owner: 'another', board: 'Test', aid: '', title: '別的帳號發的', at },
-          { owner: 'someone', board: 'Test', aid: '1gU3xHKD', title: '[心得] 換了新鍵盤', at },
+          { owner: 'someone', board: 'Test', aid: '1gU3xHKD', title: '[閒聊] 測試2', at },
         ])
       );
+      // 讀完時 38 則、推噓分 2；drawArticleList 畫的推文數是 5。
+      localStorage.setItem('pttchrome.newComments.v1', JSON.stringify({ 'test/1gU3xHKD': [38, at, 2, 'someone', '[閒聊] 測試2'] }));
     });
     await fetchFlow(page);
     const mine = page.locator('[data-home-articles="mine"] .homeArticle');
-    await expect(mine).toHaveText([/剛發出去的.*Stock/, /換了新鍵盤.*Test · .*8\/09/]);
+    await expect(mine).toHaveText([/剛發出去的.*Stock/, /測試2.*Test · .*8\/09 · 上次看到 38 則$/]);
+    await drawArticleList(page, 'Test', [[1, ' '], [2, ' ']]);
+    await drawMainMenu(page);
+    await expect(mine.last()).toHaveText(/8\/09 · 有新推文 \+3 · 上次看到 38 則$/);
     await mine.first().click();
     await expect.poll(() => peekCapture(page)).toContain('s');
     expect(await takeCapture(page)).toBe('s\f');

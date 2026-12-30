@@ -126,7 +126,7 @@ describe("紀錄：讀完時多存推噓分＋作者＋主題", () => {
     expect(loadSeen(st, "test/AAA")).toBe(4);
     expect(loadSeen(st, "test/BBB")).toBe(7);
     const all = JSON.parse(st.getItem(NEW_COMMENTS_KEY));
-    expect(boardRecords(all, "Test")).toEqual([{ author: "alice", subject: "[閒聊] 測試", score: 2 }]);
+    expect(boardRecords(all, "Test")).toEqual([{ key: "test/AAA", at: 1, author: "alice", subject: "[閒聊] 測試", score: 2 }]);
   });
 
   test("好讀讀到文末 ⇒ 記下推噓分與檔頭的作者＋主題（Re: 去掉）", () => {
@@ -165,7 +165,7 @@ describe("紀錄：讀完時多存推噓分＋作者＋主題", () => {
     listeners.screenSettled();
     const all = JSON.parse(st.getItem(NEW_COMMENTS_KEY));
     expect(all["test/1bK_40gy"][5]).toBe("11/15");
-    expect(boardRecords(all, "Test")).toEqual([{ author: "alice", subject: "[閒聊] 測試", score: 1, date: "11/15" }]);
+    expect(boardRecords(all, "Test")).toMatchObject([{ author: "alice", subject: "[閒聊] 測試", score: 1, date: "11/15" }]);
   });
 
   test("postDateOfAid：列表日期欄的格式（月不補零、日補零），認不出 ⇒ null", () => {

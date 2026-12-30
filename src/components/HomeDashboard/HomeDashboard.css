@@ -314,6 +314,11 @@
   text-overflow: ellipsis;
 }
 
+/* 有新推文：跟標題一樣亮，才看得出跟旁邊的說明不同。 */
+.homeArticleNew {
+  color: #eee;
+}
+
 /* 剛移除的那一列：跟文章列同高（padding 在文字上，按鈕不撐高）。 */
 .homeArticleRemoved {
   flex: 1 1 auto;

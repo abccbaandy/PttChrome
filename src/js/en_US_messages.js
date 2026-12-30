@@ -2325,13 +2325,16 @@ export const en_US = {
     "message": "My posts"
   },
   "tooltip_enableMyPosts": {
-    "message": "Lists the articles you posted (up to 50) on the home dashboard; click to reopen. A post is remembered when you open it or send it from the Write page. Kept on this device only, and only the signed-in account's posts are shown. Never searches boards by itself and never notifies you."
+    "message": "Lists the articles you posted (up to 50) on the home dashboard; click to reopen. A post is remembered when you open it or send it from the Write page. Kept on this device only, and only the signed-in account's posts are shown. When a board's article list shows new comments (+N) on your post, it is marked here too. Never searches boards by itself and never notifies you."
   },
   "myPosts_section": {
     "message": "My posts"
   },
   "myPosts_seen": {
     "message": "{n} comments last time"
+  },
+  "myPosts_more": {
+    "message": "New comments +{n}"
   },
   "myPosts_pending": {
     "message": "Not opened yet, goes to the board"

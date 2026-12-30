@@ -222,8 +222,8 @@ function ArticleSection({
   );
 }
 
-// 我發過的文章（js/my_posts.js）的一區：第二行是看板、發文日期、上次看到幾則。發出去之後還沒打開過的
-// 不知道文章代碼 ⇒ 點了進看板，第二行寫明。
+// 我發過的文章（js/my_posts.js）的一區：第二行是看板、發文日期、在列表上看到多了幾、上次看到幾則
+// （窄螢幕寫不下時先截掉最後的）。發出去之後還沒打開過的不知道文章代碼 ⇒ 點了進看板，第二行寫明。
 function MyPostsSection({ list, posts, onFail, removed, expanded, onToggle }) {
   const rows = mergeRemovedRows(
     list,
@@ -243,10 +243,15 @@ function MyPostsSection({ list, posts, onFail, removed, expanded, onToggle }) {
       e.board,
       e.date,
       !e.aid && i18n("myPosts_pending"),
+      e.more > 0 && (
+        <span key="more" className="homeArticleNew">
+          {fmt("myPosts_more", { n: e.more })}
+        </span>
+      ),
       e.seen != null && fmt("myPosts_seen", { n: e.seen }),
     ]
       .filter(Boolean)
-      .join(" · ");
+      .flatMap((part, i) => (i ? [" · ", part] : [part]));
   return (
     <ArticleGroup
       titleKey="myPosts_section"

@@ -5,13 +5,16 @@
 //   2. 「寫文章」頁發出去的當下先記一筆沒有文章代碼的（PTT 發完不告訴你代碼，也不把游標移到新文章）；
 //      第一次打開那篇時補上代碼，兩筆併成一筆。沒有代碼的點下去只進看板，不替使用者找。
 // 每一筆記著是哪個帳號發的，清單只給現在登入的這個帳號；還不知道是誰 ⇒ 空的。
+//
+// 使用者自己走到文章列表、看得到自己的文章時，順便記下讀完之後多了幾（＝列表上那個「+N」，
+// new_comments.pageNewPushesOf）。之後又讀完一次 ⇒ 那次讀完的時間比較新，記的就不算了。
 
 import { defaultStorage, readRaw, writeJson } from './user_data';
 import { readEffectivePrefs } from './pref_storage';
 import { BOARD_RE, aidToFn, isAidc } from './aid_codec';
 import { recentKey } from './recent_articles';
-import { loadSeenCounts } from './new_comments';
-import { screenOf } from './screen_model';
+import { loadSeenRecords } from './new_comments';
+import { PAGE_STATE, screenOf } from './screen_model';
 
 export const MY_POSTS_LIMIT = 50;
 // 沒有代碼的那筆記的是這台的時間，代碼裡的是站上的時間：差在這之內才算同一篇。
@@ -45,7 +48,13 @@ function cleanEntry(e) {
   const aid = isAidc(e.aid) ? e.aid : '';
   const at = (aid && postedAtOfAid(aid)) || e.at;
   if (typeof at !== 'number' || !(at > 0) || !isFinite(at)) return null;
-  return { owner: e.owner, board: e.board, aid: aid, title: typeof e.title === 'string' ? e.title : '', at: at };
+  const out = { owner: e.owner, board: e.board, aid: aid, title: typeof e.title === 'string' ? e.title : '', at: at };
+  // 在列表上看到讀完之後多了幾、什麼時候看到的（舊資料沒有這兩欄）。
+  if (aid && Number.isInteger(e.more) && e.more >= 0 && e.moreAt > 0 && isFinite(e.moreAt)) {
+    out.more = e.more;
+    out.moreAt = e.moreAt;
+  }
+  return out;
 }
 
 // 檔案或 storage 讀到的值 → 乾淨的清單：新的在前、去重、照上限截。
@@ -80,13 +89,22 @@ export function addMyPost(list, entry) {
   return cleanMyPosts(list.filter((x) => x !== twin).concat(e));
 }
 
-// 設定備份匯入：跟這台合併。那邊還沒有代碼、這台已經打開過的那篇不要再多一筆。
+// 設定備份匯入：跟這台合併。那邊還沒有代碼、這台已經打開過的那篇不要再多一筆；兩邊都有的那篇，
+// 「多了幾」留比較晚看到的。
 export function mergeMyPosts(local, incoming) {
-  const withAid = incoming.filter((e) => e.aid).reduce(addMyPost, local || []);
+  const theirs = new Map(incoming.filter((e) => e.moreAt).map((e) => [myPostKey(e), e]));
+  const mine = (local || []).map((e) => {
+    const t = theirs.get(myPostKey(e));
+    return t && t.moreAt > (e.moreAt || 0) ? { ...e, more: t.more, moreAt: t.moreAt } : e;
+  });
+  const withAid = incoming.filter((e) => e.aid).reduce(addMyPost, mine);
   return incoming
     .filter((e) => !e.aid && !withAid.some((x) => x.aid && samePost(x, e)))
     .reduce(addMyPost, withAid);
 }
+
+// 記下的「多了幾」還算不算：看到之後又讀完過一次（readAt 比較新）⇒ 0。
+const moreSince = (e, readAt) => (e.moreAt >= readAt ? e.more : 0);
 
 export class MyPosts {
   constructor(core, storage) {
@@ -150,18 +168,24 @@ export class MyPosts {
     return this._core.view?._selfId || null;
   }
 
-  // 現在這個帳號的清單，新的在前。date＝發文日期；seen＝上次讀到第幾則推文（新推文標記記的；沒有 ⇒ null）。
+  // 現在這個帳號的清單，新的在前。date＝發文日期；seen＝上次讀到第幾則推文（新推文標記記的；沒有 ⇒ null）；
+  // more＝上次讀完之後，在列表上看到多了幾（沒看到、之後又讀過、列表「+N」關著 ⇒ 0）。
   list() {
     const owner = this._owner();
     const mine = owner ? this._read().filter((e) => e.owner === owner) : [];
     if (!mine.length) return mine;
-    const seen = loadSeenCounts(this._storage, mine.map(myPostKey));
-    return mine.map((e) => ({
-      ...e,
-      key: myPostKey(e),
-      date: postDateText(e.at, Date.now()),
-      seen: seen[myPostKey(e)] ?? null
-    }));
+    const seen = loadSeenRecords(this._storage, mine.map(myPostKey));
+    const counting = !!readEffectivePrefs().listNewPushCount;
+    return mine.map((e) => {
+      const read = seen[myPostKey(e)];
+      return {
+        ...e,
+        key: myPostKey(e),
+        date: postDateText(e.at, Date.now()),
+        seen: read ? read.count : null,
+        more: counting && read ? moreSince(e, read.at) : 0
+      };
+    });
   }
 
   _onSettled() {
@@ -172,8 +196,10 @@ export class MyPosts {
       this._notify();
     }
     const { buf, view, aidNavigation: nav } = this._core;
-    if (!screenOf(buf).inArticle) {
+    const screen = screenOf(buf);
+    if (!screen.inArticle) {
       this._lastKey = null;
+      if (owner && screen.pageState === PAGE_STATE.LIST) this._noteList(owner, screen);
       return;
     }
     if (!owner || lower(view._articleAuthor) !== owner || !this.enabled()) return;
@@ -183,6 +209,21 @@ export class MyPosts {
     if (!key || key === this._lastKey) return;
     this._lastKey = key;
     this._add({ owner: owner, board: hit.board, aid: hit.aid, title: view._articleTitle || '', at: Date.now() });
+  }
+
+  // 文章列表：這一頁上自己的文章各多了幾，跟記著的不同才寫。這一板沒有自己的文章就不必比對。
+  _noteList(owner, screen) {
+    const board = lower(screen.boardName);
+    if (!board || !this._read().some((e) => e.aid && e.owner === owner && lower(e.board) === board) || !this.enabled()) return;
+    const found = new Map(this._core.newComments.pageNewPushesOf(board, owner).map((f) => [f.key, f]));
+    if (!found.size) return;
+    const list = this._read();
+    const next = list.map((e) => {
+      const f = e.owner === owner && found.get(myPostKey(e));
+      // 讀完的時間可能是別台匯入的、比這台的時鐘快。
+      return f && f.more !== moreSince(e, f.at) ? { ...e, more: f.more, moreAt: Math.max(Date.now(), f.at) } : e;
+    });
+    if (next.some((e, i) => e !== list[i])) this._write(next);
   }
 
   // 「寫文章」頁：PTT 說「順利貼出佈告」的那一刻（compose_post.js）。
