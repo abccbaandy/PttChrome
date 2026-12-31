@@ -208,7 +208,12 @@ export class MyPosts {
     // 同一篇讀很久只記一次。
     if (!key || key === this._lastKey) return;
     this._lastKey = key;
-    this._add({ owner: owner, board: hit.board, aid: hit.aid, title: view._articleTitle || '', at: Date.now() });
+    const title = view._articleTitle || '';
+    const list = this._read();
+    const old = list.find((e) => myPostKey(e) === key);
+    if (!old) this._add({ owner: owner, board: hit.board, aid: hit.aid, title: title, at: Date.now() });
+    // 標題後來改過。
+    else if (title && title !== old.title) this._write(list.map((e) => (e === old ? { ...e, title: title } : e)));
   }
 
   // 文章列表：這一頁上自己的文章各多了幾，跟記著的不同才寫。這一板沒有自己的文章就不必比對。

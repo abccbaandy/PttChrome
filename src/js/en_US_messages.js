@@ -1434,7 +1434,7 @@ export const en_US = {
     "message": "Edit my own posts on a page here, then save them back to PTT"
   },
   "tooltip_enablePostEdit": {
-    "message": "When you read a post of your own, the context menu and the mobile \"More\" sheet get \"Edit this post\": the text opens in an ordinary text box, the changed lines are listed before saving, only those lines are replaced, and you come back to the same post. Posts with colors, very long lines or web formatting are not edited here; the page says why. Turn it off to use PTT's own editor (press E in the post)."
+    "message": "When you read a post of your own, the context menu and the mobile \"More\" sheet get \"Edit this post\": the title and text open in ordinary text boxes, the changed lines are listed before saving, only those lines are replaced, and you come back to the same post. Posts with colors, very long lines or web formatting are not edited here; the page says why. Turn it off to use PTT's own editor (press E in the post)."
   },
   "postEdit_page": {
     "message": "Edit post"
@@ -1446,10 +1446,10 @@ export const en_US = {
     "message": "PTT changes only when you save"
   },
   "postEdit_note": {
-    "message": "The board and title cannot be changed here."
+    "message": "The board cannot be changed."
   },
   "postEdit_noteTail": {
-    "message": "The board and title cannot be changed here. The origin line and comments PTT added after the text are not shown and will not be touched."
+    "message": "The board cannot be changed. The origin line and comments PTT added after the text are not shown and will not be touched."
   },
   "postEdit_opening": {
     "message": "Reading this post from PTT…"
@@ -1500,7 +1500,25 @@ export const en_US = {
     "message": "The post has been updated"
   },
   "postEdit_same": {
-    "message": "No line has changed."
+    "message": "Neither the title nor the text has changed."
+  },
+  "postEdit_stepTitle": {
+    "message": "Changing the title…"
+  },
+  "postEdit_savedNoTitle": {
+    "message": "The text was updated, but PTT did not change the title. Try the title again later."
+  },
+  "postEdit_titleChars": {
+    "message": "PTT cannot show these characters in the title. Remove them first: #chars#"
+  },
+  "postEdit_titleTooLong": {
+    "message": "The title is too long: PTT takes up to 63 columns (about 31 Chinese characters)."
+  },
+  "postEdit_titleAnnounce": {
+    "message": "Only moderators can use \"[公告]\"; PTT would remove it. Start the title with something else."
+  },
+  "postEdit_errTitle": {
+    "message": "The new title did not fit into PTT completely (it may be too long), so nothing was saved."
   },
   "postEdit_notBack": {
     "message": "PTT is waiting on its own screen; close this page to see it."

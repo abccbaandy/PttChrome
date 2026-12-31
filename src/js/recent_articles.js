@@ -598,14 +598,15 @@ RecentArticles.prototype = {
     if (!e) return false;
     const data = this.state;
     this._write({ recent: pushEntry(data.recent, e, RECENT_ARTICLES_LIMIT) });
-    // 稍後閱讀裡那一筆沒有標題（從連結收的）⇒ 讀到時補上。**不動 mt**：補標題不是使用者的
+    // 稍後閱讀裡那一筆沒有標題（從連結收的）、或標題後來改過 ⇒ 讀到時補上。**不動 mt**：補標題不是使用者的
     // 增刪，不可以蓋掉別台在這之後的刪除（同 mt 時 newerEntry 讓有標題的贏，別台照樣收得到）。
     const lk = readLaterKey(e.board, e.aid);
     const map = this._laterMap();
     const old = lk && map[lk];
-    if (old && !old.del && !old.title && e.title) {
+    if (old && !old.del && e.title && old.title !== e.title) {
       const next = Object.assign({}, map);
-      next[lk] = Object.assign({}, old, { title: e.title });
+      // 標題後來改過 ⇒ mt 只加 1：贏過別台那份舊標題（不然兩台會一直互相蓋），照樣輸給之後的增刪。
+      next[lk] = Object.assign({}, old, { title: e.title }, old.title ? { mt: old.mt + 1 } : null);
       this._writeLater(next);
     }
     return true;

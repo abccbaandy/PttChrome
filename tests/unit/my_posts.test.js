@@ -73,6 +73,19 @@ describe('記下來', () => {
     ]);
   });
 
+  test('標題後來改過 ⇒ 再打開那篇就換成新的，其他欄位不動；讀不到標題時留著舊的', () => {
+    const { posts, read } = setup();
+    const aid = aidAt(NOW - 86400000);
+    read('alice', 'Test', aid, '[心得] 換了新鍵盤');
+    const [before] = posts.list();
+    read('bob', 'Test', aidAt(NOW - 3600000), '別人的');
+    read('alice', 'Test', aid, '[心得] 換了新滑鼠');
+    expect(posts.list()).toEqual([{ ...before, title: '[心得] 換了新滑鼠' }]);
+    read('bob', 'Test', aidAt(NOW - 3600000), '別人的');
+    read('alice', 'Test', aid, '');
+    expect(posts.list()[0].title).toBe('[心得] 換了新滑鼠');
+  });
+
   test('開關關掉 ⇒ 打開、發文都不記；預設開、不在安全模式名單', () => {
     expect(DEFAULT_PREFS.enableMyPosts).toBe(true);
     expect(NATIVE_SAFE_MODE_KEYS).not.toContain('enableMyPosts');

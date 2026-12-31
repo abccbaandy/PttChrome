@@ -31,6 +31,7 @@ import {
   nextResumeStep,
   RESUME_ARM_MS,
 } from "../../src/js/recent_articles";
+import { newerEntry } from "../../src/js/read_later_sync";
 import { buildPaletteItems } from "../../src/js/command_palette";
 import { buildContextMenuEntries } from "../../src/components/ContextMenu/context_menu_entries";
 import { readLaterTargetOf, readLaterFromList } from "../../src/components/ContextMenu";
@@ -149,6 +150,22 @@ describe("控制器", () => {
       ra.noteRead({ board: "B", aid: "1aaaa" + String(i).padStart(3, "0"), title: "t" + i });
     expect(ra.state.recent.length).toBe(RECENT_ARTICLES_LIMIT);
     expect(ra.state.recent[0].title).toBe("t34");
+  });
+
+  test("稍後再讀：標題後來改過，讀到時換成新的；贏過別台那份舊標題，輸給之後的刪除", () => {
+    const core = fakeCore();
+    const ra = new RecentArticles(core, memStorage());
+    ra.toggleLater({ ...A1, title: "[問卦] 舊標題" });
+    const [old] = ra.state.later;
+    core.settle();
+    expect(ra.state.later).toEqual([{ ...old, title: A1.title, mt: old.mt + 1 }]);
+    // 再讀一次不會一直往上加。
+    ra.noteRead(A1);
+    const [now] = ra.state.later;
+    expect(now.mt).toBe(old.mt + 1);
+    expect(newerEntry(old, now)).toBe(now);
+    const gone = { ...old, del: true, mt: old.mt + 1000 };
+    expect(newerEntry(now, gone)).toBe(gone);
   });
 
   test("稍後再讀：切換收進／移出；從連結收的沒標題，讀到時補上；別的分頁寫的讀得到", () => {

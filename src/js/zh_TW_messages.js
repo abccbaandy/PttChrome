@@ -1433,7 +1433,7 @@
     "message": "修改自己的文章（在自己的頁面改，再存回 PTT）"
   },
   "tooltip_enablePostEdit": {
-    "message": "讀自己發的文章時，右鍵選單和手機「更多」多一個「修改這篇」：內文帶到一般的文字框裡改，存之前先列出改了哪幾行，確認後只換那幾行，做完回到同一篇。有顏色、太長的行或網頁格式的文章不在這裡改，會說明原因。關掉就用 PTT 自己的編輯器（文章裡按 E）。"
+    "message": "讀自己發的文章時，右鍵選單和手機「更多」多一個「修改這篇」：標題和內文帶到一般的文字框裡改，存之前先列出改了哪幾行，確認後只換那幾行，做完回到同一篇。有顏色、太長的行或網頁格式的文章不在這裡改，會說明原因。關掉就用 PTT 自己的編輯器（文章裡按 E）。"
   },
   "postEdit_page": {
     "message": "修改文章"
@@ -1445,10 +1445,10 @@
     "message": "按「存回去」才會改到 PTT"
   },
   "postEdit_note": {
-    "message": "看板和標題不能在這裡改。"
+    "message": "看板不能改。"
   },
   "postEdit_noteTail": {
-    "message": "看板和標題不能在這裡改；內文後面 PTT 加的發信站和推文不會列出來，也不會動到。"
+    "message": "看板不能改；內文後面 PTT 加的發信站和推文不會列出來，也不會動到。"
   },
   "postEdit_opening": {
     "message": "正在從 PTT 讀回這篇文章…"
@@ -1499,7 +1499,25 @@
     "message": "文章已經改好了"
   },
   "postEdit_same": {
-    "message": "沒有改到任何一行。"
+    "message": "標題和內文都沒有改。"
+  },
+  "postEdit_stepTitle": {
+    "message": "正在改標題…"
+  },
+  "postEdit_savedNoTitle": {
+    "message": "內文改好了，但 PTT 沒有改到標題，請晚點再改一次標題。"
+  },
+  "postEdit_titleChars": {
+    "message": "標題裡有 PTT 顯示不出來的字，先拿掉再存：#chars#"
+  },
+  "postEdit_titleTooLong": {
+    "message": "標題太長了，PTT 最多放 63 格（約 31 個中文字）。"
+  },
+  "postEdit_titleAnnounce": {
+    "message": "「[公告]」只有板主能用，PTT 會把它拿掉。請換一個開頭。"
+  },
+  "postEdit_errTitle": {
+    "message": "新標題沒有完整放進 PTT（可能太長），沒有存，文章沒有動。"
   },
   "postEdit_notBack": {
     "message": "現在停在 PTT 的畫面，關掉這一頁就看得到。"

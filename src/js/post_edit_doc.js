@@ -8,11 +8,14 @@ import { b2u, charCells, textCellWidth, u2b } from './string_util';
 import { classifyEditScreen } from './comment_edit';
 import { atPagerStatusRow } from './long_push_gate';
 import { cleanBody, splitLongLine } from './compose_post';
+import { stripNonBig5 } from './long_push';
 
 const ABANDON_RE = /◆ 結束但不儲存 \[y\/N\]/;
 const MARKDOWN_RE = /^請選擇: \[1\] 繼續 Markdown 編輯 /;
 const PAID_RE = /^文章已封存，修改文章要付 .*確定嗎？/;
 const SAVE_PROMPT = '確定要儲存檔案嗎？';
+const OLD_TITLE = '舊標題：';
+const NEW_TITLE = '新標題：';
 const SAVE_KEYS_RE = /^\s*[[(]S(?:\/V)?[\])]儲存/;
 const RACED_TEXT = '新內容已存入您的暫存檔';
 const PAUSE_RE = /請按任意鍵繼續|請按 空白鍵 繼續|\[按任意鍵繼續\]/;
@@ -29,11 +32,16 @@ export const EDIT_MAX_LINES = 1000;
 // 寫到最右邊的行要一行一行按 End 量，也各是一個來回。
 export const EDIT_MAX_WIDE = 100;
 const HEADER_LINES = 4;
+// 標題欄放得下幾格：getdata_buf(4, 0, "新標題：", ans, sizeof(ans))，ans[TTLEN]＝64（edit.c#write_file）。比發文時多
+// （compose_post.js 的 POST_TITLE_COLS）：回文的「Re: 」之類本來就會超過那 45 格。
+export const EDIT_TITLE_COLS = 63;
+const TITLE_LINE = 1;
+const ANNOUNCE = '[公告]'; // bbs.c 的 TN_ANNOUNCE
 
 const rtrim = (s) => String(s || '').replace(/[ \t]+$/, '');
 
 // 這一幀是哪一種畫面。f：{ rowTexts, rows, curY, curX, typing, listed }，typing ＝打字會進編輯器內文，
-// listed ＝文章列表。
+// listed ＝文章列表，field ＝游標所在的輸入欄裡已經有的字（不在輸入欄上是 null）。
 export function classifyPostEditScreen(f) {
   const last = String(f.rowTexts[f.rows - 1] || '');
   if (ABANDON_RE.test(last)) return { kind: 'abandon' };
@@ -59,8 +67,13 @@ export function classifyPostEditScreen(f) {
     String(f.rowTexts[0]).indexOf('檔案處理') >= 0 &&
     SAVE_KEYS_RE.test(String(f.rowTexts[1])) &&
     String(f.rowTexts[2]).indexOf(SAVE_PROMPT) === 0
-  )
-    return { kind: 'save' };
+  ) {
+    // 改標題（t⏎）問在同一張畫面的下面兩列。
+    const asked = String(f.rowTexts[4]).indexOf(NEW_TITLE) === 0;
+    if (!asked) return { kind: 'save' };
+    if (String(f.rowTexts[3]).indexOf(OLD_TITLE) !== 0 || f.curY !== 4 || f.field == null) return { kind: 'other' };
+    return { kind: 'title', field: f.field.trim() };
+  }
   const paused = PAUSE_RE.test(last);
   if (paused && f.rowTexts.some((t) => String(t).indexOf(RACED_TEXT) >= 0)) return { kind: 'raced' };
   if (MARKDOWN_RE.test(last)) return { kind: 'markdown' };
@@ -117,7 +130,7 @@ export function lockDoc(lines) {
     head: HEADER_LINES,
     end: end,
     board: author[1],
-    title: lines[1].replace(/^標題:\s*/, ''),
+    title: lines[TITLE_LINE].replace(/^標題:\s*/, ''),
     tail: origin >= 0
   };
 }
@@ -160,6 +173,28 @@ export function editedLines(text, original) {
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .flatMap((l) => (known.has(l) ? [l] : cleanBody(l).split('\n').flatMap(splitLongLine).map((x) => rtrim(b2u(u2b(x))))));
+}
+
+// 使用者改好的標題 → { title }（null ＝沒有改）或 { problem, chars }（不能用的原因，i18n key）。原來的標題就算不合
+// 這些規矩也不擋：沒改就不會送。
+export function editedTitle(text, original) {
+  const typed = String(text == null ? '' : text).trim();
+  if (typed === original) return { title: null };
+  const { text: kept, dropped } = stripNonBig5(typed);
+  if (dropped.length) return { problem: 'postEdit_titleChars', chars: [...new Set(dropped)].join(' ') };
+  const title = b2u(u2b(kept)).trim();
+  if (!title) return { problem: 'compose_needTitle' };
+  if (title === original) return { title: null };
+  if (textCellWidth(title) > EDIT_TITLE_COLS) return { problem: 'postEdit_titleTooLong' };
+  // 不是板主的話，存檔時會被默默拿掉（bbs.c#tn_safe_strip）。
+  if (title.startsWith(ANNOUNCE) && !original.startsWith(ANNOUNCE)) return { problem: 'postEdit_titleAnnounce' };
+  return { title: title };
+}
+
+// 檔頭的標題那一行換成新標題：只換冒號後面。
+export function titleHunk(lines, title) {
+  const line = lines[TITLE_LINE];
+  return { at: TITLE_LINE, del: [line], ins: [/^標題:\s*/.exec(line)[0] + title] };
 }
 
 // 比對表的格數上限。頭尾相同的行先去掉，平常很小；超過（整篇重貼）就當成整段換掉。
@@ -215,6 +250,7 @@ const PGUP = '\x1b[5~';
 const PGDN = '\x1b[6~';
 const HOME = '\x01'; // ^A
 const END = '\x05'; // ^E
+const CLEAR_FIELD = '\x19'; // 輸入欄裡的 ^Y：整欄清空（vtuikit.c#vgetstring）
 const KILL = '\x0b'; // ^K：清空這一行；空行按了會把整行刪掉（edit.c#edit_cmd_del_eol）
 const DEL_LINE = '\x19'; // ^Y
 
@@ -228,6 +264,9 @@ export function moveKeys(from, to, rows) {
 
 // 走過去按 End：底列的欄數－1 就是這一行真正的寬度。
 export const measureKeys = (from, to, rows) => moveKeys(from, to, rows) + END;
+
+// 標題欄：清掉帶好的舊標題，打新的。
+export const titleKeys = (title) => CLEAR_FIELD + u2b(title);
 
 // 換掉一段 → { start, keys, land }：從第 start 行的行首送 keys，做完游標在第 land 行的行首（都從 1 起）。
 // lines ＝這一刻編輯器裡的每一行。一行換一行的清空重打，不動行數；多的刪掉，少的插進去。
