@@ -24,7 +24,8 @@ const POS_RE = /(\d+):\s*(\d+)\s*$/;
 // 編輯器剛打開的樣子：插入模式，彩色預覽、自動縮排、符號輸入都沒開（edit.c#edit_msg：開著的是大寫）。
 const PLAIN_MODE_RE = /║插入│aip/;
 
-// 一列最多畫 79 欄，切掉的地方沒有記號；全形字放不進第 79 欄就停在 78（edit.c#edit_outs_attr_n）。
+// 一列最多畫 79 欄，切掉的地方沒有記號（edit.c#edit_outs_attr_n）。第 79 欄放不下全形字：內部用 UTF-8 的站停在 78；
+// 內部用 Big5 的站照樣印出左半邊，pfterm 換成一個「?」（fterm_reset_mb）。
 const EDITOR_ROW_COLS = 79;
 const EDITOR_CLIP_FROM = 78;
 // 每頁一個來回，改一篇要讀三次（打開、存之前、打完核對）。1000 行＝46 頁，一次約 5 秒：再長使用者等不下去，
@@ -156,17 +157,24 @@ export function wideLines(lines, from, to) {
   return out;
 }
 
-// 一行在編輯器裡看得到的部分。
-export function visiblePart(line) {
+// 一行在編輯器裡看得到的部分。half ＝第 79 欄只放得下全形字的左半邊時畫什麼。
+export function visiblePart(line, half = '') {
   let cols = 0;
   let out = '';
   for (const ch of line) {
+    const from = cols;
     cols += charCells(ch);
-    if (cols > EDITOR_ROW_COLS) break;
+    if (cols > EDITOR_ROW_COLS) {
+      if (from === EDITOR_CLIP_FROM) out += half;
+      break;
+    }
     out += ch;
   }
   return rtrim(out);
 }
+
+// 畫面上的這一列是不是這一行。
+const rowIs = (row, line) => row === visiblePart(line) || row === visiblePart(line, '?');
 
 // 讀到的 doc（{ lines, colored, widths }）→ locks。colored：每一行去掉顏色碼剩下的字，沒有顏色是 null；widths：
 // 第幾行 → 按 End 量到的寬度。
@@ -184,7 +192,7 @@ export const docIs = (doc, want) =>
     const lock = want.locks[i];
     const cols = doc.widths.get(i);
     return (
-      l === visiblePart(want.lines[i]) &&
+      rowIs(l, want.lines[i]) &&
       doc.colored[i] === (typeof lock === 'string' ? lock : null) &&
       (typeof lock === 'number' ? cols === lock : cols === undefined || cols === textCellWidth(want.lines[i]))
     );
@@ -198,8 +206,11 @@ export function splitBody({ lines, locks, head, end }) {
     const lock = locks[i];
     const locked = lock !== null;
     if (locked !== parts[parts.length - 1].locked) parts.push({ at: i, locked: locked, lines: [] });
-    const clipped = locked && textCellWidth(lines[i]) >= EDITOR_CLIP_FROM;
-    parts[parts.length - 1].lines.push((typeof lock === 'string' ? lock : lines[i]) + (clipped ? '…' : ''));
+    let text = typeof lock === 'string' ? lock : lines[i];
+    const cols = textCellWidth(lines[i]);
+    // 第 79 欄的「?」多半是切掉一半的全形字。
+    if (locked && cols >= EDITOR_CLIP_FROM) text = (cols === EDITOR_ROW_COLS ? text.replace(/\?$/, '') : text) + '…';
+    parts[parts.length - 1].lines.push(text);
   }
   if (parts[parts.length - 1].locked) parts.push({ at: end, locked: false, lines: [] });
   return parts;
@@ -231,7 +242,7 @@ export const hunkFits = (h, doc) => h.del.every((l, i) => doc.locks[h.at + i] ==
 
 // 編輯器這一頁是不是這幾行（檔尾以下 PTT 畫「~」）。
 export const pageIs = (f, top, lines) =>
-  pageRows(f).every((t, y) => t === (top + y < lines.length ? visiblePart(lines[top + y]) : '~'));
+  pageRows(f).every((t, y) => (top + y < lines.length ? rowIs(t, lines[top + y]) : t === '~'));
 
 // 使用者改好的內文 → 每一行。原文裡有的行一個字都不動（可能有 Big5 收不下、PTT 照樣畫得出來的字）；其他的照
 // 「寫文章」頁整理：濾掉 PTT 畫不出來的字、Tab 換空白、太長的先斷行。最後換成 PTT 會畫回來的字：幾個 Unicode

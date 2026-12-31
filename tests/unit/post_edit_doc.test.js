@@ -126,6 +126,10 @@ test("分頁讀：重疊的列一樣才併；檔尾以下的 ~ 不算內容", ()
 
 test("一列最多畫 79 欄；寫到最右邊的才要按 End 量", () => {
   const w = "字".repeat(39);
+  // 內部用 Big5 的站把放不下的左半邊畫成「?」；放得下的不會有。
+  expect(visiblePart(w + "後面", "?")).toBe(w + "?");
+  expect(visiblePart("x".repeat(76) + "  後面", "?")).toBe("x".repeat(76) + "  ?");
+  for (const l of [w, w + "a後面", "x".repeat(200)]) expect(visiblePart(l, "?")).toBe(visiblePart(l));
   expect(visiblePart(w + "a後面")).toBe(w + "a");
   expect(visiblePart(w + "後面")).toBe(w);
   expect(wideLines(["x".repeat(77), "x".repeat(78), w], 0, 3)).toEqual([1, 2]);
@@ -203,6 +207,9 @@ test("編輯器這一頁跟預期的一樣嗎：檔尾以下是 ~", () => {
   expect(pageIs(f, 1, ["a", "b", "c"])).toBe(true);
   expect(pageIs(f, 1, ["a", "b", "x"])).toBe(false);
   expect(pageIs(f, 1, ["a", "b", "c", "d"])).toBe(false);
+  const w = "字".repeat(39);
+  for (const [row, ok] of [[w, true], [w + "?", true], [w + "x", false]]) expect(pageIs({ rows: 2, rowTexts: [row, ""] }, 0, [w + "後面"])).toBe(ok);
+  expect(pageIs({ rows: 2, rowTexts: [w + "?", ""] }, 0, [w])).toBe(false);
 });
 
 describe("使用者改好的內文", () => {

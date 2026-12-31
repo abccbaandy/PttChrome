@@ -43,8 +43,9 @@ const parseKeys = (keys) =>
 
 // 編輯器（edit.c）：游標、視窗、按鍵與畫法都照原始碼。
 class Editor {
-  constructor(lines) {
+  constructor(lines, half) {
     this.lines = [...lines];
+    this.half = half;
     this.y = this.pos = this.top = 0;
   }
   get line() {
@@ -92,6 +93,8 @@ class Editor {
         for (const c of token) {
           const cw = textCellWidth(c);
           const ch = c === "\x1b" ? "*" : c;
+          // 內部用 Big5 的站：第 79 欄印得出全形字的左半邊，pfterm 換成「?」。
+          if (this.half && cw === 2 && w - margin === 78) out += "?";
           if (w >= margin && w - margin + cw <= 79) out += token[0] === "\x1b" ? `\x1b[1m${ch}\x1b[m` : ch;
           w += cw;
         }
@@ -105,7 +108,7 @@ class Editor {
   }
 }
 
-// opts：file（看板上的檔案）、own（先問要改哪個）、on（換掉某個畫面收到鍵的反應）、everyKey（每吃一個鍵就畫一次）、
+// opts：file（看板上的檔案）、half（內部用 Big5 的站）、own（先問要改哪個）、on（換掉某個畫面收到鍵的反應）、everyKey（每吃一個鍵就畫一次）、
 // oldSystem（檔頭不會跟著新標題變）、titleMax（標題欄放得下幾格）。
 function fakePtt(opts = {}) {
   const ptt = { state: "article", file: opts.file || file(["第一行"]), editor: null, log: [], saves: 0, author: "e2ealice", title: "[心得] 洗冷氣", asked: "", field: "", ...opts.start };
@@ -129,7 +132,7 @@ function fakePtt(opts = {}) {
   };
   const go = (s) => {
     ptt.state = s;
-    if (s === "editor" && !ptt.editor) [ptt.editor, ptt.asked] = [new Editor(ptt.file), ptt.title];
+    if (s === "editor" && !ptt.editor) [ptt.editor, ptt.asked] = [new Editor(ptt.file, opts.half), ptt.title];
     if (s === "title") ptt.field = ptt.asked;
     if (s === "list") ptt.editor = null;
     return screens[s]();
@@ -303,11 +306,12 @@ describe("改好存回去", () => {
     expect(ptt.file).toEqual([...HEAD, "一", "二", "三"]);
   });
 
-  test("剛好寫滿的行可以改；使用者打的長行照樣存得進去，整行都核對過", () => {
-    const ptt = fakePtt({ file: file(["x".repeat(79), "字".repeat(39), "短的"]) });
+  test.each([false, true])("剛好寫滿的行可以改；使用者打的長行照樣存得進去，整行都核對過（內部用 Big5：%s）", (half) => {
+    const body = ["x".repeat(78) + "?", "字".repeat(39), "短的"];
+    const ptt = fakePtt({ file: file(body), half });
     const t = setup(ptt);
-    expect(t.open().phase).toBe("editing");
-    const want = ["x".repeat(79), "字".repeat(39), "長".repeat(60)];
+    expect(t.open()).toMatchObject({ phase: "editing", text: body.join("\n") });
+    const want = [body[0], body[1], "長".repeat(60), "a" + "長".repeat(60), "x".repeat(76) + "  長的"];
     expect(t.save(want.join("\n"))).toBe(null);
     expect(ptt.file).toEqual(file(want));
   });
@@ -332,8 +336,8 @@ describe("有顏色、太長的行鎖住，其他行照改", () => {
     return t.edit.state;
   };
 
-  test("切成幾段：連續的合成一塊、去掉顏色碼、太長的補「…」；開頭結尾一定有欄位", () => {
-    const ptt = fakePtt({ file: file([YELLOW, "\x1b[31m紅", "中間", "", LONG_LINE, "*[1;31m自己打的"]) });
+  test.each([false, true])("切成幾段：連續的合成一塊、去掉顏色碼、太長的補「…」；開頭結尾一定有欄位（內部用 Big5：%s）", (half) => {
+    const ptt = fakePtt({ file: file([YELLOW, "\x1b[31m紅", "中間", "", LONG_LINE, "*[1;31m自己打的"]), half });
     const t = setup(ptt);
     const s = t.open();
     expect(s.phase).toBe("editing");
@@ -393,13 +397,13 @@ describe("有顏色、太長的行鎖住，其他行照改", () => {
 
   test("亂改一通：存下來的就是使用者看到的，鎖住的行照原本的順序全都在", () => {
     let seed = 11;
-    const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    const rnd = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648) >> 16) % n;
     const pick = (list) => list[rnd(list.length)];
     const free = ["", "一", "二", "x".repeat(79), "*[1;33m黃字*[m"];
     for (let round = 0; round < 60; ++round) {
       const body = Array.from({ length: 1 + rnd(9) }, () => pick([...free, YELLOW, LONG_LINE, "\x1b[7m" + "x".repeat(100)]));
       const original = rnd(2) ? file(body) : [...HEAD, ...body, "檔尾沒有換行"];
-      const ptt = fakePtt({ file: original });
+      const ptt = fakePtt({ file: original, half: rnd(2) === 1 });
       const t = setup(ptt);
       const s = t.open();
       const want = [];
@@ -409,7 +413,7 @@ describe("有顏色、太長的行鎖住，其他行照改", () => {
         const now = original.slice(at, at + p.lines.length);
         at += p.lines.length;
         if (p.locked || rnd(3) === 0) return want.push(...now);
-        const lines = Array.from({ length: 1 + rnd(4) }, () => pick(["新的", ...free]));
+        const lines = Array.from({ length: 1 + rnd(4) }, () => pick(["新的", LONG_LINE + "新", ...free]));
         const blank = lines.length === 1 && !lines[0];
         const kept = blank && !(now.length && now.every((l) => !l)) ? [] : lines;
         changed = changed || kept.join("\n") !== now.join("\n") || kept.length !== now.length;
