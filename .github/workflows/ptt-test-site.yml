@@ -16,6 +16,7 @@ on:
       - "tools/ptt-test-site/**"
       - "tests/e2e/test-site/**"
       - "tests/e2e/helpers/walk_*.js"
+      - "tests/e2e/helpers/ptt.js"
 
 permissions:
   contents: read
