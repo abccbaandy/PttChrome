@@ -122,7 +122,7 @@ tests/unit/ptt_src_screens.test.js  依幀名把第 0..i 幀疊進 app 自己的
 | `menu_search` | `menu`／24 | `s` | 主功能表的 s ⇒ 選看板 prompt（board） |
 | `mail_list` | `menu`／24 | `^Z m` | 信件列表：caption「信件列表」⇒ 列表好讀／看板列表不接管；首頁儀表板「新信」的落地（離開主功能表）。表頭右側綠色「(大小:N篇)」讓 row 2 不是單色 ⇒ 單色判準認不出；`setPageState` 另以 `isMailListScreen` 定成 1 |
 | `mail_read` | `menu`／24 | `^Z m`、`⏎`、`←` | 讀信是同一個 pmore 狀態列（pageState 3）；← 回信件列表 pageState 回到 1（以前黏在 3）；滑鼠只認信件列（欄位標題列、空列點了會打開最後一封） |
-| `editor` | `read:Mine`／24 | `E` | 編輯器底列「編輯文章」＋狀態框 ⇒ `pageState` 6；`image_upload.decideInsertMode`：編輯器／推文內容列送字，型別選單／確定／列表／文章走剪貼簿；^X 檔案處理 `prompt_choices` editorSave（be3ce30 起 row 1 是「[S/V]儲存」，舊版「[S]」） |
+| `editor` | `read:Mine`／24 | `E` | 編輯器底列「編輯文章」＋狀態框 ⇒ `pageState` 6；`image_upload.decideInsertMode`：編輯器／推文內容列送字，型別選單／確定／列表／文章走剪貼簿；^X 檔案處理 `prompt_choices` editorSave（be3ce30 起 row 1 是「[S/V]儲存」，舊版「[S]」），再 `t⏎` 的「新標題：」（`post_edit_doc.classifyPostEditScreen`） |
 | `editor_prompt` | `read:Mine`／24 | `E` `^S` `ab` `⏎` | 編輯器裡倒數第二列的 prompt（`[搜尋]關鍵字:`、`區分大小寫(Y/N/Q)?`）：底列「編輯文章」還在、pageState 6，但游標在輸入欄 ⇒ `isEditorTypingNow` false：編輯器輸入框不出現、上傳網址走剪貼簿 |
 | `board_complete` | `menu`／24 | `s` `M` 空白 `x` `o` 空白 | 選看板自動完成：`parseBoardPromptFrame` 讀輸入欄／候選（依板名排序）、被拒的字輸入欄不變（`boardQueryResult` rejected）、中間幀的舊清單、唯一補完 `resolvedBoardName` |
 | `digest_aid` | `read:Gossip`／24 | `1⏎` `#5giJk-0-⏎` `←` `←` `#1giJk-0-⏎` | 完整列表上 # 文摘的 G AID：c0ce95bf 起 `read_cmd_aid` 在看板找不到就把檔名首字換 M、到文摘找（`enter_digest_at`）⇒ 直接開文摘裡那篇（精華區文章，footer unknown），← 回文摘選單、再 ← 回列表；換成原文的 M（`aid_codec.toPostAid`）落在看板原文。舊版（`select_by_aid` 設的 default_ch=Tab 被丟掉 ⇒ 不切文摘、游標不動、沒有錯誤，`aidSearchLanded` 照樣過）留在 legacy `digest_aid_0a247821.json` |

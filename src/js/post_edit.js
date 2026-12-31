@@ -1,4 +1,4 @@
-// 修改自己發過的文章（pref enablePostEdit）：讀回原文 → 使用者在自己的頁面改 → 只把有改的行換掉、存檔、回到同一篇。
+// 修改自己發過的文章（pref enablePostEdit）：讀回原文 → 使用者在自己的頁面改 → 只把有改的行與標題換掉、存檔、回到同一篇。
 // 畫面判讀、鎖檔頭檔尾、鍵序在 post_edit_doc.js；規則、每一步等什麼、為什麼這樣停手見 docs/post-edit.md；
 // 頁面在 components/ComposePage/PostEditPage.jsx。
 //
@@ -13,12 +13,12 @@ import { i18n } from './i18n';
 import { PAGE_STATE } from './screen_model';
 import { isLiveStatusRow } from './live_mode';
 import { atPagerStatusRow, isPagerStatusOfBoardPost, pushGateFacts } from './long_push_gate';
-import { articleAnchor, checkCursorAnchor } from './long_push_anchor';
+import { articleAnchor, checkCursorAnchor, subjectKey } from './long_push_anchor';
 import { recordFor } from './reading_record';
 import { holdWireWhile } from './wire_lease';
 import { PROMPT_PENDING_HINT, disconnectedNow, promptPendingNow, serializedOpHint } from './serialized_op_gate';
 import { LIVE_REPEAT_DECLINE } from './open_prompt';
-import { KEY_DISMISS } from './screen_dismiss';
+import { KEY_ABORT, KEY_DISMISS } from './screen_dismiss';
 import { waterballGuardKey } from './waterball_row';
 import {
   EDIT_MAX_LINES,
@@ -29,6 +29,7 @@ import {
   diffLines,
   docIs,
   editedLines,
+  editedTitle,
   hunkKeys,
   lockDoc,
   measureKeys,
@@ -36,6 +37,8 @@ import {
   moveKeys,
   pageIs,
   pageRows,
+  titleHunk,
+  titleKeys,
   wideLines
 } from './post_edit_doc';
 
@@ -56,6 +59,7 @@ const BACK_KEYS = {
   abandon: 'y',
   editor: KEY_QUIT,
   save: 'e\r',
+  title: KEY_ABORT, // 這一欄的 ^C ＝空的＝標題不改，回到編輯器
   notice: KEY_DISMISS,
   raced: KEY_DISMISS,
   pause: KEY_DISMISS,
@@ -72,8 +76,8 @@ export function PostEdit(core) {
   //   { phase: 'opening' | 'saving', message }
   //   { phase: 'refused', message, native }          不能在這裡改；native ＝可以改用 PTT 的編輯器
   //   { phase: 'editing', error, leaving }           leaving ＝要關掉、還沒存，等使用者確認
-  //   { phase: 'confirm', changes: [{ line, del, ins }] }   line ＝內文第幾行
-  // 讀完之後每一種都帶 board、title、text、tail。
+  //   { phase: 'confirm', retitle, changes: [{ line, del, ins }] }   retitle ＝標題的 { del, ins }（null ＝沒改），line ＝內文第幾行
+  // 讀完之後每一種都帶 board、title、text、tail（title、text 是使用者正在改的）。
   this.state = null;
   this._listeners = new Set();
   this._doc = null; // 讀回來的原文 { lines, head, end, … }
@@ -164,28 +168,34 @@ PostEdit.prototype = {
     return this._doc.lines.slice(this._doc.head, this._doc.end);
   },
 
+  editTitle: function(title) {
+    const s = this.state;
+    if (s && s.phase === 'editing') this._set({ ...s, title: title, error: '', leaving: false });
+  },
+
   dirty: function() {
-    return !!this.state && this.state.text !== undefined && this.state.text !== this._body().join('\n');
+    const s = this.state;
+    return !!s && s.text !== undefined && (s.text !== this._body().join('\n') || s.title !== this._doc.title);
   },
 
-  // 跟原文不同的行（頁面檢查 PTT 顯示不出來的字）。
+  // 跟原文不同的標題與行（頁面檢查 PTT 顯示不出來的字）。
   newText: function() {
-    const known = new Set(this._body());
-    return this.state.text
-      .split('\n')
-      .filter((l) => !known.has(l))
-      .join('\n');
+    const known = new Set([...this._body(), this._doc.title]);
+    return [this.state.title, ...this.state.text.split('\n')].filter((l) => !known.has(l)).join('\n');
   },
 
-  // 按「存回去」：先列出改了哪幾行。
+  // 按「存回去」：先列出標題與哪幾行改了。
   askSave: function() {
     const s = this.state;
     if (!s || s.phase !== 'editing') return;
     const body = this._body();
     const lines = editedLines(s.text, body);
     const changes = diffLines(body, lines).map((h) => ({ line: h.at + 1, del: h.del, ins: h.ins }));
-    const problem = !lines.some((l) => l.trim()) ? 'compose_needBody' : !changes.length ? 'postEdit_same' : '';
-    this._set(problem ? { ...s, error: i18n(problem), leaving: false } : { ...this._page('confirm'), changes: changes });
+    const t = editedTitle(s.title, this._doc.title);
+    const problem = t.problem || (!lines.some((l) => l.trim()) ? 'compose_needBody' : !changes.length && !t.title ? 'postEdit_same' : '');
+    if (problem) return this._set({ ...s, error: i18n(problem).replace('#chars#', () => t.chars), leaving: false });
+    const retitle = t.title ? { del: [this._doc.title], ins: [t.title] } : null;
+    this._set({ ...this._page('confirm'), retitle: retitle, changes: changes });
   },
 
   // 回去繼續改（確認框、「還沒存」的框）。
@@ -203,11 +213,17 @@ PostEdit.prototype = {
     if (blocked) return this._set({ ...this._page('editing'), error: blocked });
     this._beginTrip().article = this._article;
     this._trip.saving = true;
+    const title = s.retitle && s.retitle.ins[0];
+    this._trip.retitle = title;
     this._saving('postEdit_stepRead');
     // 由下往上換：還沒換的行號都不會變。
     const hunks = s.changes.map((c) => ({ at: this._doc.head + c.line - 1, del: c.del, ins: c.ins })).reverse();
+    // 新系統的檔頭會自己跟著新標題變；舊系統的檔頭只是檔案的第二行，要一起換（docs/post-edit.md「標題」）。
+    if (title && this._doc.tail) hunks.push(titleHunk(this._doc.lines, title));
     this._enter((doc) => {
       if (!docIs(doc, this._doc.lines)) return this._stop(i18n('postEdit_errChanged'));
+      // 內文沒改 ⇒ 什麼都沒打，剛剛讀的那一次就是核對。
+      if (!hunks.length) return this._retitle(doc.lines);
       this._saving('postEdit_stepType');
       this._type(hunks, doc.lines, { ...this._doc });
     });
@@ -255,6 +271,7 @@ PostEdit.prototype = {
   _facts: function(facts) {
     const buf = this._core.buf;
     return {
+      field: buf.inputFieldText(),
       rowTexts: facts.rowTexts,
       rows: facts.rows,
       curY: facts.curY,
@@ -433,10 +450,23 @@ PostEdit.prototype = {
       ['editor'],
       (s, f) =>
         this._read(f, { head: region.head, end: region.end }, (doc) =>
-          docIs(doc, lines) ? this._commit() : this._stop(i18n('postEdit_errTyped'))
+          docIs(doc, lines) ? this._retitle(lines) : this._stop(i18n('postEdit_errTyped'))
         ),
       { ok: (s) => s.line === 1 && s.col === 1 && s.top === 0 }
     );
+  },
+
+  // 改標題：^X 之後的 t。PTT 只先記著，等 s 才跟內文一起存；標題欄放不下的字會默默不見 ⇒ 看到完整的新標題才按 ⏎。
+  _retitle: function(lines) {
+    const title = this._trip.retitle;
+    if (!title) return this._commit();
+    this._saving('postEdit_stepTitle');
+    const failed = { failKey: 'postEdit_errTitle' };
+    const leave = () =>
+      this._step('\r', ['editor'], () => this._commit(), { ...failed, ok: (s, f) => s.col === 1 && pageIs(f, s.top, lines) });
+    const type = () => this._step(titleKeys(title), ['title'], leave, { ...failed, ok: (s) => s.field === title });
+    // 先回到行首：畫面往右捲著的時候，回到編輯器那一頁沒辦法核對。
+    this._goto(this._pos.line, () => this._step(KEY_SAVE, ['save'], () => this._step('t\r', ['title'], type, failed)));
   },
 
   _commit: function() {
@@ -450,12 +480,32 @@ PostEdit.prototype = {
         (s) => {
           this._trip.committing = false;
           if (s.kind === 'raced') return this._stop(i18n('postEdit_errChanged'));
-          if (s.kind === 'notice') return this._stop(s.message);
-          this._trip.saved = true;
-          this._back();
+          if (s.kind === 'notice') return this._refused(s.message);
+          this._saved(this._trip.retitle);
         },
         { timeoutMs: SAVE_MS }
       );
+    });
+  },
+
+  _saved: function(title) {
+    this._trip.saved = true;
+    // 列表上已經是新標題，照舊的找會認不得。
+    if (title) this._anchor = { ...this._anchor, subject: subjectKey(title) };
+    this._back();
+  },
+
+  // s⏎ 之後 PTT 說不行。沒改標題 ⇒ 沒存。有改標題 ⇒ 看按掉之後回到哪裡：編輯器＝沒存；列表＝內文已經存了，只有標題
+  // 沒改成（bbs.c#edit_post：「文章已儲存，但標題未能修改」；看板維護中時換成別句話，所以不看字）。
+  _refused: function(message) {
+    const trip = this._trip;
+    if (!trip.retitle) return this._stop(message);
+    trip.committing = true;
+    this._step(KEY_DISMISS, ['editor', 'list', 'article'], (s) => {
+      trip.committing = false;
+      if (s.kind === 'editor') return this._stop(message);
+      trip.titleKept = true;
+      this._saved(null);
     });
   },
 
@@ -513,7 +563,7 @@ PostEdit.prototype = {
   _result: function(trip, landed) {
     if (trip.saved) {
       this._set(null);
-      this._core.view.flashListHint(i18n('postEdit_saved'), 5000);
+      this._core.view.flashListHint(i18n(trip.titleKept ? 'postEdit_savedNoTitle' : 'postEdit_saved'), 5000);
       return;
     }
     if (trip.cancelled) return;

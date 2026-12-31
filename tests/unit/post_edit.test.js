@@ -5,7 +5,8 @@
 //   1. 只有改到的行動過，檔頭、檔尾一個字都沒動；存完回到同一篇。
 //   2. 使用者打字的時候 PTT 停在文章，不在編輯器裡。
 //   3. 有顏色、太長的行、網頁格式、封存、認不出檔頭…⇒ 不接管，退回文章。
-//   4. 有人改過、打進去的不一樣、PTT 說不行、斷線 ⇒ 沒有存，使用者打的字還在；存檔的鍵送出後沒回音 ⇒ 說不確定、不重送。
+//   4. 改標題：看到完整的新標題才按 ⏎；存完認得出同一篇；內文存了只有標題沒改成要說清楚。
+//   5. 有人改過、打進去的不一樣、PTT 說不行、斷線 ⇒ 沒有存，使用者打的字還在；存檔的鍵送出後沒回音 ⇒ 說不確定、不重送。
 import { TermBuf } from "../../src/js/term_buf";
 import { AnsiParser } from "../../src/js/ansi_parser";
 import { CommandQueue } from "../../src/js/command_queue";
@@ -33,7 +34,9 @@ const at = (row, text) => `\x1b[${row + 1};1H\x1b[m\x1b[K${text}`;
 const CLEAR = "\x1b[m\x1b[2J";
 const HEAD = ["作者: e2ealice (愛麗絲) 看板: Test", "標題: [心得] 洗冷氣", "時間: Wed Dec 30 10:00:00 2026", ""];
 const file = (body) => [...HEAD, ...body, ""];
-const CTRL = { "\x01": "home", "\x05": "end", "\x0b": "kill", "\x11": "quit", "\x14": "eof", "\x18": "save", "\x19": "del", "\x1d": "bof", "\r": "enter" };
+// 列表上的標題放不下就切掉補「…」（bbs.c#readdoent，80 欄時 46 格）。
+const cutTitle = (t) => (textCellWidth(t) > 46 ? [...t].reduce((a, c) => (a.endsWith("…") ? a : textCellWidth(a + c) > 44 ? a + "…" : a + c), "") : t);
+const CTRL = { "\x01": "home", "\x05": "end", "\x03": "abort", "\x0b": "kill", "\x11": "quit", "\x14": "eof", "\x18": "save", "\x19": "del", "\x1d": "bof", "\r": "enter" };
 const ESC = { "\x1b[A": "up", "\x1b[B": "down", "\x1b[5~": "pgup", "\x1b[6~": "pgdn" };
 const parseKeys = (keys) =>
   [...keys.matchAll(/\x1b\[(?:[AB]|[56]~)|[\s\S]/g)].map(([k]) => ({ name: ESC[k] || CTRL[k] || "char", ch: k }));
@@ -97,18 +100,23 @@ class Editor {
   }
 }
 
-// opts：file（看板上的檔案）、own（先問要改哪個）、on（換掉某個畫面收到鍵的反應）、everyKey（每吃一個鍵就畫一次）。
+// opts：file（看板上的檔案）、own（先問要改哪個）、on（換掉某個畫面收到鍵的反應）、everyKey（每吃一個鍵就畫一次）、
+// oldSystem（檔頭不會跟著新標題變）、titleMax（標題欄放得下幾格）。
 function fakePtt(opts = {}) {
-  const ptt = { state: "article", file: opts.file || file(["第一行"]), editor: null, log: [], saves: 0, author: "e2ealice", ...opts.start };
+  const ptt = { state: "article", file: opts.file || file(["第一行"]), editor: null, log: [], saves: 0, author: "e2ealice", title: "[心得] 洗冷氣", asked: "", field: "", ...opts.start };
   const screens = {
     article: () =>
-      CLEAR + at(0, " 作者  e2ealice (愛麗絲)                                        看板  Test") + at(1, " 標題  [心得] 洗冷氣") +
+      CLEAR + at(0, " 作者  e2ealice (愛麗絲)                                        看板  Test") + at(1, ` 標題  ${ptt.title}`) +
       at(23, "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X)留言  (←)離開 ") + "\x1b[24;80H",
-    list: () => CLEAR + at(0, "【板主:sysop】   測試   看板《Test》") + at(5, `●    2 +  12/28 ${ptt.author.padEnd(12)} □ [心得] 洗冷氣`) + at(23, " 文章列表  (^P)發表 ") + "\x1b[6;1H",
+    list: () => CLEAR + at(0, "【板主:sysop】   測試   看板《Test》") + at(5, `●    2 +  12/28 ${ptt.author.padEnd(12)} □ ${cutTitle(ptt.title)}`) + at(23, " 文章列表  (^P)發表 ") + "\x1b[6;1H",
     own: () => at(23, "編輯: [1] 文章內文 [2] 我的留言 [q] 取消: "),
     editor: () => ptt.editor.draw(),
     abandon: () => at(23, " ◆ 結束但不儲存 [y/N]?                                  [按任意鍵繼續]"),
     save: () => CLEAR + at(0, "【 檔案處理 】") + at(1, "[S/V]儲存 (T)改標題 (A)放棄 (E)繼續 (R/W/D)讀寫刪暫存檔") + at(2, "確定要儲存檔案嗎？ \x1b[30;47m  \x1b[m\x1b[3;20H"),
+    // edit.c#write_file 的 't'：同一張畫面往下多兩列，欄位帶好舊的標題。
+    title: () =>
+      screens.save() + at(3, `舊標題：${ptt.asked}`) +
+      at(4, `新標題：\x1b[30;47m${ptt.field}${" ".repeat(64 - textCellWidth(ptt.field))}\x1b[m\x1b[5;${9 + textCellWidth(ptt.field)}H`),
     markdown: () => CLEAR + at(0, "【 編輯網頁格式 (Markdown) 文章 】") + at(23, "請選擇: [1] 繼續 Markdown 編輯 [2] 轉為 BBS ANSI 編輯 [q] 取消: "),
     paid: () => at(23, "文章已封存，修改文章要付 10 Ptt幣，確定嗎？[y/N]: "),
     notice: () => at(23, ` ◆ ${ptt.notice}                 [按任意鍵繼續]`),
@@ -116,7 +124,8 @@ function fakePtt(opts = {}) {
   };
   const go = (s) => {
     ptt.state = s;
-    if (s === "editor" && !ptt.editor) ptt.editor = new Editor(ptt.file);
+    if (s === "editor" && !ptt.editor) [ptt.editor, ptt.asked] = [new Editor(ptt.file), ptt.title];
+    if (s === "title") ptt.field = ptt.asked;
     if (s === "list") ptt.editor = null;
     return screens[s]();
   };
@@ -129,7 +138,7 @@ function fakePtt(opts = {}) {
     paid: { "n\r": "list" },
     notice: { " ": opts.noticeTo || "list" },
     raced: { " ": "list" },
-    save: { "e\r": "editor" },
+    save: { "e\r": "editor", "t\r": "title" },
   };
   ptt.go = go;
   ptt.press = (raw) => {
@@ -147,10 +156,25 @@ function fakePtt(opts = {}) {
       }
       return opts.everyKey ? frames : ptt.editor.draw();
     }
+    if (ptt.state === "title") {
+      // vtuikit.c#vgetstring：放不下的字默默丟掉；^C、空的 ⇒ 標題不改。
+      for (const { name, ch } of parseKeys(keys)) {
+        if (name === "abort") return go("editor");
+        if (name === "enter") {
+          ptt.asked = ptt.field || ptt.asked;
+          return go("editor");
+        }
+        if (name === "del") ptt.field = "";
+        else if (name === "char" && textCellWidth(ptt.field + ch) <= (opts.titleMax || 63)) ptt.field += ch;
+      }
+      return screens.title();
+    }
     if (ptt.state === "save" && keys === "s\r") {
       ptt.saves += 1;
+      ptt.title = ptt.asked;
       // write_file：每行去掉行尾空白，最後一行是空的就不寫。
       ptt.file = ptt.editor.lines.map((l) => l.trimEnd());
+      if (!opts.oldSystem) ptt.file[1] = `標題: ${ptt.title}`;
       return go("list");
     }
     const next = TABLE[ptt.state][keys];
@@ -202,7 +226,7 @@ function setup(ptt) {
     show,
     open: () => (edit.open(), pump(), edit.state),
     // 改好 → 存回去 → 確認。
-    save: (text) => (edit.edit(text), edit.askSave(), edit.confirmSave(), pump(), edit.state),
+    save: (text, title) => (edit.edit(text), title && edit.editTitle(title), edit.askSave(), edit.confirmSave(), pump(), edit.state),
   };
 }
 
@@ -286,6 +310,127 @@ describe("改好存回去", () => {
   test("使用者自己打的 * 不是顏色碼", () => {
     const t = setup(fakePtt({ file: file(["** 重點 *[1m"]) }));
     expect(t.open().text).toBe("** 重點 *[1m");
+  });
+});
+
+describe("改標題", () => {
+  const titled = (title, body) => [HEAD[0], `標題: ${title}`, ...HEAD.slice(2), ...body, ""];
+
+  test("只改標題：內文一個字都不打、不必再讀一遍；回到同一篇", () => {
+    const ptt = fakePtt({ file: file(LONG) });
+    const t = setup(ptt);
+    t.open();
+    t.edit.editTitle(" [心得] 洗分離式冷氣 ");
+    t.edit.askSave();
+    expect(t.edit.state).toMatchObject({ phase: "confirm", retitle: { del: ["[心得] 洗冷氣"], ins: ["[心得] 洗分離式冷氣"] }, changes: [] });
+    ptt.log.length = 0;
+    t.edit.confirmSave();
+    t.pump();
+    expect(t.edit.state).toBe(null);
+    expect(ptt.title).toBe("[心得] 洗分離式冷氣");
+    expect(ptt.file).toEqual(titled("[心得] 洗分離式冷氣", LONG));
+    expect(ptt.state).toBe("article");
+    expect(t.core.easyReading.requestScrollRestore).toHaveBeenLastCalledWith(12);
+    expect(ptt.log.join("")).not.toContain("行的內文");
+    expect(ptt.log.filter((k) => k === "\x14")).toHaveLength(1);
+    expect(ptt.log.slice(-7)).toEqual(["\x18", "t\r", "\x19[心得] 洗分離式冷氣", "\r", "\x18", "s\r", "\r"]);
+    expect(t.core.view.flashListHint).toHaveBeenLastCalledWith(i18n("postEdit_saved"), 5000);
+  });
+
+  test("標題、內文一起改；寫滿的長行讓畫面往右捲著也核對得到", () => {
+    const ptt = fakePtt({ file: file(["x".repeat(79), "短的"]) });
+    const t = setup(ptt);
+    t.open();
+    expect(t.save(["x".repeat(79), "改過的"].join("\n"), "Re: 換一個")).toBe(null);
+    expect(ptt.file).toEqual(titled("Re: 換一個", ["x".repeat(79), "改過的"]));
+    expect(ptt.saves).toBe(1);
+  });
+
+  test("只改內文 ⇒ 標題那一題不會出現；原來的標題就算太長也不擋", () => {
+    const long = "[公告] " + "長".repeat(29);
+    const ptt = fakePtt({ file: titled(long, ["第一行"]), start: { title: long } });
+    const t = setup(ptt);
+    t.open();
+    expect(t.save("改過")).toBe(null);
+    expect(ptt.log).not.toContain("t\r");
+    expect(ptt.file).toEqual(titled(long, ["改過"]));
+  });
+
+  test("還沒換系統的 PTT：檔頭不會自己變 ⇒ 一起換，其餘檔頭與檔尾照鎖", () => {
+    const tail = ["", "--", "※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4", ""];
+    const ptt = fakePtt({ file: [...HEAD, "內文", ...tail], oldSystem: true });
+    const t = setup(ptt);
+    t.open();
+    expect(t.save("內文", "[心得] $& 新的")).toBe(null);
+    expect(ptt.title).toBe("[心得] $& 新的");
+    expect(ptt.file).toEqual([HEAD[0], "標題: [心得] $& 新的", ...HEAD.slice(2), "內文", ...tail]);
+    expect(ptt.state).toBe("article");
+  });
+
+  test("標題欄放不下 ⇒ 不按 ⏎、收回到文章，沒有存；標題與內文都還在頁面上", () => {
+    const ptt = fakePtt({ titleMax: 20 });
+    const t = setup(ptt);
+    t.open();
+    t.save("我改的", "[心得] 洗冷氣之前要先看這篇");
+    vi.advanceTimersByTime(5100);
+    t.pump();
+    expect(t.edit.state).toMatchObject({ phase: "editing", text: "我改的", title: "[心得] 洗冷氣之前要先看這篇", error: i18n("postEdit_errTitle") });
+    expect(ptt.log.slice(-4)).toEqual(["\x03", "\x11", "y", "\r"]);
+    expect(ptt).toMatchObject({ saves: 0, title: "[心得] 洗冷氣", state: "article" });
+    expect(ptt.file).toEqual(file(["第一行"]));
+  });
+
+  test.each([
+    ["t 沒有反應", { save: (k) => (k === "t\r" ? null : undefined) }],
+    ["回到編輯器時內文不一樣", { title: (k, p) => k === "\r" && ((p.editor.lines[4] = "被動到了"), p.go("editor")) }],
+  ])("%s ⇒ 停手，沒有存", (_n, on) => {
+    const ptt = fakePtt({ on });
+    const t = setup(ptt);
+    t.open();
+    t.save("第一行", "新標題");
+    vi.advanceTimersByTime(5100);
+    t.pump();
+    expect(t.edit.state).toMatchObject({ phase: "editing", title: "新標題", error: i18n("postEdit_errTitle") });
+    expect(ptt).toMatchObject({ saves: 0, state: "article" });
+  });
+
+  test("內文存了、只有標題沒改成 ⇒ 不當成失敗、不重送，回到同一篇；PTT 擋下來的照樣是沒存", () => {
+    const saveOnly = (k, p) => {
+      if (k !== "s\r") return undefined;
+      p.file = titled(p.title, p.editor.lines.slice(4, -1));
+      p.notice = "文章已儲存，但標題未能修改，請稍後再試。";
+      return p.go("notice");
+    };
+    let ptt = fakePtt({ on: { save: saveOnly } });
+    let t = setup(ptt);
+    t.open();
+    expect(t.save("我改的", "新標題")).toBe(null);
+    expect(ptt.file).toEqual(file(["我改的"]));
+    expect(ptt.state).toBe("article");
+    expect(ptt.log.filter((k) => k === "s\r")).toHaveLength(1);
+    expect(t.core.view.flashListHint).toHaveBeenLastCalledWith(i18n("postEdit_savedNoTitle"), 5000);
+
+    ptt = fakePtt({ start: { notice: "內容不能存" }, noticeTo: "editor", on: { save: (k, p) => k === "s\r" && p.go("notice") } });
+    t = setup(ptt);
+    t.open();
+    expect(t.save("我改的", "新標題")).toMatchObject({ phase: "editing", text: "我改的", title: "新標題", error: "內容不能存" });
+    expect(ptt.state).toBe("article");
+  });
+
+  test("不能用的標題 ⇒ 說明原因，一個鍵都不送；改了標題要關掉也先問", () => {
+    const ptt = fakePtt();
+    const t = setup(ptt);
+    t.open();
+    const sent = ptt.log.length;
+    for (const [title, key] of [[" ", "compose_needTitle"], ["長".repeat(32), "postEdit_titleTooLong"], ["[公告] 洗冷氣", "postEdit_titleAnnounce"], ["洗冷氣😀", "postEdit_titleChars"]]) {
+      t.edit.editTitle(title);
+      t.edit.askSave();
+      expect(t.edit.state).toMatchObject({ phase: "editing", title, error: i18n(key).replace("#chars#", "😀") });
+    }
+    expect(t.edit.newText()).toBe("洗冷氣😀");
+    t.edit.close();
+    expect(t.edit.state.leaving).toBe(true);
+    expect(ptt.log).toHaveLength(sent);
   });
 });
 

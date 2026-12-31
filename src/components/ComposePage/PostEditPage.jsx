@@ -33,7 +33,7 @@ const Btn = ({ id, primary, onClick, children }) => (
   </button>
 );
 
-// 確認改了哪幾行 → 進度 → 沒存成的原因；要關掉還沒存的也在這裡問。
+// 確認標題與哪幾行改了 → 進度 → 沒存成的原因；要關掉還沒存的也在這裡問。
 const Panel = ({ ctl, state }) => {
   if (state.phase === "confirm")
     return (
@@ -44,6 +44,13 @@ const Panel = ({ ctl, state }) => {
       >
         <span>{i18n("postEdit_confirm")}</span>
         <div className="postEditDiff" tabIndex={0}>
+          {state.retitle && (
+            <div>
+              <div className="postEditAt">{i18n("compose_title")}</div>
+              <Lines lines={state.retitle.del} type="del" />
+              <Lines lines={state.retitle.ins} type="ins" />
+            </div>
+          )}
           {state.changes.map((c) => (
             <div key={c.line}>
               <div className="postEditAt">
@@ -112,7 +119,13 @@ const Editor = ({ pttchrome, ctl, state }) => {
           </label>
           <label className="composePageField" data-field="title">
             <span>{i18n("compose_title")}</span>
-            <input name="postEdit_title" value={state.title} readOnly />
+            <input
+              name="postEdit_title"
+              autoComplete="off"
+              value={state.title}
+              readOnly={!editing}
+              onChange={(e) => ctl.editTitle(e.target.value)}
+            />
           </label>
         </div>
         <div className="composePageNote">

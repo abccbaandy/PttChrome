@@ -7,11 +7,13 @@ import {
   diffLines,
   docIs,
   editedLines,
+  editedTitle,
   hunkKeys,
   lockDoc,
   mergePage,
   moveKeys,
   pageIs,
+  titleHunk,
   visiblePart,
   wideLines,
 } from "../../src/js/post_edit_doc";
@@ -129,6 +131,31 @@ describe("使用者改好的內文", () => {
       return out[0] && out[0] !== c;
     });
     for (const c of drifted) expect(editedLines(editedLines(c, [])[0], [])).toEqual(editedLines(c, []));
+  });
+});
+
+describe("使用者改好的標題", () => {
+  const old = "[心得] 洗冷氣";
+  test.each([
+    ["沒改", `${old} `, { title: null }],
+    ["改了：去掉前後空白，中間的不動", " [心得]  洗 冷氣 ", { title: "[心得]  洗 冷氣" }],
+    ["剛好 63 格", "a" + "字".repeat(31), { title: "a" + "字".repeat(31) }],
+    ["太長", "字".repeat(32), { problem: "postEdit_titleTooLong" }],
+    ["空的", "  ", { problem: "compose_needTitle" }],
+    ["PTT 顯示不出來的字", "好😀熱😀", { problem: "postEdit_titleChars", chars: "😀" }],
+    ["加上公告", "[公告] 停水", { problem: "postEdit_titleAnnounce" }],
+    ["公告不在開頭 PTT 不管", "Re: [公告] 停水", { title: "Re: [公告] 停水" }],
+  ])("%s", (_n, text, want) => {
+    expect(editedTitle(text, old)).toEqual(want);
+  });
+  test("原來就不合規矩的：沒改不擋，改了才看；本來就是公告的可以改", () => {
+    const long = "[公告] " + "字".repeat(35);
+    expect(editedTitle(long, long)).toEqual({ title: null });
+    expect(editedTitle(long + "字", long)).toEqual({ problem: "postEdit_titleTooLong" });
+    expect(editedTitle("[公告] 停水", long)).toEqual({ title: "[公告] 停水" });
+  });
+  test("檔頭只換冒號後面", () => {
+    expect(titleHunk(HEAD, "新的")).toEqual({ at: 1, del: ["標題: [心得] 洗冷氣"], ins: ["標題: 新的"] });
   });
 });
 

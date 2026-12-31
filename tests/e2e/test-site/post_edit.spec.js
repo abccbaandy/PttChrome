@@ -1,7 +1,7 @@
 // 連自己架的 PTT（docs/ptt-test-site.md）：修改自己發過的文章（js/post_edit.js、docs/post-edit.md）。
 //
 // unit（post_edit.test）的對面是照原始碼寫的假編輯器；這裡是真的 mbbsd：編輯器畫什麼、鍵吃不吃、存檔之後看板上
-// 真的只有那幾行不一樣、留言還在。電腦改一次、手機改一次，再開一篇有顏色的確認不接管（只登入一次）。
+// 真的只有那幾行不一樣、留言還在。電腦改一次、手機連標題改一次，再開一篇有顏色的確認不接管（只登入一次）。
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -38,8 +38,9 @@ const articleRows = (page) =>
   });
 
 // 改好 → 存回去 → 看過改了哪幾行 → 確認 → 回到同一篇。
-async function saveAs(page, lines, diff, tag) {
+async function saveAs(page, lines, diff, tag, title) {
   await body(page).fill(lines.join('\n'));
+  if (title) await page.locator('input[name="postEdit_title"]').fill(title);
   await key(page, 'postEditSave').click();
   await expect(page.locator('[data-diff="del"] .postEditText')).toHaveText(diff.del);
   await expect(page.locator('[data-diff="ins"] .postEditText')).toHaveText(diff.ins);
@@ -50,7 +51,7 @@ async function saveAs(page, lines, diff, tag) {
   await waitEasyReadingComplete(page, { timeout: 20000 });
 }
 
-test('自己的文章：電腦、手機各改一次，只有那幾行變了、留言還在；有顏色的不接管', async ({ page }) => {
+test('自己的文章：電腦、手機各改一次（手機連標題），只有改的變了、留言還在；有顏色的不接管', async ({ page }) => {
   test.setTimeout(180000);
   const logs = attachConsole(page);
   try {
@@ -111,15 +112,23 @@ test('自己的文章：電腦、手機各改一次，只有那幾行變了、�
     expect(await page.evaluate(() => document.querySelector('.composePage').scrollWidth <= window.innerWidth)).toBe(true);
     await expect(key(page, 'postEditSave')).toBeInViewport({ ratio: 1 });
     await shot(page, 'post-edit-phone');
+    const title = '[測試] 標題也改了 2';
     lines[0] = '第 1 行：手機改的，這一行寫得比較長，看看在窄的畫面上改了哪幾行的框會不會折行、會不會跑到外面';
-    await saveAs(page, lines, { del: ['第 1 行：發出去的內文 abc'], ins: [lines[0]] }, 'post-edit-phone');
+    await saveAs(page, lines, { del: ['[test] typo', '第 1 行：發出去的內文 abc'], ins: [title, lines[0]] }, 'post-edit-phone', title);
     rows = await articleRows(page);
+    // 檔頭的標題跟著變（PTT 自己換的）；手機的標題列也是新的。
+    expect(rows.slice(0, 4).join('\n')).toContain(title);
+    expect(rows.join('\n')).not.toContain('[test] typo');
+    await shot(page, 'post-edit-phone-saved');
     expect(rows.join('')).toContain('看看在窄的畫面上改了哪幾行');
     expect(rows).toContain('第 8 行：改對了');
     expect(rows.join('\n')).toContain('謝謝，等等改');
 
     // 有顏色的文章：不接管，原因寫出來，看板上的文章沒有動。
     await backToList(page);
+    await expect(page.locator('#mainContainer')).toContainText(title);
+    await expect(page.locator('#mainContainer')).not.toContainText('[test] typo');
+    await shot(page, 'post-edit-phone-list');
     await openFromEnd(page, 0);
     await expect(page.locator('#mainContainer')).toContainText('有顏色的一行');
     await waitScreenIdle(page);

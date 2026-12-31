@@ -981,13 +981,14 @@ describe("修改自己的文章：認不出編輯器、存檔提問、檔頭 ⇒
     const real = buf.getRowText.bind(buf);
     if (mutate) buf.getRowText = (y, ...a) => mutate(y, real(y, ...a));
     const rowTexts = Array.from({ length: buf.rows }, (_, r) => buf.getRowText(r, 0, buf.cols));
-    const s = classifyPostEditScreen({ rowTexts, rows: buf.rows, curY: buf.cur_y, curX: buf.cur_x, typing: buf.isEditorTypingNow(), listed: false });
+    const s = classifyPostEditScreen({ rowTexts, rows: buf.rows, curY: buf.cur_y, curX: buf.cur_x, typing: buf.isEditorTypingNow(), field: buf.inputFieldText(), listed: false });
     return s.kind === "editor" && !s.plainMode ? "editor-odd" : s.kind;
   };
   const row = (n, from, to) => (y, t) => (y === n ? t.replace(from, to) : t);
   test("對照組：upstream 產的畫面認得", () => {
     expect(kindOf("edit")).toBe("editor");
     expect(kindOf("save-menu")).toBe("save");
+    expect(kindOf("save-title")).toBe("title");
   });
   test.each([
     ["底列 caption 改了", row(23, "編輯文章", "編輯內容"), "other"],
@@ -1004,6 +1005,13 @@ describe("修改自己的文章：認不出編輯器、存檔提問、檔頭 ⇒
     ["問的不是要不要儲存", row(2, "確定要儲存檔案嗎", "確定要放棄嗎")],
   ])("存檔提問：%s", (_n, mutate) => {
     expect(kindOf("save-menu", mutate)).not.toBe("save");
+    expect(kindOf("save-title", mutate)).not.toBe("title");
+  });
+  test.each([
+    ["沒有寫舊標題", row(3, "舊標題", "原標題"), "other"],
+    ["問的不是新標題", row(4, "新標題", "新暱稱"), "save"],
+  ])("改標題的提問：%s", (_n, mutate, want) => {
+    expect(kindOf("save-title", mutate)).toBe(want);
   });
   test("檔頭改版 ⇒ 不接管", () => {
     const doc = ["作者: a (b) 看板: Test", "標題: t", "時間: Wed Dec 30 10:00:00 2026", "", "內文", ""];

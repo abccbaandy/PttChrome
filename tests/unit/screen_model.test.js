@@ -298,7 +298,7 @@ const KIND_CENSUS = {
   class_list: "menu=menu root=otherMenu group=list",
   digest: "list=list digest=otherMenu article=article back=otherMenu plain=list",
   digest_aid: "list=list at-1=list g-aid=article g-back=otherMenu g-plain=list m-aid=list",
-  editor: "list=list edit=editor save-menu=unknown",
+  editor: "list=list edit=editor save-menu=unknown save-title=unknown",
   editor_prompt: "list=list edit=editor search=editor search-typed=editor case-prompt=editor",
   essence: "list=list menu=otherMenu article=article back=otherMenu list-again=list",
   goodbye: "menu=menu confirm=menu pause=pass",

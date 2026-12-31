@@ -381,10 +381,16 @@ export const SCENES = [
     // （插入／取代、旗標、行:欄）。term_buf.setPageState 靠它認 pageState 6。
     // ^X ⇒ edit.c#write_file 的「檔案處理」：getdata(2, 0, "確定要儲存檔案嗎？ ")，空答案＝[S] 存檔
     // ⇒ 點空白處關框不可以送 ^C（vgetstring 的 ^C 清空送出＝存檔／發文，screen_dismiss）。
+    // 再 t⏎ ⇒ 「舊標題：」「新標題：」（post_edit.js 改標題）。
     file: 'editor',
     entry: 'read:Mine',
     rows: 24,
-    steps: [{ name: 'list' }, { keys: 'E', name: 'edit' }, { keys: '\x18', name: 'save-menu' }],
+    steps: [
+      { name: 'list' },
+      { keys: 'E', name: 'edit' },
+      { keys: '\x18', name: 'save-menu' },
+      { keys: 't\r', name: 'save-title' },
+    ],
   },
   {
     // 編輯器裡的倒數第二列 prompt：^S 搜尋（edit.c#search_str：getdata_buf(b_lines - 1, …,
