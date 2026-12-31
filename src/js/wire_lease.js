@@ -90,6 +90,7 @@ export const SESSION_WIRE_RANK = Object.freeze({
   commentEdit: 22,
   userCard: 23,
   composePost: 25,
+  postEdit: 26,
   logout: 30,
   boardNoteSkip: 40,
   listSession: 100,

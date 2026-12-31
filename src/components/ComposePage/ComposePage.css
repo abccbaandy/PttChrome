@@ -165,7 +165,8 @@
 
 .composePreviewPage {
   width: 100%;
-  max-width: max(40em, 80ch); /* 有些字型的英數字比半個全形字寬 ⇒ 取大的，80 個英數字才不會提早折行 */
+  /* 有些字型的英數字比半個全形字寬 ⇒ 取大的，80 個英數字才不會提早折行 */
+  max-width: max(40em, 80ch);
   margin-inline: auto;
   font-family: MingLiu, monospace;
   font-size: clamp(14px, calc((100vw - 64px) / 40), 20px);
@@ -355,6 +356,62 @@
 .composePageItemMeta {
   font-size: 13px;
   color: #909296;
+}
+
+/* 「修改這篇」頁（PostEditPage）：改了哪幾行。 */
+.postEditDiff {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 40vh;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  border: 1px solid #2c2e33;
+  border-radius: 6px;
+  background: #101113;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.postEditAt {
+  padding: 4px 10px;
+  color: #909296;
+  font-size: 13px;
+}
+
+.postEditLine {
+  display: flex;
+  gap: 6px;
+  padding: 2px 10px;
+}
+
+.postEditLine--del {
+  background: #3a1d1d;
+  color: #ffc9c9;
+}
+
+.postEditLine--ins {
+  background: #173322;
+  color: #b2f2bb;
+}
+
+.postEditSign {
+  flex: none;
+}
+
+.postEditText {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.postEditRefused {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.composePageList .postEditRefused .composePagePrimary {
+  margin-bottom: 0;
 }
 
 @media (max-width: 600px) {

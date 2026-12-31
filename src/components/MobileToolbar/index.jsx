@@ -1132,6 +1132,13 @@ export const MobileToolbar = ({
         Icon: ACTION_ICONS.compose,
         onClick: () => runMoreTool("compose"),
       },
+    // 修改自己發過的文章（js/post_edit.js）：開「更多」那一刻算能不能改。
+    __editPost: !context.readOnly &&
+      moreTools.editPost && {
+        label: i18n("cmenu_editPost"),
+        Icon: ACTION_ICONS.editPost,
+        onClick: () => runMoreTool("editPost"),
+      },
     __mailThread: !context.readOnly &&
       moreTools.mailThread && {
         label: i18n("cmenu_mailThread").replace(

@@ -61,6 +61,7 @@ export const ACTION_ICONS = {
   replyComment: IconMessageReply,
   editComment: IconPencil,
   deleteComment: IconTrash,
+  editPost: IconPencil,
   copyComment: IconCopy,
   copyCommentAll: IconCopy,
   clearCommentFilter: IconFilterOff,

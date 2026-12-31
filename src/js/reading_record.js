@@ -69,6 +69,12 @@ export const RESTORE_TABLE = {
     cancel: cell('origin'),
     fail: NONE
   },
+  // 修改自己發過的文章（post_edit.js）：讀原文、存回去都會離開文章再重開；真的回到文章 ⇒ 原列。
+  'post-edit': {
+    done: cell('origin'),
+    cancel: cell('origin'),
+    fail: NONE
+  },
   // 看名片（user_card.js）。文章：退回同一篇 ⇒ 原列；停在別的畫面 ⇒ 不動。列表：順利退回時
   // 畫面一直凍著、沒什麼要還原（list_session.endOverlayTrip）；停在別的畫面 ⇒ 之後回到同一份
   // 列表再還原。

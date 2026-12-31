@@ -112,6 +112,17 @@ for i in 1 2 3; do
     exit 1
   }
 done
+# 給登入的帳號改的兩篇（post_edit.spec.js）：只準備檔案，由 spec 自己發。
+{
+  printf '作者: e2ealice (愛麗絲) 看板: Test\n標題: [test] typo\n時間: %s\n\n' "$(LC_ALL=C date '+%a %b %e %T %Y')"
+  seq -f '第 %g 行：發出去的內文 abc' 1 40
+  printf '\n* 自己打的星號不是顏色\n'
+  seq -f '第 %g 行：發出去的內文 abc' 43 50
+} | iconv -f UTF-8 -t BIG5 >post.edit
+{
+  printf '作者: e2ealice (愛麗絲) 看板: Test\n標題: [test] color\n時間: %s\n\n' "$(LC_ALL=C date '+%a %b %e %T %Y')"
+  printf '一般的一行\n\033[1;33m有顏色的一行\033[m\n\n--\n'
+} | iconv -f UTF-8 -t BIG5 >post.color
 # 連續閱讀用的板（next_article.spec.js）：都是沒人開過的短文，第 2、3 篇作者與標題完全一樣。
 # 第 6 篇只準備檔案，由 spec 讀到一半時發。
 run bin/ptt_test_seed board NextRead "測試" "連續閱讀"

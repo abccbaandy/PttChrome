@@ -1651,6 +1651,7 @@ describe("更多：從長按選單搬過來的項目", () => {
   const ALL = {
     readLater: { board: "movie", aid: "1abc", title: "t", saved: false, current: true },
     longPush: true,
+    editPost: true,
     inputHelper: true,
     liveArticleHelper: true,
     commandPalette: true,
@@ -1681,6 +1682,7 @@ describe("更多：從長按選單搬過來的項目", () => {
     await sheetClosed();
     for (const [key, tool] of [
       ["__longPush", "longPush"],
+      ["__editPost", "editPost"],
       ["__paste", "paste"],
       ["__commandPalette", "commandPalette"],
       ["__inputHelper", "inputHelper"],
@@ -1711,7 +1713,7 @@ describe("更多：從長按選單搬過來的項目", () => {
   test("唯讀頁（沒有連線）⇒ 不列要送鍵的貼上／長推文／小幫手；稍後閱讀、指令面板照列", async () => {
     setup(ALL, { contentTools: true, end: true, readOnly: true, search: [] });
     await openMore();
-    for (const k of ["__paste", "__longPush", "__inputHelper", "__liveArticleHelper"])
+    for (const k of ["__paste", "__longPush", "__editPost", "__inputHelper", "__liveArticleHelper"])
       expect(byKey(k)).toBeNull();
     expect(byKey("__readLater")).not.toBeNull();
     expect(byKey("__commandPalette")).not.toBeNull();

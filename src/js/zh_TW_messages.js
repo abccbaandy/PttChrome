@@ -1423,6 +1423,126 @@
   "tooltip_enableComposePage": {
     "message": "右鍵選單、手機「更多」和指令面板多一個「寫文章」：看板、種類、標題、內文都先在這一頁寫好，邊寫邊存成草稿，關掉網頁或沒連線都還在；寫好按「發到〇〇板」，確認後替你發出去。手機讀信時按「回信」、信箱按「寫信」，或在帳號上按右鍵（手機長按）選「寄信給」，也是在這一頁寫。關掉就用 PTT 自己的編輯器。"
   },
+  "cmenu_editPost": {
+    "message": "修改這篇"
+  },
+  "options_enablePostEdit": {
+    "message": "修改自己的文章（在自己的頁面改，再存回 PTT）"
+  },
+  "tooltip_enablePostEdit": {
+    "message": "讀自己發的文章時，右鍵選單和手機「更多」多一個「修改這篇」：內文帶到一般的文字框裡改，存之前先列出改了哪幾行，確認後只換那幾行，做完回到同一篇。有顏色、太長的行或網頁格式的文章不在這裡改，會說明原因。關掉就用 PTT 自己的編輯器（文章裡按 E）。"
+  },
+  "postEdit_page": {
+    "message": "修改文章"
+  },
+  "postEdit_close": {
+    "message": "關閉"
+  },
+  "postEdit_untouched": {
+    "message": "按「存回去」才會改到 PTT"
+  },
+  "postEdit_note": {
+    "message": "看板和標題不能在這裡改。"
+  },
+  "postEdit_noteTail": {
+    "message": "看板和標題不能在這裡改；內文後面 PTT 加的發信站和推文不會列出來，也不會動到。"
+  },
+  "postEdit_opening": {
+    "message": "正在從 PTT 讀回這篇文章…"
+  },
+  "postEdit_native": {
+    "message": "用 PTT 的編輯器改"
+  },
+  "postEdit_save": {
+    "message": "存回去"
+  },
+  "postEdit_confirm": {
+    "message": "會改這幾行，存回去之後別人看到的就是新的："
+  },
+  "postEdit_line": {
+    "message": "內文第 #n# 行"
+  },
+  "postEdit_blankLine": {
+    "message": "（空行）"
+  },
+  "postEdit_keep": {
+    "message": "繼續改"
+  },
+  "postEdit_yes": {
+    "message": "確定存回去"
+  },
+  "postEdit_leave": {
+    "message": "改的還沒存回去，關掉就沒有了。"
+  },
+  "postEdit_discard": {
+    "message": "不要了，關掉"
+  },
+  "postEdit_busy": {
+    "message": "正在修改文章，請稍候…"
+  },
+  "postEdit_stepRead": {
+    "message": "正在確認文章沒有被別人改過…"
+  },
+  "postEdit_stepType": {
+    "message": "正在換掉有改的行…"
+  },
+  "postEdit_stepCheck": {
+    "message": "正在核對打進去的字…"
+  },
+  "postEdit_stepSave": {
+    "message": "正在存檔…"
+  },
+  "postEdit_saved": {
+    "message": "文章已經改好了"
+  },
+  "postEdit_same": {
+    "message": "沒有改到任何一行。"
+  },
+  "postEdit_notBack": {
+    "message": "現在停在 PTT 的畫面，關掉這一頁就看得到。"
+  },
+  "postEdit_errNoEdit": {
+    "message": "PTT 沒有反應：這個看板或這篇文章可能不能修改，或你目前不能在這裡發文。"
+  },
+  "postEdit_errSearch": {
+    "message": "從搜尋結果或文摘打開的文章，PTT 不給改。請從看板的文章列表打開這一篇再試。"
+  },
+  "postEdit_errScreen": {
+    "message": "PTT 的畫面跟預期的不一樣，先停下來，文章沒有動。"
+  },
+  "postEdit_errHeader": {
+    "message": "認不出這篇文章開頭的作者、標題、時間，不在這裡改，以免動到它們。"
+  },
+  "postEdit_errColor": {
+    "message": "這篇文章的內文有顏色，在這裡改會弄丟。"
+  },
+  "postEdit_errWide": {
+    "message": "這篇文章有太長的行，PTT 的編輯器一次看不完，沒辦法確定後面寫了什麼。"
+  },
+  "postEdit_errLong": {
+    "message": "這篇文章連推文超過 #n# 行，在這裡讀寫太久。"
+  },
+  "postEdit_errMarkdown": {
+    "message": "這篇文章是網頁格式（Markdown），PTT 要你先選怎麼編輯。"
+  },
+  "postEdit_errPaid": {
+    "message": "這篇文章已經封存，修改要付 Ptt 幣，請自己決定。"
+  },
+  "postEdit_errOffline": {
+    "message": "連線中斷了，沒有存，文章沒有動。重新連線、打開這篇文章之後可以再按「存回去」。"
+  },
+  "postEdit_errElsewhere": {
+    "message": "PTT 現在不在這篇文章裡。先按「複製內文」，再打開這篇文章重新修改。"
+  },
+  "postEdit_errChanged": {
+    "message": "打開之後有人改過這篇文章，沒有存，免得蓋掉。先按「複製內文」，關掉這一頁再重新修改。"
+  },
+  "postEdit_errTyped": {
+    "message": "打進 PTT 的內容跟你寫的不一樣，沒有存，文章沒有動。"
+  },
+  "postEdit_errUnsure": {
+    "message": "沒有等到 PTT 的回答，不確定有沒有存成功。請先看一下那篇文章，不要直接再存一次。"
+  },
   "compose_page": {
     "message": "寫文章"
   },

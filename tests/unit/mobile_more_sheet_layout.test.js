@@ -68,15 +68,15 @@ describe("文章畫面的分組（grouped）", () => {
   const G = { grouped: true };
   // 文章畫面開「更多」時全部會出現的項目（照 MobileToolbar moreItems 的宣告順序）。
   const ARTICLE_VISIBLE = [
-    "__help", "__share", "__readLater", "__longPush", "__saveLocal", "__threadNav",
+    "__help", "__share", "__readLater", "__longPush", "__editPost", "__saveLocal", "__threadNav",
     "__selectText", "__findText", "__articleInfo", "__select", "__selectAll",
     "__uploadImage", "__uploadHistory", "__paste", "__commandPalette",
     "__inputHelper", "__liveArticleHelper", "__settings", "__logout",
   ];
 
-  test("閱讀動作在上面一組（分享、稍後閱讀、長推文、找字、資訊、選取文字、選取模式、說明），輸入工具另一組", () => {
+  test("閱讀動作在上面一組（分享、稍後閱讀、長推文、修改這篇、找字、資訊、選取文字、選取模式、說明），輸入工具另一組", () => {
     expect(splitMoreGrid(ARTICLE_VISIBLE, G)).toEqual({
-      grid: ["__share", "__readLater", "__longPush", "__findText", "__articleInfo", "__selectText", "__select", "__help"],
+      grid: ["__share", "__readLater", "__longPush", "__editPost", "__findText", "__articleInfo", "__selectText", "__select", "__help"],
       tools: ["__selectAll", "__uploadImage", "__paste", "__commandPalette"],
       list: ["__saveLocal", "__threadNav", "__uploadHistory", "__inputHelper", "__liveArticleHelper", "__settings", "__logout"],
     });

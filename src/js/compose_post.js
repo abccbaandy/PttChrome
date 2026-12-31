@@ -57,7 +57,7 @@ const PAUSE_RE = /請按任意鍵繼續|請按 空白鍵 繼續|\[按任意鍵�
 const EDITOR_POS_RE = /(\d+):\s*(\d+)\s*$/;
 
 /** @param {string} line */
-function splitLongLine(line) {
+export function splitLongLine(line) {
   const enc = new TextEncoder();
   if (enc.encode(line).length <= EDITOR_LINE_BYTES) return [line];
   const out = [];
@@ -77,11 +77,16 @@ function splitLongLine(line) {
   return out;
 }
 
-// 草稿 → 真的要送的字（純函式）。PTT 畫不出來的字先濾掉（畫面上已經列給使用者看）。
+// 內文 → PTT 畫得出來的字：換行統一成 \n、Tab 換空白、畫不出來的字濾掉（畫面上已經列給使用者看）。
+/** @param {string} text */
+export function cleanBody(text) {
+  return stripNonBig5(text.replace(/\r\n/g, '\n').replace(/\t/g, TAB_SPACES)).text;
+}
+
+// 草稿 → 真的要送的字（純函式）。
 export function preparePost(draft) {
   const one = (s) => stripNonBig5(String(s || '').replace(/\s+/g, ' ')).text.trim();
-  const text = String(draft.body || '').replace(/\r\n/g, '\n').replace(/\t/g, TAB_SPACES);
-  const body = stripNonBig5(text).text.replace(/\s+$/, '');
+  const body = cleanBody(String(draft.body || '')).replace(/\s+$/, '');
   return {
     board: String(draft.board || '').trim(),
     kind: one(draft.kind).replace(/^\[|\]$/g, ''),

@@ -57,6 +57,7 @@ const ALL_ON = {
   articleLinkRow: true,
   longPushEnabled: true,
   composeEnabled: true,
+  editPostEnabled: true,
   userCardEnabled: true,
   mailThreadTarget: "someone",
   inputHelperEnabled: true,

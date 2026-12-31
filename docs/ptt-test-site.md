@@ -135,6 +135,7 @@ log 裡 `SCREEN {…}` 是走過的畫面（`at` 是第幾秒），`PROBLEM …`
 | `rate_post.spec.js`（功能那格） | 開放評分的 `Rated` 板：文章裡按 `%` 出現 PTT 的評分選單（不是長推文），推了之後「已推」留到使用者按掉，列表的「推」欄變 1；手機從「更多」的「評分」選噓、看明細、取消，沒開放評分的看板沒有這一顆 |
 | `comments_read.spec.js`（留言那格） | 四種留言樣式（文章裡 `o` → `c`）各一次：每一列是誰、第幾樓、哪幾列是同一則、字對不對；一開就按 End 從文末往回讀，結果要一樣；換成手機版面從頭、從文末各讀一次，長留言接回來要等於種子的原文；「只看原 PO」的則數＝看得到的則數；黑名單的人整則不見 |
 | `helpers/walk_comments.js`（按鍵那格＝電腦版面、手機） | 翻完整篇、開選單、只看原 PO、展開與收起「略過 N 則」、點 `>>1` 跳過去再回來；手機再加選取文字頁、下一篇。每一步要有反應、不可以送鍵、版面不可以重疊或超出畫面 |
+| `post_edit.spec.js`（功能那格） | 登入的帳號發的一篇（`post.edit`）、兩個人留言，電腦右鍵與手機「更多」各「修改這篇」一次，重開確認只有那幾行變了、留言還在、停在原來的地方；另一篇有顏色的（`post.color`）確認不接管 |
 
 預期的列在 `helpers/site_comments.js`，折行照 upstream `commenttext.go#WrapComment` 自己算一次。
 
@@ -143,7 +144,7 @@ log 裡 `SCREEN {…}` 是走過的畫面（`at` 是第幾秒），`PROBLEM …`
 在 `tests/e2e/test-site/` 加 spec，用 `helpers/ptt.js` 的 `autoLoginBoot`、`gotoBoard`。這裡不受「一輪只登入一次」
 的限制（那是真 PTT 的額度）。驗「有沒有送成功」要**退出去重開**再看，不能只看送出當下的畫面。
 會發文的 spec 檔名要排在 `comment_*` 後面（照檔名順序跑，那兩支開的是板上最後兩篇）。種子的第一篇有 90 行，要捲動、翻頁就開它。
-檔名是 `comment*`、`my_comments`、`list_new_comments`、`markdown_post`、`resize_article` 的跑在「留言」那格，其餘沒有「走遍」的都在「功能」（workflow 的 matrix）。
+檔名是 `comment*`、`my_comments`、`list_new_comments`、`markdown_post`、`next_article`、`resize_article` 的跑在「留言」那格，其餘沒有「走遍」的都在「功能」（workflow 的 matrix）。
 測到一半要別人發一篇新文章：在站台資料夾跑 `bin/post <板> <標題> e2ebob next.6`（例 `next_article.spec.js`），內文借 `start.sh` 寫好的檔，
 不要由 spec 自己寫檔到站台資料夾（CodeQL 會當成不安全的暫存檔擋下 PR）。
 要「沒人開過的文章」（已讀、未讀）用 `NextRead` 板；其他 spec 不要去那裡開文章。

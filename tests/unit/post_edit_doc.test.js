@@ -1,0 +1,189 @@
+// 修改自己發過的文章：讀編輯器畫面、鎖檔頭檔尾、算出要動哪幾行與鍵序（js/post_edit_doc.js、docs/post-edit.md）。
+// 真的吃鍵、會畫畫面的編輯器在 post_edit.test.js。
+import {
+  applyHunk,
+  classifyPostEditScreen,
+  coloredRows,
+  diffLines,
+  docIs,
+  editedLines,
+  hunkKeys,
+  lockDoc,
+  mergePage,
+  moveKeys,
+  pageIs,
+  visiblePart,
+  wideLines,
+} from "../../src/js/post_edit_doc";
+import { b2u } from "../../src/js/string_util";
+import { loadBig5Tables } from "./helpers/load_big5_tables";
+
+beforeAll(() => loadBig5Tables());
+
+const HEAD = ["作者: e2ealice (愛麗絲) 看板: Test", "標題: [心得] 洗冷氣", "時間: Wed Dec 30 10:00:00 2026", ""];
+
+const at = (last, rows = {}) => {
+  const rowTexts = Array.from({ length: 24 }, (_, i) => rows[i] || "");
+  rowTexts[23] = last;
+  return { rowTexts, rows: 24, curY: 23, curX: 0, typing: false, listed: false };
+};
+test.each([
+  ["abandon", at(" ◆ 結束但不儲存 [y/N]?                                   [按任意鍵繼續]")],
+  ["ownChoice", at("編輯: [1] 文章內文 [2] 我的留言 [q] 取消: ")],
+  ["markdown", at("請選擇: [1] 繼續 Markdown 編輯 [2] 轉為 BBS ANSI 編輯 [q] 取消: ")],
+  ["paid", at("文章已封存，修改文章要付 10 Ptt幣，確定嗎？[y/N]: ")],
+  ["notice", at(" ◆ 文章已封存, 無法修改文章                              [按任意鍵繼續]")],
+  ["raced", at("▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄", { 5: "檔案全被其他人修改過，無法寫入。", 6: "新內容已存入您的暫存檔[0]。 請重新編輯。" })],
+  ["pause", at("▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄")],
+  ["article", at("  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X)留言  (←)離開 ")],
+  ["list", { ...at(" 文章列表  (^P)發表"), listed: true }],
+  ["other", at("正在載入檔案...")],
+])("畫面分類：%s", (kind, f) => {
+  expect(classifyPostEditScreen(f).kind).toBe(kind);
+});
+
+// upstream 原始碼產的編輯器畫面、逐一破壞的在 parse_failure_degrade.test.js。
+test("編輯器：這一頁從第幾行開始＝行號－游標列；游標還在底列＝畫到一半", () => {
+  const f = { ...at(" 編輯文章  (^X)存檔   (^Z)說明║插入│aipm║ 65:  1 "), typing: true };
+  expect(classifyPostEditScreen({ ...f, curY: 22 })).toEqual({ kind: "editor", line: 65, col: 1, y: 22, x: 0, top: 42, plainMode: true });
+  expect(classifyPostEditScreen(f).kind).toBe("other");
+});
+
+test("顏色碼：亮白的 * 算，使用者自己打的灰色 * 不算", () => {
+  const plain = { ch: "*", fg: 7, bg: 0 };
+  const page = (y, x, c) => (r, col) => (r === y && col === x ? c : { ch: " ", fg: 7, bg: 0 });
+  expect(coloredRows(page(3, 5, plain), 24, 80)).toEqual([]);
+  expect(coloredRows(page(3, 5, { ...plain, fg: 15 }), 24, 80)).toEqual([3]);
+  expect(coloredRows(page(3, 5, { ...plain, ch: "字", bg: 4 }), 24, 80)).toEqual([3]);
+  // 底列本來就有顏色。
+  expect(coloredRows(page(23, 5, { ...plain, fg: 0, bg: 7 }), 24, 80)).toEqual([]);
+});
+
+describe("鎖檔頭與檔尾", () => {
+  const body = (lines) => {
+    const d = lockDoc(lines);
+    return d && lines.slice(d.head, d.end);
+  };
+  test("新系統：只有內文，最後那個空行不算；自己打的簽名檔照樣改得到", () => {
+    const d = lockDoc([...HEAD, "第一行", "", "--", "簽名", ""]);
+    expect(d).toMatchObject({ head: 4, end: 8, board: "Test", title: "[心得] 洗冷氣", tail: false });
+    // 檔案結尾沒有換行。
+    expect(body([...HEAD, "第一行"])).toEqual(["第一行"]);
+  });
+  test("還沒換系統的 PTT：從發文時加的空行起全部鎖住（發信站、網址、編輯記錄、推文）", () => {
+    const tail = ["", "--", "※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4", "※ 文章網址: https://www.ptt.cc/bbs/Test/M.1.A.html", "推 e2ebob: 推 12/30 10:00", "※ 編輯: e2ealice (1.2.3.4), 12/30/2026 11:00:00", ""];
+    const lines = [...HEAD, "第一行", "", "--", "簽名", ...tail];
+    expect(body(lines)).toEqual(["第一行", "", "--", "簽名"]);
+    expect(lockDoc(lines).tail).toBe(true);
+    // 轉錄的只有空行、沒有 --；內文只剩空的也不會鎖到檔頭裡面。
+    expect(body([...HEAD, "內文", "", "※ 發信站: 批踢踢實業坊(ptt.cc)", "※ 轉錄者: e2ealice"])).toEqual(["內文"]);
+    expect(body([...HEAD, "※ 發信站: 批踢踢實業坊(ptt.cc)", ""])).toEqual([]);
+  });
+  test("四行檔頭少一行、換了樣子 ⇒ 不接管", () => {
+    for (const i of [0, 1, 2, 3]) {
+      expect(lockDoc([...HEAD.filter((_, j) => j !== i), "內文", "後面", ""])).toBe(null);
+      expect(lockDoc([...HEAD.map((l, j) => (j === i ? "x" + l : l)), "內文", ""])).toBe(null);
+    }
+  });
+});
+
+test("分頁讀：重疊的列一樣才併；檔尾以下的 ~ 不算內容", () => {
+  const lines = [];
+  expect(mergePage(lines, ["a", "b", "c"], 0, 4)).toBe(true);
+  expect(mergePage(lines, ["c", "d", "~"], 2, 4)).toBe(true);
+  expect(lines).toEqual(["a", "b", "c", "d"]);
+  expect(mergePage(lines, ["x", "d", "~"], 2, 4)).toBe(false);
+});
+
+test("一列最多畫 79 欄；寫到最右邊的才要按 End 量", () => {
+  const w = "字".repeat(39);
+  expect(visiblePart(w + "a後面")).toBe(w + "a");
+  expect(visiblePart(w + "後面")).toBe(w);
+  expect(wideLines(["x".repeat(77), "x".repeat(78), w], 0, 3)).toEqual([1, 2]);
+  const doc = { lines: ["a", w], widths: new Map([[1, 82]]) };
+  expect(docIs(doc, ["a", w + "後面"])).toBe(true);
+  expect(docIs(doc, ["a", w])).toBe(false);
+  expect(docIs(doc, ["a", w + "後面", ""])).toBe(false);
+});
+
+test("編輯器這一頁跟預期的一樣嗎：檔尾以下是 ~", () => {
+  const f = { rows: 5, rowTexts: ["b", "c   ", "~", "~", "底列"] };
+  expect(pageIs(f, 1, ["a", "b", "c"])).toBe(true);
+  expect(pageIs(f, 1, ["a", "b", "x"])).toBe(false);
+  expect(pageIs(f, 1, ["a", "b", "c", "d"])).toBe(false);
+});
+
+describe("使用者改好的內文", () => {
+  test("原文裡有的行一個字都不動；其他的濾掉畫不出來的字、去掉行尾空白、太長先斷行", () => {
+    const original = ["有😀的原文", "第二行"];
+    expect(editedLines("有😀的原文\r\n第二行  \n新的😀\t一行 \n", original)).toEqual(["有😀的原文", "第二行", "新的    一行", ""]);
+    const long = "字".repeat(400);
+    const out = editedLines(long, original);
+    expect(out.length).toBeGreaterThan(1);
+    expect(out.join("")).toBe(long);
+  });
+  test("換成 PTT 會畫回來的那個字：同一個 Big5 碼的另一個 Unicode 字", () => {
+    // 找一個來回會變的字：U+2027 與 U+00B7 這類共用一個碼。
+    const drifted = ["·", "•", "‧", "∕", "╱", "～", "∼", "—"].filter((c) => {
+      const out = editedLines(c, []);
+      return out[0] && out[0] !== c;
+    });
+    for (const c of drifted) expect(editedLines(editedLines(c, [])[0], [])).toEqual(editedLines(c, []));
+  });
+});
+
+const replay = (a, hunks) => [...hunks].reverse().reduce(applyHunk, a);
+describe("差別", () => {
+  test("只列有改的行：改一行、加一行、刪一行", () => {
+    const a = ["一", "二", "三", "四", "五", "六"];
+    const b = ["一", "二改", "三", "多的", "四", "六"];
+    expect(diffLines(a, b)).toEqual([
+      { at: 1, del: ["二"], ins: ["二改"] },
+      { at: 3, del: [], ins: ["多的"] },
+      { at: 4, del: ["五"], ins: [] },
+    ]);
+    expect(diffLines(a, a)).toEqual([]);
+  });
+  test("亂改一通也套得回去、沒改的行不在裡面", () => {
+    let seed = 7;
+    const rnd = (n) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    for (let round = 0; round < 60; ++round) {
+      const a = Array.from({ length: rnd(12) }, () => "abcd"[rnd(4)]);
+      const b = Array.from({ length: rnd(12) }, () => "abcd"[rnd(4)]);
+      const hunks = diffLines(a, b);
+      expect(replay(a, hunks)).toEqual(b);
+      for (const h of hunks) for (const l of h.ins) expect(h.ins.filter((x) => x === l).length > h.del.filter((x) => x === l).length).toBe(true);
+    }
+  });
+  test("整篇重貼、大到不比對 ⇒ 當成整段換掉", () => {
+    const a = Array.from({ length: 2100 }, (_, i) => "a" + i);
+    const b = Array.from({ length: 2000 }, (_, i) => "b" + i);
+    expect(diffLines(a, b)).toEqual([{ at: 0, del: a, ins: b }]);
+  });
+});
+
+describe("鍵序", () => {
+  const keysOf = (h, lines) => {
+    const k = hunkKeys(h, lines);
+    return { ...k, keys: b2u(k.keys) };
+  };
+  const doc = [...HEAD, "一", "", "三", ""];
+  test("走過去：回到行首、翻頁、再一行一行", () => {
+    expect(moveKeys(5, 7, 24)).toBe("\x01\x1b[B\x1b[B");
+    expect(moveKeys(60, 5, 24)).toBe("\x01" + "\x1b[5~".repeat(2) + "\x1b[A".repeat(11));
+  });
+  test("改一行：清空重打；空行不按 ^K（會把整行刪掉）", () => {
+    expect(keysOf({ at: 4, del: ["一"], ins: ["壹"] }, doc)).toEqual({ start: 5, keys: "\x0b壹\x01", land: 5 });
+    expect(keysOf({ at: 5, del: [""], ins: ["二"] }, doc)).toEqual({ start: 6, keys: "二\x01", land: 6 });
+  });
+  test("多的刪掉、少的先開空行再打", () => {
+    expect(keysOf({ at: 4, del: ["一", ""], ins: [] }, doc)).toEqual({ start: 5, keys: "\x19\x19\x01", land: 5 });
+    expect(keysOf({ at: 4, del: ["一", ""], ins: ["壹"] }, doc)).toEqual({ start: 5, keys: "\x0b壹\x1b[B\x01\x19\x01", land: 6 });
+    expect(keysOf({ at: 6, del: [], ins: ["二", "二半"] }, doc)).toEqual({ start: 7, keys: "\r\x1b[A二\r二半\x01", land: 8 });
+  });
+  test("檔案結尾沒有換行：接在最後一行後面", () => {
+    const noEnd = [...HEAD, "一"];
+    expect(keysOf({ at: 5, del: [], ins: ["二"] }, noEnd)).toEqual({ start: 5, keys: "\x05\r二\x01", land: 6 });
+    expect(keysOf({ at: 4, del: ["一"], ins: ["壹", "二"] }, noEnd)).toEqual({ start: 5, keys: "\x0b壹\x05\r二\x01", land: 6 });
+  });
+});
