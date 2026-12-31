@@ -325,6 +325,11 @@ export function buildContextMenuEntries(p) {
     // 只在文章畫面出現（要按得到 X），總開關 enableLongPush 預設開。
     if (p.longPushEnabled)
       item("longPush", i18n("cmenu_longPush"), p.onLongPushClick);
+    // 修改自己發過的文章（js/post_edit.js）：作者是自己才有。
+    if (p.editPostEnabled)
+      item("editPost", i18n("cmenu_editPost"), (e) =>
+        p.onMenuSelect("editPost", e),
+      );
     // 「寫文章」頁（js/compose_page.js）：跟畫面無關，到處都能開。
     if (p.composeEnabled)
       item("compose", i18n("compose_page"), (e) =>

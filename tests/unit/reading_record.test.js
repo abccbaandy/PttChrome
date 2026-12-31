@@ -59,6 +59,10 @@ describe("決策表", () => {
     ["board-list-refresh", "done", "none", "none", "origin"],
     ["mark-read-before", "done", "none", "origin", "none"],
     ["mark-read-before", "fail", "none", "origin", "none"],
+    // 修改自己的文章：讀原文、存回去都離開文章再重開 ⇒ 原列；停在別的畫面就不動。
+    ["post-edit", "done", "origin", "none", "none"],
+    ["post-edit", "cancel", "origin", "none", "none"],
+    ["post-edit", "fail", "none", "none", "none"],
     ["list-push", "done", "none", "origin", "none"],
     ["list-push", "cancel", "none", "origin", "none"],
     ["list-push", "fail", "none", "origin", "none"],

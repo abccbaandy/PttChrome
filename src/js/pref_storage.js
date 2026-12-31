@@ -557,6 +557,9 @@ export const DEFAULT_PREFS = {
   // 右鍵／長按自己的留言多一項「修改這則留言」（js/comment_edit_session.js，新留言系統才有）。會替使用者送鍵
   // ⇒ 在安全模式名單內。
   enableCommentEdit: true,
+  // 自己的文章的選單多一項「修改這篇」（js/post_edit.js）：在自己的頁面改，只把有改的行存回去。會替使用者送鍵
+  // ⇒ 在安全模式名單內。
+  enablePostEdit: true,
   // 推文篩選（js/comment_filter.js）：長按／右鍵推文多「只看這個人的推文」「只看原 PO」，
   // 其他推文收成「略過 N 則」。只改顯示、不送鍵 ⇒ 不在安全模式名單。
   enableCommentFilter: true,
@@ -664,6 +667,7 @@ export const NATIVE_SAFE_MODE_KEYS = Object.freeze([
   "pushKeyOpensLongPush",
   "enableCommentBar",
   "enableCommentEdit",
+  "enablePostEdit",
   "enableEditorInput"
 ]);
 

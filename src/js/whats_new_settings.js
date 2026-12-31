@@ -84,6 +84,7 @@ export const FEATURE_SETTING = {
   "修改、刪除自己的留言": "enableCommentEdit",
   編輯器輸入框: "enableEditorInput",
   寫文章頁: "enableComposePage",
+  修改自己的文章: "enablePostEdit",
   同一個人的信排成一串: "enableMailThread",
   拖曳貼圖上傳: "enableImageUpload",
   搜尋彈窗: "searchKeyOpensModal",

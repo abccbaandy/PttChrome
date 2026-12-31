@@ -14,7 +14,7 @@
 | `compose_mail.js` | 回信：現在讀的是哪一封、還是不是同一封；新的信的收信人 |
 | `compose_reply.js` | 回文、回信的引言：照 PTT 的規則從好讀累積頁做出來、引言比例 |
 | `compose_post.js` | 發到看板：送鍵序列、發文途中的畫面分類 `classifyPostScreen`、送之前的整理 `preparePost` |
-| `components/ComposePage` | 全螢幕頁（portal 到 body，恆為暗色，規則同選取文字頁） |
+| `components/ComposePage` | 全螢幕頁（portal 到 body，恆為暗色，規則同選取文字頁）；外殼 `ComposeShell` 與內文欄 `BodyEditor` 跟「修改這篇」共用（`docs/post-edit.md`） |
 | pref | `enableComposePage`（預設開，設定 → 一般） |
 
 入口：右鍵選單、手機「更多」、指令面板、斷線提示框（`ConnectionAlert` 的 `onCompose`）。有草稿、或正在讀一篇可以回的文章時先列清單，都沒有就直接開新的一篇。

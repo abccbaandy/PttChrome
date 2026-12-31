@@ -1424,6 +1424,126 @@ export const en_US = {
   "tooltip_enableComposePage": {
     "message": "Adds \"Write a post\" to the right-click menu, the mobile More sheet and the command palette: fill in the board, category, title and text on a page of its own. It saves as you type, so drafts survive closing the page or losing the connection. When it is ready, press \"Post\" and confirm to publish it. On a phone, \"Reply\" on a mail and \"New mail\" in the mailbox open this page too, and so does \"Mail to\" when you right-click (or long-press) a user name. Turn it off to use PTT's own editor."
   },
+  "cmenu_editPost": {
+    "message": "Edit this post"
+  },
+  "options_enablePostEdit": {
+    "message": "Edit my own posts on a page here, then save them back to PTT"
+  },
+  "tooltip_enablePostEdit": {
+    "message": "When you read a post of your own, the context menu and the mobile \"More\" sheet get \"Edit this post\": the text opens in an ordinary text box, the changed lines are listed before saving, only those lines are replaced, and you come back to the same post. Posts with colors, very long lines or web formatting are not edited here; the page says why. Turn it off to use PTT's own editor (press E in the post)."
+  },
+  "postEdit_page": {
+    "message": "Edit post"
+  },
+  "postEdit_close": {
+    "message": "Close"
+  },
+  "postEdit_untouched": {
+    "message": "Nothing changes on PTT until you save and confirm"
+  },
+  "postEdit_note": {
+    "message": "The board and title cannot be changed here."
+  },
+  "postEdit_noteTail": {
+    "message": "The board and title cannot be changed here. The origin line and comments PTT added after the text are not shown and will not be touched."
+  },
+  "postEdit_opening": {
+    "message": "Reading this post from PTT…"
+  },
+  "postEdit_native": {
+    "message": "Use PTT's editor"
+  },
+  "postEdit_save": {
+    "message": "Save to PTT"
+  },
+  "postEdit_confirm": {
+    "message": "These lines will change for everyone who reads the post:"
+  },
+  "postEdit_line": {
+    "message": "Line #n#"
+  },
+  "postEdit_blankLine": {
+    "message": "(blank line)"
+  },
+  "postEdit_keep": {
+    "message": "Keep editing"
+  },
+  "postEdit_yes": {
+    "message": "Save"
+  },
+  "postEdit_leave": {
+    "message": "Your changes are not saved and will be lost."
+  },
+  "postEdit_discard": {
+    "message": "Discard and close"
+  },
+  "postEdit_busy": {
+    "message": "Editing the post, please wait…"
+  },
+  "postEdit_stepRead": {
+    "message": "Checking that nobody else changed the post…"
+  },
+  "postEdit_stepType": {
+    "message": "Replacing the changed lines…"
+  },
+  "postEdit_stepCheck": {
+    "message": "Checking the text that was typed in…"
+  },
+  "postEdit_stepSave": {
+    "message": "Saving…"
+  },
+  "postEdit_saved": {
+    "message": "The post has been updated"
+  },
+  "postEdit_same": {
+    "message": "No line has changed."
+  },
+  "postEdit_notBack": {
+    "message": "PTT is waiting on its own screen; close this page to see it."
+  },
+  "postEdit_errNoEdit": {
+    "message": "PTT did not respond: this board or post may not be editable, or you may not be allowed to post here."
+  },
+  "postEdit_errSearch": {
+    "message": "PTT does not allow editing a post opened from search results or the digest. Open it from the board's article list."
+  },
+  "postEdit_errScreen": {
+    "message": "PTT showed something unexpected, so this stopped. The post was not changed."
+  },
+  "postEdit_errHeader": {
+    "message": "The author, title and time lines at the top were not recognised, so the post is not edited here."
+  },
+  "postEdit_errColor": {
+    "message": "The text has colors, which would be lost by editing it here."
+  },
+  "postEdit_errWide": {
+    "message": "Some lines are too long for PTT's editor to show in full, so the rest of them cannot be read back."
+  },
+  "postEdit_errLong": {
+    "message": "The post is longer than #n# lines including comments, which takes too long here."
+  },
+  "postEdit_errMarkdown": {
+    "message": "This post is in web format (Markdown); PTT asks how you want to edit it."
+  },
+  "postEdit_errPaid": {
+    "message": "This post is archived and editing it costs Ptt coins, so that is up to you."
+  },
+  "postEdit_errOffline": {
+    "message": "The connection was lost, so nothing was saved. After reconnecting and opening this post again you can save again."
+  },
+  "postEdit_errElsewhere": {
+    "message": "PTT is not showing this post any more. Copy the text, then open the post and edit it again."
+  },
+  "postEdit_errChanged": {
+    "message": "Someone changed the post after you opened it, so nothing was saved. Copy your text, close this page and edit again."
+  },
+  "postEdit_errTyped": {
+    "message": "What arrived in PTT's editor differs from what you wrote, so nothing was saved."
+  },
+  "postEdit_errUnsure": {
+    "message": "PTT did not answer, so it is unclear whether the post was saved. Check the post before saving again."
+  },
   "compose_page": {
     "message": "Write a post"
   },

@@ -1,0 +1,527 @@
+// 修改自己發過的文章（js/post_edit.js、docs/post-edit.md）。
+//
+// 真的 TermBuf／AnsiParser／CommandQueue，對面是照 upstream 寫的假 PTT：文章、列表、會吃鍵會畫畫面的編輯器
+// （mbbsd/bbs.c#edit_post、edit.c）。鎖的症狀：
+//   1. 只有改到的行動過，檔頭、檔尾一個字都沒動；存完回到同一篇。
+//   2. 使用者打字的時候 PTT 停在文章，不在編輯器裡。
+//   3. 有顏色、太長的行、網頁格式、封存、認不出檔頭…⇒ 不接管，退回文章。
+//   4. 有人改過、打進去的不一樣、PTT 說不行、斷線 ⇒ 沒有存，使用者打的字還在；存檔的鍵送出後沒回音 ⇒ 說不確定、不重送。
+import { TermBuf } from "../../src/js/term_buf";
+import { AnsiParser } from "../../src/js/ansi_parser";
+import { CommandQueue } from "../../src/js/command_queue";
+import { b2u, textCellWidth, u2b } from "../../src/js/string_util";
+import { PostEdit } from "../../src/js/post_edit";
+import { serializedOpHint } from "../../src/js/serialized_op_gate";
+import { STORAGE_KEYS } from "../../src/js/user_data_keys";
+import { setupI18n, i18n } from "../../src/js/i18n";
+import { loadBig5Tables } from "./helpers/load_big5_tables";
+
+beforeAll(() => {
+  setupI18n();
+  loadBig5Tables();
+});
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+// 這個檔在 node 跑，沒有 localStorage ⇒ 平常都是預設值。
+const stubPrefs = (values) =>
+  vi.stubGlobal("window", { localStorage: { getItem: (k) => (k === STORAGE_KEYS.prefs ? JSON.stringify({ values }) : null) } });
+
+const ROWS = 24;
+const VIEW = ROWS - 1;
+const at = (row, text) => `\x1b[${row + 1};1H\x1b[m\x1b[K${text}`;
+const CLEAR = "\x1b[m\x1b[2J";
+const HEAD = ["作者: e2ealice (愛麗絲) 看板: Test", "標題: [心得] 洗冷氣", "時間: Wed Dec 30 10:00:00 2026", ""];
+const file = (body) => [...HEAD, ...body, ""];
+const CTRL = { "\x01": "home", "\x05": "end", "\x0b": "kill", "\x11": "quit", "\x14": "eof", "\x18": "save", "\x19": "del", "\x1d": "bof", "\r": "enter" };
+const ESC = { "\x1b[A": "up", "\x1b[B": "down", "\x1b[5~": "pgup", "\x1b[6~": "pgdn" };
+const parseKeys = (keys) =>
+  [...keys.matchAll(/\x1b\[(?:[AB]|[56]~)|[\s\S]/g)].map(([k]) => ({ name: ESC[k] || CTRL[k] || "char", ch: k }));
+
+// 編輯器（edit.c）：游標、視窗、按鍵與畫法都照原始碼。
+class Editor {
+  constructor(lines) {
+    this.lines = [...lines];
+    this.y = this.pos = this.top = 0;
+  }
+  get line() {
+    return this.lines[this.y];
+  }
+  press({ name, ch }) {
+    const last = this.lines.length - 1;
+    const page = VIEW - 1;
+    const splice = (n, ...ins) => this.lines.splice(this.y, n, ...ins);
+    if (name === "home") this.pos = 0;
+    else if (name === "end") this.pos = this.line.length;
+    else if (name === "up") this.y = Math.max(0, this.y - 1);
+    else if (name === "down") this.y = Math.min(last, this.y + 1);
+    else if (name === "pgup") [this.top, this.y] = [Math.max(0, this.top - page), Math.max(0, this.y - page)];
+    else if (name === "pgdn") [this.top, this.y] = [Math.min(last, this.top + page), Math.min(last, this.y + page)];
+    else if (name === "bof") this.top = this.y = this.pos = 0;
+    else if (name === "eof") [this.top, this.y, this.pos] = [Math.max(0, last - VIEW + 1), last, 0];
+    else if (name === "del" || (name === "kill" && !this.line)) {
+      splice(1);
+      this.pos = 0;
+      this.y = Math.min(this.y, this.lines.length - 1);
+    } else if (name === "kill") splice(1, this.line.slice(0, this.pos));
+    else if (name === "enter") {
+      splice(1, this.line.slice(0, this.pos), this.line.slice(this.pos));
+      this.y += 1;
+      this.pos = 0;
+    } else if (name === "char") {
+      splice(1, this.line.slice(0, this.pos) + ch + this.line.slice(this.pos));
+      this.pos += 1;
+    }
+    this.pos = Math.min(this.pos, this.line.length);
+    this.top = Math.max(Math.min(this.top, this.y), this.y - VIEW + 1);
+  }
+  draw() {
+    const col = textCellWidth(this.line.slice(0, this.pos));
+    // 游標到第 80 欄整個畫面往右捲 72 欄。
+    const margin = col < 79 ? 0 : Math.floor(col / 72) * 72;
+    const cut = (l) => {
+      let w = 0;
+      let out = "";
+      for (const c of l) {
+        const cw = textCellWidth(c);
+        if (w >= margin && w - margin + cw <= 79) out += c === "\x1b" ? "\x1b[1m*\x1b[m" : c;
+        w += cw;
+      }
+      return out;
+    };
+    let out = "";
+    for (let r = 0; r < VIEW; ++r) out += at(r, this.top + r < this.lines.length ? cut(this.lines[this.top + r]) : "~");
+    const pos = `${String(this.y + 1).padStart(3)}:${String(col + 1).padStart(3)}`;
+    out += at(23, ` 編輯文章  (^X)存檔 (^C)色碼 (^V)預覽   (^Z)說明║插入│aipm║${pos} `);
+    return out + `\x1b[${this.y - this.top + 1};${col - margin + 1}H`;
+  }
+}
+
+// opts：file（看板上的檔案）、own（先問要改哪個）、on（換掉某個畫面收到鍵的反應）、everyKey（每吃一個鍵就畫一次）。
+function fakePtt(opts = {}) {
+  const ptt = { state: "article", file: opts.file || file(["第一行"]), editor: null, log: [], saves: 0, author: "e2ealice", ...opts.start };
+  const screens = {
+    article: () =>
+      CLEAR + at(0, " 作者  e2ealice (愛麗絲)                                        看板  Test") + at(1, " 標題  [心得] 洗冷氣") +
+      at(23, "  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X)留言  (←)離開 ") + "\x1b[24;80H",
+    list: () => CLEAR + at(0, "【板主:sysop】   測試   看板《Test》") + at(5, `●    2 +  12/28 ${ptt.author.padEnd(12)} □ [心得] 洗冷氣`) + at(23, " 文章列表  (^P)發表 ") + "\x1b[6;1H",
+    own: () => at(23, "編輯: [1] 文章內文 [2] 我的留言 [q] 取消: "),
+    editor: () => ptt.editor.draw(),
+    abandon: () => at(23, " ◆ 結束但不儲存 [y/N]?                                  [按任意鍵繼續]"),
+    save: () => CLEAR + at(0, "【 檔案處理 】") + at(1, "[S/V]儲存 (T)改標題 (A)放棄 (E)繼續 (R/W/D)讀寫刪暫存檔") + at(2, "確定要儲存檔案嗎？ \x1b[30;47m  \x1b[m\x1b[3;20H"),
+    markdown: () => CLEAR + at(0, "【 編輯網頁格式 (Markdown) 文章 】") + at(23, "請選擇: [1] 繼續 Markdown 編輯 [2] 轉為 BBS ANSI 編輯 [q] 取消: "),
+    paid: () => at(23, "文章已封存，修改文章要付 10 Ptt幣，確定嗎？[y/N]: "),
+    notice: () => at(23, ` ◆ ${ptt.notice}                 [按任意鍵繼續]`),
+    raced: () => CLEAR + at(5, "檔案全被其他人修改過，無法寫入。") + at(6, "新內容已存入您的暫存檔[0]。 請重新編輯。") + at(23, "▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄"),
+  };
+  const go = (s) => {
+    ptt.state = s;
+    if (s === "editor" && !ptt.editor) ptt.editor = new Editor(ptt.file);
+    if (s === "list") ptt.editor = null;
+    return screens[s]();
+  };
+  const TABLE = {
+    article: { E: opts.own ? "own" : opts.asks || "editor", "\f": "article" },
+    own: { "1\r": opts.asks || "editor", "q\r": "list" },
+    list: { "\r": "article" },
+    abandon: { y: "list" },
+    markdown: { "q\r": "list" },
+    paid: { "n\r": "list" },
+    notice: { " ": opts.noticeTo || "list" },
+    raced: { " ": "list" },
+    save: { "e\r": "editor" },
+  };
+  ptt.go = go;
+  ptt.press = (raw) => {
+    const keys = b2u(raw);
+    ptt.log.push(keys);
+    const custom = opts.on && opts.on[ptt.state] && opts.on[ptt.state](keys, ptt);
+    if (custom !== undefined && custom !== false) return custom;
+    if (ptt.state === "editor") {
+      const frames = [];
+      for (const k of parseKeys(keys)) {
+        if (k.name === "save") return go("save");
+        if (k.name === "quit") return go("abandon");
+        ptt.editor.press(k);
+        if (opts.everyKey) frames.push(ptt.editor.draw());
+      }
+      return opts.everyKey ? frames : ptt.editor.draw();
+    }
+    if (ptt.state === "save" && keys === "s\r") {
+      ptt.saves += 1;
+      // write_file：每行去掉行尾空白，最後一行是空的就不寫。
+      ptt.file = ptt.editor.lines.map((l) => l.trimEnd());
+      return go("list");
+    }
+    const next = TABLE[ptt.state][keys];
+    if (!next) throw new Error(`假 PTT 在 ${ptt.state} 收到沒料到的鍵 ${JSON.stringify(keys)}`);
+    return go(next);
+  };
+  return ptt;
+}
+
+function setup(ptt) {
+  const buf = new TermBuf(80, ROWS);
+  buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, applyCursorHighlight() {}, blinkOn: false });
+  buf.useMouseBrowsing = false;
+  const parser = new AnsiParser(buf);
+  const pending = [];
+  const facts = () => ({
+    rowTexts: Array.from({ length: ROWS }, (_, r) => buf.getRowText(r, 0, buf.cols)),
+    rows: ROWS,
+    curY: buf.cur_y,
+    kind: buf.getRowText(0, 0, 80).includes("看板《") ? "clean-list" : "transient",
+  });
+  const show = (ansi) => {
+    parser.feed(u2b(ansi));
+    buf.notify();
+    core.commandQueue.onSettle(null, facts());
+  };
+  const core = {
+    buf,
+    connected: true,
+    isConnected: () => core.connected,
+    view: { _selfId: "e2eAlice", articleAuthorId: () => "e2ealice", flashListHint: vi.fn(), sendKeyAsUser: vi.fn(), currentLineIndex: () => 12 },
+    easyReading: { _enabled: true, _enterFunctionMode: vi.fn(), onWireIdle: vi.fn(), requestScrollRestore: vi.fn() },
+    listSession: { currentFacts: facts, beginExternalNavigation: vi.fn(), endExternalNavigation: vi.fn() },
+  };
+  core.commandQueue = new CommandQueue({ send: (keys) => pending.push(keys) });
+  const edit = new PostEdit(core);
+  const pump = () => {
+    for (let i = 0; i < 4000 && pending.length; ++i) {
+      expect(pending).toHaveLength(1);
+      for (const frame of [ptt.press(pending.shift())].flat()) if (frame) show(frame);
+    }
+  };
+  show(ptt.go("article"));
+  return {
+    core,
+    edit,
+    pending,
+    pump,
+    show,
+    open: () => (edit.open(), pump(), edit.state),
+    // 改好 → 存回去 → 確認。
+    save: (text) => (edit.edit(text), edit.askSave(), edit.confirmSave(), pump(), edit.state),
+  };
+}
+
+const LONG = Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 行的內文`);
+
+describe("改好存回去", () => {
+  test("改一行、加一行、刪一行：只有那幾行動過，回到同一篇、同一列", () => {
+    const ptt = fakePtt({ file: file(LONG), own: true });
+    const t = setup(ptt);
+    expect(t.open()).toMatchObject({ phase: "editing", board: "Test", title: "[心得] 洗冷氣", tail: false, text: LONG.join("\n") });
+    // 使用者打字的時候人在文章裡、線路是空的，看板上的文章沒有動。
+    expect(ptt.state).toBe("article");
+    expect(t.edit.active).toBe(false);
+    expect(serializedOpHint(t.core)).toBe(null);
+    expect(ptt.saves).toBe(0);
+    expect(t.core.easyReading.requestScrollRestore).toHaveBeenLastCalledWith(12);
+
+    const want = [...LONG];
+    want[49] = "改過的第 50 行";
+    want.splice(20, 1);
+    want.splice(2, 0, "", "插進去的 abc 一行");
+    t.edit.edit(want.join("\n"));
+    t.edit.askSave();
+    expect(t.edit.state).toMatchObject({
+      phase: "confirm",
+      changes: [
+        { line: 3, del: [], ins: ["", "插進去的 abc 一行"] },
+        { line: 21, del: ["第 21 行的內文"], ins: [] },
+        { line: 50, del: ["第 50 行的內文"], ins: ["改過的第 50 行"] },
+      ],
+    });
+    ptt.log.length = 0;
+    t.edit.confirmSave();
+    expect(t.edit.state.phase).toBe("saving");
+    expect(serializedOpHint(t.core)).toBe(i18n("postEdit_busy"));
+    t.pump();
+    expect(ptt.file).toEqual(file(want));
+    expect(ptt.saves).toBe(1);
+    expect(ptt.state).toBe("article");
+    expect(t.edit.state).toBe(null);
+    expect(t.edit.active).toBe(false);
+    expect(t.core.view.flashListHint).toHaveBeenLastCalledWith(i18n("postEdit_saved"), 5000);
+    expect(t.core.listSession.endExternalNavigation).toHaveBeenCalled();
+    // 沒改到的行一個字都沒有重打。
+    expect(ptt.log.join("")).not.toContain("行的內文");
+  });
+
+  test("每吃一個鍵就畫一次（慢線路看得到中間的畫面）也一樣", () => {
+    const ptt = fakePtt({ file: file(LONG), everyKey: true });
+    const t = setup(ptt);
+    t.open();
+    const want = ["新的開頭", ...LONG.slice(1, 30), "", "", ...LONG.slice(33), "結尾"];
+    expect(t.save(want.join("\n"))).toBe(null);
+    expect(ptt.file).toEqual(file(want));
+  });
+
+  test("還沒換系統的 PTT：檔尾的發信站、推文不給看也不動；檔案結尾沒有換行也行", () => {
+    const tail = ["", "--", "※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4", "\x1b[1;31m→ \x1b[33me2ebob\x1b[m\x1b[33m:推" + "長".repeat(40)];
+    let ptt = fakePtt({ file: [...HEAD, "內文", ...tail, ""] });
+    let t = setup(ptt);
+    expect(t.open()).toMatchObject({ phase: "editing", text: "內文", tail: true });
+    expect(t.save("內文改過\n第二行")).toBe(null);
+    expect(ptt.file).toEqual([...HEAD, "內文改過", "第二行", ...tail, ""]);
+
+    ptt = fakePtt({ file: [...HEAD, "一", "二"] });
+    t = setup(ptt);
+    t.open();
+    t.save("一\n二\n三");
+    expect(ptt.file).toEqual([...HEAD, "一", "二", "三"]);
+  });
+
+  test("剛好寫滿的行可以改；使用者打的長行照樣存得進去，整行都核對過", () => {
+    const ptt = fakePtt({ file: file(["x".repeat(79), "字".repeat(39), "短的"]) });
+    const t = setup(ptt);
+    expect(t.open().phase).toBe("editing");
+    const want = ["x".repeat(79), "字".repeat(39), "長".repeat(60)];
+    expect(t.save(want.join("\n"))).toBe(null);
+    expect(ptt.file).toEqual(file(want));
+  });
+
+  test("使用者自己打的 * 不是顏色碼", () => {
+    const t = setup(fakePtt({ file: file(["** 重點 *[1m"]) }));
+    expect(t.open().text).toBe("** 重點 *[1m");
+  });
+});
+
+describe("不接管", () => {
+  const long = Array.from({ length: 1001 }, () => "x");
+  test.each([
+    ["有顏色碼", { file: file(["\x1b[1;33m黃字\x1b[m"]) }, "errColor", true],
+    ["顏色碼在後面的頁", { file: file([...LONG, "\x1b[m"]) }, "errColor", true],
+    ["有太長的行", { file: file(["長".repeat(40)]) }, "errWide", true],
+    ["認不出檔頭", { file: ["發信人: 別種格式", "內文", "", ""] }, "errHeader", true],
+    ["太長", { file: file(long) }, "errLong", true],
+    ["網頁格式", { asks: "markdown" }, "errMarkdown", true],
+    ["封存要付錢", { asks: "paid" }, "errPaid", true],
+    ["彩色預覽開著", { on: { article: (k, p) => k === "E" && p.go("editor").replace("aipm", "Aipm") } }, "errScreen", true],
+  ])("%s ⇒ 退回文章、說明原因，可以改用 PTT 的編輯器", (_n, opts, key, native) => {
+    const ptt = fakePtt(opts);
+    const t = setup(ptt);
+    const s = t.open();
+    expect(s).toMatchObject({ phase: "refused", native });
+    expect(s.message).toBe(i18n("postEdit_" + key).replace("#n#", "1000"));
+    expect(ptt.state).toBe("article");
+    expect(ptt.saves).toBe(0);
+    t.edit.useNative();
+    expect(t.edit.state).toBe(null);
+    expect(t.core.view.sendKeyAsUser).toHaveBeenCalledWith("E");
+  });
+
+  test("PTT 說不行 ⇒ 給使用者看原話", () => {
+    const ptt = fakePtt({ asks: "notice", start: { notice: "文章已封存, 無法修改文章" } });
+    expect(setup(ptt).open()).toMatchObject({ phase: "refused", message: "文章已封存, 無法修改文章", native: false });
+    expect(ptt.state).toBe("article");
+  });
+
+  test("E 沒有反應 ⇒ 請文章重畫一次就收工", () => {
+    const ptt = fakePtt({ on: { article: (k) => (k === "E" ? null : undefined) } });
+    const t = setup(ptt);
+    t.open();
+    vi.advanceTimersByTime(5100);
+    t.pump();
+    expect(ptt.log).toEqual(["E", "\f"]);
+    expect(t.edit.state).toMatchObject({ phase: "refused", message: i18n("postEdit_errNoEdit"), native: false });
+    expect(t.edit.active).toBe(false);
+  });
+
+  test("從搜尋結果打開的 ⇒ 一個鍵都不送", () => {
+    const ptt = fakePtt();
+    const t = setup(ptt);
+    t.core.listSession.currentAnchor = () => ({ num: 3 });
+    t.core.listSession.readingPosition = () => ({ board: "Test", mode: "select", topNum: 1, scrollFrac: 0, cursorNum: 3 });
+    expect(t.open()).toMatchObject({ phase: "refused", message: i18n("postEdit_errSearch") });
+    expect(ptt.log).toEqual([]);
+  });
+
+  test("列表游標換成別篇 ⇒ 停在列表，不開別人的文章", () => {
+    const ptt = fakePtt({ start: { author: "e2ecarol" }, file: file(["\x1b[m"]) });
+    const t = setup(ptt);
+    const s = t.open();
+    expect(ptt.state).toBe("list");
+    expect(s.message).toContain(i18n("postEdit_notBack"));
+    expect(s.native).toBe(false);
+    expect(t.core.easyReading.requestScrollRestore).not.toHaveBeenCalled();
+  });
+});
+
+describe("存之前停手：看板上的文章沒有動，使用者打的字還在", () => {
+  const kept = (ptt, t, s, message) => {
+    expect(s).toMatchObject({ phase: "editing", text: "我改的", error: message });
+    expect(ptt.state).toBe("article");
+    expect(t.edit.active).toBe(false);
+  };
+  test("打開之後有人改過", () => {
+    const ptt = fakePtt();
+    const t = setup(ptt);
+    t.open();
+    ptt.file = file(["別人改的"]);
+    kept(ptt, t, t.save("我改的"), i18n("postEdit_errChanged"));
+    expect(ptt.file).toEqual(file(["別人改的"]));
+    expect(ptt.saves).toBe(0);
+  });
+
+  test("打進去的字少了", () => {
+    const ptt = fakePtt({
+      on: {
+        editor: (k, p) => {
+          if (!k.includes("我改的")) return undefined;
+          for (const key of parseKeys(k.replace("我", ""))) p.editor.press(key);
+          return p.editor.draw();
+        },
+      },
+    });
+    const t = setup(ptt);
+    t.open();
+    t.edit.edit("我改的");
+    t.edit.askSave();
+    t.edit.confirmSave();
+    t.pump();
+    vi.advanceTimersByTime(16000);
+    t.pump();
+    kept(ptt, t, t.edit.state, i18n("postEdit_errTyped"));
+    expect(ptt.saves).toBe(0);
+  });
+
+  test("換的那一頁沒錯、別的地方被動到 ⇒ 整篇核對時抓到", () => {
+    const ptt = fakePtt({
+      file: file(["第一行", ...LONG]),
+      on: {
+        editor: (k, p) => {
+          if (k.includes("我改的")) p.editor.lines[60] = "被動到了";
+          return undefined;
+        },
+      },
+    });
+    const t = setup(ptt);
+    t.open();
+    const s = t.save(["我改的", ...LONG].join("\n"));
+    expect(s).toMatchObject({ phase: "editing", error: i18n("postEdit_errTyped") });
+    expect(ptt.saves).toBe(0);
+    expect(ptt.state).toBe("article");
+  });
+
+  test("存檔時 PTT 說不行（別人搶先改、內容檢查）", () => {
+    let ptt = fakePtt({ on: { save: (k, p) => k === "s\r" && p.go("raced") } });
+    let t = setup(ptt);
+    t.open();
+    kept(ptt, t, t.save("我改的"), i18n("postEdit_errChanged"));
+
+    ptt = fakePtt({ start: { notice: "內容不能存" }, noticeTo: "editor", on: { save: (k, p) => k === "s\r" && p.go("notice") } });
+    t = setup(ptt);
+    t.open();
+    kept(ptt, t, t.save("我改的"), "內容不能存");
+  });
+
+  test("已經不在那篇文章裡 ⇒ 一個鍵都不送", () => {
+    const ptt = fakePtt();
+    const t = setup(ptt);
+    t.open();
+    const sent = ptt.log.length;
+    t.show(ptt.go("list"));
+    const s = t.save("我改的");
+    expect(s).toMatchObject({ phase: "editing", error: i18n("postEdit_errElsewhere") });
+    expect(s.text).toBe("我改的");
+    t.show(ptt.go("article") + at(1, " 標題  別篇文章"));
+    expect(t.save("我改的").error).toBe(i18n("postEdit_errElsewhere"));
+    expect(ptt.log).toHaveLength(sent);
+  });
+
+  test("途中斷線", () => {
+    const ptt = fakePtt({ on: { editor: (k) => (k.includes("我改的") ? null : undefined) } });
+    const t = setup(ptt);
+    t.open();
+    t.save("我改的");
+    t.core.connected = false;
+    t.edit.onDisconnect();
+    expect(t.edit.state).toMatchObject({ phase: "editing", text: "我改的", error: i18n("postEdit_errOffline") });
+    expect(t.edit.active).toBe(false);
+  });
+});
+
+test("存檔的鍵送出去之後沒有回音、或斷線 ⇒ 說不確定，之後什麼鍵都不再送", () => {
+  for (const cut of [(t) => vi.advanceTimersByTime(46000) && t, (t) => ((t.core.connected = false), t.edit.onDisconnect())]) {
+    const ptt = fakePtt({ on: { save: (k) => (k === "s\r" ? null : undefined) } });
+    const t = setup(ptt);
+    t.open();
+    t.save("我改的");
+    expect(ptt.log.at(-1)).toBe("s\r");
+    cut(t);
+    t.pump();
+    expect(ptt.log.at(-1)).toBe("s\r");
+    expect(t.edit.state).toMatchObject({ phase: "editing", text: "我改的" });
+    expect(t.edit.state.error).toBe(i18n("postEdit_errUnsure"));
+    expect(t.edit.active).toBe(false);
+  }
+});
+
+describe("頁面上的操作", () => {
+  test("沒有改到、改成空的 ⇒ 不問、不送；改了又關掉要先問一次", () => {
+    const ptt = fakePtt();
+    const t = setup(ptt);
+    t.open();
+    const sent = ptt.log.length;
+    t.edit.edit("第一行  ");
+    t.edit.askSave();
+    expect(t.edit.state).toMatchObject({ phase: "editing", error: i18n("postEdit_same") });
+    t.edit.edit(" \n");
+    t.edit.askSave();
+    expect(t.edit.state.error).toBe(i18n("compose_needBody"));
+
+    t.edit.edit("改了");
+    t.edit.close();
+    expect(t.edit.state).toMatchObject({ phase: "editing", leaving: true, text: "改了" });
+    t.edit.keepEditing();
+    expect(t.edit.state.leaving).toBeFalsy();
+    t.edit.askSave();
+    t.edit.close();
+    expect(t.edit.state.phase).toBe("editing");
+    t.edit.close();
+    t.edit.close();
+    expect(t.edit.state).toBe(null);
+    expect(ptt.log).toHaveLength(sent);
+  });
+
+  test("沒改就關掉不問；讀到一半關掉 ⇒ 照樣退回文章", () => {
+    const ptt = fakePtt({ file: file(LONG) });
+    const t = setup(ptt);
+    t.open();
+    t.edit.close();
+    expect(t.edit.state).toBe(null);
+
+    t.edit.open();
+    t.edit.close();
+    expect(t.edit.state).toBe(null);
+    expect(t.edit.active).toBe(true);
+    t.pump();
+    expect(ptt.state).toBe("article");
+    expect(t.edit.active).toBe(false);
+    expect(t.edit.state).toBe(null);
+  });
+
+  test("選單什麼時候有：自己的文章、開關開著、不在安全模式", () => {
+    const t = setup(fakePtt());
+    expect(t.edit.available()).toBe(true);
+    t.core.view.articleAuthorId = () => "e2ebob";
+    expect(t.edit.available()).toBe(false);
+    // 原生的文章畫面：看檔頭。
+    t.core.view.articleAuthorId = () => null;
+    expect(t.edit.available()).toBe(true);
+    t.core.view._selfId = null;
+    expect(t.edit.available()).toBe(false);
+    t.core.view._selfId = "e2ealice";
+    for (const off of [{ enablePostEdit: false }, { nativeSafeMode: true }]) {
+      stubPrefs(off);
+      expect(t.edit.available()).toBe(false);
+      vi.unstubAllGlobals();
+    }
+    expect(t.edit.available()).toBe(true);
+    t.show(at(23, " 文章列表  (^P)發表 "));
+    expect(t.edit.available()).toBe(false);
+  });
+});

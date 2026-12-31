@@ -60,6 +60,7 @@ import FollowOnly from "../FollowOnly";
 import ListFastScroll from "../ListFastScroll";
 import EditorInput from "../EditorInput";
 import ComposePage from "../ComposePage";
+import PostEditPage from "../ComposePage/PostEditPage";
 import AidBackButton from "../AidBackButton";
 import FloorBackButton from "../FloorBackButton";
 import MessageInbox from "../MessageInbox";
@@ -262,6 +263,7 @@ const userCardActions = (pttchrome, { card: { id }, posts }) => {
 
 const menuHandlerByEventKey = {
   compose: (pttchrome) => pttchrome.composePage?.open?.(),
+  editPost: (pttchrome) => pttchrome.postEdit?.open(),
   mailAuthor: (pttchrome, { blacklistAuthorTarget }) =>
     pttchrome.composePage?.openNewMail?.(blacklistAuthorTarget),
   userCard: (pttchrome, { blacklistAuthorTarget }) =>
@@ -645,6 +647,7 @@ const initialState = {
   // 長推文一鍵發送：總開關（enableLongPush）＋「現在這個畫面按 X 推得了文嗎」。
   longPushEnabled: false,
   composeEnabled: false,
+  editPostEnabled: false,
   mailThreadTarget: null,
   // 輸入框顯示「會分成幾則」用的**預估**上限；真正送出時由 LongPushSession 依
   // 推文輸入列的 prompt（自己的帳號）與畫面上的推文列（有沒有 IP 欄）校正。
@@ -1120,6 +1123,7 @@ export const ContextMenu = ({ pttchrome }) => {
         // 分歧（見 long_push_gate.js；push_screen 的分歧是前車之鑑）。攔截那邊多一
         // 道 atPagerStatusRow 是刻意的不對稱：吞掉按鍵比多畫一個選單項嚴重。
         composeEnabled: !!pttchrome.composePage?.available?.(),
+        editPostEnabled: !!pttchrome.postEdit?.available?.(),
         mailThreadTarget: normalEnabled
           ? pttchrome.mailThread?.targetAt?.(pos.row) || null
           : null,
@@ -1782,6 +1786,7 @@ export const ContextMenu = ({ pttchrome }) => {
       liveArticleHelper: !!prefs.enableLiveArticleHelper,
       commandPalette: !!prefs.enableCommandPalette,
       compose: !!pttchrome.composePage?.available?.(),
+      editPost: !!pttchrome.postEdit?.available?.(),
       mailThread: pttchrome.mailThread?.readingTarget?.() || null,
     };
   }, [pttchrome]);
@@ -1821,6 +1826,7 @@ export const ContextMenu = ({ pttchrome }) => {
           return;
         case "paste":
         case "compose":
+        case "editPost":
           menuHandlerByEventKey[key](pttchrome);
           return;
         default:
@@ -2168,6 +2174,7 @@ export const ContextMenu = ({ pttchrome }) => {
     liveArticleHelperEnabled,
     longPushEnabled,
     composeEnabled,
+    editPostEnabled,
     mailThreadTarget,
     longPushMaxBytes,
     showsLongPush,
@@ -2236,6 +2243,7 @@ export const ContextMenu = ({ pttchrome }) => {
         liveArticleHelperEnabled={liveArticleHelperEnabled}
         longPushEnabled={longPushEnabled}
         composeEnabled={composeEnabled}
+        editPostEnabled={editPostEnabled}
         mailThreadTarget={mailThreadTarget}
         contextArticle={contextArticle}
         previews={previews}
@@ -2397,6 +2405,7 @@ export const ContextMenu = ({ pttchrome }) => {
       <MailThread pttchrome={pttchrome} />
       <OfflineArticles pttchrome={pttchrome} />
       <ComposePage pttchrome={pttchrome} />
+      <PostEditPage pttchrome={pttchrome} />
       <ArticleFindBar pttchrome={pttchrome} />
     </Fragment>
   );

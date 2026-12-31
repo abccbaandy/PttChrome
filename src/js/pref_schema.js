@@ -463,6 +463,12 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_enableComposePage",
     },
     {
+      key: "enablePostEdit",
+      type: "check",
+      titleKey: "options_enablePostEdit",
+      tooltipKey: "tooltip_enablePostEdit",
+    },
+    {
       key: "enableMailThread",
       type: "check",
       titleKey: "options_enableMailThread",

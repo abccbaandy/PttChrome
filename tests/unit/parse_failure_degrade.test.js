@@ -57,6 +57,8 @@ import { chatWindowRows, chatRoomRows } from "./fixtures/chat_window_rows";
 import { MAIL_LIST_ROWS, MAIL_HEADER_ROW, MAIL_ITEM_ROWS } from "./fixtures/mail_list_rows";
 import { isMenuUnderWaterball } from "../../src/js/waterball_row";
 import { isEditorFooter } from "../../src/js/screen_captions";
+import { classifyPostEditScreen, lockDoc } from "../../src/js/post_edit_doc";
+import editorFx from "./fixtures/ptt_src_screens/editor.json";
 import { isEssenceListRows, isEssenceMouseFooter, parseEssenceRow } from "../../src/js/essence_list";
 import { ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
 import { isClassRootRows, parseClassRootRow } from "../../src/js/class_root";
@@ -960,6 +962,53 @@ describe("編輯器底列：要素缺一就不認（認錯會把使用者的字�
     ["文章狀態列", "  瀏覽 第 1/2 頁 ( 50%)  目前顯示: 第 01~22 行  (h)說明 (←)離開 "],
   ])("%s ⇒ 不認", (_n, row) => {
     expect(isEditorFooter(row)).toBe(false);
+  });
+});
+
+// 修改自己發過的文章（post_edit.js）：編輯器、存檔提問認錯就會改壞、存錯使用者的文章。
+describe("修改自己的文章：認不出編輯器、存檔提問、檔頭 ⇒ 不動手", () => {
+  const kindOf = (name, mutate) => {
+    loadBig5Tables();
+    const buf = new TermBuf(editorFx.cols, editorFx.rows);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    const p = new AnsiParser(buf);
+    for (let i = 0; i <= editorFx.frames.findIndex((f) => f.name === name); ++i) p.feed(editorFx.frames[i].bytes);
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    const real = buf.getRowText.bind(buf);
+    if (mutate) buf.getRowText = (y, ...a) => mutate(y, real(y, ...a));
+    const rowTexts = Array.from({ length: buf.rows }, (_, r) => buf.getRowText(r, 0, buf.cols));
+    const s = classifyPostEditScreen({ rowTexts, rows: buf.rows, curY: buf.cur_y, curX: buf.cur_x, typing: buf.isEditorTypingNow(), listed: false });
+    return s.kind === "editor" && !s.plainMode ? "editor-odd" : s.kind;
+  };
+  const row = (n, from, to) => (y, t) => (y === n ? t.replace(from, to) : t);
+  test("對照組：upstream 產的畫面認得", () => {
+    expect(kindOf("edit")).toBe("editor");
+    expect(kindOf("save-menu")).toBe("save");
+  });
+  test.each([
+    ["底列 caption 改了", row(23, "編輯文章", "編輯內容"), "other"],
+    ["底列沒有行:欄", row(23, /\d+:\s*\d+/, ""), "other"],
+    ["取代模式", row(23, "插入", "取代"), "editor-odd"],
+    ["彩色預覽開著", row(23, "│aip", "│Aip"), "editor-odd"],
+    ["狀態框換了樣子", row(23, "│aip", "│-aip"), "editor-odd"],
+  ])("編輯器：%s", (_n, mutate, want) => {
+    expect(kindOf("edit", mutate)).toBe(want);
+  });
+  test.each([
+    ["標題列不是「檔案處理」", row(0, "檔案處理", "暫存檔處理")],
+    ["選項不是「儲存」（發文、發信）", row(1, "儲存", "發文")],
+    ["問的不是要不要儲存", row(2, "確定要儲存檔案嗎", "確定要放棄嗎")],
+  ])("存檔提問：%s", (_n, mutate) => {
+    expect(kindOf("save-menu", mutate)).not.toBe("save");
+  });
+  test("檔頭改版 ⇒ 不接管", () => {
+    const doc = ["作者: a (b) 看板: Test", "標題: t", "時間: Wed Dec 30 10:00:00 2026", "", "內文", ""];
+    expect(lockDoc(doc)).not.toBeNull();
+    for (const bad of ["作者 a (b) 看板 Test", "作者: a (b)"]) expect(lockDoc([bad, ...doc.slice(1)])).toBeNull();
+    expect(lockDoc([...doc.slice(0, 3), "IP: 1.2.3.4", ...doc.slice(3)])).toBeNull();
   });
 });
 
