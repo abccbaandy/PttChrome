@@ -15,6 +15,10 @@ const shot = async (page, name) => {
   await page.screenshot({ path: `test-results/test-site-shots/${name}.jpg`, type: 'jpeg', quality: 60 });
   console.log(`--- ${name} ---\n${await readScreen(page)}\n---`);
 };
+const peek = async (page, name) => {
+  const b64 = (await page.screenshot({ type: 'jpeg', quality: 45, scale: 'css' })).toString('base64');
+  for (let i = 0; i < b64.length; i += 4000) console.log(`PEEK ${name} ${i / 4000} ${b64.slice(i, i + 4000)}`);
+};
 const key = (page, k) => page.locator(`[data-key="__${k}"]`);
 const body = (page) => page.locator('textarea[name="postEdit_body"]');
 
@@ -53,6 +57,7 @@ async function saveAs(page, parts, diff, tag, title) {
   await expect(page.locator('[data-diff="del"] .postEditText')).toHaveText(diff.del);
   await expect(page.locator('[data-diff="ins"] .postEditText')).toHaveText(diff.ins);
   await shot(page, `${tag}-confirm`);
+  if (tag === 'post-edit-locked') await peek(page, 'confirm');
   await key(page, 'postEditYes').click();
   await expect(key(page, 'postEdit')).toHaveCount(0, { timeout: 60000 });
   await expect.poll(() => pageState(page)).toBe(3);
@@ -148,6 +153,11 @@ test('自己的文章：電腦、手機各改一次（手機連標題），只�
     expect(await body(page).evaluateAll((els) => els.map((el) => el.value))).toEqual(['一般的一行', '後面的一行', '\n--']);
     await expect(key(page, 'postEditNative')).toBeVisible();
     await shot(page, 'post-edit-locked');
+    await peek(page, 'phone');
+    await page.setViewportSize({ width: 1180, height: 760 });
+    await peek(page, 'desktop');
+    await page.setViewportSize({ width: 412, height: 839 });
+    await page.waitForFunction(() => window.__app.view.innerBounds.height === 839 && !window.__app.resizeTimeout);
     await saveAs(page, [['[已解決]', '一般的一行'], ['後面改了'], null], { del: ['後面的一行'], ins: ['[已解決]', '後面改了'] }, 'post-edit-locked');
     rows = await articleRows(page);
     const top = rows.indexOf('[已解決]');
