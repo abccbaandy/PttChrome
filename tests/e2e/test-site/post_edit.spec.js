@@ -100,7 +100,8 @@ test('自己的文章：電腦、手機各改一次，只有那幾行變了、�
     await waitScreenIdle(page);
     const openMore = async () => {
       await key(page, 'more').click();
-      await expect(key(page, 'editPost')).toBeVisible();
+      // 面板滑出來了才點。
+      await expect(key(page, 'editPost')).toBeInViewport({ ratio: 1 });
     };
     await openMore();
     await shot(page, 'post-edit-phone-more');
