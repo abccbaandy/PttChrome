@@ -112,7 +112,13 @@ for i in 1 2 3; do
     exit 1
   }
 done
-# 有顏色的文章（post_edit.spec.js）：只準備檔案，由 spec 自己發。
+# 給登入的帳號改的兩篇（post_edit.spec.js）：只準備檔案，由 spec 自己發。
+{
+  printf '作者: e2ealice (愛麗絲) 看板: Test\n標題: [test] typo\n時間: %s\n\n' "$(LC_ALL=C date '+%a %b %e %T %Y')"
+  seq -f '第 %g 行：發出去的內文 abc' 1 40
+  printf '\n* 自己打的星號不是顏色\n'
+  seq -f '第 %g 行：發出去的內文 abc' 43 50
+} | iconv -f UTF-8 -t BIG5 >post.edit
 {
   printf '作者: e2ealice (愛麗絲) 看板: Test\n標題: [test] color\n時間: %s\n\n' "$(LC_ALL=C date '+%a %b %e %T %Y')"
   printf '一般的一行\n\033[1;33m有顏色的一行\033[m\n\n--\n'

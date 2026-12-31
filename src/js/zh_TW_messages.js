@@ -1439,7 +1439,7 @@
     "message": "關閉"
   },
   "postEdit_untouched": {
-    "message": "按「存回去」並確認之後，PTT 上的文章才會改"
+    "message": "按「存回去」才會改到 PTT"
   },
   "postEdit_note": {
     "message": "看板和標題不能在這裡改。"

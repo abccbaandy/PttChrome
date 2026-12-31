@@ -1440,7 +1440,7 @@ export const en_US = {
     "message": "Close"
   },
   "postEdit_untouched": {
-    "message": "Nothing changes on PTT until you save and confirm"
+    "message": "PTT changes only when you save"
   },
   "postEdit_note": {
     "message": "The board and title cannot be changed here."
