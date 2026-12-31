@@ -30,6 +30,23 @@
 - 滑鼠：面板在 `#BBSWindow` 外。App 的滑鼠入口在 window（滾輪是 capture），`_onUploadLayer` 認 `#homeDashboard` 放過；按鈕 mousedown `preventDefault`（不搶 `#t` 焦點）＋ stopPropagation。
 - e2e：`installReplay` 預設把 `enableHomeDashboard` 關掉（畫主功能表的 spec 不能被面板擋住、多送 byte），live 的自動登入 prefs 也關掉；只有 `home_dashboard.offline.spec.js` 以 `bootOffline(page, ptt, { homeDashboard: true })` 打開。
 
+## 整理我的最愛（`fav_order.js`）
+
+「我的最愛」旁的「整理」：列出最上層的看板、目錄、分隔線，排好按「存回 PTT」才照著搬。pref `enableFavOrder`（預設開，在安全模式名單內）。
+目錄裡面、改名、刪除不做。讀畫面與算號碼在 `fav_order_doc.js`，頁面在 `components/FavOrder`（外殼同「寫文章」頁）。
+
+- **排的時候 PTT 停在主功能表**：打開時 `Ctrl+Z f` 整份讀一次（不用首頁的快取，那份沒有目錄和分隔線）就退出來；按「存回 PTT」再進去一次。
+- **存**：整份再讀一次，跟打開時一樣才動手 → 一項一項搬：`<編號>⏎` 游標到了 → `M` 等 `請輸入新次序:` → `<次序>⏎` 等清單那一頁跟預期一樣 → 搬完整份再讀一次 → 游標放回原來那一項 → `q`。讀回來的同時換掉首頁的清單（`adoptFavorites`），不另外重抓。
+- **次序＝搬完之後它在第幾個**，往下搬不用另外加一（`fav.c#move_in_folder` 先記下 dst 那一格，中間的往回補，再放進去）；整份從 1 算，目錄、分隔線也算。游標留在**原來那個編號**。空的、超出範圍 ⇒「輸入範圍有誤」要多按一鍵（`board.c#imovefav`）。
+- **只搬真的換位置的**（`planMoves`：最長遞增子序列不動）。一次最多 `MOVE_LIMIT`＝20 項，超過就先搬 20 項、說還有幾項，再按一次。
+- **停手**：看到的跟預期不一樣就不再搬下一個，退回主功能表。已經搬好的留著，使用者排的順序也留著；下次存之前重讀對不上，就換成最新的那份、把使用者排的順序接過去（`rebaseOrder`），請使用者看過再按一次。讀或搬到一半改了列數（轉手機）時，PTT 要等下一個鍵才照新的列數重畫（`docs/terminal-size.md` §3）⇒ 認不出，停在 PTT 的清單。
+- **不接管**：有一列認不出、編號不連續、按 `c` 的新文章模式（第一欄是文章數）、`y` 列出全部、超過 `FAV_ORDER_MAX_PAGES` 頁、不到兩項。從主功能表進去的一定是最上層，也沒有關鍵字過濾（`board.c#choose_board` 的 keyword 是區域變數）。
+- **PTT 離線時才寫檔**，斷線、被踢都會寫 ⇒ 不會掉；同一個帳號兩邊都連著時，後離線的那邊整份蓋掉 ⇒ 頁面上寫一句提醒。
+- **斷線**：頁面收掉（重新連線的框在它下面），還沒存的順序留在記憶體，斷線提示框寫一句，同一個帳號下次按「整理」接回來。
+- **拖曳**：把手收 pointer 事件＋`setPointerCapture`，`touch-action: none` 只下在把手上（其他地方照樣捲清單）；拖到清單上下緣 56px 內每幀自己捲。拖的時候只用 transform 移，放開才換順序 ⇒ 每一列要一樣高。不用拖：把手上按 ↑↓ Home End，或「移到最上面」。
+
+測試：`fav_order_doc.test.js`（隨機排列照 PTT 的插入規則重放、每種列）、`fav_order.test.js`（送鍵與每一種停手）、`fav_order_ui.test.jsx`（畫面、鍵盤、拖曳的分支）、`parse_failure_degrade.test.js`；真的手指拖曳在 `mobile_home_dashboard.offline.spec.js`，真的存回去在測試站 `login_account.spec.js`。
+
 ## 測試
 
 unit：`home_dashboard.test.js`（主功能表指紋、列的讀法、最新一篇的已讀標記、送鍵序列與翻頁／夾回、收起與自動抓時機、逛完看板更新未讀、更新鈕接 screen_refresh）、`home_dashboard_ui.test.jsx`（外殼照 state 畫、按鈕接到控制器、不搶焦點、滑鼠不外洩、真版面的捲動位置還原）、`home_show_all.test.jsx`（總篇數、看全部／收起、展開狀態與位置保留、跟「復原」列一起時不跳動）、`screen_refresh.test.js`／`mobile_toolbar.test.js`（`home` target）、`reading_record.test.js`（`home` 欄）。offline e2e：`home_dashboard.offline.spec.js`（自動抓 → 卡片、點卡片送 `s`、真鍵盤打字收起且鍵照送、原生主選單、pref 關、逛完看板不再標有新文章、F5 重抓）、`mobile_home_dashboard.offline.spec.js`（在卡片上下拉重抓、工具列重整、捲到中段點看板回來捲回原處、最近讀過展開後點一篇讀完回來停在原處、App Bar 標題＝首頁且「原生主選單」在 App Bar）。

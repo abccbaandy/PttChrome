@@ -2573,6 +2573,114 @@ export const en_US = {
   "tooltip_enableHomeDashboard": {
     "message": "Shows your favorite boards (boards with new posts are marked), recently visited boards and a new-mail notice on the main menu; click a card to enter the board. When it opens it fetches your favorites from PTT once (at most every 5 minutes). Press \"Native main menu\" or just start typing to get the original main menu back."
   },
+  "options_enableFavOrder": {
+    "message": "Arrange favorites (drag them into order, then save to PTT)"
+  },
+  "tooltip_enableFavOrder": {
+    "message": "Adds an \"Arrange\" button next to your favorites on the home dashboard. It lists the top-level boards, folders and separators; drag the handle on the right or press \"Move to top\" to change the order, then \"Save to PTT\" moves them for you. Boards inside folders, renaming and deleting still use PTT's own commands."
+  },
+  "favOrder_open": {
+    "message": "Arrange"
+  },
+  "favOrder_page": {
+    "message": "Arrange favorites"
+  },
+  "favOrder_close": {
+    "message": "Close"
+  },
+  "favOrder_untouched": {
+    "message": "Not saved yet"
+  },
+  "favOrder_hint": {
+    "message": "Drag the handle on the right to change the order, or focus it and press ↑↓. Nothing changes until you press \"Save to PTT\"."
+  },
+  "favOrder_hintMobile": {
+    "message": "Drag the handle on the right to change the order. Nothing changes until you press \"Save to PTT\"."
+  },
+  "favOrder_warn": {
+    "message": "While saving, don't stay connected with the same account in another window or app: whichever disconnects last overwrites the order."
+  },
+  "favOrder_tooMany": {
+    "message": "#n# items to move. At most #max# are moved at a time; press \"Save to PTT\" again for the rest."
+  },
+  "favOrder_folder": {
+    "message": "Folder"
+  },
+  "favOrder_line": {
+    "message": "Separator"
+  },
+  "favOrder_top": {
+    "message": "Move to top"
+  },
+  "favOrder_handle": {
+    "message": "#name#, item #i# of #n#. Drag, or press the up and down arrow keys, to move it"
+  },
+  "favOrder_save": {
+    "message": "Save to PTT"
+  },
+  "favOrder_leave": {
+    "message": "The new order hasn't been saved to PTT. Discard it?"
+  },
+  "favOrder_discard": {
+    "message": "Discard"
+  },
+  "favOrder_keep": {
+    "message": "Keep arranging"
+  },
+  "favOrder_busy": {
+    "message": "Arranging your favorites, please wait…"
+  },
+  "favOrder_opening": {
+    "message": "Reading your favorites…"
+  },
+  "favOrder_stepRead": {
+    "message": "Saving: checking that the list hasn't changed…"
+  },
+  "favOrder_stepMove": {
+    "message": "Saving: moving item #i# of #n#…"
+  },
+  "favOrder_stepCheck": {
+    "message": "Saving: checking the new order…"
+  },
+  "favOrder_saved": {
+    "message": "Your favorites are in the new order"
+  },
+  "favOrder_more": {
+    "message": "#n# items moved, #left# to go. Press \"Save to PTT\" again."
+  },
+  "favOrder_partly": {
+    "message": "Moved so far: #n#. Those stay where they are."
+  },
+  "favOrder_kept": {
+    "message": "The order you were arranging is kept. Reconnect and press \"Arrange\" on the home dashboard to continue."
+  },
+  "favOrder_keptBack": {
+    "message": "This is the order you had before the disconnection. It isn't saved yet."
+  },
+  "favOrder_notBack": {
+    "message": "PTT is still showing its own list."
+  },
+  "favOrder_errOffline": {
+    "message": "You're not connected."
+  },
+  "favOrder_errElsewhere": {
+    "message": "Go back to the main menu first."
+  },
+  "favOrder_errScreen": {
+    "message": "PTT's list doesn't look as expected, so nothing was changed. You can still arrange it in PTT's own favorites list (press M to move an item)."
+  },
+  "favOrder_errFew": {
+    "message": "There are fewer than two items at the top level, so there's nothing to arrange."
+  },
+  "favOrder_errMany": {
+    "message": "There are more than #n# items at the top level, which is too many to arrange here."
+  },
+  "favOrder_errChanged": {
+    "message": "Your favorites were changed somewhere else, so nothing was moved. The list below is now up to date and keeps your order; check it and press \"Save to PTT\" again."
+  },
+  "favOrder_errMove": {
+    "message": "The list didn't match after a move, so it stopped. Your order is still here; press \"Save to PTT\" again to re-check and continue."
+  },
   "home_title": {
     "message": "Home"
   },

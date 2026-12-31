@@ -94,6 +94,9 @@ describe("決策表", () => {
     // 首頁儀表板：從主功能表出發（不是三種紀錄之一）。抓最愛 q 回主功能表、開信箱是目的地。
     ["home-favorites", "done", "none", "none", "none"],
     ["home-favorites", "fail", "none", "none", "none"],
+    ["fav-order", "done", "none", "none", "none"],
+    ["fav-order", "cancel", "none", "none", "none"],
+    ["fav-order", "fail", "none", "none", "none"],
     ["home-mail", "done", "none", "none", "none"],
     ["home-mail", "fail", "none", "none", "none"],
     ["compose-post", "done", "none", "none", "none"],
@@ -120,7 +123,7 @@ describe("決策表", () => {
 
   // 首頁儀表板的捲動位置：從面板出發的交易（點看板＝board-search、點文章＝deep-link-jump、抓最愛、開信箱）不論
   // 結果，回到首頁時捲回原處。其餘功能都不碰它（面板沒畫著時本來就量不到）。
-  const HOME_ORIGIN = ["board-search", "deep-link-jump", "home-favorites", "home-mail"];
+  const HOME_ORIGIN = ["board-search", "deep-link-jump", "home-favorites", "fav-order", "home-mail"];
   test.each(Object.keys(RESTORE_TABLE))("%s ⇒ 首頁紀錄", (feature) => {
     for (const outcome of OUTCOMES)
       expect(restorePlan(feature, outcome).home).toBe(HOME_ORIGIN.includes(feature) ? "origin" : "none");

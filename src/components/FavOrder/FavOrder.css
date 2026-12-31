@@ -1,0 +1,145 @@
+/* 「整理我的最愛」頁（components/FavOrder）。外殼與按鈕用「寫文章」頁的（ComposePage.css）。 */
+.favOrderBody {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  /* 放開時列換了位置：捲動位置照舊，不讓瀏覽器自己補一格。 */
+  overflow-anchor: none;
+}
+
+.favOrderNote {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #909296;
+}
+
+.favOrderList {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* 每一列一樣高：拖的時候第幾格是用列高算的（useRowDrag）。 */
+.favOrderRow {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding-left: 14px;
+  border: 1px solid #2c2e33;
+  border-top-width: 0;
+  background: #1a1b1e;
+}
+
+.favOrderRow:first-child {
+  border-top-width: 1px;
+}
+
+.favOrderList[data-active] .favOrderRow {
+  border-top-width: 1px;
+}
+
+.favOrderList[data-active] .favOrderRow:not([data-dragging]) {
+  transition: transform 120ms ease;
+}
+
+.favOrderRow[data-dragging] {
+  position: relative;
+  z-index: 1;
+  border-color: #4dabf7;
+  background: #25262b;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 60%);
+}
+
+.favOrderRow > svg {
+  flex: none;
+  color: #ffd43b;
+}
+
+.favOrderText {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.favOrderName,
+.favOrderDesc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.favOrderName {
+  font-size: 16px;
+  color: #e9ecef;
+}
+
+.favOrderDesc {
+  font-size: 13px;
+  color: #909296;
+}
+
+/* 分隔線：文字兩邊畫線。 */
+.favOrderRow[data-kind="line"] .favOrderName {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #909296;
+}
+
+.favOrderRow[data-kind="line"] .favOrderName::before,
+.favOrderRow[data-kind="line"] .favOrderName::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid #5c5f66;
+}
+
+.favOrderIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 48px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #adb5bd;
+  cursor: pointer;
+}
+
+.favOrderIcon:hover:not(:disabled) {
+  background: #2c2e33;
+  color: #fff;
+}
+
+.favOrderIcon:focus-visible {
+  outline: 2px solid #4dabf7;
+  outline-offset: -2px;
+}
+
+.favOrderIcon:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* 在把手上滑動是拖，不是捲清單。 */
+.favOrderHandle {
+  touch-action: none;
+  cursor: grab;
+}
+
+.favOrderHandle:active {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .favOrderList[data-active] .favOrderRow:not([data-dragging]) {
+    transition: none;
+  }
+}

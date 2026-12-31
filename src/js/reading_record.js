@@ -181,6 +181,12 @@ export const RESTORE_TABLE = {
     cancel: cell(null, null, null, 'origin'),
     fail: cell(null, null, null, 'origin')
   },
+  // 整理我的最愛的順序（fav_order.js）：進清單讀、搬，做完 q 回主功能表。
+  'fav-order': {
+    done: cell(null, null, null, 'origin'),
+    cancel: cell(null, null, null, 'origin'),
+    fail: cell(null, null, null, 'origin')
+  },
   'home-mail': {
     done: cell(null, null, null, 'origin'),
     cancel: cell(null, null, null, 'origin'),

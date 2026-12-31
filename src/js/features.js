@@ -39,6 +39,7 @@ import { ListFastScroll } from './list_fast_scroll';
 import { EditorInput } from './editor_input';
 import { ComposePage } from './compose_page';
 import { PostEdit } from './post_edit';
+import { FavOrder } from './fav_order';
 import { MailThread } from './mail_thread';
 import { NextArticle } from './next_article';
 import { UnknownScreens } from './unknown_screens';
@@ -138,6 +139,8 @@ export const PERIPHERAL_FEATURES = Object.freeze([
   },
   // 修改自己發過的文章：由選單呼叫，沒有 settle。
   { name: 'postEdit', pref: 'enablePostEdit', create: (app) => construct(PostEdit, app), settle: false, onClose: (e) => e.onDisconnect() },
+  // 整理我的最愛的順序：由首頁的「整理」呼叫，沒有 settle。
+  { name: 'favOrder', pref: 'enableFavOrder', create: (app) => construct(FavOrder, app), settle: false, onClose: (o) => o.onDisconnect() },
   // 跟同一個人往來的信排成一串。看過的信只放記憶體，斷線就清掉（下次登入可能是別的帳號）。
   { name: 'mailThread', pref: 'enableMailThread', create: (app) => construct(MailThread, app), onClose: (t) => t.clear() },
   // 讀完接著讀下一篇（好讀文末的下一篇標題卡）。

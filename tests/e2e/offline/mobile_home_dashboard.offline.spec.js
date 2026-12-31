@@ -2,6 +2,7 @@
 //   - 下拉重整：在面板（整片都是卡片按鈕）上往下拉過門檻放手 ⇒ 重抓我的最愛，不會變成點卡片；
 //   - 工具列「重整」在首頁＝重抓我的最愛；
 //   - 閱讀紀錄：面板捲到中段點看板 → 進板 → 回首頁時捲回同一張卡片；
+//   - 整理我的最愛：在清單上滑是捲，在把手上拖是換順序，拖到下緣自己往下捲；沒按存就一個 byte 都不送；
 //   - 文章清單「看全部」：展開後捲到中段點一篇 → 讀完回首頁仍是展開的、停在原處；收起時標題留在畫面內。
 // 只在 `offline-mobile` project 跑（Pixel 7 模擬，hasTouch）。下拉與捲動走 CDP 觸控
 // （helpers/real_input.touchDrag），點卡片走 locator.tap（真觸控）。
@@ -11,7 +12,7 @@ const { bootOffline } = require('../helpers/replay');
 const { drawMainMenu } = require('../helpers/main_menu');
 const { drawFavorites, drawArticleList, drawBoardPrompt, drawArticle } = require('../helpers/home_screens');
 const { startCapture, peekCapture, takeCapture } = require('../helpers/capture');
-const { touchDrag } = require('../helpers/real_input');
+const { touchDrag, cdp } = require('../helpers/real_input');
 const { waitRectStable, waitScrollStable } = require('../helpers/layout');
 
 const ZA_FAV = '\x1af';
@@ -91,6 +92,54 @@ test.describe('手機首頁儀表板（離線重放）', () => {
     await expect(refresh).toBeEnabled();
     await refresh.tap();
     await answerFetch(page);
+  });
+
+  test('整理我的最愛：在列上滑是捲清單；把手拖到下緣一路捲到底，放開排在最後；沒按存不送鍵', async ({ page }) => {
+    await bootHome(page);
+    await drawMainMenu(page);
+    await answerFetch(page);
+    await page.locator('[data-home-fav-order]').tap();
+    await expect.poll(() => peekCapture(page)).toContain(ZA_FAV);
+    await drawFavorites(page, FAVS);
+    await expect.poll(() => peekCapture(page)).toContain('q');
+    expect(await takeCapture(page)).toBe(ZA_FAV + '\fq\f');
+    await drawMainMenu(page);
+    const items = page.locator('[data-fav-item]');
+    await expect(items).toHaveCount(FAVS.length);
+    const names = () => items.evaluateAll((els) => els.map((el) => el.dataset.favItem));
+    const list = page.locator('.favOrderBody');
+    const scroll = () => list.evaluate((el) => ({ top: el.scrollTop, max: el.scrollHeight - el.clientHeight }));
+    expect((await scroll()).max).toBeGreaterThan(200);
+
+    // 名稱那邊往上滑：原生捲動，順序不變。
+    const row = await waitRectStable(page, '[data-fav-item="Board2"]');
+    await touchDrag(page, { x: row.left + 40, y: row.top + 28 }, { x: row.left + 40, y: row.top - 92 });
+    expect((await scroll()).top).toBeGreaterThan(50);
+    expect(await names()).toEqual(FAVS.map((b) => b.name));
+    await list.evaluate((el) => (el.scrollTop = 0));
+    await waitScrollStable(page, '.favOrderBody');
+
+    // 把手：手指停在下緣不放，自己捲到底。
+    const h = await waitRectStable(page, '[data-fav-item="Board1"] [data-fav-handle]');
+    const box = await list.boundingBox();
+    const x = h.left + h.width / 2;
+    const s = await cdp(page);
+    const touch = (type, y) => s.send('Input.dispatchTouchEvent', { type, touchPoints: y == null ? [] : [{ x, y }] });
+    await touch('touchStart', h.top + h.height / 2);
+    await touch('touchMove', h.top + h.height * 2);
+    await touch('touchMove', box.y + box.height - 4);
+    await expect
+      .poll(async () => {
+        const { top, max } = await scroll();
+        return max - top;
+      })
+      .toBeLessThan(1);
+    expect((await names())[0]).toBe('Board1');
+    await touch('touchEnd');
+    await expect.poll(names).toEqual([...FAVS.slice(1).map((b) => b.name), 'Board1']);
+    expect(await page.evaluate(() => document.querySelector('.composePage').scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.locator('[data-key="__favOrderSave"]')).toBeEnabled();
+    expect(await takeCapture(page)).toBe('');
   });
 
   // 手機的標題只有一行：App Bar 寫「首頁」、「原生主選單」在 App Bar 右邊，面板不再畫大標題。

@@ -8,6 +8,7 @@ const { test, expect } = require('@playwright/test');
 const {
   installAutoLoginPrefs, applyPrefs, waitBbsConnected, readScreen, attachConsole, pressAndSettle, waitScreenIdle, waitEasyReadingComplete,
 } = require('../helpers/ptt');
+const { waitRectStable } = require('../helpers/layout');
 
 const SITE = process.env.PTT_TEST_HOME || '/tmp/ptt-test-site';
 const shot = (page, name) =>
@@ -140,7 +141,12 @@ const twoAccounts = async ({ page }) => {
     await pressAndSettle(page, 'Enter');
     await expect.poll(() => readScreen(page), { timeout: 10000 }).toMatch(new RegExp(`\\d+\\s+ˇ?\\s*${name}\\s`));
   }
-  const favOrder = (await readScreen(page)).split('\n').map((t) => (/^[>●\s]*\d+\s+ˇ?\s*([A-Za-z]\S+)\s/.exec(t) || [])[1]).filter(Boolean);
+  // 目錄、分隔線也排得動（首頁不列）。
+  await pressAndSettle(page, 'g');
+  await expect.poll(() => readScreen(page), { timeout: 10000 }).toContain('MyFavFolder');
+  await pressAndSettle(page, 'L');
+  await expect.poll(() => readScreen(page), { timeout: 10000 }).toMatch(/\d+\s+-{12}/);
+  const favOrder = (await readScreen(page)).split('\n').map((t) => (/^[>●\s]*\d+\s+ˇ?\s*(?!MyFavFolder)([A-Za-z]\S+)\s/.exec(t) || [])[1]).filter(Boolean);
   await pressAndSettle(page, 'ArrowLeft');
   await atHome('e2ebob');
   await page.locator('[data-home-refresh]').click();
@@ -148,6 +154,34 @@ const twoAccounts = async ({ page }) => {
   await atHome('e2ebob');
   console.log('### 首頁的最愛：' + (await names()).join('、'));
   await shot(page, 'home-favorites');
+  // 整理：用拖的把第一項放到最後，存回 PTT；首頁的順序跟著變。
+  const favItems = page.locator('[data-fav-item]');
+  const listed = () => favItems.evaluateAll((els) => els.map((el) => (el.dataset.kind === 'line' ? '--' : el.dataset.favItem)));
+  const saved = async () => {
+    await page.locator('[data-key="__favOrderSave"]').click();
+    await expect(page.locator('[data-key="__favOrder"]')).toHaveCount(0, { timeout: 30000 });
+    await atHome('e2ebob');
+  };
+  await page.locator('[data-home-fav-order]').click();
+  await expect(favItems).toHaveCount(5, { timeout: 20000 });
+  const before = await listed();
+  expect(before.filter((n) => favOrder.includes(n))).toEqual(favOrder);
+  expect(before).toEqual(expect.arrayContaining(['--', '新的目錄']));
+  await shot(page, 'fav-order');
+  const grip = (r) => [r.left + r.width / 2, r.top + r.height / 2];
+  const first = grip(await waitRectStable(page, 'li:first-child > [data-fav-handle]'));
+  const last = grip(await waitRectStable(page, 'li:last-child > [data-fav-handle]'));
+  await page.mouse.move(...first);
+  await page.mouse.down();
+  await page.mouse.move(first[0], first[1] + 130, { steps: 5 });
+  await shot(page, 'fav-order-dragging');
+  expect(await listed()).toEqual(before);
+  await page.mouse.move(last[0], last[1] + 10, { steps: 5 });
+  await page.mouse.up();
+  const dragged = [...before.slice(1), before[0]];
+  await expect.poll(listed).toEqual(dragged);
+  await saved();
+  expect((await names()).map((n) => n.split(' ')[0])).toEqual(dragged.filter((n) => favOrder.includes(n)));
   await expect(page.locator('[data-home-board="Test"]')).toHaveAttribute('data-unread', '');
   await page.locator('[data-home-board="Test"]').click();
   await inBoard('Test');
@@ -160,10 +194,22 @@ const twoAccounts = async ({ page }) => {
   await expect(page.locator('[data-home-board="Test"]')).not.toHaveAttribute('data-unread', '');
   await expect(page.locator('[data-home-recent="Test"]')).toBeVisible();
   await page.setViewportSize({ width: 412, height: 839 });
+  // 列數改完、PTT 照新的列數重畫好才往下（中途改列數，PTT 要等下一個鍵才重畫）。
+  await page.waitForFunction(() => window.__app.view.innerBounds.height === 839 && !window.__app.resizeTimeout);
   await applyPrefs(page, { mobileLayout: 'on' });
+  await waitScreenIdle(page);
   // 手機：同一份最愛，點了一樣進得去、退回來。
   await expect(cards).toHaveCount(3);
   await shot(page, 'home-favorites-mobile');
+  // 手機：讀到的就是剛才存的；最後一項按「移到最上面」，再在把手上按 End 把一項移到最後，存第二次。
+  await page.locator('[data-home-fav-order]').tap();
+  await expect.poll(listed, { timeout: 20000 }).toEqual(dragged);
+  await page.locator('li:last-child > [data-fav-top]').tap();
+  await page.locator('li:nth-child(3) > [data-fav-handle]').press('End');
+  const finalOrder = [dragged[4], dragged[0], dragged[2], dragged[3], dragged[1]];
+  await expect.poll(listed).toEqual(finalOrder);
+  await shot(page, 'fav-order-mobile');
+  await saved();
   await page.locator('[data-home-board="Rated"]').tap();
   await inBoard('Rated');
   await waitScreenIdle(page);
@@ -191,6 +237,12 @@ const twoAccounts = async ({ page }) => {
   await rejected.getByRole('button', { name: '用 e2ealice 重新連線' }).tap();
   await expect(rejected).toHaveCount(0);
   await atHome('e2ealice');
+  // 離線時 PTT 才寫檔 ⇒ 重新登入再讀一次，順序還是剛才存的。
+  await page.locator('[data-home-switch]').tap();
+  await page.locator('[data-home-account="e2ebob"]').tap();
+  await atHome('e2ebob');
+  await page.locator('[data-home-fav-order]').tap();
+  await expect.poll(listed, { timeout: 20000 }).toEqual(finalOrder);
 };
 test.describe('手指點', () => {
   test.use({ hasTouch: true });

@@ -2572,6 +2572,114 @@
   "tooltip_enableHomeDashboard": {
     "message": "主功能表上顯示我的最愛（有新文章的會標出來）、最近去過的看板和新信提示，點一下就進看板。打開時會自動到 PTT 抓一次我的最愛（5 分鐘內不重抓）。按「原生主選單」或直接打字就回到原本的主功能表。"
   },
+  "options_enableFavOrder": {
+    "message": "整理我的最愛的順序（用拖的排，再存回 PTT）"
+  },
+  "tooltip_enableFavOrder": {
+    "message": "首頁「我的最愛」旁邊多一顆「整理」：列出最上層的看板、目錄和分隔線，拖右邊的把手或按「移到最上面」換順序，按「存回 PTT」才替你照著搬。目錄裡面的看板、改名和刪除還是用 PTT 自己的功能。"
+  },
+  "favOrder_open": {
+    "message": "整理"
+  },
+  "favOrder_page": {
+    "message": "整理我的最愛"
+  },
+  "favOrder_close": {
+    "message": "關閉"
+  },
+  "favOrder_untouched": {
+    "message": "還沒存"
+  },
+  "favOrder_hint": {
+    "message": "拖右邊的把手換順序；用鍵盤的話，停在把手上按 ↑↓。按「存回 PTT」才會真的改。"
+  },
+  "favOrder_hintMobile": {
+    "message": "拖右邊的把手換順序，按「存回 PTT」才會真的改。"
+  },
+  "favOrder_warn": {
+    "message": "存的時候，同一個帳號不要在別的視窗或 App 連著：比較晚離線的那一邊會把順序蓋掉。"
+  },
+  "favOrder_tooMany": {
+    "message": "要搬 #n# 項。一次最多搬 #max# 項，剩下的再按一次「存回 PTT」。"
+  },
+  "favOrder_folder": {
+    "message": "目錄"
+  },
+  "favOrder_line": {
+    "message": "分隔線"
+  },
+  "favOrder_top": {
+    "message": "移到最上面"
+  },
+  "favOrder_handle": {
+    "message": "#name#，第 #i# 項，共 #n# 項。拖曳或按上下鍵換順序"
+  },
+  "favOrder_save": {
+    "message": "存回 PTT"
+  },
+  "favOrder_leave": {
+    "message": "排好的順序還沒存回 PTT，要放棄嗎？"
+  },
+  "favOrder_discard": {
+    "message": "放棄"
+  },
+  "favOrder_keep": {
+    "message": "繼續排"
+  },
+  "favOrder_busy": {
+    "message": "正在整理我的最愛，請稍候…"
+  },
+  "favOrder_opening": {
+    "message": "正在讀我的最愛…"
+  },
+  "favOrder_stepRead": {
+    "message": "存回 PTT：先看清單有沒有變…"
+  },
+  "favOrder_stepMove": {
+    "message": "存回 PTT：搬第 #i# 項，共 #n# 項…"
+  },
+  "favOrder_stepCheck": {
+    "message": "存回 PTT：再對一次順序…"
+  },
+  "favOrder_saved": {
+    "message": "我的最愛的順序存好了"
+  },
+  "favOrder_more": {
+    "message": "已經搬好 #n# 項，還有 #left# 項，再按一次「存回 PTT」。"
+  },
+  "favOrder_partly": {
+    "message": "已經搬好 #n# 項，會留著。"
+  },
+  "favOrder_kept": {
+    "message": "我的最愛排到一半的順序還留著，重新連線後在首頁按「整理」就會接回來。"
+  },
+  "favOrder_keptBack": {
+    "message": "斷線前排的順序接回來了，還沒存。"
+  },
+  "favOrder_notBack": {
+    "message": "畫面停在 PTT 自己的清單。"
+  },
+  "favOrder_errOffline": {
+    "message": "現在沒有連線。"
+  },
+  "favOrder_errElsewhere": {
+    "message": "要在主功能表才能整理，請先回到主功能表。"
+  },
+  "favOrder_errScreen": {
+    "message": "PTT 的清單跟預期的不一樣，認不出來，所以沒有動它。可以用 PTT 自己的「我的最愛」整理（按 M 移動位置）。"
+  },
+  "favOrder_errFew": {
+    "message": "我的最愛最上層不到兩項，不用排。"
+  },
+  "favOrder_errMany": {
+    "message": "我的最愛最上層超過 #n# 項，太多了，這裡排不了。"
+  },
+  "favOrder_errChanged": {
+    "message": "我的最愛在別的地方改過了，所以沒有動手。下面已經換成最新的內容，你排的順序也接過來了，看過再按一次「存回 PTT」。"
+  },
+  "favOrder_errMove": {
+    "message": "搬完之後的順序跟預期的不一樣，先停下來了。你排的順序還在，再按一次「存回 PTT」會重新對過再搬。"
+  },
   "home_title": {
     "message": "首頁"
   },

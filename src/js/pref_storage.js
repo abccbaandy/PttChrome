@@ -78,6 +78,9 @@ export const DEFAULT_PREFS = {
   // 首頁儀表板（js/home_dashboard.js）：主功能表上蓋一層我的最愛／最近看板／新信面板，
   // 打開時快取過期會自己去抓一次我的最愛（Ctrl+Z f → q）⇒ 在安全模式名單內。
   enableHomeDashboard: true,
+  // 首頁「我的最愛」多一顆「整理」（js/fav_order.js）：在自己的頁面排順序，按「存回 PTT」替使用者照著搬
+  // ⇒ 在安全模式名單內。
+  enableFavOrder: true,
   // 更新後的新功能介紹（js/whats_new.js）：換新版後在首頁儀表板最上面（儀表板沒開就是右下角小卡）列出新功能。
   // 只改顯示、不送鍵 ⇒ 不在安全模式名單內。
   showWhatsNew: true,
@@ -660,6 +663,7 @@ export const NATIVE_SAFE_MODE_KEYS = Object.freeze([
   "reconnectResume",
   "resumeLastPlace",
   "enableHomeDashboard",
+  "enableFavOrder",
   "enableBoardTabs",
   "enableSplitReading",
   "enableNextArticleCard",

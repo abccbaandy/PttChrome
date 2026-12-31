@@ -59,6 +59,7 @@ import { isMenuUnderWaterball } from "../../src/js/waterball_row";
 import { isEditorFooter } from "../../src/js/screen_captions";
 import { classifyPostEditScreen, lockDoc } from "../../src/js/post_edit_doc";
 import editorFx from "./fixtures/ptt_src_screens/editor.json";
+import { favOrderPage, isMovePrompt } from "../../src/js/fav_order_doc";
 import { isEssenceListRows, isEssenceMouseFooter, parseEssenceRow } from "../../src/js/essence_list";
 import { ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
 import { isClassRootRows, parseClassRootRow } from "../../src/js/class_root";
@@ -1512,6 +1513,55 @@ describe("精華區／分類看板根目錄的滑鼠：認不出 ⇒ 項目照�
     const both = buf.getRowText;
     buf.getRowText = (r, ...a) => (r === 7 ? "          >   1a   ◎市民廣場" : both(r, ...a));
     expect(action(buf, 7)).toBe("enter");
+  });
+});
+
+// 整理我的最愛（fav_order.js）：搬的號碼照畫面上的編號算，少認一列就全部差一。
+describe("整理我的最愛：清單認不出 ⇒ 一個都不搬", () => {
+  const factsOf = () => {
+    loadBig5Tables();
+    const buf = new TermBuf(boardListFx.cols, boardListFx.rows);
+    buf.setView({ update() {}, updateCursorPos() {}, refreshCursorVisibility() {}, blinkOn: false });
+    buf.useMouseBrowsing = false;
+    const p = new AnsiParser(buf);
+    p.feed(boardListFx.frames[0].bytes);
+    buf.notify();
+    clearTimeout(buf.timerUpdate);
+    if (buf._settleTimer) clearTimeout(buf._settleTimer);
+    const rowTexts = Array.from({ length: buf.rows }, (_, r) => buf.getRowText(r, 0, buf.cols));
+    return { rowTexts, rows: buf.rows, curX: buf.cur_x, curY: buf.cur_y };
+  };
+  const first = 3;
+  const row = (r, from, to) => (f) => {
+    expect(f.rowTexts[r]).toMatch(from);
+    f.rowTexts[r] = f.rowTexts[r].replace(from, to);
+  };
+  test("對照組：upstream 產的清單每一列都認得", () => {
+    const f = factsOf();
+    const page = favOrderPage(f);
+    expect(page.items).toHaveLength(f.rowTexts.slice(first, -1).filter((t) => t.trim()).length);
+    expect(page.topNum).toBe(1);
+  });
+  test.each([
+    ["標題改版", row(0, "看板列表", "看板總覽")],
+    ["底列 caption 改版", row(23, /\S+.*/, "新的選單 (a)加入")],
+    ["新文章模式（第一欄是文章數）", row(2, "編號", "總數")],
+    ["第一列不是編號開頭", row(first, /\d+/, "＃")],
+    ["編號跳號", row(first + 1, /\d+/, "9")],
+    ["編號與名稱之間多一欄", row(first, /(\d+)/, "$1 新 ")],
+    ["按 M 的提問還在", (f) => ((f.rowTexts[22] = "請輸入新次序:"), (f.curY = 22), (f.curX = 13))],
+    ["清單下面多了一列字", (f) => (f.rowTexts[21] = " 站方公告")],
+    ["游標不在清單上", (f) => (f.curY = 1)],
+  ])("%s", (_n, mutate) => {
+    const f = factsOf();
+    mutate(f);
+    expect(favOrderPage(f)).toBeNull();
+  });
+  test("問次序的提問：字改了、游標不在那一列 ⇒ 不送號碼", () => {
+    const ask = (text, curY) => isMovePrompt({ rowTexts: Object.assign(factsOf().rowTexts, { 22: text }), rows: 24, curX: 13, curY });
+    expect(ask("請輸入新次序:", 22)).toBe(true);
+    expect(ask("請輸入新的位置:", 22)).toBe(false);
+    expect(ask("請輸入新次序:", 5)).toBe(false);
   });
 });
 

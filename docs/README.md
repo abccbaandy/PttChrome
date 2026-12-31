@@ -38,7 +38,7 @@
 - [`agent-tools.md`](agent-tools.md)：AI agent 工具：`window.pttAgent`＋WebMCP 同一份定義／高階工具一律走 aid_navigation／背景分頁必拒；要用 agent 操作 PTT 或動 agent_tools.js、agent_parse.js、aid_navigation 的 startBoard/startNum 前先讀
 - [`unread-jump.md`](unread-jump.md)：跳到第一篇未讀：判定規則／End→PgUp 序列／收手條件／過程回饋（進度卡、取消、落地分界）；動 unread_jump.js、unread_jump_ui.js 前先讀
 - [`command-palette.md`](command-palette.md)：指令面板 F4：輸入→項目對照、每項接到哪個既有入口、為何不能用 Ctrl+K；動 command_palette.js 或 CommandPalette 前先讀
-- [`home-dashboard.md`](home-dashboard.md)：首頁儀表板：主功能表指紋／Ctrl+Z f 抓我的最愛的翻頁序列／不是 modal、打字收起／e2e 預設關；動 home_dashboard.js 或 components/HomeDashboard 前先讀
+- [`home-dashboard.md`](home-dashboard.md)：首頁儀表板：主功能表指紋／Ctrl+Z f 抓我的最愛的翻頁序列／不是 modal、打字收起／e2e 預設關／整理我的最愛的順序：每一步等什麼、號碼怎麼算、什麼時候停手；動 home_dashboard.js、fav_order.js、fav_order_doc.js 或 components/HomeDashboard、FavOrder 前先讀
 - [`split-reader.md`](split-reader.md)：寬螢幕雙欄閱讀：左欄＝列表快照／換文是 ← 回列表、不重新進看板／搜尋結果不出現／只用終端機左邊的空白；動 split_reader.js 或 components/SplitReader 前先讀
 - [`list-row-filter.md`](list-row-filter.md)：文章列表黑名單的唯一判準：從列表挑文章／列文章的功能一律經 `list_row_filter.js`，各功能對被擋列的處理表＋靜態守護；新增這類功能前先讀
 - [`activity-slow.md`](activity-slow.md)：記住 PTT 的「限速中」：什麼時候記／清、到幾點怎麼認、提示放哪裡、哪些自動動作先停；動 activity_slow.js、或新增「使用者沒按就進板／開文／搜尋」的功能前先讀
