@@ -149,6 +149,23 @@ describe("設定頁勾選列的前置開關", () => {
     expect(wrongRows({ nativeSafeMode: true }, TABLE.map(([key, , bySafeMode]) => [key, bySafeMode]))).toEqual([]);
   });
 
+  // 行動網路那一格只有 Android App 畫 ⇒ 不在上面的表（網頁版）裡。
+  test("Android App：關掉「自動載入文章裡的圖片」⇒ 行動網路那一格反灰，說明寫著原因", () => {
+    window.__PTT_ANDROID__ = { site: "wstelnet://127.0.0.1:1/bbs/t" };
+    try {
+      openModal({});
+      const child = fieldOf("tapToLoadImagesOnMobileData");
+      expect(child).toBeEnabled();
+      fireEvent.click(document.querySelector('[name="autoLoadArticleImages"]'));
+      expect(child).toBeDisabled();
+      expect(i18n("tooltip_tapToLoadImagesOnMobileData")).toContain(
+        i18n("options_autoLoadArticleImages"),
+      );
+    } finally {
+      delete window.__PTT_ANDROID__;
+    }
+  });
+
   test("上層在設定頁裡當場關掉，下層馬上反灰（不用重開設定頁）", () => {
     openModal({});
     const child = fieldOf("commentReplyMenu");

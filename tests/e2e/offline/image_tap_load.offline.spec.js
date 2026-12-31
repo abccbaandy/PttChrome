@@ -1,4 +1,4 @@
-// 行動網路「點了才開圖」（離線重放：真瀏覽器、真渲染、零網路）。
+// 「點了才開圖」（離線重放：真瀏覽器、真渲染、零網路）：行動網路省流量，與關掉「自動載入文章裡的圖片」。
 //
 // APK 的網路判定由原生回報（android_bridge.js 'networkState'／'pttandroid:network'）。這裡在
 // 開機前注入一個假的 APK 殼（宣告 networkState、回覆 metered:true），其餘是完整產品：
@@ -13,7 +13,7 @@
 //     auto 才點得到，unit 不載 main.css。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
-const { findCassette, bootOffline, replayCassette } = require('../helpers/replay');
+const { findCassette, bootOffline, replayCassette, offlineExternalUrls } = require('../helpers/replay');
 const { recordContextMenu, lastContextMenu, rightClickElement } = require('../helpers/real_input');
 const { scrollIntoViewStable, waitPreviewsSettled, waitRectStable } = require('../helpers/layout');
 
@@ -72,6 +72,40 @@ async function markFirstButton(page) {
 
 const ourMenuOpen = (page) =>
   page.evaluate(() => !!document.querySelector('.DropdownMenu, [data-sheet="context"]') && window.__app.contextMenuShown === true);
+
+// 電腦網頁版（沒有 APK 殼）＋文章工具側欄：設定關掉後，整頁不准替文章發出任何對外請求。
+// 側欄的圖片牆不走佔位盒、自己載縮圖，展開了也算在內。
+test.describe('關掉「自動載入文章裡的圖片」（離線重放）', () => {
+  test.skip(!article, '尚無 article cassette；先 yarn record:cassette');
+
+  test('開有圖的文章零對外請求（側欄圖片牆也是）；點了才載那一張', async ({ page }) => {
+    test.setTimeout(120000);
+    await page.setViewportSize({ width: 1920, height: 960 });
+    await bootOffline(page, ptt, { articleTools: true });
+    await ptt.applyPrefs(page, { enableEasyReading: true, autoLoadArticleImages: false });
+    const before = offlineExternalUrls(page).length;
+    const requested = () => offlineExternalUrls(page).slice(before);
+    await replayCassette(page, article, { easyReading: true });
+    await waitPreviewsSettled(page);
+    const buttons = await count(page, BTN_SEL);
+    expect(buttons, '文章裡應該有圖片連結').toBeGreaterThan(1);
+    await page.locator('[data-tools-images-toggle]').click();
+    await expect(page.locator('[data-tools-images] [data-tools-image]')).not.toHaveCount(0);
+
+    await markFirstButton(page);
+    await waitPreviewsSettled(page);
+    expect(requested()).toEqual([]);
+
+    await page.locator(MARKED_BTN).click();
+    await expect(page.locator(MARKED_BTN)).toHaveCount(0);
+    await expect.poll(() => requested().length).toBeGreaterThan(0);
+    await waitPreviewsSettled(page);
+    expect(await count(page, BTN_SEL)).toBe(buttons - 1);
+    // 只有點的那張：代理網址、側欄的 `m` 縮圖都帶著同一個 imgur 代號（7 碼）。
+    const ids = requested().map((u) => (u.match(/\/([A-Za-z0-9]{7})[^/]*\.\w+/) || [u, u])[1]);
+    expect([...new Set(ids)]).toHaveLength(1);
+  });
+});
 
 test.describe('行動網路點了才開圖（離線重放）', () => {
   test.skip(!article, '尚無 article cassette；先 yarn record:cassette');

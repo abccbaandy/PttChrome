@@ -132,11 +132,11 @@ export const resolveSrcToImageUrl = ({ src }) =>
   imageUrlResolvers.find((r) => r.test(src)).request(src);
 
 // 同步判斷「這個連結會不會開出預覽」（有 resolver 接手，不是落到最後的 Default）。
-// 不發任何請求；行動網路「點了才開圖」用它決定哪些連結要給按鈕（image_load_gate.js）。
+// 不發任何請求；「點了才開圖」用它決定哪些連結要給按鈕（image_load_gate.js）。
 export const isPreviewableUrl = (href) =>
   !!href && !imageUrlResolvers.find((r) => r.test(href)).isDefault;
 
-// 這條連結開出來的會是 P110 網頁預覽卡（不是圖片／影片）。行動網路的按鈕字用它分。
+// 這條連結開出來的會是 P110 網頁預覽卡（不是圖片／影片）。「點了才開圖」的按鈕字用它分。
 export const isLinkCardUrl = (href) =>
   !!href && !!imageUrlResolvers.find((r) => r.test(href)).isLinkCard;
 

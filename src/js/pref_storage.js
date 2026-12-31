@@ -15,6 +15,9 @@ export const DEFAULT_PREFS = {
   // 預覽圖載「剛好夠用」的縮圖（目前只有 X／twimg，js/image_fit.js）。關＝一律原圖。
   // 一個 byte 都不送 PTT ⇒ 不在安全模式名單。重新整理後生效（預覽有 module cache）。
   imageFitScreen: true,
+  // 好讀文章裡的圖片／影片／網頁預覽卡自動載入。關＝任何網路都改放「開圖」按鈕、點了才載
+  // （js/image_load_gate.js）。不送 PTT ⇒ 不在安全模式名單。
+  autoLoadArticleImages: true,
   // Android App 用行動數據／計費網路時，好讀不自動開圖，改在圖片連結下放「開圖」按鈕
   // （js/image_load_gate.js）。網路判定由 APK 原生回報，App 以外永遠不作用。不送 PTT ⇒ 不在安全模式名單。
   tapToLoadImagesOnMobileData: true,

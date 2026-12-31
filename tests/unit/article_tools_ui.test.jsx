@@ -5,7 +5,7 @@
 //  1. 只照 articleTools.state 畫：不可見就不畫；AID、統計、推文者（原PO、選中）、圖片數；
 //  2. 點推文者 → selectUser，點一則推文／縮圖 → jumpTo(row)，複製 → copyUrl／copyAid，
 //     收起 → setCollapsed(true)，把手 → setCollapsed(false)；
-//  3. 縮圖候選依序試，全部失敗整格收掉；
+//  3. 縮圖候選依序試，全部失敗整格收掉；關掉自動載入時不載縮圖，只畫一格「圖」；
 //  4. mousedown preventDefault（不搶 #t 焦點）、滑鼠事件不外洩到 window；
 //  5. #articleTools 被 App 的滑鼠入口認得（isArticleToolsTarget），滾輪才不會變成翻頁；
 //  6. 電腦版工具列併成最上面一排：側欄展開才有、照 groups 分組、按下走同一個 run；分享原地換成三種。
@@ -14,6 +14,7 @@ import { ArticleTools } from "../../src/components/ArticleTools";
 import { isArticleToolsTarget, ARTICLE_TOOLS_ID } from "../../src/js/article_tools";
 import { desktopToolbarGroups } from "../../src/components/DesktopToolbar/toolbar_items";
 import { setupI18n, i18n } from "../../src/js/i18n";
+import { setAutoLoadImages, unlockImage, resetImageUnlocks } from "../../src/js/image_load_gate";
 
 beforeAll(() => {
   setupI18n();
@@ -159,6 +160,27 @@ test("縮圖候選依序試，全部失敗 ⇒ 整格收掉", () => {
   fireEvent.error(img());
   expect(q('[data-tools-image="4"]')).toBeNull();
   expect(q('[data-tools-image="9"]')).not.toBeNull();
+});
+
+test("關掉自動載入 ⇒ 展開圖片牆也不載縮圖，點了照樣捲過去；在文章裡開了那張才換成縮圖", () => {
+  setAutoLoadImages(false);
+  try {
+    const tools = fakeTools({});
+    render(<ArticleTools pttchrome={{ articleTools: tools }} />);
+    fireEvent.click(q("[data-tools-images-toggle]"));
+    expect(document.querySelectorAll("[data-tools-images] img")).toHaveLength(0);
+    expect(q('[data-tools-image="4"]').textContent).toBe("圖");
+    fireEvent.click(q('[data-tools-image="4"]'));
+    expect(tools.jumpTo).toHaveBeenCalledWith(4);
+    act(() => unlockImage("https://example.com/a.jpg"));
+    expect(q('[data-tools-image="4"] img').getAttribute("src")).toBe(GIF + "#a1");
+    expect(q('[data-tools-image="9"] img')).toBeNull();
+  } finally {
+    act(() => {
+      resetImageUnlocks();
+      setAutoLoadImages(true);
+    });
+  }
 });
 
 test("收起 → setCollapsed(true)；收起時只畫把手，把手 → setCollapsed(false)", () => {

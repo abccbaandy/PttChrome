@@ -78,6 +78,12 @@ describe("searchPrefSettings", () => {
     expect(hit.matchedVia).toBe("tooltip");
   });
 
+  test("想關掉自動開圖的人會打的字，都找得到「自動載入文章裡的圖片」（不必捲、就在預設筆數內）", () => {
+    for (const q of ["圖片", "載入", "自動", "自動載入", "開圖"]) {
+      expect(keysOf(zh(q)), q).toContain("autoLoadArticleImages");
+    }
+  });
+
   test("分區／分頁名命中會把該區的項目都帶出來", () => {
     const rows = zh("滑鼠", { limit: 100 });
     const mouseKeys = PREF_SEARCH_ITEMS.filter(

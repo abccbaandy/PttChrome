@@ -1,6 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { i18n } from "../../js/i18n";
 import { ARTICLE_TOOLS_ID } from "../../js/article_tools";
+import {
+  needsTapToLoad,
+  onImageLoadGateChange,
+} from "../../js/image_load_gate";
 import { dismissWatch } from "../../js/desktop_toolbar";
 import { SPLIT_HANDLE_PX } from "../../js/split_reader";
 import { ACTION_ICONS } from "../action_icons";
@@ -16,9 +20,13 @@ import "./ArticleTools.css";
 // mousedown／mouseup／click stopPropagation（App 的滑鼠入口在 window）。滾輪由
 // App._onUploadLayer 放過（它認 #articleTools），側欄自己捲。
 
-// 縮圖：候選依序試（代理 → 原址），全部失敗就整格收掉。
+// 縮圖：候選依序試（代理 → 原址），全部失敗就整格收掉。「點了才開圖」的閘門成立時
+// （image_load_gate）不載，只畫一格「圖」，點了照樣捲過去；在文章裡開了那張才換成縮圖。
 function Thumb({ image, onOpen }) {
   const [index, setIndex] = useState(0);
+  const gated = useSyncExternalStore(onImageLoadGateChange, () =>
+    needsTapToLoad(image.url, true),
+  );
   if (index >= image.thumbs.length) return null;
   return (
     <Button
@@ -27,15 +35,19 @@ function Thumb({ image, onOpen }) {
       title={image.url}
       onClick={() => onOpen(image.row)}
     >
-      <img
-        src={image.thumbs[index]}
-        alt=""
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        draggable={false}
-        onError={() => setIndex(index + 1)}
-      />
+      {gated ? (
+        i18n("articleInfo_tapToLoad")
+      ) : (
+        <img
+          src={image.thumbs[index]}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          draggable={false}
+          onError={() => setIndex(index + 1)}
+        />
+      )}
     </Button>
   );
 }

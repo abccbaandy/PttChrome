@@ -11,7 +11,7 @@
 - **一個 byte 都不送**：資料全取自好讀的累積頁（`buf.pageLines`，用 `buf.getRowText(r, 0, cols, acc)` 讀），跳到某列＝捲好讀的視口（`easy_reading.scrollToArticleRow` → `_scrollToPageRow`，量畫出來的 `[srow]` 節點、先 `renderChunksAround`），AID 只用免費的網址列（`aid_navigation.findLocalPostAid`，不按 Q）。它不改原生畫面、不攔鍵，所以**不在**安全模式名單內，也不經閱讀紀錄。
 - **只在好讀文章裡**：pageState 3＋`easyReading._enabled`＋不在 functionMode＋累積頁非空。原生 pmore 手上只有眼前這一屏，統計會是錯的 ⇒ 不出現。好讀往下讀、累積頁長大時增量重算（只讀新列）；首列變了或累積頁變短（換文章、從頭重讀）就整份重來，選中的人不在新文章裡就取消。
 - **推文的讀法**：舊格式 `agent_parse.parseCommentLine`（`comment_parse.parseComment` 的版面，已對過 pttbbs），新格式 `parseModernCommentLine`，緊接的 `│` 列接成同一則的內容。作者取檔頭（`parseArticleHeader`，小寫），推文者大小寫不分。
-- **圖片**：一列裡的網址逐條判（不跨列；被折行的長網址縮圖會載入失敗，`onError` 換下一個候選，全失敗整格收掉）。imgur 單張先試 `m` 縮圖再試原圖、twimg 先試 `name=small`，再接 `image_proxy` 的候選（代理設定照用）；相簿、tenor 分享頁、影片、svg 不收；同網址只收一次，最多 `IMAGE_LIMIT` 張。
+- **圖片**：一列裡的網址逐條判（不跨列；被折行的長網址縮圖會載入失敗，`onError` 換下一個候選，全失敗整格收掉）。imgur 單張先試 `m` 縮圖再試原圖、twimg 先試 `name=small`，再接 `image_proxy` 的候選（代理設定照用）；相簿、tenor 分享頁、影片、svg 不收；同網址只收一次，最多 `IMAGE_LIMIT` 張。「點了才開圖」的閘門（`image_load_gate`）成立時不載縮圖，只畫一格「圖」，在文章裡開了才換成縮圖。
 - **只用空白處**：與雙欄閱讀的左欄同一套（`split_reader.paneWidthFor`），寬度是 `window.innerWidth − view.mainDisplay` 右緣，放不下就不出現，不推動、不縮小終端機（`docs/terminal-size.md` LOCKED；L 已選定「只用空白處」，見 `docs/split-reader.md`）。手機不出現。
 - **整理留言**（裝置端 AI，預設關）的按鈕與框排在推文統計下面，自己的控制器與規則見 `docs/comment-digest.md`。
 - **電腦版工具列**開著時，它的項目畫成標題下面的一排格子（`docs/desktop-toolbar.md`）；側欄收起就搬回直欄。
@@ -20,7 +20,7 @@
 
 ## 手機：「更多」→「文章資訊」（P102）
 
-手機不畫側欄，改在好讀文章「更多」多一項「文章資訊」（pref `mobileArticleInfo`，預設開；`components/ArticleInfoSheet`）：推／噓／→ 數字＋比例條（新格式推文算在灰色段）、推文最多的 `TOP_USERS` 人（點＝`view.setCommentFilter(user, false)`，跟長按選單的「只看他」同一個入口）、本篇圖片縮圖（點＝`jumpTo(row)`；行動網路省流量閘門開著時不載縮圖，只畫一格「圖」）。資料是點下去那一刻 `articleTools.mobileInfo()` 從頭讀累積頁算的（不跟側欄共用 `_lines` 快取：側欄的「有沒有變」判斷靠它）；出現條件 `mobileInfoAvailable()`＝手機＋pref＋上面「只在好讀文章裡」那組條件＋沒被故障停用。規則同側欄：一個 byte 都不送、不在安全模式名單。unit：`article_tools.test.js`「手機文章資訊」、`mobile_toolbar.test.jsx`「文章資訊」；offline e2e：`mobile_article_info.offline.spec.js`。
+手機不畫側欄，改在好讀文章「更多」多一項「文章資訊」（pref `mobileArticleInfo`，預設開；`components/ArticleInfoSheet`）：推／噓／→ 數字＋比例條（新格式推文算在灰色段）、推文最多的 `TOP_USERS` 人（點＝`view.setCommentFilter(user, false)`，跟長按選單的「只看他」同一個入口）、本篇圖片縮圖（點＝`jumpTo(row)`；「點了才開圖」的閘門成立時不載縮圖，只畫一格「圖」）。資料是點下去那一刻 `articleTools.mobileInfo()` 從頭讀累積頁算的（不跟側欄共用 `_lines` 快取：側欄的「有沒有變」判斷靠它）；出現條件 `mobileInfoAvailable()`＝手機＋pref＋上面「只在好讀文章裡」那組條件＋沒被故障停用。規則同側欄：一個 byte 都不送、不在安全模式名單。unit：`article_tools.test.js`「手機文章資訊」、`mobile_toolbar.test.jsx`「文章資訊」；offline e2e：`mobile_article_info.offline.spec.js`。
 
 ## 測試
 

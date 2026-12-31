@@ -1,7 +1,7 @@
 // @unit-env browser
-// 行動網路「點了才開圖」（src/js/image_load_gate.js ＋ src/render/inline_preview_slot.js）。
+// 「點了才開圖」：關掉自動載入、或行動網路省流量（src/js/image_load_gate.js ＋ src/render/inline_preview_slot.js）。
 //
-// 守的是省流量的承諾本身：閘門成立時，**連 requestPreview() 都不能呼叫**（它一被呼叫就開始
+// 守的是「不載」的承諾本身：閘門成立時，**連 requestPreview() 都不能呼叫**（它一被呼叫就開始
 // 解析網址、imgur 還會發 HEAD 探測），只放一顆按鈕；點一下只開那張、長按（contextmenu）
 // 本篇全部恢復成一般的延遲自動開；換文章重置；Wi-Fi 回來全部恢復；看過的圖不收回。
 //
@@ -16,6 +16,7 @@ import {
   _resetImageLoadGateForTest,
   imageLoadGateActive,
   resetImageUnlocks,
+  setAutoLoadImages,
   setNetworkMetered,
   setTapToLoadEnabled,
 } from "../../src/js/image_load_gate";
@@ -139,7 +140,8 @@ describe("行動網路", () => {
     const btn = btnOf(slot);
     expect(btn).not.toBeNull();
     expect(btn.getAttribute("type")).toBe("button");
-    expect(btn.textContent).toBe("▶ 開圖（長按：全篇開圖）");
+    // 電腦的滑鼠長按不會開全篇，要寫右鍵。
+    expect(btn.textContent).toBe("▶ 開圖（右鍵：全篇開圖）");
     // 是 slot 的直屬 grid item（content 是 React root 的容器，不放進去）。
     expect(btn.parentElement).toBe(slot.el);
     // 全域右鍵／長按選單要讓開的標記（ContextMenu 'own'）。
@@ -244,6 +246,62 @@ describe("行動網路", () => {
     setNetworkMetered(true);
     expect(btnOf(slot)).toBeNull();
     expect(spies.requested).toEqual([]);
+  });
+});
+
+describe("關掉「自動載入文章裡的圖片」（任何網路、任何平台）", () => {
+  const YOUTUBE = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+
+  test("不是行動網路、行動網路那格也關著 ⇒ 照樣要點了才開（圖片、影片都是）", () => {
+    setTapToLoadEnabled(false);
+    setAutoLoadImages(false);
+    expect(imageLoadGateActive()).toBe(true);
+    const img = mountSlot(IMG_A);
+    const video = mountSlot(YOUTUBE);
+    near().emit(true);
+    expect(spies.requested).toEqual([]);
+    expect(btnOf(video)).not.toBeNull();
+    btnOf(img).click();
+    expect(spies.requested).toEqual([IMG_A]);
+    expect(btnOf(video)).not.toBeNull();
+  });
+
+  test("右鍵 ⇒ 本篇全部開；換文章又要點", () => {
+    setAutoLoadImages(false);
+    const a = mountSlot(IMG_A);
+    mountSlot(IMG_B);
+    near().emit(true);
+    btnOf(a).dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+    expect(spies.requested).toEqual([IMG_A, IMG_B]);
+    destroySlots();
+    resetImageUnlocks();
+    expect(btnOf(mountSlot(IMG_A))).not.toBeNull();
+  });
+
+  test("看文章時當場切換：關掉 ⇒ 還沒載的變按鈕、眼前的圖不收；打開 ⇒ 按鈕全收", () => {
+    const seen = mountSlot(IMG_A);
+    near().emit(true);
+    const later = mountSlot(IMG_B);
+    setAutoLoadImages(false);
+    expect(btnOf(seen)).toBeNull();
+    expect(btnOf(later)).not.toBeNull();
+    near().emit(true, later.el);
+    expect(spies.requested).toEqual([IMG_A]);
+    setAutoLoadImages(true);
+    expect(btnOf(later)).toBeNull();
+    expect(spies.requested).toEqual([IMG_A, IMG_B]);
+  });
+
+  test("手機版面的按鈕字寫長按", () => {
+    setAutoLoadImages(false);
+    document.body.classList.add("mobile-layout");
+    try {
+      expect(btnOf(mountSlot(IMG_A)).textContent).toBe("▶ 開圖（長按：全篇開圖）");
+    } finally {
+      document.body.classList.remove("mobile-layout");
+    }
   });
 });
 

@@ -120,7 +120,7 @@ import { installPageErrorLog } from './page_error_log';
 import { unescapeStr, b2u, parseWaterball, normalizeCopyText } from './string_util';
 import { defaultSite, proxySiteFromPrefs, setTimer } from './util';
 import { isAndroidApp, androidImeInset, onAndroidIme, quitAndroidApp, androidCanSetProtocol, androidSetProtocol, watchAndroidMeteredNetwork, onAndroidNetworkChange } from './android_bridge';
-import { setNetworkMetered, setTapToLoadEnabled } from './image_load_gate';
+import { setAutoLoadImages, setNetworkMetered, setTapToLoadEnabled } from './image_load_gate';
 import { setVideoThumbFirst } from './video_facade';
 import { setLinkPreviewCard } from './link_card';
 import { installKeyboardOnReturn } from './keyboard_on_return';
@@ -2694,8 +2694,11 @@ App.prototype.onPrefChange = function(name, value) {
       // 同 useImgurProxy：只改模組 config、不 redraw，對之後新解析的預覽生效。
       setImageFitEnabled(value);
       break;
+    // 這兩個只改閘門狀態：存活中的佔位盒自己訂閱了變化（按鈕出現／消失），不 redraw。
+    case 'autoLoadArticleImages':
+      setAutoLoadImages(value);
+      break;
     case 'tapToLoadImagesOnMobileData':
-      // 只改閘門狀態：存活中的佔位盒自己訂閱了變化（按鈕出現／消失），不 redraw。
       setTapToLoadEnabled(value);
       break;
     case 'videoThumbFirst':

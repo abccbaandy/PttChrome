@@ -56,8 +56,8 @@ WebView  https://abccbaandy.github.io/PttChrome/
 ## 行動網路點了才開圖
 - 原生 `NetworkWatch.kt`：`registerDefaultNetworkCallback`（需 `ACCESS_NETWORK_STATE`），判準 `isMeteredNetwork`＝`TRANSPORT_CELLULAR || !NET_CAPABILITY_NOT_METERED`（手機熱點／計費 Wi-Fi／VPN 疊行動數據都算；JVM `NetworkWatchTest`）。onLost 不改值。
 - 網頁 `android_bridge.watchAndroidMeteredNetwork`：先綁 `pttandroid:network` 事件再問 `networkState`；事件比回覆新就以事件為準。舊 APK 沒宣告 `config.networkState` ⇒ 恆當非行動網路。
-- 閘門 `src/js/image_load_gate.js`（pref `tapToLoadImagesOnMobileData`，預設開）：成立時 `render/inline_preview_slot.js` 對 `ImagePreviewer.isPreviewableUrl` 為真的連結不掛載預覽（連 `requestPreview` 都不呼叫），放 `.previewTapLoad` 按鈕。點＝`unlockImage(href)`；長按＝contextmenu（不自己計時）＝`unlockAllImages`，其餘照一般延遲載入；ContextMenu 看到 `[data-own-contextmenu]` 回 `'own'` 讓開。解鎖以 href 存 module 級、掛載過的自動記下（重建／切網路不收回），換文章 `screen.js` 呼叫 `resetImageUnlocks`。閘門期間不套佔位高度與替身盒。
-- 守護：unit `image_tap_load.test.js`、`android_network_state.test.js`、`context_menu_disposition.test.js`；offline e2e `image_tap_load.offline.spec.js`（假 APK 殼＋真右鍵）。真機 `unknown`（真長按在 Android 發 contextmenu 為 Chromium 既有行為，見 `docs/mobile.md`）。
+- 閘門 `src/js/image_load_gate.js`（pref `tapToLoadImagesOnMobileData`，預設開）。同一個閘門也吃所有平台都有的 pref `autoLoadArticleImages`（預設開）：關掉＝任何網路都成立，這時行動網路那一格反灰。成立時 `render/inline_preview_slot.js` 對 `ImagePreviewer.isPreviewableUrl` 為真的連結不掛載預覽（連 `requestPreview` 都不呼叫），放 `.previewTapLoad` 按鈕。點＝`unlockImage(href)`；長按＝contextmenu（不自己計時）＝`unlockAllImages`，其餘照一般延遲載入；ContextMenu 看到 `[data-own-contextmenu]` 回 `'own'` 讓開。解鎖以 href 存 module 級、掛載過的自動記下（重建／切網路不收回），換文章 `screen.js` 呼叫 `resetImageUnlocks`。閘門期間不套佔位高度與替身盒。圖片牆（`ArticleTools`、`ArticleInfoSheet`）自己載縮圖，也先問 `needsTapToLoad`；新增會自己載文章圖片的地方照做。
+- 守護：unit `image_tap_load.test.js`、`android_network_state.test.js`、`context_menu_disposition.test.js`；offline e2e `image_tap_load.offline.spec.js`（假 APK 殼＋真右鍵；關掉自動載入的那條斷言零外部請求）。真機 `unknown`（真長按在 Android 發 contextmenu 為 Chromium 既有行為，見 `docs/mobile.md`）。
 
 ## 選字列
 - 長按選字後系統跳出的那一條（複製、分享…）。`SelectionWebView` 覆寫 `startActionMode(callback, type)`，把 WebView 的 callback 包一層，

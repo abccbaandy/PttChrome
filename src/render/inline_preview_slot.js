@@ -75,6 +75,7 @@ import {
 import { renderInto, unmountFrom } from "../js/react_root";
 import { markLinkCardWanted } from "../js/link_card";
 import { i18n } from "../js/i18n";
+import { isAndroidApp } from "../js/android_bridge";
 import { diag, diagActive, diagMeasuring } from "../js/diag";
 import { el } from "./dom";
 import {
@@ -493,7 +494,7 @@ export function createInlinePreviewSlot(href, sizeMode = "normal") {
     zoomBar = null;
   }
 
-  // ------------------------------------------------------------ 點了才開（行動網路）
+  // ------------------------------------------------ 點了才開（關掉自動載入／行動網路）
   // js/image_load_gate.js 成立時，可預覽的連結不掛載預覽、改放一顆「開圖」按鈕：
   // 點一下＝只開這張；長按（觸控的 contextmenu，桌機右鍵同一個事件）＝本篇全部恢復自動開。
   // 長按接的是瀏覽器自己發的 contextmenu，不自己計時（原生行為不模擬）；全域右鍵選單
@@ -508,6 +509,16 @@ export function createInlinePreviewSlot(href, sizeMode = "normal") {
     return !state.mounted && needsTapToLoad(href, previewable);
   }
 
+  // 按鈕字寫明「全篇開圖」怎麼做：手機長按；電腦的滑鼠長按不會發 contextmenu，要寫右鍵。
+  // P110 預覽卡跟圖片同一套「點了才抓」（L 11/19 選定），按鈕字講清楚抓的是連結預覽。
+  function tapButtonText() {
+    const touch =
+      isAndroidApp() || document.body.classList.contains("mobile-layout");
+    if (isLinkCardUrl(href))
+      return i18n(touch ? "linkCardTapLoad" : "linkCardTapLoad_desktop");
+    return i18n(touch ? "imageTapLoad" : "imageTapLoad_desktop");
+  }
+
   function ensureTapButton() {
     if (tapButton) return;
     tapButton = el(
@@ -518,8 +529,7 @@ export function createInlinePreviewSlot(href, sizeMode = "normal") {
         title: i18n("imageTapLoad_title"),
         "data-own-contextmenu": "1",
       },
-      // P110 預覽卡跟圖片同一套「點了才抓」（L 11/19 選定），按鈕字講清楚抓的是連結預覽。
-      i18n(isLinkCardUrl(href) ? "linkCardTapLoad" : "imageTapLoad"),
+      tapButtonText(),
     );
     // 不搶終端機焦點（隱藏 input #t），同倍率列。
     tapButton.addEventListener("mousedown", (e) => e.preventDefault());
@@ -611,7 +621,7 @@ export function createInlinePreviewSlot(href, sizeMode = "normal") {
 
   function mount() {
     if (state.mounted || state.destroyed) return;
-    if (tapGated()) return; // 行動網路：等使用者點（syncTapGate 會再叫回來）
+    if (tapGated()) return; // 點了才開：等使用者點（syncTapGate 會再叫回來）
     state.mounted = true;
     // P110 預覽卡：排隊中的請求開始前看還有沒有人要（捲過去就作廢，見 js/link_card.js）。
     // 先記再發 requestPreview，排到的那一刻才查得到。
@@ -682,7 +692,7 @@ export function createInlinePreviewSlot(href, sizeMode = "normal") {
       far: facts.far || chunkFar,
     });
     if (action === "mount") {
-      // 行動網路「點了才開」：facts.mounted 維持 false，解鎖後 decide() 會再來一次。
+      // 「點了才開」：facts.mounted 維持 false，解鎖後 decide() 會再來一次。
       if (tapGated()) return;
       facts.mounted = true;
       mount();
