@@ -144,7 +144,7 @@ log 裡 `SCREEN {…}` 是走過的畫面（`at` 是第幾秒），`PROBLEM …`
 在 `tests/e2e/test-site/` 加 spec，用 `helpers/ptt.js` 的 `autoLoginBoot`、`gotoBoard`。這裡不受「一輪只登入一次」
 的限制（那是真 PTT 的額度）。驗「有沒有送成功」要**退出去重開**再看，不能只看送出當下的畫面。
 會發文的 spec 檔名要排在 `comment_*` 後面（照檔名順序跑，那兩支開的是板上最後兩篇）。種子的第一篇有 90 行，要捲動、翻頁就開它。
-檔名是 `comment*`、`my_comments`、`list_new_comments`、`markdown_post`、`resize_article` 的跑在「留言」那格，其餘沒有「走遍」的都在「功能」（workflow 的 matrix）。
+檔名是 `comment*`、`my_comments`、`list_new_comments`、`markdown_post`、`next_article`、`resize_article` 的跑在「留言」那格，其餘沒有「走遍」的都在「功能」（workflow 的 matrix）。
 測到一半要別人發一篇新文章：在站台資料夾跑 `bin/post <板> <標題> e2ebob next.6`（例 `next_article.spec.js`），內文借 `start.sh` 寫好的檔，
 不要由 spec 自己寫檔到站台資料夾（CodeQL 會當成不安全的暫存檔擋下 PR）。
 要「沒人開過的文章」（已讀、未讀）用 `NextRead` 板；其他 spec 不要去那裡開文章。
