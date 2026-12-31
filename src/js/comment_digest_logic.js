@@ -9,6 +9,7 @@ import {
   parseArticleTitle,
 } from './comment_parse';
 import { parseCommentLine, parseModernCommentLine } from './agent_parse';
+import { commentRowsJoin } from './comment_paragraphs';
 import { FLOOR_RANGE_LIMIT, parseFloorRefs } from './floor_refs';
 
 // 一段話（同一人連續幾則）最多送幾個字：一個人貼長文不該擠掉十個人。
@@ -32,6 +33,7 @@ export function collectComments(lines, blacklist) {
   const thread = new ModernCommentThread(); // 目前這一則的續行怎麼認
   let comments = [];
   let current = null; // 續行接到哪一則（黑名單的那一則 ⇒ null，續行跟著不收）
+  let above = ''; // 那一則的上一列寫了什麼
   const add = (floor, row, c) => {
     const user = String(c.user || '').toLowerCase();
     if (floor == null || !user || isBlockedCommenter(user, blacklist)) return null;
@@ -43,7 +45,12 @@ export function collectComments(lines, blacklist) {
     const text = t[row] || '';
     const next = thread.follow(text);
     if (next) {
-      if (current && !next.pending) current.text += ' ' + next.body;
+      if (current && !next.pending) {
+        // 寫滿一列被 PTT 切開的直接接回來（切在網址中間也才認得出是一條網址），作者自己換行的留一格。
+        const join = !next.blankBefore && commentRowsJoin(above, next.body);
+        current.text += (join && !join.space ? '' : ' ') + next.body;
+        above = next.body;
+      }
       continue;
     }
     current = null;
@@ -52,6 +59,7 @@ export function collectComments(lines, blacklist) {
       if (!m.deleted) {
         thread.start({ userid: m.user, bodyCol: m.bodyCol, contPrefix: m.contPrefix });
         current = add(m.seq, row, m);
+        above = (m.content || '').trimEnd();
       }
       continue;
     }
@@ -71,12 +79,13 @@ export function collectComments(lines, blacklist) {
   return { title: parseArticleTitle(t[1] || ''), comments };
 }
 
-// 留言是陌生人寫的資料：壓成一行（才假冒不了下一則的「[N] 帳號:」）、拿掉界線標籤，網址換成短字省額度。
+// 留言是陌生人寫的資料：壓成一行（才假冒不了下一則的「[N] 帳號:」）、界線標籤的「<」換成全形，
+// 網址換成短字省額度。標籤用換的、不用刪的：刪掉中間那個，剩下的字可以再拼成一個。
 export function cleanText(text) {
   return String(text || '')
     .replace(/https?:\/\/[!-~]+/g, '(link)')
-    .replace(/<\/?comments>/gi, '')
     .replace(/[\s\p{Cc}]+/gu, ' ')
+    .replace(/<(?= ?\/? ?comments)/gi, '＜')
     .trim();
 }
 

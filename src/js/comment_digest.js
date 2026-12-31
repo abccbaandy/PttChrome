@@ -178,7 +178,8 @@ CommentDigest.prototype = {
     }
     const kept = !again && this._cache.get(input.key);
     if (kept) {
-      this._set(kept);
+      // 上次可能還沒讀完；現在讀完了、留言一則都沒多 ⇒ 就是整篇的。
+      this._set(Object.assign({}, kept, { complete: input.complete }));
       return;
     }
     const total = input.comments.length;
