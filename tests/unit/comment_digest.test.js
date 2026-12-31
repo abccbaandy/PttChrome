@@ -275,6 +275,20 @@ describe("中止與記著的結果", () => {
     expect(await press()).toBe(4);
   });
 
+  test("沒讀完就整理過，讀完剛好沒有更多留言 ⇒ 給上次的，但不再說「還沒讀完」", async () => {
+    const lm = installLM();
+    const t = await make();
+    t.core.easyReading.easyReadingReachedPageEnd = false;
+    t.digest.start();
+    await flush();
+    expect(t.digest.state).toMatchObject({ status: "done", complete: false });
+    t.digest.close();
+    t.core.easyReading.easyReadingReachedPageEnd = true;
+    t.digest.start();
+    expect(t.digest.state).toMatchObject({ status: "done", complete: true });
+    expect(lm.prompts).toHaveLength(1);
+  });
+
   test("關掉設定 ⇒ 下一次畫面靜止就收掉", async () => {
     installLM();
     const t = await make();
