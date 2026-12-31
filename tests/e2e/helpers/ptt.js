@@ -485,13 +485,13 @@ async function waitScreenIdle(page, timeout = 10000) {
 
 // 等 buf 畫面與 before 不同（逾時不丟錯，回 false）。waitForFunction 的 callback 看不到
 // 模組作用域，所以把 bufScreenSig 的原始碼帶進去重建（同 replay.js#isBbsSocketUrl 的作法）。
-// listNum：列表好讀按鍵前選到的編號；給了的話，選到別篇而且列表停下來也算變了。
+// listNum：列表好讀按鍵前選到的編號；給了的話，選到別篇而且列表停下來（'active'；'idle' 是沒有接管）也算變了。
 function waitScreenChanged(page, before, timeout = 10000, listNum = undefined) {
   return page
     .waitForFunction(
       ({ src, before, listNum }) => {
         const s = window.__app.listSession;
-        if (listNum !== undefined && s._selectedNum !== listNum && s.state === 'idle') return true;
+        if (listNum !== undefined && s._selectedNum !== listNum && s.state === 'active') return true;
         return new Function('return (' + src + ')()')() !== before;
       },
       { src: bufScreenSig.toString(), before, listNum },
@@ -519,6 +519,23 @@ async function pressAndSettle(page, key, opts = {}) {
     : await waitScreenChanged(page, before, opts.timeout);
   await waitScreenIdle(page);
   return changed;
+}
+
+// 等列表好讀接管這個列表。剛進板時畫面已經靜止、列表還沒接手，這時候按 Home 會送給 PTT；只有一篇的看板
+// PTT 沒東西可重畫，pressAndSettle 就乾等 10 秒（同一條測試有時 17 秒、有時 37 秒）。
+// pref 關、不是文章列表 ⇒ 不等；一直沒接手（認不出來的列表）⇒ 不丟錯。
+async function waitListEngaged(page) {
+  await page
+    .waitForFunction(
+      () => {
+        const { buf, listSession: s } = window.__app;
+        if (!window.__readPrefs().enableEasyReadingList || !s || buf.pageState !== 2) return true;
+        return buf.listRenderMode === 'buffer' && s.state === 'active';
+      },
+      null,
+      { timeout: 2000 }
+    )
+    .catch(() => {});
 }
 
 // 共用 session 的每個 case 開頭呼叫：prefs 重設 baseline + 回主選單，避免狀態污染。
@@ -609,7 +626,10 @@ async function gotoBoard(page, board) {
       .poll(async () => (w = await where()), { timeout: 15000 })
       .not.toBeNull()
       .catch(() => {});
-    if (w === 'list') return waitScreenIdle(page);
+    if (w === 'list') {
+      await waitScreenIdle(page);
+      return waitListEngaged(page);
+    }
     if (w === 'pass') {
       // 跳過進板畫面（pref skipBoardEntryScreen，預設開）從送出板名那一刻就 active，會自己
       // 代按收掉進板畫面 ⇒ 先等它收完再重判，別跟它搶鍵：它的鍵先到時，這裡的空白會落進
