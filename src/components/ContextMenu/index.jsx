@@ -61,6 +61,7 @@ import ListFastScroll from "../ListFastScroll";
 import EditorInput from "../EditorInput";
 import ComposePage from "../ComposePage";
 import PostEditPage from "../ComposePage/PostEditPage";
+import FavOrder from "../FavOrder";
 import AidBackButton from "../AidBackButton";
 import FloorBackButton from "../FloorBackButton";
 import MessageInbox from "../MessageInbox";
@@ -2406,6 +2407,7 @@ export const ContextMenu = ({ pttchrome }) => {
       <OfflineArticles pttchrome={pttchrome} />
       <ComposePage pttchrome={pttchrome} />
       <PostEditPage pttchrome={pttchrome} />
+      <FavOrder pttchrome={pttchrome} />
       <ArticleFindBar pttchrome={pttchrome} />
     </Fragment>
   );

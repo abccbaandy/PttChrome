@@ -223,6 +223,12 @@ export const PREF_SEARCH_ITEMS = [
       tooltipKey: "tooltip_enableHomeDashboard",
     },
     {
+      key: "enableFavOrder",
+      type: "check",
+      titleKey: "options_enableFavOrder",
+      tooltipKey: "tooltip_enableFavOrder",
+    },
+    {
       key: "showWhatsNew",
       type: "check",
       titleKey: "options_showWhatsNew",

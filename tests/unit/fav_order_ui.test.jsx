@@ -1,0 +1,175 @@
+// @unit-env browser
+// real-input: tests/e2e/offline/mobile_home_dashboard.offline.spec.js
+// 「整理我的最愛」頁的畫面（components/FavOrder、docs/home-dashboard.md「整理我的最愛」）。鎖：
+//  1. 看板、目錄、分隔線都列出來；拖把手、鍵盤、「移到最上面」都能換順序，換完焦點還在那一項的把手上。
+//  2. 拖的時候只是移開，放開才換；手勢被系統接走就放回原位。
+//  3. 換過順序的要關先問；存的途中不能動、關不掉；沒存成的原因寫出來，順序還在。
+import { render, act, fireEvent } from "@testing-library/react";
+import { FavOrder as FavOrderPage } from "../../src/components/FavOrder";
+import { HomeDashboard } from "../../src/components/HomeDashboard";
+import { FavOrder } from "../../src/js/fav_order";
+import { withIds } from "../../src/js/fav_order_doc";
+import { setupI18n, i18n } from "../../src/js/i18n";
+
+beforeAll(() => setupI18n());
+// 手捏的 pointer 事件沒有真的指標可以 capture（真的在 real-input 那支）。
+beforeEach(() => vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+const ITEMS = [
+  { kind: "board", key: "board:a", name: "A", desc: "第一個看板" },
+  { kind: "folder", key: "folder:常看的", name: "常看的" },
+  { kind: "line", key: "line:", name: "" },
+  { kind: "board", key: "board:b", name: "B" },
+  { kind: "board", key: "board:c", name: "C" },
+];
+
+function mount(items = ITEMS) {
+  const app = {
+    homeDashboard: {},
+    view: { flashListHint: vi.fn() },
+    setModalOpen: vi.fn(),
+    dismissers: [],
+    registerSheetDismiss(fn) {
+      app.dismissers.push(fn);
+      return () => app.dismissers.splice(app.dismissers.indexOf(fn), 1);
+    },
+  };
+  const ctl = new FavOrder(app);
+  ctl._base = withIds(items);
+  app.favOrder = ctl;
+  render(<FavOrderPage pttchrome={app} />);
+  act(() => ctl._set({ phase: "editing", items: ctl._base }));
+  return { app, ctl };
+}
+const page = () => document.querySelector(".composePage");
+const key = (k) => document.querySelector(`[data-key="__${k}"]`);
+const panel = (phase) => document.querySelector(`[data-fav-phase="${phase}"]`);
+const rows = () => [...document.querySelectorAll(".favOrderRow")];
+const order = () => rows().map((r) => r.dataset.favItem || "--").join(" ");
+const handle = (i) => rows()[i].querySelector("[data-fav-handle]");
+const H = () => rows()[0].offsetHeight;
+const at = (i, dy = 0) => {
+  const r = handle(i).getBoundingClientRect();
+  return { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 + dy, pointerId: 7, button: 0 };
+};
+
+test("三種都列出來；最上面的不能再往上；沒換過不能存", () => {
+  const { app } = mount();
+  expect(app.setModalOpen).toHaveBeenLastCalledWith("favOrder", true);
+  expect(order()).toBe("A 常看的 -- B C");
+  expect(rows()[0].textContent).toContain("第一個看板");
+  expect(rows()[1].textContent).toContain(i18n("favOrder_folder"));
+  expect(rows()[2].textContent).toContain(i18n("favOrder_line"));
+  expect(rows()[0].querySelector("[data-fav-top]").disabled).toBe(true);
+  expect(key("favOrderSave").disabled).toBe(true);
+  expect(new Set(rows().map((r) => r.offsetHeight)).size).toBe(1);
+  expect(getComputedStyle(handle(0)).touchAction).toBe("none");
+});
+
+test("拖把手：放開才換、別的列讓開；拖超過頭尾就停在頭尾；被系統接走放回原位", () => {
+  mount();
+  const from = at(0);
+  const h = handle(0);
+  fireEvent.pointerDown(h, from);
+  fireEvent.pointerMove(h, { ...from, clientY: from.clientY + H() * 2 + 5 });
+  expect(order()).toBe("A 常看的 -- B C");
+  expect(rows()[0].hasAttribute("data-dragging")).toBe(true);
+  expect(rows()[1].style.transform).toBe(`translateY(${-H()}px)`);
+  expect(rows()[3].style.transform).toBe("");
+  fireEvent.pointerUp(h, { ...from, clientY: from.clientY + H() * 2 + 5 });
+  expect(order()).toBe("常看的 -- A B C");
+  expect(rows().every((r) => !r.style.transform)).toBe(true);
+  expect(document.activeElement).toBe(handle(2));
+  expect(key("favOrderSave").disabled).toBe(false);
+
+  const last = at(4);
+  const c = handle(4);
+  fireEvent.pointerDown(c, last);
+  fireEvent.pointerMove(c, { ...last, clientY: last.clientY - H() * 40 });
+  fireEvent.pointerUp(c, last);
+  expect(order()).toBe("C 常看的 -- A B");
+
+  const b = at(4);
+  const hb = handle(4);
+  fireEvent.pointerDown(hb, b);
+  fireEvent.pointerMove(hb, { ...b, clientY: b.clientY - H() });
+  fireEvent.pointerCancel(hb, b);
+  expect(order()).toBe("C 常看的 -- A B");
+  expect(rows().every((r) => !r.style.transform)).toBe(true);
+});
+
+test("不用拖：把手上按 ↑↓ Home End，或按「移到最上面」；焦點跟著那一項走", () => {
+  mount();
+  handle(0).focus();
+  fireEvent.keyDown(document.activeElement, { key: "ArrowDown" });
+  expect(order()).toBe("常看的 A -- B C");
+  expect(document.activeElement).toBe(handle(1));
+  fireEvent.keyDown(document.activeElement, { key: "ArrowUp" });
+  fireEvent.keyDown(document.activeElement, { key: "ArrowUp" });
+  expect(order()).toBe("A 常看的 -- B C");
+  fireEvent.keyDown(document.activeElement, { key: "End" });
+  expect(order()).toBe("常看的 -- B C A");
+  fireEvent.keyDown(document.activeElement, { key: "Home" });
+  expect(order()).toBe("A 常看的 -- B C");
+  fireEvent.click(rows()[3].querySelector("[data-fav-top]"));
+  expect(order()).toBe("B A 常看的 -- C");
+  expect(document.activeElement).toBe(handle(0));
+});
+
+test("換過順序要關先問；存的途中鎖住；沒存成的原因寫出來、順序還在", () => {
+  const { app, ctl } = mount();
+  fireEvent.click(rows()[3].querySelector("[data-fav-top]"));
+  expect(page().textContent).toContain(i18n("favOrder_untouched"));
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(panel("leaving").getAttribute("role")).toBe("alert");
+  fireEvent.click(key("favOrderStay"));
+  expect(panel("leaving")).toBeNull();
+
+  act(() => ctl._saving("favOrder_stepMove", { i: 1, n: 3 }));
+  expect(panel("saving").textContent).toMatch(/1.*3/);
+  expect(handle(1).disabled && key("favOrderSave").disabled).toBe(true);
+  act(() => app.dismissers.at(-1)());
+  expect(page()).not.toBeNull();
+
+  act(() => ctl._set({ phase: "editing", items: ctl.state.items, error: "別處改過" }));
+  expect(panel("failed").textContent).toBe("別處改過");
+  expect(order()).toBe("B A 常看的 -- C");
+  act(() => app.dismissers.at(-1)());
+  fireEvent.click(key("favOrderDiscard"));
+  expect(page()).toBeNull();
+  expect(app.setModalOpen).toHaveBeenLastCalledWith("favOrder", false);
+});
+
+test("要搬的超過一次的上限 ⇒ 先說會分次；不接管的說明原因", () => {
+  const { ctl } = mount(Array.from({ length: 30 }, (_, i) => ({ kind: "board", key: "board:" + i, name: "B" + i })));
+  const count = () => document.querySelector("[data-fav-count]")?.textContent;
+  expect(count()).toBeUndefined();
+  act(() => ctl._set({ phase: "editing", items: [...ctl._base].reverse() }));
+  expect(count()).toMatch(/29.*20/);
+  act(() => ctl._set({ phase: "refused", message: "認不出" }));
+  expect(panel("refused").getAttribute("role")).toBe("alert");
+  fireEvent.click(key("favOrderClose"));
+  expect(page()).toBeNull();
+});
+
+test("首頁的「整理」：我的最愛讀過了才有，正在更新時不能按，設定關掉就沒有", () => {
+  const state = { visible: true, fetching: false, boards: [{ name: "A" }], savedAt: null, recents: [] };
+  let on = true;
+  let push;
+  const app = {
+    homeDashboard: { state, onChange: (fn) => ((push = fn), fn(state), () => {}) },
+    favOrder: { available: () => on, open: vi.fn() },
+  };
+  render(<HomeDashboard pttchrome={app} />);
+  const button = () => document.querySelector("[data-home-fav-order]");
+  fireEvent.click(button());
+  expect(app.favOrder.open).toHaveBeenCalledTimes(1);
+  act(() => push({ ...state, fetching: true }));
+  expect(button().disabled).toBe(true);
+  act(() => push({ ...state, boards: null }));
+  expect(button()).toBeNull();
+  on = false;
+  act(() => push({ ...state }));
+  expect(button()).toBeNull();
+});

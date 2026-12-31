@@ -36,6 +36,7 @@ export const FEATURE_SETTING = {
   "整理留言（實驗性，需 Chrome）": "enableCommentDigest",
   // 📋 看板與文章列表
   首頁儀表板: "enableHomeDashboard",
+  整理我的最愛: "enableFavOrder",
   離線文章: "enableSavedArticles",
   "最近讀過／稍後閱讀": "enableRecentArticles",
   我發過的文章: "enableMyPosts",

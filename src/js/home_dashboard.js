@@ -103,7 +103,7 @@ export function parseFavRow(text) {
 }
 
 // 板名之後：類別 → 符號 → 敘述。找不到符號就不猜（回 ''）。
-function parseFavDesc(rest) {
+export function parseFavDesc(rest) {
   const m = /^\s+\S+\s+(.)/.exec(rest || '');
   if (!m || BOARD_SYMBOLS.indexOf(m[1]) < 0) return '';
   let out = '';
@@ -700,6 +700,14 @@ HomeDashboard.prototype = {
     return sent;
   },
 
+  // 剛從 PTT 整份讀回來的看板（這裡抓的、「整理我的最愛」fav_order.js 讀的）。
+  adoptFavorites: function(boards) {
+    const now = Date.now();
+    this._favOwner = this._me();
+    writeJson('homeFavorites', { at: now, boards: boards, owner: this._favOwner });
+    this._set({ fetching: false, boards: boards, fetchedAt: now, savedAt: now, failedAt: null });
+  },
+
   // 抓我的最愛：Ctrl+Z f → （不在第 1 頁就跳 1）→ 一頁一頁跳號往下 → 跳回原游標 → q。
   // 序列邊走邊長（同 unread_jump）：每一頁讀完才決定下一步。
   fetchFavorites: function() {
@@ -760,11 +768,7 @@ HomeDashboard.prototype = {
         },
         onDone: function() {
           finish('done');
-          const boards = mergeFavEntries(pages);
-          const now = Date.now();
-          self._favOwner = self._me();
-          writeJson('homeFavorites', { at: now, boards: boards, owner: self._favOwner });
-          self._set({ fetching: false, boards: boards, fetchedAt: now, savedAt: now, failedAt: null });
+          self.adoptFavorites(mergeFavEntries(pages));
           self._onSettled();
         }
       });

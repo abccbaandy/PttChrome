@@ -616,6 +616,15 @@ export const HomeDashboard = ({ pttchrome, onOpenSetting }) => {
             >
               {boards ? i18n("home_refresh") : i18n("home_load")}
             </Button>
+            {boards && pttchrome.favOrder?.available() && (
+              <Button
+                data-home-fav-order
+                disabled={state.fetching}
+                onClick={() => pttchrome.favOrder.open()}
+              >
+                {i18n("favOrder_open")}
+              </Button>
+            )}
           </div>
           {favBody}
         </section>
