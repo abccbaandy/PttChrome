@@ -1065,8 +1065,11 @@ export const en_US = {
   "imageTapLoad": {
     "message": "▶ Load image (long-press: all)"
   },
+  "imageTapLoad_desktop": {
+    "message": "▶ Load image (right-click: all)"
+  },
   "imageTapLoad_title": {
-    "message": "Saving mobile data: tap to load this image, long-press (right-click) to load every image in this article"
+    "message": "Not loaded automatically: click to load this one, right-click (long-press on a phone) to load everything in this article"
   },
   "imageGray_off": {
     "message": "Restore colors"
@@ -2117,11 +2120,17 @@ export const en_US = {
   "options_imageFitScreen": {
     "message": "Load preview images at a size that fits the screen"
   },
+  "options_autoLoadArticleImages": {
+    "message": "Automatically load images in articles"
+  },
+  "tooltip_autoLoadArticleImages": {
+    "message": "When off, opening an article loads no images, videos or link cards. Each link gets a \"Load image\" button instead: click to load that one, right-click it (long-press on a phone) to load the whole article. The preview shown when hovering an image link is a separate setting."
+  },
   "options_tapToLoadImagesOnMobileData": {
     "message": "Don't auto-load images on mobile data in the App"
   },
   "tooltip_tapToLoadImagesOnMobileData": {
-    "message": "When the Android App is on mobile data (or a metered network such as a hotspot), image links get a \"Load image\" button instead: tap to load that one, long-press to load the whole article. Images load automatically again on Wi-Fi."
+    "message": "When the Android App is on mobile data (or a metered network such as a hotspot), image links get a \"Load image\" button instead: tap to load that one, long-press to load the whole article. Images load automatically again on Wi-Fi. While \"Automatically load images in articles\" is off, every network needs a tap and this setting has no effect."
   },
   "videoFacade_play": {
     "message": "Play video"
@@ -2137,6 +2146,9 @@ export const en_US = {
   },
   "linkCardTapLoad": {
     "message": "▶ Link preview (long press: load all)"
+  },
+  "linkCardTapLoad_desktop": {
+    "message": "▶ Link preview (right-click: load all)"
   },
   "tooltip_videoThumbFirst": {
     "message": "YouTube and Twitch clips in articles show only a thumbnail and a play button; the player loads and starts when you click it, so scrolling past many videos doesn't load many players. Off = embed the player right away."

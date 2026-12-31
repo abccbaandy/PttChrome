@@ -61,7 +61,7 @@ export const FEATURE_SETTING = {
   右鍵快速加入: null,
   關注名單: "enableFollowList",
   // 🖼️ 圖片
-  "自動開圖／影片預覽": "enablePicPreview",
+  "自動開圖／影片預覽": "autoLoadArticleImages",
   圖片倍率可調: null,
   "單張轉灰階／原生圖片右鍵": null,
   圖片載入代理: "useImgurProxy",

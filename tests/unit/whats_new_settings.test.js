@@ -86,6 +86,6 @@ test("手機版面：設定頁不畫的 desktopOnly 項目不放按鈕", () => {
     expect(settingKeyFor(name, web), name).not.toBeNull();
     expect(settingKeyFor(name, phone), name).toBeNull();
   }
-  expect(settingKeyFor("自動開圖／影片預覽", phone)).toBe("enablePicPreview");
+  expect(settingKeyFor("自動開圖／影片預覽", phone)).toBe("autoLoadArticleImages");
   expect(settingKeyFor("手機文章資訊", phone)).toBe("mobileArticleInfo");
 });

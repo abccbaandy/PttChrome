@@ -122,16 +122,24 @@ export const PREF_SEARCH_ITEMS = [
     },
     { key: "enablePicPreview", type: "check", titleKey: "options_enablePicPreview" },
     {
+      key: "autoLoadArticleImages",
+      type: "check",
+      titleKey: "options_autoLoadArticleImages",
+      tooltipKey: "tooltip_autoLoadArticleImages",
+    },
+    {
       key: "imageFitScreen",
       type: "check",
       titleKey: "options_imageFitScreen",
       tooltipKey: "tooltip_imageFitScreen",
     },
     // 只吃 Android App 回報的網路狀態（image_load_gate.js）：網頁版（含安裝成 PWA）勾了也沒作用 ⇒ appOnly。
+    // 自動載入整個關掉時任何網路都要點了才開，這一格沒有作用 ⇒ 反灰（原因寫在說明裡）。
     {
       key: "tapToLoadImagesOnMobileData",
       type: "check",
       appOnly: true,
+      requires: "autoLoadArticleImages",
       titleKey: "options_tapToLoadImagesOnMobileData",
       tooltipKey: "tooltip_tapToLoadImagesOnMobileData",
     },

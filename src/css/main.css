@@ -2063,7 +2063,7 @@ body.mobile-layout #recentResume {
   pointer-events: none;
 }
 
-/* 行動網路「點了才開」的開圖按鈕（src/render/inline_preview_slot.js#ensureTapButton，
+/* 「點了才開」（關掉自動載入／行動網路）的開圖按鈕（src/render/inline_preview_slot.js#ensureTapButton，
    js/image_load_gate.js）。slot 的 grid item，與內容疊同一格；這時內容是空的、spacer 也
    不撐高度 ⇒ slot 高度＝按鈕高度。外框高度與上下 margin 取整數像素，理由同 .previewLoading
    （小數高度出現／消失會讓 scroll anchoring 補償出次像素跳動）。

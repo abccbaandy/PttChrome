@@ -9,7 +9,7 @@ import "./ArticleInfoSheet.css";
 // onBack＝「‹」與系統返回（回「更多」）；onClose＝遮罩、下拉、選了項目（整個收掉）。
 //   - 推／噓／→ 各幾則＋比例條（新格式推文沒有推噓之分，另計、算在條的灰色段）
 //   - 推文最多的人：點＝只看他的推文（term_view.setCommentFilter，跟長按選單同一個入口）
-//   - 本篇圖片：點＝捲到那一列（articleTools.jumpTo）。行動網路省流量的閘門開著（image_load_gate）
+//   - 本篇圖片：點＝捲到那一列（articleTools.jumpTo）。「點了才開圖」的閘門開著（image_load_gate）
 //     就不載縮圖，只畫一格「圖」，點了照樣捲過去（到了文章裡再照閘門的規則點開）。
 
 const fmt = (key, vars) =>

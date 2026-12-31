@@ -1064,8 +1064,11 @@
   "imageTapLoad": {
     "message": "▶ 開圖（長按：全篇開圖）"
   },
+  "imageTapLoad_desktop": {
+    "message": "▶ 開圖（右鍵：全篇開圖）"
+  },
   "imageTapLoad_title": {
-    "message": "行動網路省流量：點一下開這張圖，長按（右鍵）開這篇所有的圖"
+    "message": "沒有自動載入：點一下開這一個，按右鍵（手機長按）開整篇的"
   },
   "imageGray_off": {
     "message": "還原色彩"
@@ -2116,11 +2119,17 @@
   "options_imageFitScreen": {
     "message": "預覽圖載入適合螢幕的尺寸"
   },
+  "options_autoLoadArticleImages": {
+    "message": "自動載入文章裡的圖片"
+  },
+  "tooltip_autoLoadArticleImages": {
+    "message": "關掉後，打開文章不會自動載入圖片、影片和網頁預覽卡，連結下面改放「開圖」按鈕：點一下開那張，在按鈕上按右鍵（手機長按）開整篇的。滑鼠停在圖片連結上的預覽是另一項。"
+  },
   "options_tapToLoadImagesOnMobileData": {
     "message": "App 使用行動網路時不自動開圖"
   },
   "tooltip_tapToLoadImagesOnMobileData": {
-    "message": "Android App 連的是行動數據（或手機熱點等計費網路）時，圖片連結下改放「開圖」按鈕：點一下開那張，長按開整篇的圖。換回 Wi-Fi 就恢復自動開圖。"
+    "message": "Android App 連的是行動數據（或手機熱點等計費網路）時，圖片連結下改放「開圖」按鈕：點一下開那張，長按開整篇的圖。換回 Wi-Fi 就恢復自動開圖。「自動載入文章裡的圖片」關著時，任何網路都要點了才開，這一項不用管。"
   },
   "videoFacade_play": {
     "message": "播放影片"
@@ -2136,6 +2145,9 @@
   },
   "linkCardTapLoad": {
     "message": "▶ 連結預覽（長按：全篇開圖）"
+  },
+  "linkCardTapLoad_desktop": {
+    "message": "▶ 連結預覽（右鍵：全篇開圖）"
   },
   "tooltip_videoThumbFirst": {
     "message": "文章裡的 YouTube 與 Twitch clip 先只放縮圖和播放鈕，點了才載入播放器並開始播放，捲過一篇貼很多影片的文章不會一直載播放器。關掉＝直接嵌入播放器。"
