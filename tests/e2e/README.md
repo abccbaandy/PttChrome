@@ -456,6 +456,7 @@ React 19 起，`el.click()` 觸發的 setState 在事件 task **之後**才 comm
   「標題/人氣」會被進板畫面騙過，之後第一個鍵被 pressanykey 吃掉）。
 - 按鍵後等畫面：`helpers/ptt.js#pressAndSettle`（按 → 等 buf 真的變了 → 等 settle；零回應的鍵
   回 false 不丟錯）。`resetSession`／`gotoBoard` 已全面改用，沒有固定睡眠。
+  列表好讀裡的移動鍵（Home／End／上下鍵）看列表自己的游標，不等 buf；`gotoBoard` 會等列表好讀接手才回來，太早按會送給 PTT、乾等 10 秒。
 - **選文開文前就挑好**：列表上就看得到推文數與是否置底（`readListCandidates`）；`End` 含置底文。
 - **把前提斷言出來**：`waitEasyReadingComplete` 逾時不丟例外，呼叫端自己 `expect(acc.reachedEnd)`。
 
