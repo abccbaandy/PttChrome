@@ -57,7 +57,7 @@ import { chatWindowRows, chatRoomRows } from "./fixtures/chat_window_rows";
 import { MAIL_LIST_ROWS, MAIL_HEADER_ROW, MAIL_ITEM_ROWS } from "./fixtures/mail_list_rows";
 import { isMenuUnderWaterball } from "../../src/js/waterball_row";
 import { isEditorFooter } from "../../src/js/screen_captions";
-import { classifyPostEditScreen, lockDoc } from "../../src/js/post_edit_doc";
+import { classifyPostEditScreen, colorCells, lockDoc } from "../../src/js/post_edit_doc";
 import editorFx from "./fixtures/ptt_src_screens/editor.json";
 import { favOrderPage, isMovePrompt } from "../../src/js/fav_order_doc";
 import { isEssenceListRows, isEssenceMouseFooter, parseEssenceRow } from "../../src/js/essence_list";
@@ -1012,6 +1012,10 @@ describe("修改自己的文章：認不出編輯器、存檔提問、檔頭 ⇒
     ["問的不是新標題", row(4, "新標題", "新暱稱"), "save"],
   ])("改標題的提問：%s", (_n, mutate, want) => {
     expect(kindOf("save-title", mutate)).toBe(want);
+  });
+  test("顏色碼換了畫法（別的顏色、別的符號、反白）⇒ 照樣當成有顏色鎖住", () => {
+    for (const code of [{ ch: "*", fg: 11, bg: 0 }, { ch: "^", fg: 15, bg: 0 }, { ch: "\x1b", fg: 1, bg: 0 }, { ch: "*", fg: 0, bg: 7 }])
+      expect(colorCells((y, x) => (x === 3 ? code : { ch: "字", fg: 7, bg: 0 }), 2, 80)[0]).not.toBeNull();
   });
   test("檔頭改版 ⇒ 不接管", () => {
     const doc = ["作者: a (b) 看板: Test", "標題: t", "時間: Wed Dec 30 10:00:00 2026", "", "內文", ""];

@@ -63,7 +63,7 @@
 - [`whats-new.md`](whats-new.md)：更新後的新功能介紹：清單取自 README 功能列表／第一次用默默記下／按「知道了」才記／功能→設定對應表；動 whats_new.js 或 README 功能列表格式前先讀
 - [`editor-input.md`](editor-input.md)：編輯器輸入框：送法＝貼上漏斗、stripNonBig5、只在 pageState 6；動 editor_input.js 前先讀
 - [`compose-page.md`](compose-page.md)：「寫文章」頁：草稿怎麼存、發到看板與回信的每一步等什麼畫面、什麼時候停手；動 compose_page.js、compose_mail.js、compose_drafts.js、compose_post.js、components/ComposePage 前先讀
-- [`post-edit.md`](post-edit.md)：修改自己發過的文章：每一步等什麼畫面、怎麼從編輯器讀回原文、鎖住哪些行、什麼時候不接管；動 post_edit.js、post_edit_doc.js 前先讀
+- [`post-edit.md`](post-edit.md)：修改自己發過的文章：每一步等什麼畫面、怎麼從編輯器讀回原文、哪些行鎖住（檔頭檔尾、有顏色、太長）、什麼時候不接管；動 post_edit.js、post_edit_doc.js 前先讀
 - [`mail-thread.md`](mail-thread.md)：跟同一個人的信排成一串：對方的信從哪裡來、怎麼對回信箱那一列、什麼時候送鍵；動 mail_thread.js、components/MailThread 前先讀
 - [`user-card.md`](user-card.md)：在文章或文章列表看某個帳號的 PTT 名片：每一步等什麼畫面、怎麼退回原處、什麼時候停手、框裡的鈕（他在這個板的文章）；動 user_card.js、author_posts.js 前先讀
 - [`comment-edit.md`](comment-edit.md)：修改、刪除自己的留言（新留言系統）：每一步等什麼畫面、原文怎麼從文字區讀回來、什麼時候停手；動 comment_edit.js、comment_edit_session.js 前先讀

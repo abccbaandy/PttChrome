@@ -20,23 +20,29 @@ import { PROMPT_PENDING_HINT, disconnectedNow, promptPendingNow, serializedOpHin
 import { LIVE_REPEAT_DECLINE } from './open_prompt';
 import { KEY_ABORT, KEY_DISMISS } from './screen_dismiss';
 import { waterballGuardKey } from './waterball_row';
+import { textCellWidth } from './string_util';
 import {
   EDIT_MAX_LINES,
+  EDIT_MAX_LOCKED,
   EDIT_MAX_WIDE,
-  applyHunk,
+  RIGHT,
+  bodyHunks,
   classifyPostEditScreen,
-  coloredRows,
-  diffLines,
+  colorCells,
   docIs,
-  editedLines,
   editedTitle,
+  hunkFits,
   hunkKeys,
+  joinParts,
+  lineLocks,
   lockDoc,
   measureKeys,
   mergePage,
   moveKeys,
+  nextDoc,
   pageIs,
   pageRows,
+  splitBody,
   titleHunk,
   titleKeys,
   wideLines
@@ -75,12 +81,13 @@ export function PostEdit(core) {
   // 頁面的狀態（null ＝沒開）：
   //   { phase: 'opening' | 'saving', message }
   //   { phase: 'refused', message, native }          不能在這裡改；native ＝可以改用 PTT 的編輯器
-  //   { phase: 'editing', error, leaving }           leaving ＝要關掉、還沒存，等使用者確認
+  //   { phase: 'editing', error, leaving }           leaving ＝要關掉（'native' ＝改用 PTT 的編輯器）、還沒存，等使用者確認
   //   { phase: 'confirm', retitle, changes: [{ line, del, ins }] }   retitle ＝標題的 { del, ins }（null ＝沒改），line ＝內文第幾行
-  // 讀完之後每一種都帶 board、title、text、tail（title、text 是使用者正在改的）。
+  // 讀完之後每一種都帶 board、title、tail、parts（內文照鎖住的行切成幾段，post_edit_doc.js#splitBody）、texts（每一段
+  // 欄位裡的字）、text（接起來的整篇）。title、texts 是使用者正在改的。
   this.state = null;
   this._listeners = new Set();
-  this._doc = null; // 讀回來的原文 { lines, head, end, … }
+  this._doc = null; // 讀回來的原文 { lines, locks, parts, head, end, … }
   this._trip = null; // 這一趟來回（_beginTrip）
   holdWireWhile(core, 'postEdit', () => (this.active ? i18n('postEdit_busy') : null));
 }
@@ -152,20 +159,21 @@ PostEdit.prototype = {
       return true;
     }
     this._enter((doc) => {
-      if (!docIs(doc, doc.lines)) return this._stop(i18n('postEdit_errWide'), true);
-      this._doc = doc;
+      const locks = lineLocks(doc);
+      const parts = splitBody({ ...doc, locks: locks });
+      if (parts.filter((p) => p.locked).length > EDIT_MAX_LOCKED) return this._stop(i18n('postEdit_errPieces'), true);
+      this._doc = { ...doc, locks: locks, parts: parts };
       this._back();
     });
     return true;
   },
 
-  edit: function(text) {
+  // i ＝第幾段。
+  edit: function(text, i) {
     const s = this.state;
-    if (s && s.phase === 'editing') this._set({ ...s, text: text, error: '', leaving: false });
-  },
-
-  _body: function() {
-    return this._doc.lines.slice(this._doc.head, this._doc.end);
+    if (!s || s.phase !== 'editing') return;
+    const texts = s.texts.map((t, n) => (n === (i || 0) ? text : t));
+    this._set({ ...s, texts: texts, text: joinParts(s.parts, texts), error: '', leaving: false });
   },
 
   editTitle: function(title) {
@@ -175,24 +183,24 @@ PostEdit.prototype = {
 
   dirty: function() {
     const s = this.state;
-    return !!s && s.text !== undefined && (s.text !== this._body().join('\n') || s.title !== this._doc.title);
+    return !!s && !!s.parts && (s.title !== this._doc.title || s.parts.some((p, i) => s.texts[i] !== p.lines.join('\n')));
   },
 
   // 跟原文不同的標題與行（頁面檢查 PTT 顯示不出來的字）。
   newText: function() {
-    const known = new Set([...this._body(), this._doc.title]);
-    return [this.state.title, ...this.state.text.split('\n')].filter((l) => !known.has(l)).join('\n');
+    const { parts, title, text } = this.state;
+    const known = new Set([...parts.flatMap((p) => p.lines), this._doc.title]);
+    return [title, ...text.split('\n')].filter((l) => !known.has(l)).join('\n');
   },
 
   // 按「存回去」：先列出標題與哪幾行改了。
   askSave: function() {
     const s = this.state;
     if (!s || s.phase !== 'editing') return;
-    const body = this._body();
-    const lines = editedLines(s.text, body);
-    const changes = diffLines(body, lines).map((h) => ({ line: h.at + 1, del: h.del, ins: h.ins }));
+    const { hunks, empty } = bodyHunks(s.parts, s.texts);
+    const changes = hunks.map((h) => ({ line: h.at - this._doc.head + 1, del: h.del, ins: h.ins }));
     const t = editedTitle(s.title, this._doc.title);
-    const problem = t.problem || (!lines.some((l) => l.trim()) ? 'compose_needBody' : !changes.length && !t.title ? 'postEdit_same' : '');
+    const problem = t.problem || (empty ? 'compose_needBody' : !changes.length && !t.title ? 'postEdit_same' : '');
     if (problem) return this._set({ ...s, error: i18n(problem).replace('#chars#', () => t.chars), leaving: false });
     const retitle = t.title ? { del: [this._doc.title], ins: [t.title] } : null;
     this._set({ ...this._page('confirm'), retitle: retitle, changes: changes });
@@ -216,16 +224,28 @@ PostEdit.prototype = {
     const title = s.retitle && s.retitle.ins[0];
     this._trip.retitle = title;
     this._saving('postEdit_stepRead');
+    const was = this._doc;
     // 由下往上換：還沒換的行號都不會變。
-    const hunks = s.changes.map((c) => ({ at: this._doc.head + c.line - 1, del: c.del, ins: c.ins })).reverse();
+    const hunks = s.changes.map((c) => ({ at: was.head + c.line - 1, del: c.del, ins: c.ins })).reverse();
+    const touched = hunks.flatMap((h) => h.del.map((_, i) => h.at + i)).sort((a, b) => a - b);
     // 新系統的檔頭會自己跟著新標題變；舊系統的檔頭只是檔案的第二行，要一起換（docs/post-edit.md「標題」）。
-    if (title && this._doc.tail) hunks.push(titleHunk(this._doc.lines, title));
+    if (title && was.tail) hunks.push(titleHunk(was.lines, title));
     this._enter((doc) => {
-      if (!docIs(doc, this._doc.lines)) return this._stop(i18n('postEdit_errChanged'));
+      if (!docIs(doc, was)) return this._stop(i18n('postEdit_errChanged'));
       // 內文沒改 ⇒ 什麼都沒打，剛剛讀的那一次就是核對。
       if (!hunks.length) return this._retitle(doc.lines);
-      this._saving('postEdit_stepType');
-      this._type(hunks, doc.lines, { ...this._doc });
+      const type = () => {
+        this._saving('postEdit_stepType');
+        this._type(hunks, was, { head: was.head, end: was.end });
+      };
+      // 上了顏色的文章，沒有顏色碼的行後面也可能墊著空白、在第 80 欄以後才收掉顏色，畫面上看不出來 ⇒ 要換掉、刪掉
+      // 的行先量過，後面有東西就停手。
+      if (was.parts.length === 1) return type();
+      this._measure(touched.filter((i) => !doc.widths.has(i)), doc, () => {
+        const hidden = touched.find((i) => doc.widths.get(i) !== textCellWidth(was.lines[i]));
+        if (hidden === undefined) return type();
+        this._stop(i18n('postEdit_errHidden').replace('#n#', () => hidden - was.head + 1));
+      });
     });
   },
 
@@ -238,9 +258,11 @@ PostEdit.prototype = {
     this._set(null);
   },
 
-  // 改用 PTT 的編輯器：就是使用者自己按 E。
+  // 改用 PTT 的編輯器：就是使用者自己按 E。這裡改過的字不會帶過去，先問。
   useNative: function() {
-    if (!this.state || this.state.phase !== 'refused') return;
+    const s = this.state;
+    if (!s || (s.phase !== 'refused' && s.phase !== 'editing')) return;
+    if (this.dirty() && s.leaving !== 'native') return this._set({ ...s, error: '', leaving: 'native' });
     this._set(null);
     const blocked = this._blocked();
     if (blocked) this._core.view.flashListHint(blocked, 5000);
@@ -250,7 +272,7 @@ PostEdit.prototype = {
   // 使用者打的字帶著走。
   _page: function(phase) {
     const s = this.state || {};
-    return { phase: phase, board: s.board, title: s.title, tail: s.tail, text: s.text };
+    return { phase: phase, board: s.board, title: s.title, tail: s.tail, parts: s.parts, texts: s.texts, text: s.text };
   },
 
   _saving: function(key) {
@@ -350,20 +372,17 @@ PostEdit.prototype = {
     );
   },
 
-  // 游標在第一行行首、first 是這一頁：讀回整篇 → then({ lines, widths, head, end, … })。
+  // 游標在第一行行首、first 是這一頁：讀回整篇 → then({ lines, colored, widths, head, end, … })。
   // region：只有存檔前核對時給（那時的內文範圍已經知道，使用者可能自己打了「※ 發信站:」）。
   _read: function(first, region, then) {
-    const doc = { lines: [], widths: new Map() };
-    const colored = new Set();
+    const doc = { lines: [], colored: [], widths: new Map() };
     let total = 0;
-    const add = (f, top) => {
-      this._colored().forEach((y) => colored.add(top + y));
-      return mergePage(doc.lines, pageRows(f), top, total);
-    };
+    const add = (f, colored, top) =>
+      mergePage(doc.lines, pageRows(f), top, total) && mergePage(doc.colored, colored, top, total);
     const garbled = () => this._stop(i18n('postEdit_errScreen'), true);
     const firstColored = this._colored();
     const more = (s, f) => {
-      if (!add(f, s.top)) return garbled();
+      if (!add(f, this._colored(), s.top)) return garbled();
       if (s.top === 0 || doc.lines[s.top - 1] !== undefined) return done();
       const line = s.line - (f.rows - 2);
       const top = Math.max(0, s.top - (f.rows - 2));
@@ -371,10 +390,10 @@ PostEdit.prototype = {
     };
     const done = () => {
       const locked = lockDoc(doc.lines);
-      if (!locked) return this._stop(i18n('postEdit_errHeader'), true);
+      if (!locked || doc.colored.slice(0, locked.head).some((c) => c !== null)) return this._stop(i18n('postEdit_errHeader'), true);
       Object.assign(doc, locked, region);
-      for (let i = doc.head; i < doc.end; ++i) if (colored.has(i)) return this._stop(i18n('postEdit_errColor'), true);
-      const wides = wideLines(doc.lines, doc.head, doc.end);
+      // 有顏色的行反正鎖住，看得到的部分一樣就好，不必量。
+      const wides = wideLines(doc.lines, doc.head, doc.end).filter((i) => doc.colored[i] === null);
       if (wides.length > EDIT_MAX_WIDE) return this._stop(i18n('postEdit_errWide'), true);
       this._measure(wides, doc, then);
     };
@@ -384,30 +403,42 @@ PostEdit.prototype = {
       (s, f) => {
         total = s.line;
         if (total > EDIT_MAX_LINES) return this._stop(i18n('postEdit_errLong').replace('#n#', () => EDIT_MAX_LINES), true);
-        firstColored.forEach((y) => colored.add(y));
-        if (!mergePage(doc.lines, pageRows(first), 0, total)) return garbled();
+        if (!add(first, firstColored, 0)) return garbled();
         more(s, f);
       },
       { ok: (s, f) => s.line > 1 && s.col === 1 && s.y === Math.min(s.line, f.rows - 1) - 1 }
     );
   },
 
+  // 這一頁每一列去掉顏色碼剩下的字；沒有顏色的列是 null。
   _colored: function() {
     const buf = this._core.buf;
-    return coloredRows(
-      (y, x) => {
-        const c = buf.lines[y][x];
-        return { ch: c.ch, fg: c.getFg(), bg: c.getBg() };
-      },
-      buf.rows,
-      buf.cols
+    const cell = (y, x) => {
+      const c = buf.lines[y][x];
+      return { ch: c.ch, fg: c.getFg(), bg: c.getBg() };
+    };
+    return colorCells(cell, buf.rows, buf.cols).map(
+      (keep, y) => keep && keep.map(([from, to]) => buf.getRowText(y, from, to)).join('').trimEnd()
     );
   },
 
-  // 寫到最右邊的行逐一按 End，看底列的欄數。
+  // 逐一按 End，看底列的欄數。
   _measure: function(todo, doc, then) {
     if (!todo.length) return then(doc);
     const line = todo[0] + 1;
+    // 看起來是空行的：End 之後還在第 1 欄，分不出按到了沒 ⇒ 走到行首再按 →，真的空才會到下一行。
+    if (!doc.lines[line - 1])
+      return this._goto(line, () =>
+        this._step(
+          RIGHT,
+          ['editor'],
+          (s) => {
+            doc.widths.set(line - 1, s.line === line ? s.col - 1 : 0);
+            this._measure(todo.slice(1), doc, then);
+          },
+          { ok: (s) => s.line === line + 1 || s.col > 1 }
+        )
+      );
     // 從行首出發，欄數變了就是 End 的結果。
     this._step(
       measureKeys(this._pos.line, line, this._core.buf.rows),
@@ -427,30 +458,31 @@ PostEdit.prototype = {
     });
   },
 
-  // 一段一段換掉（由下往上），再回到開頭整篇讀一次。lines ＝這一刻編輯器裡應該有的每一行。
-  _type: function(hunks, lines, region) {
-    if (!hunks.length) return this._verify(lines, region);
+  // 一段一段換掉（由下往上），再回到開頭整篇讀一次。doc ＝這一刻編輯器裡應該有的 { lines, locks }。
+  _type: function(hunks, doc, region) {
+    if (!hunks.length) return this._verify(doc, region);
     const h = hunks[0];
-    const k = hunkKeys(h, lines);
-    const after = applyHunk(lines, h);
+    if (!hunkFits(h, doc)) return this._stop(i18n('postEdit_errScreen'));
+    const k = hunkKeys(h, doc.lines);
+    const after = nextDoc(doc, h);
     region.end += h.ins.length - h.del.length;
     this._goto(k.start, () =>
       this._step(k.keys, ['editor'], () => this._type(hunks.slice(1), after, region), {
-        ok: (s, f) => s.line === k.land && s.col === 1 && pageIs(f, s.top, after),
+        ok: (s, f) => s.line === k.land && s.col === 1 && pageIs(f, s.top, after.lines),
         timeoutMs: STEP_HARD_MS,
         failKey: 'postEdit_errTyped'
       })
     );
   },
 
-  _verify: function(lines, region) {
+  _verify: function(want, region) {
     this._saving('postEdit_stepCheck');
     this._step(
       KEY_BOF,
       ['editor'],
       (s, f) =>
         this._read(f, { head: region.head, end: region.end }, (doc) =>
-          docIs(doc, lines) ? this._retitle(lines) : this._stop(i18n('postEdit_errTyped'))
+          docIs(doc, want) ? this._retitle(want.lines) : this._stop(i18n('postEdit_errTyped'))
         ),
       { ok: (s) => s.line === 1 && s.col === 1 && s.top === 0 }
     );
@@ -570,8 +602,14 @@ PostEdit.prototype = {
     const failed = trip.result && trip.result.message + (landed || trip.result.lost ? '' : ' ' + i18n('postEdit_notBack'));
     if (trip.saving) return this._set({ ...this._page('editing'), error: failed || i18n('postEdit_errScreen') });
     if (failed) return this._set({ phase: 'refused', message: failed, native: landed && trip.result.native });
-    const doc = this._doc;
-    this._set({ phase: 'editing', board: doc.board, title: doc.title, tail: doc.tail, text: this._body().join('\n') });
+    this._show();
+  },
+
+  // 讀完了，給使用者改。
+  _show: function() {
+    const { board, title, tail, parts } = this._doc;
+    const texts = parts.map((p) => p.lines.join('\n'));
+    this._set({ phase: 'editing', board: board, title: title, tail: tail, parts: parts, texts: texts, text: joinParts(parts, texts) });
   },
 
   // 斷線：佇列會通知在飛的那一步（onFlushed），這裡收沒有步驟在飛的情況。
