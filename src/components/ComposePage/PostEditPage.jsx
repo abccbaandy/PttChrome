@@ -82,7 +82,12 @@ const Panel = ({ ctl, state }) => {
       <div className="composePagePost" data-post-phase="leaving" role="alert">
         <span>{i18n("postEdit_leave")}</span>
         <span className="composePagePostActions">
-          <Btn id="postEditDiscard" onClick={() => ctl.close()}>
+          <Btn
+            id="postEditDiscard"
+            onClick={() =>
+              state.leaving === "native" ? ctl.useNative() : ctl.close()
+            }
+          >
             {i18n("postEdit_discard")}
           </Btn>
           <Btn id="postEditStay" primary onClick={() => ctl.keepEditing()}>
@@ -128,8 +133,22 @@ const Editor = ({ pttchrome, ctl, state }) => {
             />
           </label>
         </div>
-        <div className="composePageNote">
-          {i18n(state.tail ? "postEdit_noteTail" : "postEdit_note")}
+        <div className="composePageNote postEditNote">
+          <span>
+            {i18n(state.tail ? "postEdit_noteTail" : "postEdit_note")}
+            {state.parts.length > 1 && i18n("postEdit_noteLocked")}
+          </span>
+          {state.parts.length > 1 && (
+            <button
+              type="button"
+              className="composePageLink pttRipple"
+              data-key="__postEditNative"
+              disabled={!editing}
+              onClick={() => ctl.useNative()}
+            >
+              {i18n("postEdit_native")}
+            </button>
+          )}
         </div>
         <BodyEditor
           pttchrome={pttchrome}
@@ -137,10 +156,12 @@ const Editor = ({ pttchrome, ctl, state }) => {
           bodyRef={bodyRef}
           name="postEdit_body"
           body={state.text}
+          parts={state.parts}
+          texts={state.texts}
           readOnly={!editing}
           checked={ctl.newText()}
           preview={{ title: state.title, body: state.text }}
-          onBody={(text) => ctl.edit(text)}
+          onBody={(text, i) => ctl.edit(text, i)}
         />
       </div>
       <Panel ctl={ctl} state={state} />

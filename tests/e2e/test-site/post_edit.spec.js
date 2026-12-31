@@ -1,7 +1,7 @@
 // 連自己架的 PTT（docs/ptt-test-site.md）：修改自己發過的文章（js/post_edit.js、docs/post-edit.md）。
 //
 // unit（post_edit.test）的對面是照原始碼寫的假編輯器；這裡是真的 mbbsd：編輯器畫什麼、鍵吃不吃、存檔之後看板上
-// 真的只有那幾行不一樣、留言還在。電腦改一次、手機連標題改一次，再開一篇有顏色的確認不接管（只登入一次）。
+// 真的只有那幾行不一樣、留言還在。電腦改一次、手機連標題改一次，再改一篇有鎖住的行的（只登入一次）。
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -37,9 +37,17 @@ const articleRows = (page) =>
     return b.pageLines.map((_, r) => b.getRowText(r, 0, b.cols, b.pageLines).trimEnd());
   });
 
-// 改好 → 存回去 → 看過改了哪幾行 → 確認 → 回到同一篇。
-async function saveAs(page, lines, diff, tag, title) {
-  await body(page).fill(lines.join('\n'));
+// 這一列第一格的 [字色, 底色]。
+const colorOf = (page, text) =>
+  page.evaluate((t) => {
+    const b = window.__app.buf;
+    const cell = b.pageLines[b.pageLines.findIndex((_, r) => b.getRowText(r, 0, b.cols, b.pageLines).includes(t))][0];
+    return [cell.getFg(), cell.getBg()];
+  }, text);
+
+// 改好（parts：每一段欄位裡的行，null ＝不動）→ 存回去 → 看過改了哪幾行 → 確認 → 回到同一篇。
+async function saveAs(page, parts, diff, tag, title) {
+  for (const [i, lines] of parts.entries()) if (lines) await body(page).nth(i).fill(lines.join('\n'));
   if (title) await page.locator('input[name="postEdit_title"]').fill(title);
   await key(page, 'postEditSave').click();
   await expect(page.locator('[data-diff="del"] .postEditText')).toHaveText(diff.del);
@@ -51,11 +59,11 @@ async function saveAs(page, lines, diff, tag, title) {
   await waitEasyReadingComplete(page, { timeout: 20000 });
 }
 
-test('自己的文章：電腦、手機各改一次（手機連標題），只有改的變了、留言還在；有顏色的不接管', async ({ page }) => {
+test('自己的文章：電腦、手機各改一次（手機連標題），只有改的變了、留言還在；有顏色、太長的行鎖住，前後照改', async ({ page }) => {
   test.setTimeout(180000);
   const logs = attachConsole(page);
   try {
-    // 兩篇都是登入的帳號發的（內文檔 start.sh 寫好了）：兩頁多一點的、有顏色的。
+    // 兩篇都是登入的帳號發的（內文檔 start.sh 寫好了）：兩頁多一點的、有一行顏色與一行太長的。
     tool('post', 'Test', '[test] typo', 'e2ealice', 'post.edit');
     const file = fs.readdirSync(path.join(SITE, 'boards/T/Test')).filter((n) => /^M\.\d+\.A/.test(n)).sort().pop();
     tool('post', 'Test', '[test] color', 'e2ealice', 'post.color');
@@ -86,7 +94,7 @@ test('自己的文章：電腦、手機各改一次（手機連標題），只�
     lines[7] = '第 8 行：改對了';
     lines.splice(30, 1);
     lines.splice(45, 0, '', '加的一行');
-    await saveAs(page, lines, { del: ['第 8 行：發出去的內文 abc', '第 31 行：發出去的內文 abc'], ins: ['第 8 行：改對了', '（空行）', '加的一行'] }, 'post-edit');
+    await saveAs(page, [lines], { del: ['第 8 行：發出去的內文 abc', '第 31 行：發出去的內文 abc'], ins: ['第 8 行：改對了', '（空行）', '加的一行'] }, 'post-edit');
     await expect.poll(async () => Math.abs((await topRow()) - before), { timeout: 10000 }).toBeLessThanOrEqual(1);
     await shot(page, 'post-edit-saved');
     let rows = await articleRows(page);
@@ -114,7 +122,7 @@ test('自己的文章：電腦、手機各改一次（手機連標題），只�
     await shot(page, 'post-edit-phone');
     const title = '[測試] 標題也改了 2';
     lines[0] = '第 1 行：手機改的，這一行寫得比較長，看看在窄的畫面上改了哪幾行的框會不會折行、會不會跑到外面';
-    await saveAs(page, lines, { del: ['[test] typo', '第 1 行：發出去的內文 abc'], ins: [title, lines[0]] }, 'post-edit-phone', title);
+    await saveAs(page, [lines], { del: ['[test] typo', '第 1 行：發出去的內文 abc'], ins: [title, lines[0]] }, 'post-edit-phone', title);
     rows = await articleRows(page);
     // 檔頭的標題跟著變（PTT 自己換的）；手機的標題列也是新的。
     expect(rows.slice(0, 4).join('\n')).toContain(title);
@@ -124,23 +132,30 @@ test('自己的文章：電腦、手機各改一次（手機連標題），只�
     expect(rows).toContain('第 8 行：改對了');
     expect(rows.join('\n')).toContain('謝謝，等等改');
 
-    // 有顏色的文章：不接管，原因寫出來，看板上的文章沒有動。
+    // 有鎖住的行：開頭加一行、改顏色行後面的一行；顏色與太長的那行都還是原來的樣子。
     await backToList(page);
     await expect(page.locator('#mainContainer')).toContainText(title);
     await expect(page.locator('#mainContainer')).not.toContainText('[test] typo');
     await shot(page, 'post-edit-phone-list');
     await openFromEnd(page, 0);
     await expect(page.locator('#mainContainer')).toContainText('有顏色的一行');
+    const yellow = await colorOf(page, '有顏色的一行');
+    expect(yellow).toEqual([11, 0]);
     await waitScreenIdle(page);
     await openMore();
     await key(page, 'editPost').click();
-    await expect(page.locator('[data-post-phase="refused"]')).toContainText('有顏色', { timeout: 30000 });
+    await expect(page.locator('.postEditLocked')).toHaveText(['有顏色的一行', `${'寬'.repeat(39)}…`], { timeout: 30000 });
+    expect(await body(page).evaluateAll((els) => els.map((el) => el.value))).toEqual(['一般的一行', '後面的一行', '\n--']);
     await expect(key(page, 'postEditNative')).toBeVisible();
-    await shot(page, 'post-edit-refused');
-    await key(page, 'postEditClose').click();
-    await expect(key(page, 'postEdit')).toHaveCount(0);
-    await expect.poll(() => pageState(page)).toBe(3);
-    await expect(page.locator('#mainContainer')).toContainText('有顏色的一行');
+    await shot(page, 'post-edit-locked');
+    await saveAs(page, [['[已解決]', '一般的一行'], ['後面改了'], null], { del: ['後面的一行'], ins: ['[已解決]', '後面改了'] }, 'post-edit-locked');
+    rows = await articleRows(page);
+    const top = rows.indexOf('[已解決]');
+    expect(rows.slice(top, top + 4)).toEqual(['[已解決]', '一般的一行', '有顏色的一行', '後面改了']);
+    expect(rows.join('').match(/寬/g)).toHaveLength(60);
+    expect(await colorOf(page, '有顏色的一行')).toEqual(yellow);
+    expect(await colorOf(page, '後面改了')).toEqual([7, 0]);
+    await shot(page, 'post-edit-locked-saved');
   } catch (e) {
     await shot(page, 'post-edit-failed').catch(() => {});
     console.log(logs.slice(-40).join('\n'));

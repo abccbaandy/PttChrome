@@ -1440,7 +1440,7 @@ export const en_US = {
     "message": "Edit my own posts on a page here, then save them back to PTT"
   },
   "tooltip_enablePostEdit": {
-    "message": "When you read a post of your own, the context menu and the mobile \"More\" sheet get \"Edit this post\": the title and text open in ordinary text boxes, the changed lines are listed before saving, only those lines are replaced, and you come back to the same post. Posts with colors, very long lines or web formatting are not edited here; the page says why. Turn it off to use PTT's own editor (press E in the post)."
+    "message": "When you read a post of your own, the context menu and the mobile \"More\" sheet get \"Edit this post\": the title and text open in ordinary text boxes, the changed lines are listed before saving, only those lines are replaced, and you come back to the same post. Lines with colors and very long lines are locked, the rest can be changed; posts with web formatting are not edited here, and the page says why. Turn it off to use PTT's own editor (press E in the post)."
   },
   "postEdit_page": {
     "message": "Edit post"
@@ -1456,6 +1456,18 @@ export const en_US = {
   },
   "postEdit_noteTail": {
     "message": "The board cannot be changed. The origin line and comments PTT added after the text are not shown and will not be touched."
+  },
+  "postEdit_noteLocked": {
+    "message": " Lines with colors and very long lines are locked. Use PTT's editor to change them."
+  },
+  "postEdit_locked": {
+    "message": "Locked lines"
+  },
+  "postEdit_hintAdd": {
+    "message": "Add text here; left empty, no line is added"
+  },
+  "postEdit_hintBlank": {
+    "message": "An empty line; you can add text here"
   },
   "postEdit_opening": {
     "message": "Reading this post from PTT…"
@@ -1541,11 +1553,14 @@ export const en_US = {
   "postEdit_errHeader": {
     "message": "The author, title and time lines at the top were not recognised, so the post is not edited here."
   },
-  "postEdit_errColor": {
-    "message": "The text has colors, which would be lost by editing it here."
+  "postEdit_errPieces": {
+    "message": "The post has too many scattered lines with colors or very long lines to be edited here."
   },
   "postEdit_errWide": {
-    "message": "Some lines are too long for PTT's editor to show in full, so the rest of them cannot be read back."
+    "message": "The post has too many full-width lines, and checking them one by one here takes too long."
+  },
+  "postEdit_errHidden": {
+    "message": "Line #n# goes on past what PTT's editor shows, and changing it here would lose that part. Stopped; the post was not changed."
   },
   "postEdit_errLong": {
     "message": "The post is longer than #n# lines including comments, which takes too long here."

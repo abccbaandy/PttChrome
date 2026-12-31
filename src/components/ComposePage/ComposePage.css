@@ -358,7 +358,61 @@
   color: #909296;
 }
 
-/* 「修改這篇」頁（PostEditPage）：改了哪幾行。 */
+/* 「修改這篇」頁（PostEditPage）：有鎖住的行時內文分成幾段，整疊一起捲，輸入框跟著內容長高。 */
+.postEditNote {
+  justify-content: space-between;
+}
+
+.postEditNote .composePageLink {
+  flex: none;
+}
+
+.postEditParts {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 80px;
+  padding: 1px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.postEditParts[hidden] {
+  display: none;
+}
+
+.postEditParts .composePageText {
+  flex: none;
+  min-height: 48px;
+  field-sizing: content;
+}
+
+.postEditLocked {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: #2c2e33;
+  color: #a6a7ab;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+.postEditLocked svg {
+  flex: none;
+  margin-top: 5px;
+}
+
+.postEditLockedText {
+  min-width: 0;
+  min-height: 1.6em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 改了哪幾行。 */
 .postEditDiff {
   box-sizing: border-box;
   width: 100%;

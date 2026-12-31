@@ -1439,7 +1439,7 @@
     "message": "修改自己的文章（在自己的頁面改，再存回 PTT）"
   },
   "tooltip_enablePostEdit": {
-    "message": "讀自己發的文章時，右鍵選單和手機「更多」多一個「修改這篇」：標題和內文帶到一般的文字框裡改，存之前先列出改了哪幾行，確認後只換那幾行，做完回到同一篇。有顏色、太長的行或網頁格式的文章不在這裡改，會說明原因。關掉就用 PTT 自己的編輯器（文章裡按 E）。"
+    "message": "讀自己發的文章時，右鍵選單和手機「更多」多一個「修改這篇」：標題和內文帶到一般的文字框裡改，存之前先列出改了哪幾行，確認後只換那幾行，做完回到同一篇。有顏色或太長的行鎖住不能改，其他行照改；網頁格式的文章不在這裡改，會說明原因。關掉就用 PTT 自己的編輯器（文章裡按 E）。"
   },
   "postEdit_page": {
     "message": "修改文章"
@@ -1455,6 +1455,18 @@
   },
   "postEdit_noteTail": {
     "message": "看板不能改；內文後面 PTT 加的發信站和推文不會列出來，也不會動到。"
+  },
+  "postEdit_noteLocked": {
+    "message": "有顏色或太長的行鎖住了，要改請用 PTT 的編輯器。"
+  },
+  "postEdit_locked": {
+    "message": "鎖住的行"
+  },
+  "postEdit_hintAdd": {
+    "message": "可以在這裡加字；空著就不會多一行"
+  },
+  "postEdit_hintBlank": {
+    "message": "這裡原來是空行，可以在這裡加字"
   },
   "postEdit_opening": {
     "message": "正在從 PTT 讀回這篇文章…"
@@ -1540,11 +1552,14 @@
   "postEdit_errHeader": {
     "message": "認不出這篇文章開頭的作者、標題、時間，不在這裡改，以免動到它們。"
   },
-  "postEdit_errColor": {
-    "message": "這篇文章的內文有顏色，在這裡改會弄丟。"
+  "postEdit_errPieces": {
+    "message": "這篇文章有顏色或太長的行太多、又分散在各處，在這裡沒辦法改。"
   },
   "postEdit_errWide": {
-    "message": "這篇文章有太長的行，PTT 的編輯器一次看不完，沒辦法確定後面寫了什麼。"
+    "message": "這篇文章寫滿一整列的行太多，在這裡一行一行確認要太久。"
+  },
+  "postEdit_errHidden": {
+    "message": "內文第 #n# 行的後面還有 PTT 的編輯器畫不出來的內容，在這裡改會弄丟，先停下來，文章沒有動。"
   },
   "postEdit_errLong": {
     "message": "這篇文章連推文超過 #n# 行，在這裡讀寫太久。"

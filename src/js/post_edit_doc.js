@@ -3,6 +3,7 @@
 //
 // lines ＝編輯器裡的每一行（含檔頭；PTT 的檔案以換行結尾，最後多一個空行）。行尾空白一律去掉：編輯器畫不
 // 出來，PTT 存檔時也會去掉（edit.c#write_file 的 trim）。
+// locks ＝每一行能不能改：null ＝可以；字串＝有顏色（去掉顏色碼剩下的字）；數字＝太長（真正的寬度）。
 
 import { b2u, charCells, textCellWidth, u2b } from './string_util';
 import { classifyEditScreen } from './comment_edit';
@@ -23,7 +24,8 @@ const POS_RE = /(\d+):\s*(\d+)\s*$/;
 // 編輯器剛打開的樣子：插入模式，彩色預覽、自動縮排、符號輸入都沒開（edit.c#edit_msg：開著的是大寫）。
 const PLAIN_MODE_RE = /║插入│aip/;
 
-// 一列最多畫 79 欄，切掉的地方沒有記號；全形字放不進第 79 欄就停在 78（edit.c#edit_outs_attr_n）。
+// 一列最多畫 79 欄，切掉的地方沒有記號（edit.c#edit_outs_attr_n）。第 79 欄放不下全形字：內部用 UTF-8 的站停在 78；
+// 內部用 Big5 的站照樣印出左半邊，pfterm 換成一個「?」（fterm_reset_mb）。
 const EDITOR_ROW_COLS = 79;
 const EDITOR_CLIP_FROM = 78;
 // 每頁一個來回，改一篇要讀三次（打開、存之前、打完核對）。1000 行＝46 頁，一次約 5 秒：再長使用者等不下去，
@@ -31,6 +33,8 @@ const EDITOR_CLIP_FROM = 78;
 export const EDIT_MAX_LINES = 1000;
 // 寫到最右邊的行要一行一行按 End 量，也各是一個來回。
 export const EDIT_MAX_WIDE = 100;
+// 鎖住的行最多分成幾塊：再多（彩色圖文）頁面切得太碎，沒辦法改。
+export const EDIT_MAX_LOCKED = 40;
 const HEADER_LINES = 4;
 // 標題欄放得下幾格：getdata_buf(4, 0, "新標題：", ans, sizeof(ans))，ans[TTLEN]＝64（edit.c#write_file）。比發文時多
 // （compose_post.js 的 POST_TITLE_COLS）：回文的「Re: 」之類本來就會超過那 45 格。
@@ -86,22 +90,33 @@ export function classifyPostEditScreen(f) {
 // 編輯器這一頁的每一列（不含底列）。
 export const pageRows = (f) => f.rowTexts.slice(0, f.rows - 1).map(rtrim);
 
-// 這一頁有顏色的列。編輯器把 ESC 畫成亮白的 *，使用者自己打的 * 是灰的（edit.c#edit_outs_attr_n）；BBS-Lua、
-// 動畫的行整行上色。內文本來全是預設的灰字黑底 ⇒ 有字的格子不是就算。cell(y, x) → { ch, fg, bg }。
-export function coloredRows(cell, rows, cols) {
-  const out = [];
-  for (let y = 0; y < rows - 1; ++y)
+// 這一頁的每一列有沒有顏色：沒有 → null；有 → 去掉顏色碼之後留下哪幾格 [[from, to), …]。編輯器把 ESC 畫成亮白的 *，
+// 使用者自己打的 * 是灰的（edit.c#edit_outs_attr_n）；BBS-Lua、動畫的行整行上色。內文本來全是預設的灰字黑底 ⇒
+// 有字的格子不是就算。cell(y, x) → { ch, fg, bg }。
+export function colorCells(cell, rows, cols) {
+  return Array.from({ length: rows - 1 }, (_, y) => {
+    const keep = [];
+    let colored = false;
+    let from = 0;
     for (let x = 0; x < cols; ++x) {
       const c = cell(y, x);
-      if (c.ch && c.ch !== ' ' && (c.fg !== 7 || c.bg !== 0)) {
-        out.push(y);
-        break;
+      if (c.ch && c.ch !== ' ' && (c.fg !== 7 || c.bg !== 0)) colored = true;
+      if (c.ch !== '*' || c.fg !== 15) continue;
+      if (x > from) keep.push([from, x]);
+      from = x + 1;
+      if (from < cols && cell(y, from).ch === '[') {
+        do ++from;
+        while (from < cols && /[\d;]/.test(cell(y, from).ch));
+        if (from < cols && /[A-Za-z]/.test(cell(y, from).ch)) ++from;
       }
+      x = from - 1;
     }
-  return out;
+    if (from < cols) keep.push([from, cols]);
+    return colored ? keep : null;
+  });
 }
 
-// 把一頁併進讀到一半的內容。跟之前讀到的重疊的列不一樣 ⇒ false。
+// 把一頁併進讀到一半的內容（每一列的字，或每一列的顏色）。跟之前讀到的重疊的列不一樣 ⇒ false。
 export function mergePage(lines, rows, top, total) {
   for (let y = 0; y < rows.length && top + y < total; ++y) {
     const at = top + y;
@@ -142,27 +157,92 @@ export function wideLines(lines, from, to) {
   return out;
 }
 
-// 一行在編輯器裡看得到的部分。
-export function visiblePart(line) {
+// 一行在編輯器裡看得到的部分。half ＝第 79 欄只放得下全形字的左半邊時畫什麼。
+export function visiblePart(line, half = '') {
   let cols = 0;
   let out = '';
   for (const ch of line) {
+    const from = cols;
     cols += charCells(ch);
-    if (cols > EDITOR_ROW_COLS) break;
+    if (cols > EDITOR_ROW_COLS) {
+      if (from === EDITOR_CLIP_FROM) out += half;
+      break;
+    }
     out += ch;
   }
   return rtrim(out);
 }
 
-// 讀到的 doc（{ lines, widths }）是不是這幾行。widths：第幾行 → 按 End 量到的寬度。
-export const docIs = (doc, lines) =>
-  doc.lines.length === lines.length &&
-  doc.lines.every((l, i) => l === visiblePart(lines[i])) &&
-  [...doc.widths].every(([i, cols]) => cols === textCellWidth(lines[i]));
+// 畫面上的這一列是不是這一行。
+const rowIs = (row, line) => row === visiblePart(line) || row === visiblePart(line, '?');
+
+// 讀到的 doc（{ lines, colored, widths }）→ locks。colored：每一行去掉顏色碼剩下的字，沒有顏色是 null；widths：
+// 第幾行 → 按 End 量到的寬度。
+export const lineLocks = (doc) =>
+  doc.lines.map((l, i) => {
+    if (doc.colored[i] !== null) return doc.colored[i];
+    const cols = doc.widths.get(i);
+    return cols === undefined || cols === textCellWidth(l) ? null : cols;
+  });
+
+// 讀到的 doc 是不是 want（{ lines, locks }）：字、哪幾行有顏色、量過的寬度都一樣。
+export const docIs = (doc, want) =>
+  doc.lines.length === want.lines.length &&
+  doc.lines.every((l, i) => {
+    const lock = want.locks[i];
+    const cols = doc.widths.get(i);
+    return (
+      rowIs(l, want.lines[i]) &&
+      doc.colored[i] === (typeof lock === 'string' ? lock : null) &&
+      (typeof lock === 'number' ? cols === lock : cols === undefined || cols === textCellWidth(want.lines[i]))
+    );
+  });
+
+// 內文照鎖住的行切成幾段 → [{ at, locked, lines }]：at ＝從第幾行起；鎖住的 lines 是給人看的字。開頭、結尾一定是
+// 可以打字的一段（可能一行都沒有）；沒有鎖住的行就只有一段。
+export function splitBody({ lines, locks, head, end }) {
+  const parts = [{ at: head, locked: false, lines: [] }];
+  for (let i = head; i < end; ++i) {
+    const lock = locks[i];
+    const locked = lock !== null;
+    if (locked !== parts[parts.length - 1].locked) parts.push({ at: i, locked: locked, lines: [] });
+    let text = typeof lock === 'string' ? lock : lines[i];
+    const cols = textCellWidth(lines[i]);
+    // 第 79 欄的「?」多半是切掉一半的全形字。
+    if (locked && cols >= EDITOR_CLIP_FROM) text = (cols === EDITOR_ROW_COLS ? text.replace(/\?$/, '') : text) + '…';
+    parts[parts.length - 1].lines.push(text);
+  }
+  if (parts[parts.length - 1].locked) parts.push({ at: end, locked: false, lines: [] });
+  return parts;
+}
+
+// 一段欄位裡的字 → 幾行。空的欄位看原來有什麼：原來就是空行 ⇒ 還是一個空行；原來沒有行、或把字刪光 ⇒ 沒有行。
+function partLines(part, text, toLines) {
+  if (!/^[ \t]*$/.test(text)) return toLines(text);
+  return part.lines.length && part.lines.every((l) => !l) ? [''] : [];
+}
+
+// 每一段接回整篇（給人看的：預覽、複製）。texts ＝每一段欄位裡的字。
+export const joinParts = (parts, texts) =>
+  parts.flatMap((p, i) => (p.locked ? p.lines : partLines(p, texts[i], (t) => t.split('\n')))).join('\n');
+
+// 每一段改了什麼 → { hunks, empty }：hunks 的 at 是整篇的第幾行，由上往下；empty ＝整篇都沒有字了。一段一段比：使用者
+// 自己打的灰色「*[1;31m」跟顏色碼的字一樣，整篇比會認錯行。
+export function bodyHunks(parts, texts) {
+  const known = parts.flatMap((p) => (p.locked ? [] : p.lines));
+  const next = parts.map((p, i) => (p.locked ? p.lines : partLines(p, texts[i], (t) => editedLines(t, known))));
+  return {
+    hunks: parts.flatMap((p, i) => (p.locked ? [] : diffLines(p.lines, next[i]).map((h) => ({ ...h, at: p.at + h.at })))),
+    empty: parts.length === 1 && !next[0].some((l) => l.trim())
+  };
+}
+
+// 送鍵之前再看一次：要動的那幾行真的是那幾行，而且沒有鎖住的。
+export const hunkFits = (h, doc) => h.del.every((l, i) => doc.locks[h.at + i] === null && doc.lines[h.at + i] === l);
 
 // 編輯器這一頁是不是這幾行（檔尾以下 PTT 畫「~」）。
 export const pageIs = (f, top, lines) =>
-  pageRows(f).every((t, y) => t === (top + y < lines.length ? visiblePart(lines[top + y]) : '~'));
+  pageRows(f).every((t, y) => (top + y < lines.length ? rowIs(t, lines[top + y]) : t === '~'));
 
 // 使用者改好的內文 → 每一行。原文裡有的行一個字都不動（可能有 Big5 收不下、PTT 照樣畫得出來的字）；其他的照
 // 「寫文章」頁整理：濾掉 PTT 畫不出來的字、Tab 換空白、太長的先斷行。最後換成 PTT 會畫回來的字：幾個 Unicode
@@ -244,7 +324,14 @@ export function diffLines(a, b) {
 
 export const applyHunk = (lines, h) => lines.slice(0, h.at).concat(h.ins, lines.slice(h.at + h.del.length));
 
+// 換掉一段之後的 { lines, locks }：鎖住的行跟著移動，新打的都沒有鎖。
+export const nextDoc = (doc, h) => ({
+  lines: applyHunk(doc.lines, h),
+  locks: applyHunk(doc.locks, { ...h, ins: h.ins.map(() => null) })
+});
+
 const DOWN = '\x1b[B';
+export const RIGHT = '\x1b[C'; // 已經在行尾 ⇒ 到下一行行首（edit.c#edit_cmd_right）
 const UP = '\x1b[A';
 const PGUP = '\x1b[5~';
 const PGDN = '\x1b[6~';
@@ -269,7 +356,8 @@ export const measureKeys = (from, to, rows) => moveKeys(from, to, rows) + END;
 export const titleKeys = (title) => CLEAR_FIELD + u2b(title);
 
 // 換掉一段 → { start, keys, land }：從第 start 行的行首送 keys，做完游標在第 land 行的行首（都從 1 起）。
-// lines ＝這一刻編輯器裡的每一行。一行換一行的清空重打，不動行數；多的刪掉，少的插進去。
+// lines ＝這一刻編輯器裡的每一行。一行換一行的清空重打，不動行數；多的刪掉，少的插進去。旁邊那一行可能是鎖住的
+// （有顏色、比畫面寬）：只會停在它的行首或行尾按 ⏎，它自己的字一個都不動（為什麼見 docs/post-edit.md）。
 export function hunkKeys(h, lines) {
   const swap = Math.min(h.del.length, h.ins.length);
   const more = h.ins.slice(swap).map((l) => u2b(l));

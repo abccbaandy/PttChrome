@@ -4,7 +4,7 @@
 // （mbbsd/bbs.c#edit_post、edit.c）。鎖的症狀：
 //   1. 只有改到的行動過，檔頭、檔尾一個字都沒動；存完回到同一篇。
 //   2. 使用者打字的時候 PTT 停在文章，不在編輯器裡。
-//   3. 有顏色、太長的行、網頁格式、封存、認不出檔頭…⇒ 不接管，退回文章。
+//   3. 網頁格式、封存、認不出檔頭…⇒ 不接管，退回文章。有顏色、太長的行鎖住：前後照改，它們自己一個字都沒動。
 //   4. 改標題：看到完整的新標題才按 ⏎；存完認得出同一篇；內文存了只有標題沒改成要說清楚。
 //   5. 有人改過、打進去的不一樣、PTT 說不行、斷線 ⇒ 沒有存，使用者打的字還在；存檔的鍵送出後沒回音 ⇒ 說不確定、不重送。
 import { TermBuf } from "../../src/js/term_buf";
@@ -37,14 +37,15 @@ const file = (body) => [...HEAD, ...body, ""];
 // 列表上的標題放不下就切掉補「…」（bbs.c#readdoent，80 欄時 46 格）。
 const cutTitle = (t) => (textCellWidth(t) > 46 ? [...t].reduce((a, c) => (a.endsWith("…") ? a : textCellWidth(a + c) > 44 ? a + "…" : a + c), "") : t);
 const CTRL = { "\x01": "home", "\x05": "end", "\x03": "abort", "\x0b": "kill", "\x11": "quit", "\x14": "eof", "\x18": "save", "\x19": "del", "\x1d": "bof", "\r": "enter" };
-const ESC = { "\x1b[A": "up", "\x1b[B": "down", "\x1b[5~": "pgup", "\x1b[6~": "pgdn" };
+const ESC = { "\x1b[A": "up", "\x1b[B": "down", "\x1b[C": "right", "\x1b[5~": "pgup", "\x1b[6~": "pgdn" };
 const parseKeys = (keys) =>
-  [...keys.matchAll(/\x1b\[(?:[AB]|[56]~)|[\s\S]/g)].map(([k]) => ({ name: ESC[k] || CTRL[k] || "char", ch: k }));
+  [...keys.matchAll(/\x1b\[(?:[ABC]|[56]~)|[\s\S]/g)].map(([k]) => ({ name: ESC[k] || CTRL[k] || "char", ch: k }));
 
 // 編輯器（edit.c）：游標、視窗、按鍵與畫法都照原始碼。
 class Editor {
-  constructor(lines) {
+  constructor(lines, half) {
     this.lines = [...lines];
+    this.half = half;
     this.y = this.pos = this.top = 0;
   }
   get line() {
@@ -56,6 +57,8 @@ class Editor {
     const splice = (n, ...ins) => this.lines.splice(this.y, n, ...ins);
     if (name === "home") this.pos = 0;
     else if (name === "end") this.pos = this.line.length;
+    else if (name === "right" && this.pos < this.line.length) this.pos += 1;
+    else if (name === "right" && this.y < last) [this.y, this.pos] = [this.y + 1, 0];
     else if (name === "up") this.y = Math.max(0, this.y - 1);
     else if (name === "down") this.y = Math.min(last, this.y + 1);
     else if (name === "pgup") [this.top, this.y] = [Math.max(0, this.top - page), Math.max(0, this.y - page)];
@@ -85,11 +88,16 @@ class Editor {
     const cut = (l) => {
       let w = 0;
       let out = "";
-      for (const c of l) {
-        const cw = textCellWidth(c);
-        if (w >= margin && w - margin + cw <= 79) out += c === "\x1b" ? "\x1b[1m*\x1b[m" : c;
-        w += cw;
-      }
+      // 顏色碼整串畫成亮白的（edit_outs_attr_n 的 inAnsi）。
+      for (const token of l.match(/\x1b(?:\[[\d;]*[A-Za-z])?|[^\x1b]/gu) || [])
+        for (const c of token) {
+          const cw = textCellWidth(c);
+          const ch = c === "\x1b" ? "*" : c;
+          // 內部用 Big5 的站：第 79 欄印得出全形字的左半邊，pfterm 換成「?」。
+          if (this.half && cw === 2 && w - margin === 78) out += "?";
+          if (w >= margin && w - margin + cw <= 79) out += token[0] === "\x1b" ? `\x1b[1m${ch}\x1b[m` : ch;
+          w += cw;
+        }
       return out;
     };
     let out = "";
@@ -100,7 +108,7 @@ class Editor {
   }
 }
 
-// opts：file（看板上的檔案）、own（先問要改哪個）、on（換掉某個畫面收到鍵的反應）、everyKey（每吃一個鍵就畫一次）、
+// opts：file（看板上的檔案）、half（內部用 Big5 的站）、own（先問要改哪個）、on（換掉某個畫面收到鍵的反應）、everyKey（每吃一個鍵就畫一次）、
 // oldSystem（檔頭不會跟著新標題變）、titleMax（標題欄放得下幾格）。
 function fakePtt(opts = {}) {
   const ptt = { state: "article", file: opts.file || file(["第一行"]), editor: null, log: [], saves: 0, author: "e2ealice", title: "[心得] 洗冷氣", asked: "", field: "", ...opts.start };
@@ -124,7 +132,7 @@ function fakePtt(opts = {}) {
   };
   const go = (s) => {
     ptt.state = s;
-    if (s === "editor" && !ptt.editor) [ptt.editor, ptt.asked] = [new Editor(ptt.file), ptt.title];
+    if (s === "editor" && !ptt.editor) [ptt.editor, ptt.asked] = [new Editor(ptt.file, opts.half), ptt.title];
     if (s === "title") ptt.field = ptt.asked;
     if (s === "list") ptt.editor = null;
     return screens[s]();
@@ -298,11 +306,12 @@ describe("改好存回去", () => {
     expect(ptt.file).toEqual([...HEAD, "一", "二", "三"]);
   });
 
-  test("剛好寫滿的行可以改；使用者打的長行照樣存得進去，整行都核對過", () => {
-    const ptt = fakePtt({ file: file(["x".repeat(79), "字".repeat(39), "短的"]) });
+  test.each([false, true])("剛好寫滿的行可以改；使用者打的長行照樣存得進去，整行都核對過（內部用 Big5：%s）", (half) => {
+    const body = ["x".repeat(78) + "?", "字".repeat(39), "短的"];
+    const ptt = fakePtt({ file: file(body), half });
     const t = setup(ptt);
-    expect(t.open().phase).toBe("editing");
-    const want = ["x".repeat(79), "字".repeat(39), "長".repeat(60)];
+    expect(t.open()).toMatchObject({ phase: "editing", text: body.join("\n") });
+    const want = [body[0], body[1], "長".repeat(60), "a" + "長".repeat(60), "x".repeat(76) + "  長的"];
     expect(t.save(want.join("\n"))).toBe(null);
     expect(ptt.file).toEqual(file(want));
   });
@@ -310,6 +319,184 @@ describe("改好存回去", () => {
   test("使用者自己打的 * 不是顏色碼", () => {
     const t = setup(fakePtt({ file: file(["** 重點 *[1m"]) }));
     expect(t.open().text).toBe("** 重點 *[1m");
+  });
+});
+
+describe("有顏色、太長的行鎖住，其他行照改", () => {
+  const YELLOW = "\x1b[1;33m黃字\x1b[m";
+  const LONG_LINE = "長".repeat(60);
+  // 每一段：{ lines }＝可以打字的、{ shown }＝鎖住的。
+  const pieces = (s) => s.parts.map((p) => (p.locked ? { shown: p.lines } : { lines: p.lines }));
+  const saveParts = (t, texts) => {
+    for (const [i, text] of Object.entries(texts)) t.edit.edit(text, Number(i));
+    t.edit.askSave();
+    if (t.edit.state.phase !== "confirm") throw new Error("沒有進到確認：" + t.edit.state.error);
+    t.edit.confirmSave();
+    t.pump();
+    return t.edit.state;
+  };
+
+  test.each([false, true])("切成幾段：連續的合成一塊、去掉顏色碼、太長的補「…」；開頭結尾一定有欄位（內部用 Big5：%s）", (half) => {
+    const ptt = fakePtt({ file: file([YELLOW, "\x1b[31m紅", "中間", "", LONG_LINE, "*[1;31m自己打的"]), half });
+    const t = setup(ptt);
+    const s = t.open();
+    expect(s.phase).toBe("editing");
+    expect(pieces(s)).toEqual([{ lines: [] }, { shown: ["黃字", "紅"] }, { lines: ["中間", ""] }, { shown: ["長".repeat(39) + "…"] }, { lines: ["*[1;31m自己打的"] }]);
+    expect(s.text).toBe(["黃字", "紅", "中間", "", "長".repeat(39) + "…", "*[1;31m自己打的"].join("\n"));
+    expect(t.edit.dirty()).toBe(false);
+    expect(ptt.log.filter((k) => k.endsWith("\x05"))).toHaveLength(1); // 只量太長的那一行
+  });
+
+  test.each([false, true])("改前面、改後面、插在旁邊：鎖住的行一個字都沒動，沒有重打（每鍵都畫：%s）", (everyKey) => {
+    const body = ["開頭", YELLOW, "\x1b[44m" + "藍".repeat(50), "後面", ...LONG, LONG_LINE, "結尾"];
+    const ptt = fakePtt({ file: file(body), everyKey });
+    const t = setup(ptt);
+    t.open();
+    ptt.log.length = 0;
+    expect(saveParts(t, { 0: "開頭改了\n多一行", 2: ["後面改了", ...LONG.slice(1), "加在太長的前面"].join("\n"), 4: "加在太長的後面\n結尾" })).toBe(null);
+    expect(ptt.file).toEqual(file(["開頭改了", "多一行", YELLOW, body[2], "後面改了", ...LONG.slice(1), "加在太長的前面", LONG_LINE, "加在太長的後面", "結尾"]));
+    for (const s of ["黃字", "藍", "長長"]) expect(ptt.log.join("")).not.toContain(s);
+  });
+
+  test("整篇都鎖住：開頭、結尾照樣能加；結尾沒有換行、最後一行比畫面寬也一樣", () => {
+    for (const end of [[""], []]) {
+      const ptt = fakePtt({ file: [...HEAD, YELLOW, LONG_LINE, ...end], everyKey: true });
+      const t = setup(ptt);
+      expect(pieces(t.open()).map((p) => Object.keys(p)[0])).toEqual(["lines", "shown", "lines"]);
+      expect(saveParts(t, { 0: "[已解決]", 2: "補充\n第二行" })).toBe(null);
+      expect(ptt.file).toEqual([...HEAD, "[已解決]", YELLOW, LONG_LINE, "補充", "第二行", ...end]);
+    }
+  });
+
+  test("刪到只剩鎖住的行；空行的欄位沒動就還是一個空行", () => {
+    const ptt = fakePtt({ file: file(["前", YELLOW, "", LONG_LINE, "後", "後二"]) });
+    const t = setup(ptt);
+    t.open();
+    expect(saveParts(t, { 0: "", 4: "" })).toBe(null);
+    expect(ptt.file).toEqual(file([YELLOW, "", LONG_LINE]));
+  });
+
+  test("自己打的灰色 *[1;33m 跟顏色碼的字一樣：刪的是自己打的那行", () => {
+    const fake = "*[1;33m黃字*[m";
+    const ptt = fakePtt({ file: file([fake, YELLOW, fake, "後面"]) });
+    const t = setup(ptt);
+    t.open();
+    expect(saveParts(t, { 0: "", 2: "後面" })).toBe(null);
+    expect(ptt.file).toEqual(file([YELLOW, "後面"]));
+  });
+
+  test("顏色跨好幾行：中間沒有顏色碼的行照改；連標題一起改", () => {
+    const ptt = fakePtt({ file: file(["\x1b[32m開始", "中間", "結束\x1b[m"]) });
+    const t = setup(ptt);
+    t.open();
+    t.edit.editTitle("新標題");
+    expect(saveParts(t, { 2: "中間改過" })).toBe(null);
+    expect(ptt.file.slice(4)).toEqual(["\x1b[32m開始", "中間改過", "結束\x1b[m", ""]);
+    expect(ptt.title).toBe("新標題");
+  });
+
+  test("亂改一通：存下來的就是使用者看到的，鎖住的行照原本的順序全都在", () => {
+    let seed = 11;
+    const rnd = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648) >> 16) % n;
+    const pick = (list) => list[rnd(list.length)];
+    const free = ["", "一", "二", "x".repeat(79), "*[1;33m黃字*[m"];
+    for (let round = 0; round < 60; ++round) {
+      const body = Array.from({ length: 1 + rnd(9) }, () => pick([...free, YELLOW, LONG_LINE, "\x1b[7m" + "x".repeat(100)]));
+      const original = rnd(2) ? file(body) : [...HEAD, ...body, "檔尾沒有換行"];
+      const ptt = fakePtt({ file: original, half: rnd(2) === 1 });
+      const t = setup(ptt);
+      const s = t.open();
+      const want = [];
+      let at = 4;
+      let changed = false;
+      s.parts.forEach((p, i) => {
+        const now = original.slice(at, at + p.lines.length);
+        at += p.lines.length;
+        if (p.locked || rnd(3) === 0) return want.push(...now);
+        const lines = Array.from({ length: 1 + rnd(4) }, () => pick(["新的", LONG_LINE + "新", ...free]));
+        const blank = lines.length === 1 && !lines[0];
+        const kept = blank && !(now.length && now.every((l) => !l)) ? [] : lines;
+        changed = changed || kept.join("\n") !== now.join("\n") || kept.length !== now.length;
+        t.edit.edit(lines.join("\n"), i);
+        want.push(...kept);
+      });
+      if (!changed || (s.parts.length === 1 && !want.some((l) => l))) continue;
+      expect(saveParts(t, {})).toBe(null);
+      expect(ptt.file).toEqual([...HEAD, ...want, ...original.slice(at)]);
+    }
+  });
+
+  test.each([
+    ["顏色沒了、字一樣", YELLOW, "*[1;33m黃字*[m"],
+    ["沒顏色的變成有顏色、字一樣", "*[1mA*[m", "\x1b[1mA\x1b[m"],
+    ["太長的行後面看不到的地方變了", LONG_LINE, LONG_LINE + "多"],
+  ])("打開之後%s ⇒ 有人改過，不動手", (_n, from, to) => {
+    const ptt = fakePtt({ file: file(["前", from]) });
+    const t = setup(ptt);
+    t.open();
+    const changed = file(["前", to]);
+    ptt.file = changed;
+    const last = t.edit.state.parts.length - 1;
+    expect(saveParts(t, last ? { 0: "前面改了" } : { 0: "前面改了\n" + from })).toMatchObject({ phase: "editing", error: i18n("postEdit_errChanged") });
+    expect(ptt).toMatchObject({ saves: 0, state: "article" });
+    expect(ptt.file).toBe(changed);
+  });
+
+  test.each([
+    ["顏色不見了", "*[1;33m黃字*[m"],
+    ["整行不見了", "黃字"],
+  ])("打字的途中有顏色的那行%s ⇒ 存之前核對抓到，沒有存", (_n, becomes) => {
+    const ptt = fakePtt({
+      file: file([YELLOW, ...LONG]),
+      on: { editor: (k, p) => void (k.includes("最後改") && (p.editor.lines[4] = becomes)) },
+    });
+    const t = setup(ptt);
+    t.open();
+    expect(saveParts(t, { 2: [...LONG.slice(0, -1), "最後改"].join("\n") })).toMatchObject({ phase: "editing", error: i18n("postEdit_errTyped") });
+    expect(ptt).toMatchObject({ saves: 0, state: "article" });
+  });
+
+  test("沒有顏色碼的行後面墊著空白才收掉顏色（畫面上看不到）：不動它就沒事，要改、要刪就停手", () => {
+    const pad = " ".repeat(90) + "\x1b[m";
+    const body = ["前", "\x1b[44m藍底", "字" + pad, pad, "後"];
+    for (const [texts, n] of [[{ 2: "字改了\n\n後" }, 3], [{ 2: "字\n後" }, 4]]) {
+      const ptt = fakePtt({ file: file(body) });
+      const t = setup(ptt);
+      expect(t.open().parts).toHaveLength(3);
+      expect(saveParts(t, texts)).toMatchObject({ phase: "editing", error: i18n("postEdit_errHidden").replace("#n#", n) });
+      expect(ptt).toMatchObject({ saves: 0, state: "article" });
+    }
+    const ptt = fakePtt({ file: file([...body, "", "最後"]) });
+    const t = setup(ptt);
+    t.open();
+    expect(saveParts(t, { 0: "前改了", 2: "字\n\n後改了\n最後" })).toBe(null);
+    expect(ptt.file).toEqual(file(["前改了", ...body.slice(1, 4), "後改了", "最後"]));
+  });
+
+  test("防呆：要換的那一段裡有鎖住的行 ⇒ 一個字都不打", () => {
+    const ptt = fakePtt({ file: file(["前", YELLOW]) });
+    const t = setup(ptt);
+    t.open();
+    t.edit.edit("改了", 0);
+    t.edit.askSave();
+    t.edit.state.changes = [{ line: 1, del: ["前", "*[1;33m黃字*[m"], ins: ["改了"] }];
+    t.edit.confirmSave();
+    t.pump();
+    expect(t.edit.state).toMatchObject({ phase: "editing", error: i18n("postEdit_errScreen") });
+    expect(ptt.log.join("")).not.toContain("改了");
+    expect(ptt.saves).toBe(0);
+  });
+
+  test("從編輯頁改用 PTT 的編輯器：改過的先問", () => {
+    const t = setup(fakePtt({ file: file(["前", YELLOW]) }));
+    t.open();
+    t.edit.edit("改了", 0);
+    t.edit.useNative();
+    expect(t.edit.state).toMatchObject({ phase: "editing", leaving: "native", text: "改了\n黃字" });
+    expect(t.core.view.sendKeyAsUser).not.toHaveBeenCalled();
+    t.edit.useNative();
+    expect(t.edit.state).toBe(null);
+    expect(t.core.view.sendKeyAsUser).toHaveBeenCalledWith("E");
   });
 });
 
@@ -437,9 +624,9 @@ describe("改標題", () => {
 describe("不接管", () => {
   const long = Array.from({ length: 1001 }, () => "x");
   test.each([
-    ["有顏色碼", { file: file(["\x1b[1;33m黃字\x1b[m"]) }, "errColor", true],
-    ["顏色碼在後面的頁", { file: file([...LONG, "\x1b[m"]) }, "errColor", true],
-    ["有太長的行", { file: file(["長".repeat(40)]) }, "errWide", true],
+    ["鎖住的行太碎", { file: file(Array.from({ length: 82 }, (_, i) => (i % 2 ? "\x1b[1m亮\x1b[m" : "字"))) }, "errPieces", true],
+    ["寫滿的行太多", { file: file(Array.from({ length: 101 }, () => "x".repeat(79))) }, "errWide", true],
+    ["檔頭有顏色", { file: [HEAD[0], "標題: \x1b[1;31m[心得]\x1b[m 洗冷氣", ...HEAD.slice(2), "內文", ""] }, "errHeader", true],
     ["認不出檔頭", { file: ["發信人: 別種格式", "內文", "", ""] }, "errHeader", true],
     ["太長", { file: file(long) }, "errLong", true],
     ["網頁格式", { asks: "markdown" }, "errMarkdown", true],
@@ -485,7 +672,7 @@ describe("不接管", () => {
   });
 
   test("列表游標換成別篇 ⇒ 停在列表，不開別人的文章", () => {
-    const ptt = fakePtt({ start: { author: "e2ecarol" }, file: file(["\x1b[m"]) });
+    const ptt = fakePtt({ start: { author: "e2ecarol" }, asks: "paid" });
     const t = setup(ptt);
     const s = t.open();
     expect(ptt.state).toBe("list");

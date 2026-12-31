@@ -2,17 +2,23 @@
 // 真的吃鍵、會畫畫面的編輯器在 post_edit.test.js。
 import {
   applyHunk,
+  bodyHunks,
   classifyPostEditScreen,
-  coloredRows,
+  colorCells,
   diffLines,
   docIs,
   editedLines,
   editedTitle,
+  hunkFits,
   hunkKeys,
+  joinParts,
+  lineLocks,
   lockDoc,
   mergePage,
   moveKeys,
+  nextDoc,
   pageIs,
+  splitBody,
   titleHunk,
   visiblePart,
   wideLines,
@@ -54,11 +60,32 @@ test("編輯器：這一頁從第幾行開始＝行號－游標列；游標還�
 test("顏色碼：亮白的 * 算，使用者自己打的灰色 * 不算", () => {
   const plain = { ch: "*", fg: 7, bg: 0 };
   const page = (y, x, c) => (r, col) => (r === y && col === x ? c : { ch: " ", fg: 7, bg: 0 });
-  expect(coloredRows(page(3, 5, plain), 24, 80)).toEqual([]);
-  expect(coloredRows(page(3, 5, { ...plain, fg: 15 }), 24, 80)).toEqual([3]);
-  expect(coloredRows(page(3, 5, { ...plain, ch: "字", bg: 4 }), 24, 80)).toEqual([3]);
+  const coloredRows = (cell) => colorCells(cell, 24, 80).flatMap((keep, y) => (keep ? [y] : []));
+  expect(coloredRows(page(3, 5, plain))).toEqual([]);
+  expect(coloredRows(page(3, 5, { ...plain, fg: 15 }))).toEqual([3]);
+  expect(coloredRows(page(3, 5, { ...plain, ch: "字", bg: 4 }))).toEqual([3]);
   // 底列本來就有顏色。
-  expect(coloredRows(page(23, 5, { ...plain, fg: 0, bg: 7 }), 24, 80)).toEqual([]);
+  expect(coloredRows(page(23, 5, { ...plain, fg: 0, bg: 7 }))).toEqual([]);
+});
+
+test("有顏色的列：去掉顏色碼之後留下的字；自己打的灰色 *[1m 留著，碼被右邊切掉也去得乾淨", () => {
+  // {…} 裡的是亮白的。
+  const shown = (text, cols = 40) => {
+    const cells = [];
+    let fg = 7;
+    for (const ch of text) {
+      if (ch === "{" || ch === "}") fg = ch === "{" ? 15 : 7;
+      else cells.push({ ch, fg, bg: 0 });
+    }
+    const [keep] = colorCells((_, x) => cells[x] || { ch: " ", fg: 7, bg: 0 }, 2, cols);
+    return keep && keep.map(([a, b]) => cells.slice(a, b).map((c) => c.ch).join("")).join("");
+  };
+  expect(shown("*[1m plain")).toBe(null);
+  expect(shown("a{*[1;33m}yellow{*[m}b *[1m")).toBe("ayellowb *[1m");
+  expect(shown("{*[m}")).toBe("");
+  expect(shown("{*}x{*[}")).toBe("x");
+  expect(shown("abc{*[1;3", 9)).toBe("abc");
+  expect(shown("abc{*", 4)).toBe("abc");
 });
 
 describe("鎖檔頭與檔尾", () => {
@@ -99,13 +126,80 @@ test("分頁讀：重疊的列一樣才併；檔尾以下的 ~ 不算內容", ()
 
 test("一列最多畫 79 欄；寫到最右邊的才要按 End 量", () => {
   const w = "字".repeat(39);
+  // 內部用 Big5 的站把放不下的左半邊畫成「?」；放得下的不會有。
+  expect(visiblePart(w + "後面", "?")).toBe(w + "?");
+  expect(visiblePart("x".repeat(76) + "  後面", "?")).toBe("x".repeat(76) + "  ?");
+  for (const l of [w, w + "a後面", "x".repeat(200)]) expect(visiblePart(l, "?")).toBe(visiblePart(l));
   expect(visiblePart(w + "a後面")).toBe(w + "a");
   expect(visiblePart(w + "後面")).toBe(w);
   expect(wideLines(["x".repeat(77), "x".repeat(78), w], 0, 3)).toEqual([1, 2]);
-  const doc = { lines: ["a", w], widths: new Map([[1, 82]]) };
-  expect(docIs(doc, ["a", w + "後面"])).toBe(true);
-  expect(docIs(doc, ["a", w])).toBe(false);
-  expect(docIs(doc, ["a", w + "後面", ""])).toBe(false);
+  const doc = { lines: ["a", w], colored: [null, null], widths: new Map([[1, 82]]) };
+  const free = (lines) => ({ lines, locks: lines.map(() => null) });
+  expect(docIs(doc, free(["a", w + "後面"]))).toBe(true);
+  expect(docIs(doc, free(["a", w]))).toBe(false);
+  expect(docIs(doc, free(["a", w + "後面", ""]))).toBe(false);
+});
+
+describe("鎖住的行", () => {
+  const long = "x".repeat(79);
+  const doc = {
+    lines: ["", "*[1mA*[m", "b", long, long, "*[31m" + "y".repeat(74), ""],
+    colored: [null, "A", null, null, null, "y".repeat(74), null],
+    widths: new Map([[3, 79], [4, 200]]),
+  };
+  const locks = [null, "A", null, null, 200, "y".repeat(74), null];
+  const want = { lines: doc.lines, locks };
+
+  test("有顏色的、量出來比畫面寬的才鎖；剛好寫滿的不鎖", () => {
+    expect(lineLocks(doc)).toEqual(locks);
+  });
+  test("核對：字、哪幾行有顏色、太長的有多長，一樣不對就不是", () => {
+    expect(docIs(doc, want)).toBe(true);
+    const but = (i, v) => ({ lines: doc.lines, locks: locks.map((l, n) => (n === i ? v : l)) });
+    for (const bad of [but(1, null), but(1, "B"), but(2, "b"), but(4, null), but(4, 201), but(2, 1)]) expect(docIs(doc, bad)).toBe(false);
+  });
+  test("換掉一段：後面鎖住的跟著移動；送鍵之前的防呆", () => {
+    expect(nextDoc(want, { at: 2, del: ["b"], ins: ["c", "d"] }).locks).toEqual([null, "A", null, null, null, 200, "y".repeat(74), null]);
+    expect(hunkFits({ at: 2, del: ["b", long], ins: [] }, want)).toBe(true);
+    expect(hunkFits({ at: 2, del: [], ins: ["c"] }, want)).toBe(true);
+    for (const h of [{ at: 1, del: ["*[1mA*[m"] }, { at: 3, del: [long, long] }, { at: 2, del: ["c"] }]) expect(hunkFits(h, want)).toBe(false);
+  });
+
+  const split = (body, lockAt) => splitBody({ lines: ["頭", ...body, ""], locks: [null, ...body.map((l, i) => (lockAt.includes(i) ? l : null)), null], head: 1, end: 1 + body.length });
+  test("切段：沒有鎖住的就一段；連續的合成一塊；開頭結尾一定有一段", () => {
+    expect(split(["a", ""], [])).toEqual([{ at: 1, locked: false, lines: ["a", ""] }]);
+    expect(split([], [])).toEqual([{ at: 1, locked: false, lines: [] }]);
+    expect(split(["R", "G", "a", "B"], [0, 1, 3])).toEqual([
+      { at: 1, locked: false, lines: [] },
+      { at: 1, locked: true, lines: ["R", "G"] },
+      { at: 3, locked: false, lines: ["a"] },
+      { at: 4, locked: true, lines: ["B"] },
+      { at: 5, locked: false, lines: [] },
+    ]);
+    expect(splitBody({ ...want, head: 4, end: 6 })[1].lines).toEqual([long + "…", "y".repeat(74) + "…"]);
+  });
+  test("空的欄位：原來沒有行 ⇒ 沒有行；原來是空行 ⇒ 還是一個空行；字刪光 ⇒ 沒有行", () => {
+    const parts = split(["R", "", "G", "a", "b"], [0, 2]);
+    const texts = parts.map((p) => p.lines.join("\n"));
+    expect(texts).toEqual(["", "R", "", "G", "a\nb"]);
+    expect(bodyHunks(parts, texts)).toEqual({ hunks: [], empty: false });
+    expect(joinParts(parts, texts)).toBe("R\n\nG\na\nb");
+    expect(bodyHunks(parts, [" ", "R", " ", "G", ""]).hunks).toEqual([{ at: 4, del: ["a", "b"], ins: [] }]);
+    expect(joinParts(parts, ["", "R", "", "G", ""])).toBe("R\n\nG");
+    expect(bodyHunks(parts, ["上", "R", "中", "G", "a\nb\n下"]).hunks).toEqual([
+      { at: 1, del: [], ins: ["上"] },
+      { at: 2, del: [""], ins: ["中"] },
+      { at: 6, del: [], ins: ["下"] },
+    ]);
+    // 沒有鎖住的：整篇刪光 ⇒ empty。
+    expect(bodyHunks(split(["a"], []), [""]).empty).toBe(true);
+    expect(bodyHunks(split(["a"], []), ["😀"]).empty).toBe(true);
+  });
+  test("一段一段比：字跟鎖住的行一樣也不會認錯", () => {
+    const parts = split(["*[mx", "*[mx", "後"], [1]);
+    expect(bodyHunks(parts, ["", "*[mx", "後"]).hunks).toEqual([{ at: 1, del: ["*[mx"], ins: [] }]);
+    expect(bodyHunks(parts, ["*[mx", "*[mx", "*[mx\n後"]).hunks).toEqual([{ at: 3, del: [], ins: ["*[mx"] }]);
+  });
 });
 
 test("編輯器這一頁跟預期的一樣嗎：檔尾以下是 ~", () => {
@@ -113,6 +207,9 @@ test("編輯器這一頁跟預期的一樣嗎：檔尾以下是 ~", () => {
   expect(pageIs(f, 1, ["a", "b", "c"])).toBe(true);
   expect(pageIs(f, 1, ["a", "b", "x"])).toBe(false);
   expect(pageIs(f, 1, ["a", "b", "c", "d"])).toBe(false);
+  const w = "字".repeat(39);
+  for (const [row, ok] of [[w, true], [w + "?", true], [w + "x", false]]) expect(pageIs({ rows: 2, rowTexts: [row, ""] }, 0, [w + "後面"])).toBe(ok);
+  expect(pageIs({ rows: 2, rowTexts: [w + "?", ""] }, 0, [w])).toBe(false);
 });
 
 describe("使用者改好的內文", () => {
