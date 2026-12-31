@@ -27,12 +27,12 @@
 | 跳到第一篇未讀 | 當作中性（不算未讀，也不算進「連續已讀」的篇數），所以不會跳到看不到的那篇 |
 | agent `ptt_list_articles` | 不回傳；置底文的 `index` 與 `nextBefore` 照畫面算（`ptt_read_article` 照畫面位置找文章） |
 
-## 加入黑名單、取消關注後的「復原」
+## 加入黑名單、加入或取消關注後的「復原」
 
-右鍵／長按加入作者或標題黑名單（`ContextMenu#quickAddBlacklist`）、取消關注（`quickRemoveFollow`）之後跳一張小卡（`js/blacklist_undo.js`、`components/BlacklistUndo`，外殼 `components/UndoCard` 與清空水球收件匣共用），10 秒內可以復原。
+右鍵／長按（或名片上的鈕）加入作者或標題的黑名單、關注名單（`ContextMenu#quickAddBlacklist`）、取消關注（`quickRemoveFollow`）之後跳一張小卡（`js/blacklist_undo.js`、`components/BlacklistUndo`，外殼 `components/UndoCard` 與清空水球收件匣共用），10 秒內可以復原。
 
 - 復原在**目前**的名單上增減那一行（`comment_parse#removeBlacklistEntry`；取消關注是反方向，`restoreBlacklistEntry` 放回原本的鄰居旁邊）再走同一條存檔管線，不寫回先前的舊名單：這 10 秒內設定頁、別的分頁、雲端同步的改動要留著。
-- 連續加好幾筆時卡片換成最新那筆；加關注不跳卡。只改本機顯示，不送鍵。
+- 連續加好幾筆時卡片換成最新那筆。從名片加關注時畫面上沒有別的東西會變，這張卡是唯一的回應。只改本機顯示，不送鍵。
 
 ## 關注名單（反向黑名單）
 

@@ -186,15 +186,13 @@ const EVENT_KEY_BY_HOT_KEY = {
 // carries settings-modal-only side effects (modalShown/easy-reading re-entry).
 // appendBlacklistEntry returns null when the entry is already present/empty →
 // skip the whole pipeline (no updatedAt bump pinging other devices for nothing).
-// 黑名單（作者、標題）加完跳「復原」小卡；加關注只標色、沒有東西會不見，不跳。
-const isFollowKey = (prefKey) =>
-  prefKey === "followList" || prefKey === "followTitleList";
+// 加完一律跳「復原」小卡：從名片、看不到顏色的地方加關注時，這張卡是唯一的回應。
 export const quickAddBlacklist = (pttchrome, prefKey, entry) => {
   const values = readValuesWithDefault();
   const appended = appendBlacklistEntry(values[prefKey], entry);
   if (appended === null) return;
   savePrefValues(pttchrome, { ...values, [prefKey]: appended });
-  if (!isFollowKey(prefKey)) pttchrome.blacklistUndo?.show(prefKey, entry);
+  pttchrome.blacklistUndo?.show(prefKey, entry);
 };
 
 // 取消關注（prefKey：followList／followTitleList）：同一條存檔管線，一律跳「復原」小卡。

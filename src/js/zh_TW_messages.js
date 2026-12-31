@@ -278,6 +278,12 @@
   "blacklistUndo_title": {
     "message": "已隱藏標題含「{name}」的文章"
   },
+  "blacklistUndo_followAuthor": {
+    "message": "已關注 {name}"
+  },
+  "blacklistUndo_followTitle": {
+    "message": "已關注標題含「{name}」的文章"
+  },
   "blacklistUndo_unfollowAuthor": {
     "message": "已取消關注 {name}"
   },
