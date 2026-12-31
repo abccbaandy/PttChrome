@@ -278,6 +278,12 @@ export const en_US = {
   "blacklistUndo_title": {
     "message": "Hiding posts with \"{name}\" in the title"
   },
+  "blacklistUndo_followAuthor": {
+    "message": "Following {name}"
+  },
+  "blacklistUndo_followTitle": {
+    "message": "Following posts with \"{name}\" in the title"
+  },
   "blacklistUndo_unfollowAuthor": {
     "message": "Unfollowed {name}"
   },

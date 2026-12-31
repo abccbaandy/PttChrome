@@ -245,6 +245,10 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
         ).length
     );
     expect(notices).toBe(0);
+    // 加入也要有回應（從名片加時，這張卡是唯一看得到的變化）。
+    const undoCard = page.locator('#blacklistUndo');
+    const added = await label(page, 'blacklistUndo_followAuthor');
+    await expect(undoCard).toContainText(added.replace('{name}', t.value), { ignoreCase: true });
 
     // 同一列再按右鍵：同一個位置變成「取消關注」。先等上一個選單的退場動畫跑完（它就疊在這一列上）。
     await expect(page.locator('.DropdownMenu')).toHaveCount(0);
@@ -255,7 +259,6 @@ test.describe('黑名單快速新增 · 看板列表（離線重放）', () => {
     await cancel.click();
     await expect.poll(followed).toEqual([]);
     expect(await readPref(page, 'followList')).toBe('');
-    const undoCard = page.locator('#blacklistUndo');
     await expect(undoCard).toContainText(t.value, { ignoreCase: true });
     await undoCard.getByRole('button', { name: await label(page, 'undo') }).click();
     await expect(undoCard).toHaveCount(0);
