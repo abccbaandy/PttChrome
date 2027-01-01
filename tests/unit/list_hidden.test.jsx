@@ -15,7 +15,7 @@ import { row, seg } from "./helpers/screen_fixtures";
 beforeAll(() => setupI18n());
 beforeEach(() => {
   vi.useFakeTimers();
-  document.body.insertAdjacentHTML("beforeend", '<div id="mainContainer"><div class="listBodyView" style="height:400px"></div></div>');
+  document.body.insertAdjacentHTML("beforeend", '<div id="mainContainer" style="height:400px"></div>');
 });
 afterEach(() => {
   document.getElementById("mainContainer").remove();

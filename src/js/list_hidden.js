@@ -79,10 +79,10 @@ export class ListHidden {
     }, SHOW_AFTER_MS);
   }
 
+  // 量整個畫面，不量列表的捲動視口：一列都不剩時 term_view 照原生格線畫，那個視口不在。
   _show() {
-    const list = document.querySelector('#mainContainer .listBodyView');
-    if (!list) return this._hide();
-    const r = list.getBoundingClientRect();
+    const r = document.getElementById('mainContainer')?.getBoundingClientRect();
+    if (!r?.height) return this._hide();
     this._set({ visible: true, left: Math.round(r.left), top: Math.round(r.top + r.height / 4), width: Math.round(r.width) });
   }
 }
