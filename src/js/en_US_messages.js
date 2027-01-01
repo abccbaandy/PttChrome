@@ -2616,7 +2616,7 @@ export const en_US = {
     "message": "Arrange favorites (reorder, delete, add folders, then save to PTT)"
   },
   "tooltip_enableFavOrder": {
-    "message": "Adds an \"Arrange\" button next to your favorites on the home dashboard. It lists the top-level boards, folders and separators; drag the handle on the right to reorder, delete items, rename folders, add folders and separators, or move boards into folders, then \"Save to PTT\" does it for you. Arranging the inside of a folder still uses PTT's own commands."
+    "message": "Adds an \"Arrange\" button next to your favorites on the home dashboard. It lists boards, folders and separators; drag the handle on the right to reorder, delete items, rename folders, add folders and separators, or move boards into folders. Open a folder to arrange what is inside it the same way, or to move boards back out. \"Save to PTT\" then does it for you."
   },
   "favOrder_open": {
     "message": "Arrange"
@@ -2631,10 +2631,10 @@ export const en_US = {
     "message": "Not saved yet"
   },
   "favOrder_hint": {
-    "message": "Drag the handle on the right to change the order, or focus it and press ↑↓. Click a folder's name to rename it, or a board's name to move it into one of the folders. Nothing changes until you press \"Save to PTT\"."
+    "message": "Drag the handle on the right to change the order, or focus it and press ↑↓. Click a folder to open it, or the pencil to rename it; if there are folders, click a board's name to move it. Nothing changes until you press \"Save to PTT\"."
   },
   "favOrder_hintMobile": {
-    "message": "Drag the handle on the right to change the order; tap a folder's name to rename it, or a board's name to move it into one of the folders. Nothing changes until you press \"Save to PTT\"."
+    "message": "Drag the handle on the right to change the order; tap a folder to open it, or the pencil to rename it; if there are folders, tap a board's name to move it. Nothing changes until you press \"Save to PTT\"."
   },
   "favOrder_warn": {
     "message": "While saving, don't stay connected with the same account in another window or app: whichever disconnects last overwrites these changes."
@@ -2745,7 +2745,7 @@ export const en_US = {
     "message": "Move into a folder"
   },
   "favOrder_intoWhich": {
-    "message": "Move \"#name#\" into which folder?"
+    "message": "Where should \"#name#\" go?"
   },
   "favOrder_intoNth": {
     "message": "#name# (item #i#)"
@@ -2754,16 +2754,64 @@ export const en_US = {
     "message": "Will move into \"#name#\" when you save"
   },
   "favOrder_already": {
-    "message": "\"#name#\" was already in \"#folder#\", so it was left at the top level."
+    "message": "\"#name#\" was already in \"#folder#\", so it was left where it is."
   },
   "favOrder_errAway": {
-    "message": "#names# isn't at the top level anymore, so there is nothing to move."
+    "message": "#names# isn't at this level anymore, so there is nothing to move."
   },
   "favOrder_errStuck": {
-    "message": "The folder to move into is missing or can't be told apart, so #names# stays at the top level."
+    "message": "The folder to move into is missing or can't be told apart, so #names# stays where it is."
   },
   "favOrder_errManyInside": {
-    "message": "That folder has more than #n# items, which is too many to move boards into from here."
+    "message": "That folder has more than #n# items, which is too many to arrange or move boards into from here."
+  },
+  "favOrder_openFolder": {
+    "message": "Open"
+  },
+  "favOrder_openingFolder": {
+    "message": "Opening \"#name#\"…"
+  },
+  "favOrder_openUnsaved": {
+    "message": "\"#name#\" isn't saved to PTT yet. Save first, then open it."
+  },
+  "favOrder_up": {
+    "message": "Up one level"
+  },
+  "favOrder_topLevel": {
+    "message": "top level"
+  },
+  "favOrder_leaveLevel": {
+    "message": "Your changes at this level haven't been saved to PTT. Save them first?"
+  },
+  "favOrder_leaveSave": {
+    "message": "Save"
+  },
+  "favOrder_leaveDrop": {
+    "message": "Discard"
+  },
+  "favOrder_leaveStay": {
+    "message": "Stay here"
+  },
+  "favOrder_emptyInside": {
+    "message": "This folder is empty."
+  },
+  "favOrder_intoOther": {
+    "message": "Move up one level or into another folder"
+  },
+  "favOrder_intoUp": {
+    "message": "Up one level (#name#)"
+  },
+  "favOrder_goesUp": {
+    "message": "Will move up one level when you save"
+  },
+  "favOrder_alreadyUp": {
+    "message": "\"#name#\" was already one level up, so it was left where it is."
+  },
+  "favOrder_errLost": {
+    "message": "The folder \"#name#\" is missing or can't be told apart. The list below is now up to date."
+  },
+  "favOrder_errLostEdits": {
+    "message": "The changes you made inside it were not carried over."
   },
   "favOrder_tagged": {
     "message": "Some items in PTT's list may still be marked (a D after the number). Press Ctrl+E there to clear all marks."

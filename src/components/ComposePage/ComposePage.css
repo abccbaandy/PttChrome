@@ -32,8 +32,11 @@
 }
 
 .composePageTitle {
+  min-width: 0;
   font-size: 18px;
   color: #e9ecef;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -62,8 +65,18 @@
   flex: none;
 }
 
-.composePageIcon:hover {
+.composePageIcon:hover:not(:disabled) {
   background: #2c2e33;
+}
+
+.composePageIcon:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* 返回鈕的圖示對齊標題原來的左緣。 */
+.composePageBack {
+  margin: 0 -8px 0 -12px;
 }
 
 /* 電腦寬螢幕：內容不要拉到整個螢幕寬。 */
