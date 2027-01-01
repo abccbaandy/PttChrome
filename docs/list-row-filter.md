@@ -58,6 +58,13 @@ pref `followList`（作者 id，一行一個）／`followTitleList`（標題關�
 - 狀態只存本機（localStorage `pttchrome.followOnly`），不同步；功能開關 pref `enableFollowOnly`（預設開）。名單空的或 `enableFollowList` 關著 ⇒ 不出現。
 - 守護：`tests/unit/follow_only.test.js`（判準、兩處藏列同一份、出現條件）、`tests/e2e/offline/follow_only.offline.spec.js`、`mobile_follow_only.offline.spec.js`。
 
+## 一列都不剩（`list_hidden.js`）
+
+列表好讀把黑名單的列整列收掉：抓到的這一段剛好全是他們的，就只剩一片空白 ⇒ 浮出「這一頁的文章都被黑名單藏起來了」與「看黑名單設定」（打開設定、停在作者黑名單）。
+
+- 補頁途中常常只是還沒補到看得見的 ⇒ 空了 0.4 秒還是空的才說；只看已經抓到的列，不送鍵。
+- 開著「只看關注」時由那一顆鈕寫「這一段沒有」；全是刪除的文章不算黑名單藏的，不說。
+
 ## 錄製檔
 
 - `list.filter {authors, titleKeywords}`：錄製開始時記一筆，之後改黑名單設定再記一筆（`App.onPrefChange`）。作者 id 不遮蔽：錄製檔本來就含整個列表畫面上的作者 id；`meta.warning` 有註明這點。
@@ -65,6 +72,7 @@ pref `followList`（作者 id，一行一個）／`followTitleList`（標題關�
 
 ## 守護
 
+- 一列都不剩的說明：`tests/unit/list_hidden.test.jsx`（什麼時候說），手機點得到在 `mobile_follow_only.offline.spec.js`。
 - `tests/unit/list_row_filter.test.js`：各層判準，以及 `visibleListIndices` 用的是同一份。
 - `tests/unit/list_row_filter_usage.test.js`（靜態掃描）：只有 `list_row_filter.js`／`comment_parse.js` 能拿東西比對黑名單；解析文章列表條目（`parseListEntry`／`listEntriesFromScreen`／`listPageOf`）的模組必須 import 本模組，否則要列進 `EXEMPT` 並寫理由（目前有 `aid_navigation`：它只用來辨認畫面；`home_dashboard`：只讀最新一篇的已讀標記來鏡像 PTT 的看板未讀旗標。兩者都不挑文章給人看）。
 - 各功能的行為測試在 `next_article.test.js`、`split_reader.test.js`、`unread_jump.test.js`、`agent_tools.test.js`、`debug_recorder.test.js`。

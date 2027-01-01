@@ -40,9 +40,11 @@
   white-space: nowrap;
 }
 
+/* 標題很長（目錄名稱）時先縮標題，「還沒存」要看得到。 */
 .composePageStatus {
-  flex: 1;
-  min-width: 0;
+  flex: none;
+  max-width: 60%;
+  margin-left: auto;
   font-size: 13px;
   color: #909296;
   text-align: right;
@@ -95,10 +97,13 @@
   padding: 16px;
 }
 
+/* 下方的詢問框很高時放不下 ⇒ 捲動，不疊到框上。 */
 .composePageEditor {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .composePageFields {

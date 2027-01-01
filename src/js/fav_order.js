@@ -67,9 +67,10 @@ export function FavOrder(core) {
   this.active = false; // 正在替使用者送鍵。頁面開著、使用者在排的時候是 false。
   // 頁面的狀態（null ＝沒開）：
   //   { phase: 'opening', message } | { phase: 'refused', message }
-  //   { phase: 'editing', items, error, note, leaving, naming, picking, confirming, to, from }
+  //   { phase: 'editing', items, error, note, leaving, acting, naming, picking, confirming, to, from }
   //       leaving ＝要關掉或換一層（to）、還沒存，等使用者確認；confirming ＝要存、裡面有刪除，等使用者確認
   //       to ＝存好或不存了之後去哪裡：{ open: 目錄的 id } | { up: true }；from ＝剛從這個目錄（id）回到上一層
+  //       acting ＝按了「⋯」，正在選要對它做什麼（id）
   //       naming ＝正在打目錄名稱 { id, name }，id 是 null ＝新的目錄；picking ＝正在選要把它搬到哪裡（id）
   //   { phase: 'saving', items, message } | { phase: 'opening', items, message }（打開目錄，還停在原來那一層）
   // items ＝使用者要的樣子 [{ id, kind: 'board' | 'folder' | 'line', name, desc, removed, into }]；要刪的（removed）、要搬走
@@ -202,7 +203,7 @@ FavOrder.prototype = {
   // 系統返回、Esc：在目錄裡就回上一層。
   back: function() {
     const s = this.state || {};
-    const asking = s.naming || s.picking != null || s.confirming || s.leaving;
+    const asking = s.acting != null || s.naming || s.picking != null || s.confirming || s.leaving;
     if (s.phase === 'editing' && !asking && this._path.length) this.goUp();
     else this.close();
   },
@@ -223,6 +224,13 @@ FavOrder.prototype = {
   // 刪掉／復原。
   setRemoved: function(id, removed) {
     this._edit((list) => list.map((x) => (x.id === id ? { ...x, removed: removed } : x)));
+  },
+
+  // 列出 id 這一項能做的事（「⋯」）。
+  askActions: function(id) {
+    const s = this.state;
+    const item = s && s.phase === 'editing' && s.items.find((x) => x.id === id);
+    if (item) this._set({ phase: 'editing', items: s.items, acting: id });
   },
 
   // 選要把 id 這個看板搬到哪裡。
@@ -307,7 +315,7 @@ FavOrder.prototype = {
   close: function() {
     const s = this.state;
     if (!s || s.phase === 'saving') return;
-    if (s.naming || s.picking != null || s.confirming || s.to) return this.keepEditing();
+    if (s.acting != null || s.naming || s.picking != null || s.confirming || s.to) return this.keepEditing();
     if (s.phase === 'editing' && this.dirty() && !s.leaving)
       return this._set({ phase: 'editing', items: s.items, leaving: true });
     if (this.active) this._trip.cancelled = true;

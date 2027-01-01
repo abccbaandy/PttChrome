@@ -1,5 +1,5 @@
 // 只看關注（P36）手機版：切換入口在底部工具列「更多」（浮動鈕在手機會蓋到第一張卡片，
-// 只在整段都被收起時才浮出來）。真觸控 tap、真列表卡片，不送使用者的鍵。
+// 只在整段都被收起時才浮出來）；黑名單把整段藏起來時的說明也在這裡。真觸控 tap、真列表卡片，不送使用者的鍵。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayListCassette } = require('../helpers/replay');
@@ -69,6 +69,15 @@ test.describe('只看關注（手機，離線重放）', () => {
     await expect
       .poll(async () => (await listAuthors(page)).join('\n').includes(all.join('\n')))
       .toBe(true);
+    expect(await nonPrefetchKinds(page)).toEqual([]);
+
+    // 黑名單把這一段全藏起來（標題都有「[」）⇒ 說原因，按鈕點得到、打開黑名單設定。
+    await ptt.applyPrefs(page, { followList: '', blacklist: all.join('\n'), titleBlacklist: '[' });
+    const note = page.locator('#listHiddenNote');
+    await expect(note).toContainText(await page.evaluate(() => window.__i18n('listHidden_all')));
+    await note.getByRole('button').tap();
+    await expect(page.locator('[data-pref-anchor="blacklist"]')).toBeInViewport();
+    await expect(page.locator('#mainContainer [data-list-author]')).toHaveCount(0);
     expect(await nonPrefetchKinds(page)).toEqual([]);
   });
 });

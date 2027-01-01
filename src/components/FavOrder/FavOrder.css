@@ -100,6 +100,11 @@
   color: #909296;
 }
 
+.favOrderRow[data-acting] {
+  background: #25262b;
+  box-shadow: inset 3px 0 0 #4dabf7;
+}
+
 .favOrderRow[data-removed] {
   background: #2b1d1d;
 }
@@ -207,6 +212,15 @@
   color: #ffd43b;
 }
 
+.favOrderFolder[data-fav-action] > svg {
+  color: #adb5bd;
+}
+
+.favOrderFolder[data-fav-action="remove"],
+.favOrderFolder[data-fav-action="remove"] > svg {
+  color: #ffa8a8;
+}
+
 .favOrderFolder > span {
   min-width: 0;
   overflow: hidden;
@@ -236,6 +250,17 @@
 .favOrderDesc {
   font-size: 13px;
   color: #909296;
+}
+
+/* 目錄沒有說明文字 ⇒ 名稱放得下兩行；PTT 最多 24 個中文字，窄手機上也幾乎看得完。 */
+.favOrderRow[data-kind="folder"]:not([data-removed]) .favOrderName > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 15px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* 分隔線：文字兩邊畫線。 */
