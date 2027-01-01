@@ -263,6 +263,9 @@ const twoAccounts = async ({ page }) => {
   await shot(page, 'switch-account-logged-out');
   await back.tap();
   await atHome('e2ealice');
+  // 最近看板、最近讀過只列自己的。
+  await expect(page.locator('[data-home-recent]')).toHaveCount(0);
+  await expect(page.locator('[data-home-articles="recent"]')).toHaveCount(0);
   // 換到登不進去的：停在 PTT 說的原因，下次連線用回原本那一個。
   await page.locator('[data-home-switch]').tap();
   await page.locator('[data-home-account="e2ewrong"]').tap();
@@ -280,6 +283,7 @@ const twoAccounts = async ({ page }) => {
   await page.locator('[data-home-switch]').tap();
   await page.locator('[data-home-account="e2ebob"]').tap();
   await atHome('e2ebob');
+  await expect(page.locator('[data-home-recent="Test"]')).toBeVisible();
   await page.locator('[data-home-fav-order]').tap();
   await expect.poll(listed, { timeout: 20000 }).toEqual(finalOrder);
   // 搬進去的在目錄裡：點開看得到；再把它搬到上一層，回去時先存，最上層就有它，接在最後。

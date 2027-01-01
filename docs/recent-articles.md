@@ -6,7 +6,7 @@
 
 pref `enableRecentArticles`，預設開。
 
-- **最近讀過**：讀過的文章自動記下（最多 `RECENT_ARTICLES_LIMIT`＝30 篇，新的在前）。
+- **最近讀過**：讀過的文章自動記下（每個帳號最多 `RECENT_ARTICLES_LIMIT`＝30 篇，新的在前）。
 - **稍後閱讀**：文章裡右鍵 →「稍後閱讀」（游標下是別篇的文章連結時，收的是那一篇）；手機收本篇在工具列「更多」，長按只給手指下的文章連結（`readLaterTarget.current`，`docs/mobile.md`「長按 vs 更多」）；已經收了就改給「從稍後閱讀移除」。最多 `READ_LATER_LIMIT`＝50 篇。
 - **文章列表上的稍後閱讀**（P53）：列表好讀裡右鍵／長按一列 →「稍後閱讀」。原生列表（列表好讀關掉、或暫時切到原生鏡像）也有同一項。見下面「列表的稍後閱讀」與「原生列表的稍後閱讀」。
 - 首頁儀表板多兩區「稍後閱讀」「最近讀過」（標總篇數；收起時各列 `HOME_ARTICLE_LIMIT`＝8 篇，超過的按「看全部」原地展開，規則見 `docs/home-dashboard.md`；稍後閱讀每列有 ✕）；指令面板（F4）空白時列 5 篇（稍後閱讀在前），打字比對標題或板名。點了就開回那篇。
@@ -17,7 +17,8 @@ pref `enableRecentArticles`，預設開。
 - 同一篇讀很久只記一次；離開文章（pageState 不是 3）再進來，排回最前面。
 - **開回去走既有入口**：`deepLinkController.request({ board, aid })`，跟指令面板貼文章網址同一條（登入前暫存、AID 跳文、閱讀紀錄 `deep-link-jump`／`aid-jump`、忙碌提示都由那條負責）。`request` 不收 ⇒ 提示「現在開不了這篇」。首頁儀表板與指令面板的文章項目都走 `open`（不直接呼叫 `request`）。
 - **落地不閃「已跳至 #AID」**：`open` 帶 `{ quietLanding: true }`，AID 跳文成功落地時只收掉「跳至…」進度提示（`aid_navigation._landHint` → `term_view.hideListHint`），文章出現就是回應；讀到一半的那篇頂端另有「接著上次讀到的地方」，兩張疊在內文上只是噪音。跳文失敗的提示照舊；等登入（`'pending'`）那條、貼網址、外部連結都照舊閃。
-- 最近讀過在 localStorage `pttchrome.recentArticles.v1`（`{ recent: [...] }`，每筆 `{ board, aid, title, at }`），不寫 prefs、不上雲。稍後閱讀在 `pttchrome.readLater.v2`（下面「稍後閱讀同步」的 map）。每次讀 `state` 都比對兩份 storage 原文（別的分頁寫的讀得到）。
+- 最近讀過在 localStorage `pttchrome.recentArticles.v1`（`{ recent: [...] }`，每筆 `{ board, aid, title, at, owner }`），不寫 prefs、不上雲。稍後閱讀在 `pttchrome.readLater.v2`（下面「稍後閱讀同步」的 map）。每次讀 `state` 都比對兩份 storage 原文（別的分頁寫的讀得到）。
+- **各帳號分開**：storage 放全部帳號的，`state.recent` 只給現在登入的（`view._selfId`）；讀到哪（`line`）也各記各的。還不知道是誰 ⇒ 這個分頁剛才登入的，再沒有就是清單上最新一筆的帳號（只用一個帳號的人，登入前的指令面板照樣列得出來）。加上 `owner` 之前存的算更新後第一個登入的帳號（`_noteAccount`），不刪。稍後閱讀是使用者自己收的、又跟著雲端同步走 ⇒ 所有帳號共用。
 - 從連結收的稍後閱讀沒有標題（畫面上只有 AID），先顯示 `#AID`，讀到那篇時補上。
 - 只是清單與入口：記的時候不送鍵、開回去是使用者按的 ⇒ 不在安全模式名單內。
 

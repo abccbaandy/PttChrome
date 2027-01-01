@@ -11,7 +11,7 @@
 //     不存帳密／token）。
 //   - 檔案不可信：每一筆都照擁有者的形狀檢查，對不上的丟掉；網址欄位只收 http／https。
 import { readJson, readRaw, writeJson, defaultStorage } from './user_data';
-import { parseRecentArticles, recentKey, RECENT_ARTICLES_LIMIT } from './recent_articles';
+import { capPerAccount, parseRecentArticles, recentEntryId, RECENT_ARTICLES_LIMIT } from './recent_articles';
 import {
   normalizeReadLaterMap,
   mergeReadLater,
@@ -52,11 +52,11 @@ function cleanRecent(v) {
   if (!isObj(v)) return null;
   return parseRecentArticles(JSON.stringify({ recent: v.recent })).recent;
 }
-// 同一篇取 at 新的那筆（標題、讀到的位置缺的話用另一筆補），整份照 at 由新到舊。
+// 同一個帳號讀的同一篇取 at 新的那筆（標題、讀到的位置缺的話用另一筆補），整份照 at 由新到舊。
 function mergeRecent(local, incoming) {
   const byKey = new Map();
   for (const e of (local || []).concat(incoming || [])) {
-    const k = recentKey(e.board, e.aid);
+    const k = recentEntryId(e);
     const old = byKey.get(k);
     if (!old) {
       byKey.set(k, e);
@@ -67,9 +67,10 @@ function mergeRecent(local, incoming) {
     if (out.line == null && lose.line != null) out.line = lose.line;
     byKey.set(k, out);
   }
-  return Array.from(byKey.values())
-    .sort((a, b) => b.at - a.at)
-    .slice(0, RECENT_ARTICLES_LIMIT);
+  return capPerAccount(
+    Array.from(byKey.values()).sort((a, b) => b.at - a.at),
+    RECENT_ARTICLES_LIMIT,
+  );
 }
 
 function cleanNewComments(v) {
