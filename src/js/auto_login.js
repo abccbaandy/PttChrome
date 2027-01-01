@@ -62,7 +62,9 @@ import { b2u } from './string_util';
 import { isMailListRows } from './mail_list';
 
 const MAIN_MENU = ['主功能表', '【主功能表】'];
+// 畫面一靜止就回答下一步（_onSettled）；輪詢只是保底（畫面沒再變、要等時間的 2FA 換窗）。
 const POLL_MS = 500;
+// 輪詢看到的可能是畫到一半的畫面、或 PTT 還沒回應上一個鍵 ⇒ 隔這麼久才再送。
 const ACTION_COOLDOWN_MS = 900;
 const MAX_DURATION_MS = 90000;
 
@@ -510,6 +512,7 @@ AutoLogin.prototype.start = async function() {
   this._otpSentAt = 0;
   this._otpPromise = null;
   this._lastActionAt = 0;
+  this._answeredScreen = null;
   this._deadline = Date.now() + MAX_DURATION_MS;
   this._watchSettle();
   this._poll();
@@ -559,8 +562,14 @@ AutoLogin.prototype._readScreen = function() {
   return lines.join('\n');
 };
 
+AutoLogin.prototype._cursorRow = function() {
+  const buf = this._app.buf;
+  return buf.getRowText(buf.cur_y, 0, buf.cols);
+};
+
 // Account/password + text answers go through sendData (converts to Big5).
 AutoLogin.prototype._send = function(str) {
+  this._answeredScreen = this._readScreen();
   this._app.sendData(str);
   this._lastActionAt = Date.now();
 };
@@ -676,12 +685,18 @@ AutoLogin.prototype._watchSettle = function() {
   const buf = this._app.buf;
   if (this._watching || !buf || !buf.addEventListener) return;
   this._watching = true;
-  buf.addEventListener('screenSettled', () => {
-    if (!this._done && !this._residue && this._app.connectState === 1) this._finishIfLoggedIn(this._readScreen());
-  });
+  buf.addEventListener('screenSettled', () => this._onSettled());
 };
 
-AutoLogin.prototype._tick = function() {
+// 畫面靜止了，而且跟上次送鍵時不一樣（PTT 回應了）⇒ 馬上走下一步，不等輪詢與間隔：每一步白等約 1 秒，
+// 登入要走五、六步，網路來回加起來卻只有零點幾秒。畫面沒變（只移了游標）⇒ 交給輪詢，同一個提問不會連答兩次。
+AutoLogin.prototype._onSettled = function() {
+  if (this._done || this._app.connectState !== 1) return;
+  if (!this._lastActionAt || this._readScreen() !== this._answeredScreen) this._tick(true);
+};
+
+// responded：畫面已經靜止而且換過了（_onSettled），不必等間隔。
+AutoLogin.prototype._tick = function(responded) {
   if (this._app.connectState !== 1) return;
   // 新連線還沒清畫面：畫面是殘影，不判斷也不送鍵；只認這條連線自己送來的封鎖訊息。
   if (this._residue) {
@@ -705,7 +720,7 @@ AutoLogin.prototype._tick = function() {
   }
 
   // Throttle repeatable prompts so a slow screen transition isn't double-answered.
-  if (Date.now() - this._lastActionAt < ACTION_COOLDOWN_MS) return;
+  if (!responded && Date.now() - this._lastActionAt < ACTION_COOLDOWN_MS) return;
 
   // 1. Account prompt.
   if (!this._sentUser &&
@@ -716,7 +731,10 @@ AutoLogin.prototype._tick = function() {
   }
 
   // 2. Password prompt.
-  if (this._sentUser && !this._sentPass && screen.includes('密碼')) {
+  // 剛回顯完帳號就靜止的那一幀，密碼提示可能還沒到，而歡迎畫面的公告裡可能就有「密碼」兩個字 ⇒ 不等間隔的
+  // 那條路要游標真的停在密碼提示那一列，不然密碼會打進別的欄位、顯示出來。
+  if (this._sentUser && !this._sentPass && screen.includes('密碼') &&
+      (!responded || this._cursorRow().includes('密碼'))) {
     this._sentPass = true;
     this._send(this._pass + '\r');
     return;
