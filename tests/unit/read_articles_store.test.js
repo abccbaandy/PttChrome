@@ -120,7 +120,7 @@ describe("各帳號分開", () => {
     expect(await found(s, "amy", "amy")).toEqual([["1a", 1]]);
     expect(await found(s, "bob", "amy")).toEqual([["1a", 5]]);
     // 只讀到一半、不知道是誰讀的：誰讀過照舊。
-    await s.put(rec("1a", 6, ""), "amy");
+    await s.put(rec("1a", 6, "", { lines: 0 }), "amy");
     expect(await found(s, "amy", "amy")).toEqual([["1a", 1]]);
   });
 });
