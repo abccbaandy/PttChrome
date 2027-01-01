@@ -4,6 +4,7 @@
 //  1. 看板、目錄、分隔線都列出來；拖把手、鍵盤、「移到最上面」都能換順序，換完焦點還在那一項的把手上。
 //  2. 拖的時候只是移開，放開才換；手勢被系統接走就放回原位。
 //  3. 刪掉的留在原位、可以復原，按存才列出來問；目錄名稱不行的當場說、按不下去；加出來的跟別列一樣。
+//  5. 點看板的名稱選目錄：留在原位寫要搬去哪裡、可以復原；沒有目錄就不能點；同名的目錄分得出來。
 //  4. 換過順序的要關先問；存的途中不能動、關不掉；沒存成的原因寫出來，順序還在。
 import { render, act, fireEvent } from "@testing-library/react";
 import { FavOrder as FavOrderPage } from "../../src/components/FavOrder";
@@ -190,6 +191,52 @@ test("改名、加目錄、加分隔線：不行的名稱當場說；收掉之�
   fireEvent.click(rows()[5].querySelector("[data-fav-top]"));
   expect(order()).toBe("新加的 A 改過 -- B C --");
   expect(new Set(rows().map((r) => r.offsetHeight)).size).toBe(1);
+});
+
+test("把看板搬進目錄：點名稱、選目錄；留在原位寫搬去哪裡、一樣高、可以復原；焦點不掉", () => {
+  const { ctl } = mount();
+  const into = (i) => rows()[i].querySelector("[data-fav-into]");
+  const folders = () => [...document.querySelectorAll("[data-fav-folder]")];
+  expect(rows().map((r, i) => !!into(i))).toEqual([true, false, false, true, true]);
+  fireEvent.click(into(3));
+  // 只有一個目錄也要自己選，看得到是哪一個。
+  expect(panel("picking").textContent).toContain("「B」");
+  expect(folders().map((b) => b.textContent)).toEqual(["常看的"]);
+  expect(folders()[0].offsetHeight).toBeGreaterThanOrEqual(44);
+  expect(document.activeElement).toBe(folders()[0]);
+  expect(key("favOrderSave").disabled && into(0).disabled).toBe(true);
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(panel("picking")).toBeNull();
+  expect(document.activeElement).toBe(into(3));
+
+  fireEvent.click(into(3));
+  fireEvent.click(folders()[0]);
+  expect(order()).toBe("A 常看的 -- B C");
+  expect(rows()[3].textContent).toContain(i18n("favOrder_goesInto").replace("#name#", "常看的"));
+  expect(rows()[3].querySelector("[data-fav-handle], [data-fav-top], [data-fav-into]")).toBeNull();
+  expect(new Set(rows().map((r) => r.offsetHeight)).size).toBe(1);
+  const undo = rows()[3].querySelector("[data-fav-remove]");
+  expect(undo.textContent).toBe(i18n("favOrder_undo"));
+  expect(document.activeElement).toBe(undo);
+  expect(ctl.stepCount()).toBe(1);
+
+  // 剛加的也能選；兩個同名的寫出是第幾項。
+  act(() => (ctl.askName(null), ctl.setName("常看的")));
+  expect(rows()[3].dataset.into).toBe("常看的");
+  fireEvent.click(into(0));
+  expect(folders().map((b) => b.textContent)).toEqual([2, 6].map((i) => i18n("favOrder_intoNth").replace("#name#", "常看的").replace("#i#", i)));
+  fireEvent.click(key("favOrderIntoNo"));
+
+  // 目錄要刪掉 ⇒ 不搬了；兩個都刪掉就沒得選。
+  fireEvent.click(rows()[1].querySelector("[data-fav-remove]"));
+  expect(rows()[3].dataset.into).toBeUndefined();
+  expect(into(3)).not.toBeNull();
+  fireEvent.click(rows()[5].querySelector("[data-fav-remove]"));
+  expect(into(0)).toBeNull();
+  fireEvent.click(rows()[1].querySelector("[data-fav-remove]"));
+  fireEvent.click(rows()[3].querySelector("[data-fav-remove]"));
+  expect(rows()[3].dataset.into).toBeUndefined();
+  expect(into(3)).not.toBeNull();
 });
 
 test("一項都沒有：說一聲，還是可以加", () => {

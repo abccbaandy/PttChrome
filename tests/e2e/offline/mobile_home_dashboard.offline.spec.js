@@ -2,7 +2,7 @@
 //   - 下拉重整：在面板（整片都是卡片按鈕）上往下拉過門檻放手 ⇒ 重抓我的最愛，不會變成點卡片；
 //   - 工具列「重整」在首頁＝重抓我的最愛；
 //   - 閱讀紀錄：面板捲到中段點看板 → 進板 → 回首頁時捲回同一張卡片；
-//   - 整理我的最愛：在清單上滑是捲，在把手上拖是換順序，拖到下緣自己往下捲；沒按存就一個 byte 都不送；
+//   - 整理我的最愛：在清單上滑是捲，在把手上拖是換順序，拖到下緣自己往下捲；點看板選目錄；沒按存就一個 byte 都不送；
 //   - 文章清單「看全部」：展開後捲到中段點一篇 → 讀完回首頁仍是展開的、停在原處；收起時標題留在畫面內。
 // 只在 `offline-mobile` project 跑（Pixel 7 模擬，hasTouch）。下拉與捲動走 CDP 觸控
 // （helpers/real_input.touchDrag），點卡片走 locator.tap（真觸控）。
@@ -94,7 +94,7 @@ test.describe('手機首頁儀表板（離線重放）', () => {
     await answerFetch(page);
   });
 
-  test('整理我的最愛：在列上滑是捲清單；把手拖到下緣一路捲到底，放開排在最後；刪、改、加都只在頁面上，沒按存不送鍵', async ({ page }) => {
+  test('整理我的最愛：在列上滑是捲清單；把手拖到下緣一路捲到底，放開排在最後；刪、改、加、搬進目錄都只在頁面上，沒按存不送鍵', async ({ page }) => {
     await bootHome(page);
     await drawMainMenu(page);
     await answerFetch(page);
@@ -148,6 +148,9 @@ test.describe('手機首頁儀表板（離線重放）', () => {
     await expect(page.locator('[data-fav-item="常看的"]')).toBeInViewport({ ratio: 1 });
     await page.locator('[data-fav-item="Board1"] > [data-fav-remove]').tap();
     await expect(page.locator('[data-fav-item="Board1"]')).toHaveAttribute('data-removed', '');
+    await page.locator('[data-fav-item="Board18"] [data-fav-into]').tap();
+    await page.locator('[data-fav-folder="常看的"]').tap();
+    await expect(page.locator('[data-fav-item="Board18"]')).toHaveAttribute('data-into', '常看的');
     const sizes = await items.evaluateAll((els) => [...new Set(els.map((el) => el.offsetHeight))]);
     expect(sizes).toHaveLength(1);
     await page.locator('[data-key="__favOrderSave"]').tap();

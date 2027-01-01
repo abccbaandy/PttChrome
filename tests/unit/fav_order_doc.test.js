@@ -3,6 +3,7 @@
 import {
   NEW_FOLDER,
   applyStep,
+  folderMoves,
   canConfirmDelete,
   favListUnder,
   favOrderPage,
@@ -17,6 +18,8 @@ import {
   rebaseEdits,
   renamePrompt,
   sameList,
+  stepsSize,
+  takeSteps,
   withIds,
 } from "../../src/js/fav_order_doc";
 import { loadBig5Tables } from "./helpers/load_big5_tables";
@@ -89,6 +92,9 @@ describe("刪、改名、加、排", () => {
     const i = s.at - 1;
     if (s.do === "move") return pttMove(list, i, s.to - 1);
     if (s.do === "delete") return list.filter((_, j) => j !== i);
+    // 接在目錄最後面，照原來的先後。
+    if (s.do === "into")
+      return list.map((x, j) => (j === i ? { ...x, in: [...(x.in || []), ...list.filter((_, k) => s.boards.includes(k + 1)).map((y) => y.name)] } : x)).filter((_, j) => !s.boards.includes(j + 1));
     if (s.do === "rename") return list.map((x, j) => (j === i ? { ...x, name: s.name } : x));
     const added = { kind: s.item.kind, name: s.item.kind === "line" ? "" : NEW_FOLDER, tag: "new" };
     return list.length ? pttMove([...list, added], list.length, i) : [added];
@@ -112,6 +118,8 @@ describe("刪、改名、加、排", () => {
       for (let n = int(5); n > 0; --n)
         items.splice(int(items.length + 1), 0, { id: 100 + n, kind: n % 2 ? "line" : "folder", name: n % 2 ? "" : n > 2 ? NEW_FOLDER : "新" + n, tag: "new" });
       for (let n = int(4); n > 0 && items.length > 1; --n) items = moveItem(items, int(items.length), int(items.length));
+      const folders = items.filter((x) => x.kind === "folder");
+      if (folders.length) items = items.map((x) => (x.kind === "board" && int(3) === 0 ? { ...x, into: folders[int(folders.length)].id } : x));
       const steps = planSteps(base, items);
       let list = base;
       let mine = base;
@@ -121,13 +129,26 @@ describe("刪、改名、加、排", () => {
         mine = applyStep(mine, s);
         expect(names(mine)).toBe(names(list));
       }
-      const plain = (l) => l.map((x) => (x.kind === "line" ? "--" : x.tag + x.name)).join(" ");
-      expect(plain(list)).toBe(plain(items.filter((x) => !x.removed)));
+      const { into } = folderMoves(items);
+      const plain = (l) => l.map((x) => (x.kind === "line" ? "--" : x.tag + x.name + (x.in || ""))).join(" ");
+      const moved = (f) => base.filter((b) => items.some((x) => x.id === b.id && into(x) === f)).map((b) => b.name);
+      const want = items.filter((x) => !x.removed && !into(x));
+      expect(plain(list)).toBe(plain(want.map((x) => ({ ...x, in: x.kind === "folder" && moved(x).join() }))));
       const deletes = steps.filter((s) => s.do === "delete").map((s) => s.at);
       expect(deletes).toEqual(base.flatMap((x, i) => (items.find((y) => y.id === x.id).removed ? [i + 1] : [])).reverse());
       expect(steps.findLastIndex((s) => s.do === "delete")).toBe(deletes.length - 1);
-      expect(planSteps(mine, items.filter((x) => !x.removed))).toEqual([]);
+      expect(planSteps(mine, want)).toEqual([]);
     }
+  });
+
+  test("搬進目錄一個看板算一項：分次時把一批切開", () => {
+    const base = withIds([folder("F"), ...boards("ABC")]);
+    const steps = planSteps(base, base.map((x) => (x.kind === "board" ? { ...x, into: 0 } : x)));
+    expect(steps).toEqual([{ do: "into", at: 1, boards: [2, 3, 4] }]);
+    expect(stepsSize(steps)).toBe(3);
+    const more = [{ do: "delete", at: 9 }, ...steps, { do: "move", at: 1, to: 2 }];
+    expect(takeSteps(more, 3)).toEqual([more[0], { do: "into", at: 1, boards: [2, 3] }]);
+    expect(takeSteps(more, 9)).toEqual(more);
   });
 
   test("加在中間的不用再搬；加了又刪掉的什麼都不做", () => {
@@ -173,6 +194,20 @@ describe("別處改過：接回使用者改的", () => {
     expect(planSteps(same.base, same.items)).toMatchObject([{ do: "delete", at: 3 }, { do: "rename", at: 1 }]);
   });
 
+  test("要搬進目錄的：剛加的、改了名的目錄都跟得到；看板不在、目錄不在或分不出來的不帶過去並說出來", () => {
+    const base = withIds([...boards("ABC"), folder("甲"), folder("乙")]);
+    const mine = { ...folder("我的"), id: 9 };
+    const items = [...edit(base, { A: { into: 9 }, B: { into: 3 }, C: { into: 4 }, 甲: { name: "甲二" } }), mine];
+    const target = (r, name) => folderMoves(r.items).into(r.items.find((x) => x.name === name))?.name;
+    // 甲的改名已經做好了、乙不見了；剛加的也加好了。
+    const r = rebaseEdits(items, base, [folder(NEW_FOLDER), ...boards("CBA"), folder("甲二")], 9);
+    expect(["A", "B", "C"].map((n) => target(r, n))).toEqual(["我的", "甲二", undefined]);
+    expect([r.away, r.stuck]).toEqual([[], ["C"]]);
+    const two = rebaseEdits(items, base, [...boards("BC"), folder("甲"), folder("甲"), folder("乙")]);
+    expect([two.away, two.stuck]).toEqual([["A"], ["B"]]);
+    expect(target(two, "C")).toBe("乙");
+  });
+
   test("加的鍵送出去就斷線：多出來的那一個就是它，不再加一次；沒加成就還是要加", () => {
     const base = boards("A");
     const mine = { ...folder("我的"), id: 5 };
@@ -197,11 +232,14 @@ test("目錄名稱：空的、放不下、畫不出來的擋下來", () => {
 describe("一列怎麼讀（board.c#brdlist_renderer、brdlist_folder、brdlist_separator、brdlist_hidden）", () => {
   test.each([
     ["看板", "     1   C_Chat       閒談 ◎[希洽] 養成好習慣                  HOT somebody", { num: 1, kind: "board", name: "C_Chat", desc: "[希洽] 養成好習慣", unread: false }],
-    ["未讀、游標", ">    2 ˇStock        學術 ◎[股版]                             爆! somebody", { num: 2, kind: "board", name: "Stock", unread: true }],
-    ["標記過的", "     3 D Test         嘰哩 ◎測試", { num: 3, kind: "board", name: "Test" }],
+    ["未讀、游標", ">    2 ˇStock        學術 ◎[股版]                             爆! somebody", { num: 2, kind: "board", name: "Stock", unread: true, tagged: false }],
+    ["D 開頭的看板", "     2   D_Test       學術 ◎測試", { num: 2, kind: "board", name: "D_Test", tagged: false }],
+    ["標記過的", "     3 D Test         嘰哩 ◎測試", { num: 3, kind: "board", name: "Test", tagged: true }],
     ["隱板、群組", "    12)  Secret_1     秘密 Σ群組", { num: 12, kind: "board", name: "Secret_1" }],
     ["敘述裡有「目錄」「[禁入]」的還是看板", "     4   Books        文學 ◎目錄與 [禁入] 書單", { num: 4, kind: "board", name: "Books", blocked: false }],
-    ["禁入的看板", "      5X  Gone         [禁入]  <目前無法進入此看板>", { num: 5, kind: "board", name: "Gone", blocked: true }],
+    ["禁入的看板", "      5X  Gone         [禁入]  <目前無法進入此看板>", { num: 5, kind: "board", name: "Gone", blocked: true, tagged: false }],
+    ["標記過的禁入、目錄", "      5XD Gone         [禁入]  <目前無法進入此看板>", { num: 5, name: "Gone", blocked: true, tagged: true }],
+    ["標記過的目錄", "      6 D MyFavFolder  目錄 □常看的", { num: 6, kind: "folder", name: "常看的", tagged: true }],
     ["目錄", "      6   MyFavFolder  目錄 □常看的 board", { num: 6, kind: "folder", name: "常看的 board" }],
     ["分隔線", "      7   ------------      ------------------------------------------", { num: 7, kind: "line" }],
     ["標記過的分隔線", ">     8 D ------------      ------------------------------------------", { num: 8, kind: "line" }],

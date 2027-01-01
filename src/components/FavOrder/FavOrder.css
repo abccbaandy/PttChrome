@@ -59,8 +59,8 @@
   color: #ffd43b;
 }
 
-/* 目錄的名稱那一塊整塊可以點。 */
-.favOrderRename {
+/* 名稱那一塊整塊可以點：目錄改名、看板搬進目錄。 */
+.favOrderAsk {
   align-self: stretch;
   justify-content: center;
   padding: 0;
@@ -71,31 +71,31 @@
   cursor: pointer;
 }
 
-.favOrderRename:disabled {
+.favOrderAsk:disabled {
   cursor: default;
 }
 
-.favOrderRename:hover:not(:disabled) .favOrderName {
+.favOrderAsk:hover:not(:disabled) .favOrderName {
   text-decoration: underline;
 }
 
-.favOrderRename:focus-visible {
+.favOrderAsk:focus-visible {
   outline: 2px solid #4dabf7;
   outline-offset: -2px;
 }
 
-.favOrderRename .favOrderName {
+.favOrderAsk .favOrderName {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.favOrderRename .favOrderName > span {
+.favOrderAsk .favOrderName > span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.favOrderRename .favOrderName > svg {
+.favOrderAsk .favOrderName > svg {
   flex: none;
   color: #909296;
 }
@@ -111,6 +111,18 @@
 
 .favOrderRow[data-removed] .favOrderDesc {
   color: #ffa8a8;
+}
+
+.favOrderRow[data-into] {
+  background: #1c2433;
+}
+
+.favOrderRow[data-into] .favOrderName {
+  color: #909296;
+}
+
+.favOrderRow[data-into] .favOrderDesc {
+  color: #74c0fc;
 }
 
 .favOrderRow > .composePageLink {
@@ -148,6 +160,58 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   line-height: 1.6;
+}
+
+.favOrderFolders {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 30vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  list-style: none;
+}
+
+.favOrderFolder {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #2c2e33;
+  background: #1a1b1e;
+  color: #e9ecef;
+  font-size: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.favOrderFolders > li + li > .favOrderFolder {
+  border-top-width: 0;
+}
+
+.favOrderFolder:hover {
+  background: #2c2e33;
+}
+
+.favOrderFolder:focus-visible {
+  outline: 2px solid #4dabf7;
+  outline-offset: -2px;
+}
+
+.favOrderFolder > svg {
+  flex: none;
+  color: #ffd43b;
+}
+
+.favOrderFolder > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .favOrderText {

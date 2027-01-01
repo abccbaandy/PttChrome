@@ -27,11 +27,12 @@ const FOLDER_RE = /^ (?:D| ) MyFavFolder\s+目錄\s*□(.*)$/;
 const BLOCKED_RE = /^X(?:D| ) (\S+)\s+\[(?:隱板|禁入)\]/;
 const BOARD_RE = /^[ )\-X](?:D |(ˇ)| {2})\s*([A-Za-z0-9][\w.-]*)(?=\s)/;
 
-// 我的最愛的一列 → { num, kind, key, name, desc, unread, blocked }；認不出 ⇒ null。
-// key ＝ 重讀時拿來比「還是同一項」：看板看板名、目錄看名稱，分隔線彼此分不出來。人氣、未讀會變，不算。
+// 我的最愛的一列 → { num, kind, key, name, desc, unread, blocked, tagged }；認不出 ⇒ null。
+// key ＝ 重讀時拿來比「還是同一項」：看板看板名、目錄看名稱，分隔線彼此分不出來。人氣、未讀、標記會變，不算。
 export function parseFavOrderRow(text) {
   const num = parseBoardListNum(text);
   if (num == null) return null;
+  const rest = text.replace(/^[\s>]*\d+/, '');
   const item = (kind, name, more) => ({
     num: num,
     kind: kind,
@@ -40,10 +41,10 @@ export function parseFavOrderRow(text) {
     desc: '',
     unread: false,
     blocked: false,
+    tagged: rest.startsWith('D ', 1),
     ...more
   });
   if (isBoardListSeparatorRow(text)) return item('line', '');
-  const rest = text.replace(/^[\s>]*\d+/, '');
   const folder = FOLDER_RE.exec(rest);
   if (folder) return item('folder', folder[1].trim());
   const blocked = BLOCKED_RE.exec(rest);
@@ -52,6 +53,9 @@ export function parseFavOrderRow(text) {
   if (!board) return null;
   return item('board', board[2], { desc: parseFavDesc(rest.slice(board[0].length)), unread: !!board[1] });
 }
+
+// 畫面上有沒有哪一列有標記。
+export const anyTagged = (facts) => facts.rowTexts.some((text) => /^[\s>]*\d+[^\d]D /.test(text));
 
 // 一幀畫面 → { items, topNum, lastNum, cursorNum, full, empty } 或 null（不是我的最愛、按 c 的新文章模式、
 // 有一列認不出、編號不連續、問次序的提問還在）。這裡放過一列，搬的號碼就會全部差一。
@@ -194,9 +198,25 @@ export function planMoves(base, order) {
   return moves;
 }
 
+// 看板搬進最上層的目錄：items 每一項的 into ＝目錄的 id。能搬的只有看板（目錄搬進目錄，層數超過上限 PTT 之後進去會
+// 當掉，fav.c#fav_add_all_tagged_item 的 TODO）；同一個看板有兩個時標到的一定是前面那個（fav.c#fav_tag）⇒ 不給搬。
+export function folderMoves(items) {
+  const folders = items.filter((x) => x.kind === 'folder' && !x.removed);
+  const count = new Map();
+  for (const x of items) if (x.kind === 'board') count.set(x.key, (count.get(x.key) || 0) + 1);
+  const movable = (x) => x.kind === 'board' && !x.removed && !!folders.length && count.get(x.key) === 1;
+  return {
+    folders: folders,
+    movable: movable,
+    // 存回去時要搬進哪個目錄；沒有要搬、那個目錄要刪掉 ⇒ null。
+    into: (x) => (x.into != null && movable(x) && folders.find((f) => f.id === x.into)) || null
+  };
+}
+
 // 從 PTT 上的 base 改成使用者要的 items，一步一步做什麼（at、to 都是那一刻畫面上的編號，1 起算）：
 //   { do: 'delete', at } | { do: 'rename', at, name } | { do: 'add', at, item } | { do: 'move', at, to }
-// items 每一項 { id, kind, name, removed }：removed ＝要刪；base 裡沒有的 id ＝要加的。
+//   | { do: 'into', at: 目錄的編號, boards: [要搬進去的編號，由小到大] }
+// items 每一項 { id, kind, name, removed, into }：removed ＝要刪；base 裡沒有的 id ＝要加的。
 // 刪除由下往上，前面的編號不會變。加出來的會插在游標那一項前面（board.c#fav_cmd_add_folder 加在最後再搬過來）⇒
 // 由後往前加，各自插在排它後面那一項的前面；新目錄的名字是固定的，加完馬上改。
 export function planSteps(base, items) {
@@ -221,8 +241,31 @@ export function planSteps(base, items) {
     step({ do: 'add', at: at + 1, item: order[i] });
     rename(at, order[i].name);
   }
-  if (orderChanged(cur, order)) planMoves(cur, order).forEach((m) => step({ do: 'move', at: m.from, to: m.to }));
+  const moves = folderMoves(items);
+  const goes = new Map(order.map((x) => [x.id, moves.into(x)]));
+  for (const folder of moves.folders) {
+    const boards = cur.flatMap((x, i) => (goes.get(x.id) === folder ? [i + 1] : []));
+    if (boards.length) step({ do: 'into', at: cur.findIndex((x) => x.id === folder.id) + 1, boards: boards });
+  }
+  const stay = order.filter((x) => !goes.get(x.id));
+  if (orderChanged(cur, stay)) planMoves(cur, stay).forEach((m) => step({ do: 'move', at: m.from, to: m.to }));
   return steps;
+}
+
+// 算幾項：搬進目錄的一個看板算一項。
+const stepSize = (step) => (step.boards ? step.boards.length : 1);
+export const stepsSize = (steps) => steps.reduce((n, s) => n + stepSize(s), 0);
+
+// 前 max 項。
+export function takeSteps(steps, max) {
+  const out = [];
+  let left = max;
+  for (const s of steps) {
+    if (!left) break;
+    out.push(stepSize(s) > left ? { ...s, boards: s.boards.slice(0, left) } : s);
+    left -= Math.min(left, stepSize(s));
+  }
+  return out;
 }
 
 // 剛加出來、還沒改名的樣子。
@@ -235,6 +278,7 @@ const pristine = (item) => {
 export function applyStep(list, step) {
   const i = step.at - 1;
   if (step.do === 'move') return moveItem(list, i, step.to - 1);
+  if (step.do === 'into') return list.filter((x, j) => !step.boards.includes(j + 1));
   const out = list.slice();
   if (step.do === 'delete') out.splice(i, 1);
   else if (step.do === 'add') out.splice(i, 0, pristine(step.item));
@@ -246,9 +290,10 @@ export function applyStep(list, step) {
 export const withIds = (items, from = 0) => items.map((x, i) => ({ ...x, id: from + i }));
 export const nextId = (...lists) => 1 + Math.max(-1, ...lists.flat().map((x) => x.id));
 
-// PTT 上的是 fresh，跟記著的 base 不一定一樣：把使用者改的 items 接到 fresh 上 → { base, items, gone }。
+// PTT 上的是 fresh，跟記著的 base 不一定一樣：把使用者改的 items 接到 fresh 上 → { base, items, gone, away, stuck }。
 //   不見了的拿掉（要刪的就當刪好了；要改名的目錄列進 gone）、多出來的排在最後、還沒加的留著。
 //   兩份不一樣、又有同名的目錄 ⇒ 分不出哪一個才是當初那個，刪除與改名都不帶過去。
+//   要搬進目錄的：看板不在最上層了列進 away；看板還在、目錄不在了或分不出是哪一個列進 stuck，留在最上層。
 //   lost ＝加的鍵送出去了、沒看到結果的那一項：多出一個剛加的樣子就是它。
 export function rebaseEdits(items, base, fresh, lost) {
   const next = withIds(fresh, nextId(items, base));
@@ -271,16 +316,34 @@ export function rebaseEdits(items, base, fresh, lost) {
     else gone.push(x.name);
   }
   const out = [];
+  const now = new Map(); // 認得出是同一項的：原來的 id → 現在的 id
   for (const x of items) {
     if (!found.has(x.id)) {
       const got = x.id === lost && !same ? take(pristine(x).key) : null;
       out.push(got ? { ...got, name: x.name, removed: x.removed } : x);
+      now.set(x.id, got ? got.id : x.id);
       continue;
     }
     const got = found.get(x.id);
     if (!got) continue;
     const was = base.find((y) => y.id === x.id);
-    out.push(unclear(was.key) ? got : { ...got, name: x.kind === 'folder' ? x.name : got.name, removed: x.removed });
+    if (unclear(was.key)) {
+      out.push(got);
+      continue;
+    }
+    out.push({ ...got, name: x.kind === 'folder' ? x.name : got.name, removed: x.removed, into: x.into });
+    now.set(x.id, got.id);
   }
-  return { base: next, items: out.concat(left), gone: gone };
+  const merged = out.map((x) => (x.into == null ? x : { ...x, into: now.get(x.into) })).concat(left);
+  const before = folderMoves(items);
+  const after = folderMoves(merged);
+  const moving = items.filter((x) => before.into(x));
+  const isStuck = (x) => now.has(x.id) && !after.into(merged.find((y) => y.id === now.get(x.id)));
+  return {
+    base: next,
+    items: merged,
+    gone: gone,
+    away: moving.filter((x) => !now.has(x.id)).map((x) => x.name),
+    stuck: moving.filter(isStuck).map((x) => x.name)
+  };
 }

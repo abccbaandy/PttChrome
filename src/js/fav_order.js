@@ -1,13 +1,15 @@
 // 整理我的最愛（pref enableFavOrder）：首頁按「整理」→ 讀整份最上層 → 使用者在自己的頁面排順序、刪、加目錄與分隔線、
-// 改目錄名 → 按「存回 PTT」才照著做。每一步等什麼、為什麼這樣停手見 docs/home-dashboard.md「整理我的最愛」；讀畫面、
+// 改目錄名、把看板搬進目錄 → 按「存回 PTT」才照著做。每一步等什麼、為什麼這樣停手見 docs/home-dashboard.md「整理我的最愛」；讀畫面、
 // 算要做哪幾步在 fav_order_doc.js；頁面在 components/FavOrder。
 //
-// 四條規則：
+// 五條規則：
 //   1. **使用者改的時候 PTT 停在主功能表**，不停在清單裡；讀完就離開，存的時候再進去一次。
 //   2. **動手之前整份再讀一次，跟打開時一樣才做；每做一步就對一次畫面**，做完再整份讀一次。哪裡不一樣就停，
 //      已經做的留著，使用者改的也留著。
 //   3. 認不出的畫面什麼都不做：號碼是照畫面算的，少認一列就全部差一。
 //   4. **刪除沒有復原**（目錄連裡面的看板一起）：看到問句、而且上面標著的正是要刪的那一項，才答 y（canConfirmDelete）。
+//   5. **搬進目錄搬的是整個我的最愛裡所有標記的** ⇒ 先全部清掉，標完整份看過、只有要搬的有標記，才進目錄去搬；
+//      中途停手也要把標記清掉（_moveInto、_back）。
 
 import { readEffectivePrefs } from './pref_storage';
 import { i18n } from './i18n';
@@ -21,11 +23,13 @@ import { KEY_ABORT, KEY_DISMISS } from './screen_dismiss';
 import { titleKeys } from './post_edit_doc';
 import { PROMPT_PENDING_HINT, disconnectedNow, promptPendingNow, serializedOpHint } from './serialized_op_gate';
 import {
+  anyTagged,
   applyStep,
   canConfirmDelete,
   favListUnder,
   favOrderPage,
   folderName,
+  folderMoves,
   isDeletePrompt,
   isMovePrompt,
   moveItem,
@@ -35,11 +39,16 @@ import {
   rebaseEdits,
   renamePrompt,
   sameList,
+  stepsSize,
+  takeSteps,
   withIds
 } from './fav_order_doc';
 
 const KIND = 'fav-order';
 const ZA_FAVORITE = '\x1af';
+const KEY_TAG = 't';
+const KEY_UNTAG_ALL = '\x05'; // ^E
+const KEY_ADD_TAGGED = '\x01'; // ^A
 const STEP_MS = 3000;
 // 一次最多做幾步（剩的再按一次「存回 PTT」）；最多整理幾頁。
 export const MOVE_LIMIT = 20;
@@ -48,16 +57,19 @@ const MAX_BACK_STEPS = 6;
 
 const text = (key, map) => i18n(key).replace(/#(\w+)#/g, (m, k) => (map && k in map ? String(map[k]) : m));
 
+const quoted = (names) => names.map((n) => '「' + n + '」').join('');
+
 export function FavOrder(core) {
   this._core = core;
   this.active = false; // 正在替使用者送鍵。頁面開著、使用者在排的時候是 false。
   // 頁面的狀態（null ＝沒開）：
   //   { phase: 'opening', message } | { phase: 'refused', message }
-  //   { phase: 'editing', items, error, note, leaving, naming, confirming }
+  //   { phase: 'editing', items, error, note, leaving, naming, picking, confirming }
   //       leaving ＝要關掉、還沒存，等使用者確認；confirming ＝要存、裡面有刪除，等使用者確認
-  //       naming ＝正在打目錄名稱 { id, name }，id 是 null ＝新的目錄
+  //       naming ＝正在打目錄名稱 { id, name }，id 是 null ＝新的目錄；picking ＝正在選要把它搬進哪個目錄（id）
   //   { phase: 'saving', items, message }
-  // items ＝使用者要的樣子 [{ id, kind: 'board' | 'folder' | 'line', name, desc, removed }]；removed 的留在原位，可以復原。
+  // items ＝使用者要的樣子 [{ id, kind: 'board' | 'folder' | 'line', name, desc, removed, into }]；要刪的（removed）、要搬進
+  // 目錄的（into ＝目錄的 id）留在原位，可以復原。
   this.state = null;
   this._listeners = new Set();
   this._base = []; // PTT 上現在的樣子（同一組 id）
@@ -135,6 +147,18 @@ FavOrder.prototype = {
     this._edit((list) => list.map((x) => (x.id === id ? { ...x, removed: removed } : x)));
   },
 
+  // 選目錄：把 id 這個看板搬進哪一個。
+  askFolder: function(id) {
+    const s = this.state;
+    const item = s && s.phase === 'editing' && s.items.find((x) => x.id === id);
+    if (item && folderMoves(s.items).movable(item)) this._set({ phase: 'editing', items: s.items, picking: id });
+  },
+
+  // 搬進 folderId 那個目錄；null ＝不搬了。
+  setInto: function(id, folderId) {
+    this._edit((list) => list.map((x) => (x.id === id ? { ...x, into: folderId } : x)));
+  },
+
   addLine: function() {
     this._add('line', '');
   },
@@ -170,7 +194,7 @@ FavOrder.prototype = {
 
   // 存回去要做幾步。
   stepCount: function() {
-    return this._steps().length;
+    return stepsSize(this._steps());
   },
 
   // PTT 上有、使用者要刪的。
@@ -190,20 +214,19 @@ FavOrder.prototype = {
     const blocked = this._blocked();
     if (blocked) return this._set({ phase: 'editing', items: s.items, error: blocked });
     if (this.removals().length && !s.confirming) return this._set({ phase: 'editing', items: s.items, confirming: true });
-    const steps = this._steps().slice(0, MOVE_LIMIT);
     this._begin(true);
     this._saving('favOrder_stepRead');
     this._readAll(ZA_FAVORITE, (items) => {
       if (!sameList(items, this._base)) return this._changed(items, 'favOrder_errChanged');
       this._unseen = null;
-      this._next(steps, 0);
+      this._plan();
     });
   },
 
   close: function() {
     const s = this.state;
     if (!s || s.phase === 'saving') return;
-    if (s.naming || s.confirming) return this.keepEditing();
+    if (s.naming || s.picking != null || s.confirming) return this.keepEditing();
     if (s.phase === 'editing' && this.dirty() && !s.leaving)
       return this._set({ phase: 'editing', items: s.items, leaving: true });
     if (this.active) this._trip.cancelled = true;
@@ -224,7 +247,14 @@ FavOrder.prototype = {
       size: null, // 清單現在幾項
       list: null, // 最近一次整份讀回來的（之後沒有再動過）
       renaming: null, // 提問裡正在改的名字 { old, typed }
-      done: 0, // 做完幾步
+      tagged: false, // PTT 上可能有我們標的
+      depth: 0, // 現在在哪一層：0 最上層、1 目錄裡；null ＝進出的鍵送出去了、還沒看到結果（畫面上看不出來）
+      untagTried: false, // 停手時只清一次
+      tops: [], // 最上層可能的樣子：搬之前、搬之後
+      inside: null, // 現在這個目錄裡的整份
+      already: [], // 目錄裡本來就有、沒有搬的 { name, folder }
+      done: 0, // 做完幾項
+      total: 0, // 這次要做幾項
       backSteps: 0
     };
   },
@@ -251,7 +281,7 @@ FavOrder.prototype = {
       onFail: () => {
         if (this._trip !== trip) return;
         if (o.onFail) o.onFail();
-        else this._stop(i18n(o.failKey || (trip.done ? 'favOrder_errMove' : 'favOrder_errScreen')));
+        else this._stop(i18n(o.failKey || (trip.done || trip.tagged ? 'favOrder_errMove' : 'favOrder_errScreen')));
       },
       // 線路沒了：什麼鍵都不再送。
       onFlushed: () => {
@@ -278,34 +308,49 @@ FavOrder.prototype = {
     );
   },
 
-  // keys 進到清單，從第 1 頁一頁一頁讀完 → then(items)。跳超過最後一項會被夾回最後一項（stuff.c#search_num）
-  // ⇒ 停在同一頁就是沒有下一頁。
+  // keys 進到最上層，整份讀完 → then(items)。
   _readAll: function(keys, then) {
     const trip = this._trip;
+    this._page(keys, () => true, (p) => {
+      if (trip.cursor == null && !p.empty) trip.cursor = p.cursorNum;
+      this._readFrom(p, (items) => {
+        trip.list = items;
+        trip.size = items.length;
+        then(items);
+      });
+    });
+  },
+
+  // 現在在 page 這一頁：從第 1 頁一頁一頁讀完 → then(items)。跳超過最後一項會被夾回最後一項（stuff.c#search_num）
+  // ⇒ 停在同一頁就是沒有下一頁。
+  _readFrom: function(page, then) {
     const items = [];
     let last = null;
-    const done = () => {
-      trip.list = items;
-      trip.size = items.length;
-      then(items);
-    };
+    const done = () => then(items);
     const onPage = (p) => {
       if (p.empty) return done();
-      if (trip.cursor == null) trip.cursor = p.cursorNum;
       if (!last && p.topNum !== 1) return this._page('1\r', (q) => q.topNum === 1, onPage);
       if (last && p.topNum === last.topNum) return done();
       items.push(...p.items);
       last = p;
       if (!p.full) return done();
       if (items.length >= FAV_ORDER_MAX_PAGES * p.items.length)
-        return this._stop(text('favOrder_errMany', { n: items.length }));
+        return this._stop(text(this._trip.depth ? 'favOrder_errManyInside' : 'favOrder_errMany', { n: items.length }));
       this._page(
         p.lastNum + 1 + '\r',
         (q) => q.cursorNum === (q.topNum === p.topNum ? p.lastNum : p.lastNum + 1) && (q.topNum === p.topNum || q.topNum === p.lastNum + 1),
         onPage
       );
     };
-    this._page(keys, () => true, onPage);
+    onPage(page);
+  },
+
+  // 排出還要做的（一次最多 MOVE_LIMIT 項）→ 開始做。
+  _plan: function() {
+    const trip = this._trip;
+    const steps = takeSteps(this._steps(), MOVE_LIMIT - trip.done);
+    trip.total = trip.done + stepsSize(steps);
+    this._next(steps, 0);
   },
 
   // 一步一步做：游標移到那一項 → 按鍵，有提問的答完 → 清單跟預期一樣才做下一步。
@@ -318,16 +363,19 @@ FavOrder.prototype = {
     const after = applyStep(before, step);
     const failed = { failKey: 'favOrder_errMove' };
     const asked = { ...failed, prompt: true };
-    this._saving('favOrder_step', { i: i + 1, n: steps.length });
+    this._saving('favOrder_step', { i: trip.done + 1, n: trip.total });
     const landed = () => {
       this._base = after;
       this._unseen = null;
       trip.renaming = null;
       trip.size = after.length;
-      trip.done++;
-      if (step.do === 'delete') {
-        const gone = before[at - 1].id;
-        this.state = { ...this.state, items: this.state.items.filter((x) => x.id !== gone) };
+      trip.done += stepsSize([step]);
+      if (step.do === 'delete' || step.do === 'into') {
+        const left = new Set(after.map((x) => x.id));
+        const gone = new Set(before.map((x) => x.id).filter((id) => !left.has(id)));
+        // 刪掉的目錄以後 id 可能換別人用。
+        const items = this.state.items.filter((x) => !gone.has(x.id)).map((x) => (gone.has(x.into) ? { ...x, into: null } : x));
+        this.state = { ...this.state, items: items };
       }
       this._next(steps, i + 1);
     };
@@ -336,6 +384,7 @@ FavOrder.prototype = {
       trip.list = null;
       this._page(keys, (p) => pageMatches(p, after) && (p.empty || p.cursorNum === Math.min(at, after.length)), landed, opts || failed);
     };
+    if (step.do === 'into') return this._moveInto(step, after, landed);
     const act = {
       move: () => this._step('M', isMovePrompt, () => land(step.to + '\r'), asked),
       delete: () => this._step('d', (f) => canConfirmDelete(f, before, at), () => land('y\r'), asked),
@@ -363,6 +412,104 @@ FavOrder.prototype = {
     this._page(at + '\r', (p) => p.cursorNum === at && pageMatches(p, before), act, failed);
   },
 
+  // 把幾個看板搬進目錄（board.c#board_cmd_tag、fav_cmd_add_tagged，fav.c#fav_add_all_tagged_item）：清掉全部標記 →
+  // 一個一個標 → 整份看一次，只有要搬的有標記 → 進目錄、整份讀一次 → ^A（接在最後面，照最上層的先後）→ 再讀一次 →
+  // 回最上層，少的就是那幾個。目錄裡已經有的不搬（PTT 不查重複，會變兩個）。
+  _moveInto: function(step, after, landed) {
+    const trip = this._trip;
+    const top = this._base;
+    trip.tops = [top, after];
+    trip.inside = null;
+    const { at, boards } = step;
+    const moving = boards.map((n) => top[n - 1]);
+    const failed = { failKey: 'favOrder_errMove' };
+    const stop = () => this._stop(i18n('favOrder_errMove'));
+    const go = (n, then) =>
+      trip.at === n ? then() : this._page(n + '\r', (p) => p.cursorNum === n && pageMatches(p, top), then, failed);
+    const untag = (then) =>
+      this._page(
+        KEY_UNTAG_ALL,
+        (p) => pageMatches(p, top) && !p.items.some((x) => x.tagged),
+        () => {
+          trip.tagged = false;
+          then();
+        },
+        failed
+      );
+    const only = (items, tagged) => items.every((x) => x.tagged === tagged.includes(x.num));
+    // 標完游標往下一項，最後一項之後回到第一項。
+    const tag = (k) => {
+      if (k === boards.length) {
+        const check = (items) => (sameList(items, top) && only(items, boards) ? go(at, enter) : stop());
+        return this._page('1\r', (p) => p.topNum === 1, (p) => this._readFrom(p, check), failed);
+      }
+      go(boards[k], () => {
+        trip.tagged = true;
+        this._page(
+          KEY_TAG,
+          (p) => p.cursorNum === (boards[k] % top.length) + 1 && pageMatches(p, top) && only(p.items, boards.slice(0, k + 1)),
+          () => tag(k + 1),
+          failed
+        );
+      });
+    };
+    const enter = () => {
+      trip.depth = null;
+      this._page(
+        '\r',
+        (p) => p.empty || (p.cursorNum === 1 && !pageMatches(p, top)),
+        (p) => {
+          trip.depth = 1;
+          this._readFrom(p, add);
+        },
+        failed
+      );
+    };
+    const leave = (list, then) => {
+      trip.depth = null;
+      this._page(
+        'q',
+        (p) => p.cursorNum === Math.min(at, list.length) && pageMatches(p, list),
+        () => {
+          trip.depth = 0;
+          then();
+        },
+        failed
+      );
+    };
+    const add = (inside) => {
+      trip.inside = inside;
+      const has = new Set(inside.map((x) => x.key));
+      const already = moving.filter((x) => has.has(x.key));
+      if (already.length) return leave(top, () => untag(() => this._skip(already, top[at - 1].name)));
+      const filled = inside.concat(moving);
+      trip.list = null;
+      this._page(
+        KEY_ADD_TAGGED,
+        (p) => pageMatches(p, filled),
+        (p) =>
+          this._readFrom(p, (items) => {
+            if (!sameList(items, filled) || items.some((x) => x.tagged)) return stop();
+            trip.inside = filled;
+            leave(after, () => {
+              trip.tagged = false;
+              landed();
+            });
+          }),
+        failed
+      );
+    };
+    untag(() => tag(0));
+  },
+
+  // 目錄裡已經有的留在最上層、不搬，其餘重新排過再做。
+  _skip: function(boards, folder) {
+    const ids = new Set(boards.map((x) => x.id));
+    this.state = { ...this.state, items: this.state.items.map((x) => (ids.has(x.id) ? { ...x, into: null } : x)) };
+    this._trip.already.push(...boards.map((x) => ({ name: x.name, folder: folder })));
+    this._plan();
+  },
+
   // 底列 PTT 說的那一句。
   _pttSays: function() {
     const f = searchGateFacts(this._core);
@@ -385,13 +532,15 @@ FavOrder.prototype = {
     this._stop([i18n(key), ...this._rebase(this.state.items, this._base, items, this._unseen)].join(' '));
   },
 
-  // 回要告訴使用者的話（改名的目錄找不到了）。
+  // 回要告訴使用者的話（改名的目錄找不到了、要搬進目錄的對不上了）。
   _rebase: function(edited, base, fresh, unseen) {
     const r = rebaseEdits(edited, base, fresh, unseen);
     this._base = r.base;
     this._unseen = null;
     this.state = { ...this.state, items: r.items };
-    return r.gone.length ? [text('favOrder_errGone', { names: r.gone.map((n) => '「' + n + '」').join('') })] : [];
+    return [['favOrder_errGone', r.gone], ['favOrder_errAway', r.away], ['favOrder_errStuck', r.stuck]]
+      .filter(([, names]) => names.length)
+      .map(([key, names]) => text(key, { names: quoted(names) }));
   },
 
   _stop: function(message) {
@@ -433,12 +582,37 @@ FavOrder.prototype = {
       keys = '1\r';
       expect = (f) => !!listOf(f);
     } else if (listOf(facts)) {
-      const cursor = trip.size == null ? trip.cursor : Math.min(trip.cursor, trip.size);
-      if (cursor && trip.at !== cursor) {
-        trip.at = cursor; // 只試一次
-        keys = cursor + '\r';
-        expect = (f) => (listOf(f) || {}).cursorNum === cursor;
-      } else keys = 'q';
+      const page = favOrderPage(facts);
+      const onTop = (p) => trip.tops.some((list) => pageMatches(p, list));
+      // 進出目錄的鍵沒看到結果：內容跟哪一層對得上就是在哪一層。
+      if (trip.depth === null && onTop(page)) trip.depth = 0;
+      if (trip.depth === 1 || (trip.depth === null && trip.inside && pageMatches(page, trip.inside))) {
+        trip.depth = null;
+        keys = 'q';
+        expect = (f) => {
+          const p = favOrderPage(f);
+          if (!onTop(p)) return false;
+          trip.depth = 0;
+          trip.at = p.cursorNum;
+          return true;
+        };
+      } else if (trip.tagged && !trip.untagTried) {
+        // 哪一層按都是清全部（fav.c#fav_remove_all_tag）；回到最上層才按，清掉了沒有看得到。
+        trip.untagTried = true;
+        keys = KEY_UNTAG_ALL;
+        expect = (f) => {
+          if (!listOf(f) || anyTagged(f)) return false;
+          trip.tagged = false;
+          return true;
+        };
+      } else if (trip.depth === 0) {
+        const cursor = trip.size == null ? trip.cursor : Math.min(trip.cursor, trip.size);
+        if (cursor && trip.at !== cursor) {
+          trip.at = cursor; // 只試一次
+          keys = cursor + '\r';
+          expect = (f) => (listOf(f) || {}).cursorNum === cursor;
+        } else keys = 'q';
+      } // 不知道在哪一層：不再按。
     }
     if (!keys || ++trip.backSteps > MAX_BACK_STEPS) return this._finish(false);
     const again = () => this._back();
@@ -462,7 +636,10 @@ FavOrder.prototype = {
       );
     else if (trip.done) home.markFavoritesStale();
     if (trip.cancelled) return;
-    const failed = trip.message && trip.message + (landed ? '' : ' ' + i18n('favOrder_notBack'));
+    const already = trip.already.map((x) => text('favOrder_already', x)).join(' ');
+    const failed =
+      trip.message &&
+      [trip.message, already, !landed && i18n('favOrder_notBack'), trip.tagged && i18n('favOrder_tagged')].filter(Boolean).join(' ');
     if (!trip.saving) return failed ? this._set({ phase: 'refused', message: failed }) : this._opened();
     const items = this.state.items;
     if (failed) {
@@ -470,7 +647,10 @@ FavOrder.prototype = {
       return this._set({ phase: 'editing', items: items, error: part + failed });
     }
     const left = this.stepCount();
-    if (left) return this._set({ phase: 'editing', items: items, note: text('favOrder_more', { n: trip.done, left: left }) });
+    if (left || already) {
+      const more = left ? text('favOrder_more', { n: trip.done, left: left }) : i18n('favOrder_saved');
+      return this._set({ phase: 'editing', items: items, note: [more, already].filter(Boolean).join(' ') });
+    }
     this._set(null);
     this._core.view.flashListHint(i18n('favOrder_saved'), 5000);
   },

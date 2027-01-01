@@ -167,7 +167,11 @@ const twoAccounts = async ({ page }) => {
   const before = await listed();
   expect(before.filter((n) => favOrder.includes(n))).toEqual(favOrder);
   expect(before).toEqual(expect.arrayContaining(['--', '新的目錄']));
+  await page.locator('[data-fav-item="Test"] [data-fav-into]').click();
+  await page.locator('[data-fav-folder="新的目錄"]').click();
+  await expect(page.locator('[data-fav-item="Test"]')).toHaveAttribute('data-into', '新的目錄');
   await shot(page, 'fav-order');
+  await page.locator('[data-fav-item="Test"] > [data-fav-remove]').click();
   const grip = (r) => [r.left + r.width / 2, r.top + r.height / 2];
   const first = grip(await waitRectStable(page, 'li:first-child > [data-fav-handle]'));
   const last = grip(await waitRectStable(page, 'li:last-child > [data-fav-handle]'));
@@ -202,7 +206,7 @@ const twoAccounts = async ({ page }) => {
   await expect(cards).toHaveCount(3);
   await shot(page, 'home-favorites-mobile');
   // 手機：讀到的就是剛才存的；最後一項按「移到最上面」，再在把手上按 End 把一項移到最後；刪一個板、改目錄名、加目錄
-  // 與分隔線，存第二次。
+  // 與分隔線、把一個板搬進剛加的目錄，存第二次。
   await page.locator('[data-home-fav-order]').tap();
   await expect.poll(listed, { timeout: 20000 }).toEqual(dragged);
   await page.locator('li:last-child > [data-fav-top]').tap();
@@ -221,6 +225,10 @@ const twoAccounts = async ({ page }) => {
   await folderName('工作');
   await page.locator('[data-key="__favOrderAddLine"]').tap();
   await expect(favItems).toHaveCount(7);
+  await page.locator('[data-fav-item="Test"] [data-fav-into]').tap();
+  await shot(page, 'fav-order-into');
+  await page.locator('[data-fav-folder="工作"]').tap();
+  await expect(page.locator('[data-fav-item="Test"]')).toHaveAttribute('data-into', '工作');
   await shot(page, 'fav-order-mobile');
   await page.locator('[data-key="__favOrderSave"]').tap();
   await expect(page.locator('[data-fav-phase="confirm"]')).toContainText('NextRead');
@@ -228,8 +236,8 @@ const twoAccounts = async ({ page }) => {
   await page.locator('[data-key="__favOrderConfirmYes"]').tap();
   await expect(page.locator('[data-key="__favOrder"]')).toHaveCount(0, { timeout: 30000 });
   await atHome('e2ebob');
-  await expect(cards).toHaveCount(2);
-  const finalOrder = [...moved.filter((n) => n !== 'NextRead').map((n) => (n === '新的目錄' ? '常看的 board' : n)), '工作', '--'];
+  await expect(cards).toHaveCount(1);
+  const finalOrder = [...moved.filter((n) => n !== 'NextRead' && n !== 'Test').map((n) => (n === '新的目錄' ? '常看的 board' : n)), '工作', '--'];
   await page.locator('[data-home-board="Rated"]').tap();
   await inBoard('Rated');
   await waitScreenIdle(page);
@@ -263,6 +271,27 @@ const twoAccounts = async ({ page }) => {
   await atHome('e2ebob');
   await page.locator('[data-home-fav-order]').tap();
   await expect.poll(listed, { timeout: 20000 }).toEqual(finalOrder);
+  // 搬進去的在目錄裡：用 PTT 自己的清單進去看（平滑捲動的看板列表會在背景移動 PTT 的游標，先關掉；讀終端機那幾列）。
+  const pttRows = () =>
+    page.evaluate(() => {
+      const { buf } = window.__app;
+      return Array.from({ length: buf.rows }, (_, r) => buf.getRowText(r, 0, buf.cols)).join('\n');
+    });
+  await page.locator('[data-key="__composeClose"]').tap();
+  await atHome('e2ebob');
+  await applyPrefs(page, { enableBoardListSmoothScroll: false });
+  await page.locator('#mobileAppBar [data-key="__homeNative"]').tap();
+  await pressAndSettle(page, 'f');
+  await pressAndSettle(page, 'ArrowRight');
+  await expect.poll(pttRows, { timeout: 10000 }).toContain('□工作');
+  await pressAndSettle(page, String(finalOrder.indexOf('工作') + 1));
+  await expect.poll(pttRows, { timeout: 10000 }).toContain('跳至第幾項');
+  await pressAndSettle(page, 'Enter');
+  await expect.poll(pttRows, { timeout: 10000 }).toMatch(/^[>●]\s*\d+\s+MyFavFolder\s+目錄\s*□工作/m);
+  await pressAndSettle(page, 'Enter');
+  await expect.poll(pttRows, { timeout: 10000 }).toMatch(/^[>●]\s*1\s+ˇ?\s*Test\s/m);
+  const inside = (await pttRows()).split('\n').filter((t) => /^[>●\s]*\d+\s/.test(t));
+  expect(inside).toHaveLength(1);
 };
 test.describe('手指點', () => {
   test.use({ hasTouch: true });
