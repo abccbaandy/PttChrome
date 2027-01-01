@@ -352,6 +352,10 @@ test("窄手機：最長的目錄名稱看得到一半以上，列一樣高，�
   expect(status.textContent).toBe(i18n("favOrder_untouched"));
   expect(status.scrollWidth).toBeLessThanOrEqual(status.clientWidth);
   expect(status.clientWidth).toBeGreaterThan(0);
+  // 電腦上「還沒存」與關閉鈕還是靠右。
+  page().style.width = "1200px";
+  const edge = page().getBoundingClientRect().right - key("composeClose").getBoundingClientRect().right;
+  expect(edge).toBeLessThan(10);
 });
 
 test("一項都沒有：說一聲，還是可以加", () => {

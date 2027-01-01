@@ -42,8 +42,9 @@
 
 /* 標題很長（目錄名稱）時先縮標題，「還沒存」要看得到。 */
 .composePageStatus {
-  flex: 1 0 auto;
+  flex: none;
   max-width: 60%;
+  margin-left: auto;
   font-size: 13px;
   color: #909296;
   text-align: right;
