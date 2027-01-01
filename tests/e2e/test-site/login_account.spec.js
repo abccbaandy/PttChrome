@@ -201,15 +201,35 @@ const twoAccounts = async ({ page }) => {
   // 手機：同一份最愛，點了一樣進得去、退回來。
   await expect(cards).toHaveCount(3);
   await shot(page, 'home-favorites-mobile');
-  // 手機：讀到的就是剛才存的；最後一項按「移到最上面」，再在把手上按 End 把一項移到最後，存第二次。
+  // 手機：讀到的就是剛才存的；最後一項按「移到最上面」，再在把手上按 End 把一項移到最後；刪一個板、改目錄名、加目錄
+  // 與分隔線，存第二次。
   await page.locator('[data-home-fav-order]').tap();
   await expect.poll(listed, { timeout: 20000 }).toEqual(dragged);
   await page.locator('li:last-child > [data-fav-top]').tap();
   await page.locator('li:nth-child(3) > [data-fav-handle]').press('End');
-  const finalOrder = [dragged[4], dragged[0], dragged[2], dragged[3], dragged[1]];
-  await expect.poll(listed).toEqual(finalOrder);
+  const moved = [dragged[4], dragged[0], dragged[2], dragged[3], dragged[1]];
+  await expect.poll(listed).toEqual(moved);
+  await page.locator('[data-fav-item="NextRead"] > [data-fav-remove]').tap();
+  const folderName = async (name) => {
+    await page.keyboard.type(name);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-fav-phase="naming"]')).toHaveCount(0);
+  };
+  await page.locator('[data-fav-item="新的目錄"] > [data-fav-rename]').tap();
+  await folderName('常看的 board');
+  await page.locator('[data-key="__favOrderAddFolder"]').tap();
+  await folderName('工作');
+  await page.locator('[data-key="__favOrderAddLine"]').tap();
+  await expect(favItems).toHaveCount(7);
   await shot(page, 'fav-order-mobile');
-  await saved();
+  await page.locator('[data-key="__favOrderSave"]').tap();
+  await expect(page.locator('[data-fav-phase="confirm"]')).toContainText('NextRead');
+  await shot(page, 'fav-order-confirm');
+  await page.locator('[data-key="__favOrderConfirmYes"]').tap();
+  await expect(page.locator('[data-key="__favOrder"]')).toHaveCount(0, { timeout: 30000 });
+  await atHome('e2ebob');
+  await expect(cards).toHaveCount(2);
+  const finalOrder = [...moved.filter((n) => n !== 'NextRead').map((n) => (n === '新的目錄' ? '常看的 board' : n)), '工作', '--'];
   await page.locator('[data-home-board="Rated"]').tap();
   await inBoard('Rated');
   await waitScreenIdle(page);
@@ -237,7 +257,7 @@ const twoAccounts = async ({ page }) => {
   await rejected.getByRole('button', { name: '用 e2ealice 重新連線' }).tap();
   await expect(rejected).toHaveCount(0);
   await atHome('e2ealice');
-  // 離線時 PTT 才寫檔 ⇒ 重新登入再讀一次，順序還是剛才存的。
+  // 離線時 PTT 才寫檔 ⇒ 重新登入再讀一次，還是剛才存的。
   await page.locator('[data-home-switch]').tap();
   await page.locator('[data-home-account="e2ebob"]').tap();
   await atHome('e2ebob');

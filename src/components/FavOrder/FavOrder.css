@@ -59,6 +59,97 @@
   color: #ffd43b;
 }
 
+/* 目錄的名稱那一塊整塊可以點。 */
+.favOrderRename {
+  align-self: stretch;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.favOrderRename:disabled {
+  cursor: default;
+}
+
+.favOrderRename:hover:not(:disabled) .favOrderName {
+  text-decoration: underline;
+}
+
+.favOrderRename:focus-visible {
+  outline: 2px solid #4dabf7;
+  outline-offset: -2px;
+}
+
+.favOrderRename .favOrderName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.favOrderRename .favOrderName > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.favOrderRename .favOrderName > svg {
+  flex: none;
+  color: #909296;
+}
+
+.favOrderRow[data-removed] {
+  background: #2b1d1d;
+}
+
+.favOrderRow[data-removed] .favOrderName > span {
+  text-decoration: line-through;
+  color: #909296;
+}
+
+.favOrderRow[data-removed] .favOrderDesc {
+  color: #ffa8a8;
+}
+
+.favOrderRow > .composePageLink {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+/* 按鈕之間不再留空，手機上名稱才放得下。 */
+.favOrderRow > button + button {
+  margin-left: -8px;
+}
+
+.favOrderAdd {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.favOrderNameField {
+  flex: 1 1 280px;
+}
+
+.favOrderNameField input {
+  flex: 1;
+  min-width: 0;
+}
+
+.favOrderGone {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 30vh;
+  margin: 0;
+  padding: 0 0 0 20px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  line-height: 1.6;
+}
+
 .favOrderText {
   flex: 1;
   display: flex;

@@ -1,5 +1,5 @@
-// 整理我的最愛（js/fav_order.js）的純函式：一頁怎麼讀成一項一項、要搬哪幾個、號碼怎麼算、
-// 別處改過時使用者排的順序怎麼接回去。規則見 docs/home-dashboard.md「整理我的最愛」。
+// 整理我的最愛（js/fav_order.js）的純函式：一頁怎麼讀成一項一項、要刪要加要搬哪幾個、號碼怎麼算、
+// 別處改過時使用者改的怎麼接回去。規則見 docs/home-dashboard.md「整理我的最愛」。
 
 import {
   BRD_HEADER_ROWS,
@@ -8,9 +8,19 @@ import {
   parseBoardListNum
 } from './board_list_parse';
 import { parseFavDesc } from './home_dashboard';
+import { stripNonBig5 } from './long_push';
+import { b2u, textCellWidth, u2b } from './string_util';
 
 // board.c#imovefav：getdata(b_lines - 1, 0, "請輸入新次序:", …)。
 const MOVE_PROMPT = '請輸入新次序';
+// board.c#fav_cmd_toggle_or_del：vans("你確定刪除嗎? [N/y]")，最後一列。整句都要對，後面還沒打字。
+const DELETE_PROMPT = '你確定刪除嗎';
+const DELETE_ASK_RE = /^你確定刪除嗎\? \[N\/y\]\s*$/;
+// board.c#fav_cmd_edit_title：getdata_buf(b_lines - 1, 0, "請修改名稱: ", …)，欄位帶著舊名字。
+const RENAME_RE = /^請修改名稱[:：](.*)$/;
+// board.c#fav_cmd_add_folder 加出來的名字；fav.h#FAV_FOLDER_TITLE_LEN。
+export const NEW_FOLDER = '新的目錄';
+export const FOLDER_NAME_COLS = 48;
 
 // 編號後面（board.c 的 brdlist_folder／brdlist_hidden／brdlist_renderer）：一格隱板標記、兩格未讀或標記，再來才是名稱。
 const FOLDER_RE = /^ (?:D| ) MyFavFolder\s+目錄\s*□(.*)$/;
@@ -80,18 +90,61 @@ export function isMovePrompt(facts) {
   return facts.curY === rows - 2 && (facts.rowTexts[rows - 2] || '').trimStart().indexOf(MOVE_PROMPT) === 0;
 }
 
+// 底列被提問或訊息蓋掉、上面的清單還在：當成底列還在來讀。這時終端機的游標不在清單上，第幾項看列首的「>」。
+export function favListUnder(facts) {
+  const rows = facts.rows || facts.rowTexts.length;
+  const marked = [];
+  for (let r = BRD_HEADER_ROWS; r <= rows - 2; ++r) if (/^>/.test(facts.rowTexts[r] || '')) marked.push(r);
+  if (marked.length > 1) return null;
+  const rowTexts = facts.rowTexts.slice(0, rows - 1).concat(' 我的最愛  (a)增加看板');
+  return favOrderPage({ ...facts, rowTexts: rowTexts, curY: marked.length ? marked[0] : rows - 1, curX: 0 });
+}
+
+// 列表上按 d 之後的提問（只看是不是在問，要收掉它用的）。
+export function isDeletePrompt(facts) {
+  const rows = facts.rows || facts.rowTexts.length;
+  return facts.curY === rows - 1 && (facts.rowTexts[rows - 1] || '').indexOf(DELETE_PROMPT) === 0;
+}
+
+// 可不可以答 y：問句一字不差、還沒打字，而且上面那一頁就是 list 的那一段、標著的正是第 at 項。
+export function canConfirmDelete(facts, list, at) {
+  const rows = facts.rows || facts.rowTexts.length;
+  if (!isDeletePrompt(facts) || !DELETE_ASK_RE.test(facts.rowTexts[rows - 1])) return false;
+  const page = favListUnder(facts);
+  return !!page && page.cursorNum === at && pageMatches(page, list);
+}
+
+// 列表上按 T 之後的提問 → { field: 欄位裡的字 } 或 null。
+export function renamePrompt(facts) {
+  const rows = facts.rows || facts.rowTexts.length;
+  const m = facts.curY === rows - 2 && RENAME_RE.exec(facts.rowTexts[rows - 2] || '');
+  return m ? { field: m[1].trim() } : null;
+}
+
+// 使用者打的目錄名稱 → { name } 或 { problem: i18n 的 key, chars }。
+export function folderName(text) {
+  const { text: kept, dropped } = stripNonBig5(String(text == null ? '' : text).trim());
+  if (dropped.length) return { problem: 'favOrder_nameChars', chars: [...new Set(dropped)].join(' ') };
+  const name = b2u(u2b(kept)).trim();
+  if (!name) return { problem: 'favOrder_nameEmpty' };
+  if (textCellWidth(name) > FOLDER_NAME_COLS) return { problem: 'favOrder_nameLong' };
+  return { name: name };
+}
+
 const sameKey = (a, b) => a.key === b.key;
+const keyOf = (kind, name) => kind + ':' + name; // 目錄、分隔線的（看板的另外轉小寫）
 
 // 兩份清單每一項都一樣（名稱與順序）。
 export const sameList = (a, b) => a.length === b.length && a.every((x, i) => sameKey(x, b[i]));
 
 // 這一頁就是 list 的那一段，而且整頁都畫完了。
 export function pageMatches(page, list) {
-  if (!page || page.empty || (!page.full && page.lastNum !== list.length)) return false;
+  if (page && page.empty) return !list.length;
+  if (!page || (!page.full && page.lastNum !== list.length)) return false;
   return sameList(page.items, list.slice(page.topNum - 1, page.lastNum));
 }
 
-// 使用者有沒有真的換過順序：分隔線長得都一樣，互換不算。
+// 有沒有真的換過順序（兩邊是同樣那幾項）：分隔線長得都一樣，互換不算。
 export const orderChanged = (base, order) =>
   order.some((x, i) => x.id !== base[i].id && !(x.kind === 'line' && base[i].kind === 'line'));
 
@@ -141,16 +194,93 @@ export function planMoves(base, order) {
   return moves;
 }
 
-// 給每一項一個這一頁用的代號（同名的目錄、分隔線才分得開）。
-export const withIds = (items) => items.map((x, i) => ({ ...x, id: i }));
-
-// 清單在別處改過：照使用者排的順序排新的那一份。不見了的拿掉，多出來的排在最後。
-export function rebaseOrder(order, fresh) {
-  const left = fresh.slice();
-  const kept = [];
-  for (const x of order) {
-    const i = left.findIndex((y) => sameKey(x, y));
-    if (i >= 0) kept.push(...left.splice(i, 1));
+// 從 PTT 上的 base 改成使用者要的 items，一步一步做什麼（at、to 都是那一刻畫面上的編號，1 起算）：
+//   { do: 'delete', at } | { do: 'rename', at, name } | { do: 'add', at, item } | { do: 'move', at, to }
+// items 每一項 { id, kind, name, removed }：removed ＝要刪；base 裡沒有的 id ＝要加的。
+// 刪除由下往上，前面的編號不會變。加出來的會插在游標那一項前面（board.c#fav_cmd_add_folder 加在最後再搬過來）⇒
+// 由後往前加，各自插在排它後面那一項的前面；新目錄的名字是固定的，加完馬上改。
+export function planSteps(base, items) {
+  const want = new Map(items.map((x) => [x.id, x]));
+  const steps = [];
+  let cur = base;
+  const step = (s) => {
+    steps.push(s);
+    cur = applyStep(cur, s);
+  };
+  for (let i = base.length - 1; i >= 0; --i) if (want.get(base[i].id).removed) step({ do: 'delete', at: i + 1 });
+  const rename = (i, name) => {
+    if (cur[i].kind === 'folder' && cur[i].name !== name) step({ do: 'rename', at: i + 1, name: name });
+  };
+  cur.forEach((x, i) => rename(i, want.get(x.id).name));
+  const order = items.filter((x) => !x.removed);
+  const known = new Set(base.map((x) => x.id));
+  for (let i = order.length - 1; i >= 0; --i) {
+    if (known.has(order[i].id)) continue;
+    const next = order[i + 1];
+    const at = next ? cur.findIndex((x) => x.id === next.id) : Math.max(0, cur.length - 1);
+    step({ do: 'add', at: at + 1, item: order[i] });
+    rename(at, order[i].name);
   }
-  return kept.concat(left);
+  if (orderChanged(cur, order)) planMoves(cur, order).forEach((m) => step({ do: 'move', at: m.from, to: m.to }));
+  return steps;
+}
+
+// 剛加出來、還沒改名的樣子。
+const pristine = (item) => {
+  const name = item.kind === 'folder' ? NEW_FOLDER : '';
+  return { id: item.id, kind: item.kind, key: keyOf(item.kind, name), name: name, desc: '' };
+};
+
+// 做完一步之後 PTT 上的清單。
+export function applyStep(list, step) {
+  const i = step.at - 1;
+  if (step.do === 'move') return moveItem(list, i, step.to - 1);
+  const out = list.slice();
+  if (step.do === 'delete') out.splice(i, 1);
+  else if (step.do === 'add') out.splice(i, 0, pristine(step.item));
+  else out[i] = { ...out[i], name: step.name, key: keyOf('folder', step.name) };
+  return out;
+}
+
+// 給每一項一個這一頁用的代號（同名的目錄、分隔線才分得開）。
+export const withIds = (items, from = 0) => items.map((x, i) => ({ ...x, id: from + i }));
+export const nextId = (...lists) => 1 + Math.max(-1, ...lists.flat().map((x) => x.id));
+
+// PTT 上的是 fresh，跟記著的 base 不一定一樣：把使用者改的 items 接到 fresh 上 → { base, items, gone }。
+//   不見了的拿掉（要刪的就當刪好了；要改名的目錄列進 gone）、多出來的排在最後、還沒加的留著。
+//   兩份不一樣、又有同名的目錄 ⇒ 分不出哪一個才是當初那個，刪除與改名都不帶過去。
+//   lost ＝加的鍵送出去了、沒看到結果的那一項：多出一個剛加的樣子就是它。
+export function rebaseEdits(items, base, fresh, lost) {
+  const next = withIds(fresh, nextId(items, base));
+  const left = next.slice();
+  const take = (key) => {
+    const i = left.findIndex((x) => x.key === key);
+    return i < 0 ? null : left.splice(i, 1)[0];
+  };
+  const want = new Map(items.map((x) => [x.id, x]));
+  const same = sameList(base, fresh);
+  const found = new Map(base.map((x) => [x.id, take(x.key)]));
+  const unclear = (key) => !same && [base, fresh].some((l) => l.filter((x) => x.kind === 'folder' && x.key === key).length > 1);
+  const gone = [];
+  for (const x of base) {
+    const w = want.get(x.id);
+    if (!w || w.name === x.name || found.get(x.id) || w.removed) continue;
+    // 改名的鍵送出去了、沒看到結果：已經是新名字。
+    const got = take(keyOf('folder', w.name));
+    if (got) found.set(x.id, got);
+    else gone.push(x.name);
+  }
+  const out = [];
+  for (const x of items) {
+    if (!found.has(x.id)) {
+      const got = x.id === lost && !same ? take(pristine(x).key) : null;
+      out.push(got ? { ...got, name: x.name, removed: x.removed } : x);
+      continue;
+    }
+    const got = found.get(x.id);
+    if (!got) continue;
+    const was = base.find((y) => y.id === x.id);
+    out.push(unclear(was.key) ? got : { ...got, name: x.kind === 'folder' ? x.name : got.name, removed: x.removed });
+  }
+  return { base: next, items: out.concat(left), gone: gone };
 }

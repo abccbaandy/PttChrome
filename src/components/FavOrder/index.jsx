@@ -6,14 +6,21 @@ import {
   useRef,
   useState,
 } from "react";
-import { IconArrowBarToUp, IconFolder, IconMenu2 } from "@tabler/icons-react";
+import {
+  IconArrowBarToUp,
+  IconFolder,
+  IconMenu2,
+  IconPencil,
+  IconTrash,
+} from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
 import { MOVE_LIMIT } from "../../js/fav_order";
+import { folderName } from "../../js/fav_order_doc";
 import { ComposeShell, fill } from "../ComposePage/ComposeShell";
 import "./FavOrder.css";
 
 // 「整理我的最愛」頁（js/fav_order.js、docs/home-dashboard.md「整理我的最愛」）：外殼同「寫文章」頁，狀態只從
-// pttchrome.favOrder.onChange 來。這裡只管排：按了「存回 PTT」才送鍵。
+// pttchrome.favOrder.onChange 來。這裡只管改：按了「存回 PTT」才送鍵。
 
 const EDGE_PX = 56; // 拖到清單上下緣這麼近就自己捲
 const EDGE_SPEED = 14; // 貼到邊時一幀捲幾 px
@@ -107,6 +114,13 @@ function useRowDrag(scroller, count, onDrop) {
   return [drag, stable];
 }
 
+const detailOf = (item) => {
+  const folder = item.kind === "folder";
+  if (item.removed)
+    return i18n(folder ? "favOrder_removedFolder" : "favOrder_removed");
+  return folder ? i18n("favOrder_folder") : item.desc;
+};
+
 const Row = memo(function Row({
   item,
   index,
@@ -117,55 +131,99 @@ const Row = memo(function Row({
   dragHandlers,
   onTop,
   onKey,
+  onRename,
+  onRemove,
 }) {
   const name = nameOf(item);
+  const detail = detailOf(item);
+  const { removed } = item;
+  const folder = item.kind === "folder";
+  const canRename = folder && !removed;
+  const label = (
+    <>
+      <span className="favOrderName">
+        <span>{name}</span>
+        {canRename && <IconPencil size={16} stroke={1.8} aria-hidden="true" />}
+      </span>
+      {detail && <span className="favOrderDesc">{detail}</span>}
+    </>
+  );
   return (
     <li
       className="favOrderRow"
       data-fav-item={item.kind === "line" ? "" : item.name}
       data-kind={item.kind}
       data-dragging={dragging ? "" : undefined}
+      data-removed={removed ? "" : undefined}
       style={shift ? { transform: `translateY(${shift}px)` } : undefined}
     >
-      {item.kind === "folder" && (
-        <IconFolder size={20} stroke={1.6} aria-hidden="true" />
+      {folder && <IconFolder size={20} stroke={1.6} aria-hidden="true" />}
+      {canRename ? (
+        <button
+          type="button"
+          className="favOrderText favOrderRename pttRipple"
+          data-fav-rename
+          disabled={disabled}
+          aria-label={i18n("favOrder_rename") + " " + name}
+          title={i18n("favOrder_rename")}
+          onClick={(e) => onRename(item.id, e.currentTarget)}
+        >
+          {label}
+        </button>
+      ) : (
+        <span className="favOrderText">{label}</span>
       )}
-      <span className="favOrderText">
-        <span className="favOrderName">{name}</span>
-        {(item.desc || item.kind === "folder") && (
-          <span className="favOrderDesc">
-            {item.kind === "folder" ? i18n("favOrder_folder") : item.desc}
-          </span>
-        )}
-      </span>
       <button
         type="button"
-        className="favOrderIcon pttRipple"
-        data-fav-top
-        disabled={disabled || index === 0}
-        aria-label={i18n("favOrder_top") + " " + name}
-        title={i18n("favOrder_top")}
-        onClick={() => onTop(index)}
-      >
-        <IconArrowBarToUp size={20} stroke={1.8} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className="favOrderIcon favOrderHandle"
-        data-fav-handle={item.id}
-        data-index={index}
+        className={
+          (removed ? "composePageLink" : "favOrderIcon") + " pttRipple"
+        }
+        data-fav-remove
         disabled={disabled}
-        aria-label={fill("favOrder_handle", {
-          name,
-          i: index + 1,
-          n: count,
-        })}
-        onKeyDown={(e) => onKey(e, index)}
-        onContextMenu={(e) => e.preventDefault()}
-        {...dragHandlers}
+        aria-label={
+          i18n(removed ? "favOrder_undo" : "favOrder_remove") + " " + name
+        }
+        title={removed ? undefined : i18n("favOrder_remove")}
+        onClick={() => onRemove(item.id, !removed)}
       >
-        <IconMenu2 size={22} stroke={1.8} aria-hidden="true" />
+        {removed ? (
+          i18n("favOrder_undo")
+        ) : (
+          <IconTrash size={20} stroke={1.8} aria-hidden="true" />
+        )}
       </button>
+      {!removed && (
+        <button
+          type="button"
+          className="favOrderIcon pttRipple"
+          data-fav-top
+          disabled={disabled || index === 0}
+          aria-label={i18n("favOrder_top") + " " + name}
+          title={i18n("favOrder_top")}
+          onClick={() => onTop(index)}
+        >
+          <IconArrowBarToUp size={20} stroke={1.8} aria-hidden="true" />
+        </button>
+      )}
+      {!removed && (
+        <button
+          type="button"
+          className="favOrderIcon favOrderHandle"
+          data-fav-handle={item.id}
+          data-index={index}
+          disabled={disabled}
+          aria-label={fill("favOrder_handle", {
+            name,
+            i: index + 1,
+            n: count,
+          })}
+          onKeyDown={(e) => onKey(e, index)}
+          onContextMenu={(e) => e.preventDefault()}
+          {...dragHandlers}
+        >
+          <IconMenu2 size={22} stroke={1.8} aria-hidden="true" />
+        </button>
+      )}
     </li>
   );
 });
@@ -191,7 +249,87 @@ const Btn = ({ id, primary, disabled, onClick, children }) => (
   </button>
 );
 
+// 打目錄名稱：放不下、畫不出來的當場說，按不下「好」。
+const NamePanel = ({ ctl, naming }) => {
+  const input = useRef(null);
+  const [value, setValue] = useState(naming.name);
+  const { problem, chars } = folderName(value);
+  useEffect(() => {
+    input.current.focus();
+    input.current.select();
+  }, []);
+  return (
+    <form
+      className="composePagePost"
+      data-fav-phase="naming"
+      onSubmit={(e) => {
+        e.preventDefault();
+        ctl.setName(value);
+      }}
+    >
+      <label className="composePageField favOrderNameField">
+        <span>{i18n("favOrder_name")}</span>
+        <input
+          ref={input}
+          name="favOrder_name"
+          autoComplete="off"
+          value={value}
+          aria-invalid={!!problem}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </label>
+      {problem && value !== "" && (
+        <span className="composePageWarn" data-fav-name-problem role="alert">
+          {fill(problem, { chars })}
+        </span>
+      )}
+      <span className="composePagePostActions">
+        <Btn id="favOrderNameNo" onClick={() => ctl.keepEditing()}>
+          {i18n("favOrder_nameNo")}
+        </Btn>
+        <button
+          type="submit"
+          className="composePageBtn composePagePrimary pttRipple"
+          data-key="__favOrderNameOk"
+          disabled={!!problem}
+        >
+          {i18n("favOrder_nameOk")}
+        </button>
+      </span>
+    </form>
+  );
+};
+
+// 要存的裡面有刪除：列出來，再按一次才動手。
+const ConfirmPanel = ({ ctl }) => {
+  const gone = ctl.removals();
+  return (
+    <div className="composePagePost" data-fav-phase="confirm" role="alert">
+      <span>{fill("favOrder_confirm", { n: gone.length })}</span>
+      <ul className="favOrderGone">
+        {gone.map((item) => (
+          <li key={item.id}>
+            {item.kind === "folder"
+              ? fill("favOrder_confirmFolder", { name: item.name })
+              : nameOf(item)}
+          </li>
+        ))}
+      </ul>
+      <span className="composePagePostActions">
+        <Btn id="favOrderConfirmNo" onClick={() => ctl.keepEditing()}>
+          {i18n("favOrder_keep")}
+        </Btn>
+        <Btn id="favOrderConfirmYes" primary onClick={() => ctl.save()}>
+          {i18n("favOrder_confirmYes")}
+        </Btn>
+      </span>
+    </div>
+  );
+};
+
 const Panel = ({ ctl, state }) => {
+  if (state.naming) return <NamePanel ctl={ctl} naming={state.naming} />;
+  if (state.confirming) return <ConfirmPanel ctl={ctl} />;
   if (state.leaving)
     return (
       <div className="composePagePost" data-fav-phase="leaving" role="alert">
@@ -233,9 +371,11 @@ const Panel = ({ ctl, state }) => {
 const Editor = ({ pttchrome, ctl, state }) => {
   const scroller = useRef(null);
   const focusNext = useRef(null); // 換完順序要讓哪一項的把手拿到焦點
-  const { items } = state;
+  const opener = useRef(null); // 打完名稱，焦點還給打開它的那一顆
+  const toEnd = useRef(false); // 剛加了一項：捲到看得見它
+  const { items, naming } = state;
   const count = items.length;
-  const editing = state.phase === "editing";
+  const editing = state.phase === "editing" && !naming && !state.confirming;
   const move = useCallback(
     (from, to) => {
       if (from === to) return;
@@ -258,7 +398,30 @@ const Editor = ({ pttchrome, ctl, state }) => {
     },
     [ctl, move],
   );
+  const onRemove = useCallback(
+    (id, removed) => ctl.setRemoved(id, removed),
+    [ctl],
+  );
+  const askName = useCallback(
+    (id, button) => {
+      opener.current = button;
+      ctl.askName(id);
+    },
+    [ctl],
+  );
   const [drag, dragHandlers] = useRowDrag(scroller, count, move);
+  useEffect(() => {
+    if (naming) return;
+    opener.current?.focus({ preventScroll: true });
+    opener.current = null;
+  }, [naming]);
+  const lastCount = useRef(count);
+  useEffect(() => {
+    if (toEnd.current && count > lastCount.current)
+      scroller.current.scrollTop = scroller.current.scrollHeight;
+    lastCount.current = count;
+    if (!naming) toEnd.current = false;
+  }, [count, naming]);
   // 換了位置的列會被重新插入，焦點跟著掉。
   useLayoutEffect(() => {
     const id = focusNext.current;
@@ -281,7 +444,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
     if (i > drag.from && i <= drag.over) return -drag.height;
     return i < drag.from && i >= drag.over ? drag.height : 0;
   };
-  const moves = ctl.moveCount();
+  const steps = ctl.stepCount();
   return (
     <>
       <div className="composePageBody favOrderBody" ref={scroller}>
@@ -306,14 +469,45 @@ const Editor = ({ pttchrome, ctl, state }) => {
               dragHandlers={dragHandlers}
               onTop={onTop}
               onKey={onKey}
+              onRename={askName}
+              onRemove={onRemove}
             />
           ))}
         </ol>
+        {!count && (
+          <p className="favOrderNote" data-fav-empty>
+            {i18n("favOrder_empty")}
+          </p>
+        )}
+        <div className="favOrderAdd">
+          <button
+            type="button"
+            className="composePageBtn pttRipple"
+            data-key="__favOrderAddFolder"
+            disabled={!editing}
+            onClick={(e) => {
+              toEnd.current = true;
+              askName(null, e.currentTarget);
+            }}
+          >
+            {i18n("favOrder_addFolder")}
+          </button>
+          <Btn
+            id="favOrderAddLine"
+            disabled={!editing}
+            onClick={() => {
+              toEnd.current = true;
+              ctl.addLine();
+            }}
+          >
+            {i18n("favOrder_addLine")}
+          </Btn>
+        </div>
       </div>
       <Panel ctl={ctl} state={state} />
-      {editing && moves > MOVE_LIMIT && (
+      {editing && steps > MOVE_LIMIT && (
         <div className="composePageSaveWarn" data-fav-count role="status">
-          {fill("favOrder_tooMany", { n: moves, max: MOVE_LIMIT })}
+          {fill("favOrder_tooMany", { n: steps, max: MOVE_LIMIT })}
         </div>
       )}
       <div className="composePageFooter">
@@ -321,7 +515,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
         <Btn
           id="favOrderSave"
           primary
-          disabled={!editing || !moves}
+          disabled={!editing || !steps}
           onClick={() => ctl.save()}
         >
           {i18n("favOrder_save")}

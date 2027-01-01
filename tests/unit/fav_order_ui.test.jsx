@@ -3,15 +3,20 @@
 // 「整理我的最愛」頁的畫面（components/FavOrder、docs/home-dashboard.md「整理我的最愛」）。鎖：
 //  1. 看板、目錄、分隔線都列出來；拖把手、鍵盤、「移到最上面」都能換順序，換完焦點還在那一項的把手上。
 //  2. 拖的時候只是移開，放開才換；手勢被系統接走就放回原位。
-//  3. 換過順序的要關先問；存的途中不能動、關不掉；沒存成的原因寫出來，順序還在。
+//  3. 刪掉的留在原位、可以復原，按存才列出來問；目錄名稱不行的當場說、按不下去；加出來的跟別列一樣。
+//  4. 換過順序的要關先問；存的途中不能動、關不掉；沒存成的原因寫出來，順序還在。
 import { render, act, fireEvent } from "@testing-library/react";
 import { FavOrder as FavOrderPage } from "../../src/components/FavOrder";
 import { HomeDashboard } from "../../src/components/HomeDashboard";
 import { FavOrder } from "../../src/js/fav_order";
 import { withIds } from "../../src/js/fav_order_doc";
 import { setupI18n, i18n } from "../../src/js/i18n";
+import { loadBig5Tables } from "./helpers/load_big5_tables";
 
-beforeAll(() => setupI18n());
+beforeAll(() => {
+  setupI18n();
+  loadBig5Tables(); // 目錄名稱要查 PTT 畫不畫得出來
+});
 // 手捏的 pointer 事件沒有真的指標可以 capture（真的在 real-input 那支）。
 beforeEach(() => vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
@@ -117,6 +122,84 @@ test("不用拖：把手上按 ↑↓ Home End，或按「移到最上面」；�
   expect(document.activeElement).toBe(handle(0));
 });
 
+test("刪掉的留在原位可以復原；按存先列出會刪掉什麼，目錄寫明裡面的看板也會不見", () => {
+  const { ctl } = mount();
+  const save = vi.spyOn(ctl, "_begin").mockImplementation(() => {});
+  ctl._blocked = () => null;
+  ctl._readAll = () => {};
+  const remove = (i) => rows()[i].querySelector("[data-fav-remove]");
+  fireEvent.click(remove(1));
+  expect(order()).toBe("A 常看的 -- B C");
+  expect(rows()[1].hasAttribute("data-removed")).toBe(true);
+  expect(rows()[1].textContent).toContain(i18n("favOrder_removedFolder"));
+  expect(rows()[1].querySelector("[data-fav-handle], [data-fav-top], [data-fav-rename]")).toBeNull();
+  expect(new Set(rows().map((r) => r.offsetHeight)).size).toBe(1);
+  expect(remove(1).textContent).toBe(i18n("favOrder_undo"));
+  expect(remove(1).offsetHeight).toBeGreaterThanOrEqual(44);
+  fireEvent.click(remove(1));
+  expect(rows()[1].hasAttribute("data-removed")).toBe(false);
+  expect(key("favOrderSave").disabled).toBe(true);
+
+  fireEvent.click(remove(0));
+  fireEvent.click(remove(1));
+  fireEvent.click(key("favOrderSave"));
+  const items = [...panel("confirm").querySelectorAll("li")].map((li) => li.textContent);
+  expect(items).toEqual(["A", i18n("favOrder_confirmFolder").replace("#name#", "常看的")]);
+  expect(save).not.toHaveBeenCalled();
+  expect(remove(2).disabled && key("favOrderSave").disabled).toBe(true);
+  // Esc 收掉的是詢問，不是整頁。
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(panel("confirm")).toBeNull();
+  expect(rows()[0].hasAttribute("data-removed")).toBe(true);
+  fireEvent.click(key("favOrderSave"));
+  fireEvent.click(key("favOrderConfirmYes"));
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(panel("saving")).not.toBeNull();
+});
+
+test("改名、加目錄、加分隔線：不行的名稱當場說；收掉之後焦點回到原來那一顆", () => {
+  const { ctl } = mount();
+  const input = () => document.querySelector("[name=favOrder_name]");
+  const type = (value) => fireEvent.change(input(), { target: { value } });
+  const problem = () => document.querySelector("[data-fav-name-problem]")?.textContent;
+  const rename = () => document.querySelector("[data-fav-rename]");
+  fireEvent.click(rename());
+  expect(input().value).toBe("常看的");
+  expect(document.activeElement).toBe(input());
+  type("");
+  expect(problem()).toBeUndefined();
+  expect(key("favOrderNameOk").disabled).toBe(true);
+  type("長".repeat(25));
+  expect(problem()).toBe(i18n("favOrder_nameLong"));
+  type("好😀");
+  expect(problem()).toContain("😀");
+  fireEvent.click(key("favOrderNameNo"));
+  expect(order()).toBe("A 常看的 -- B C");
+  expect(document.activeElement).toBe(rename());
+
+  fireEvent.click(rename());
+  type("改過");
+  fireEvent.click(key("favOrderNameOk"));
+  fireEvent.click(key("favOrderAddFolder"));
+  expect(input().value).toBe("");
+  type("新加的");
+  fireEvent.submit(input().form);
+  fireEvent.click(key("favOrderAddLine"));
+  expect(order()).toBe("A 改過 -- B C 新加的 --");
+  expect(ctl.stepCount()).toBe(5); // 改名、加分隔線、加目錄、改它的名字、C 往上搬
+  fireEvent.click(rows()[5].querySelector("[data-fav-top]"));
+  expect(order()).toBe("新加的 A 改過 -- B C --");
+  expect(new Set(rows().map((r) => r.offsetHeight)).size).toBe(1);
+});
+
+test("一項都沒有：說一聲，還是可以加", () => {
+  mount([]);
+  expect(document.querySelector("[data-fav-empty]")).not.toBeNull();
+  fireEvent.click(key("favOrderAddLine"));
+  expect(rows()).toHaveLength(1);
+  expect(document.querySelector("[data-fav-empty]")).toBeNull();
+});
+
 test("換過順序要關先問；存的途中鎖住；沒存成的原因寫出來、順序還在", () => {
   const { app, ctl } = mount();
   fireEvent.click(rows()[3].querySelector("[data-fav-top]"));
@@ -126,7 +209,7 @@ test("換過順序要關先問；存的途中鎖住；沒存成的原因寫出�
   fireEvent.click(key("favOrderStay"));
   expect(panel("leaving")).toBeNull();
 
-  act(() => ctl._saving("favOrder_stepMove", { i: 1, n: 3 }));
+  act(() => ctl._saving("favOrder_step", { i: 1, n: 3 }));
   expect(panel("saving").textContent).toMatch(/1.*3/);
   expect(handle(1).disabled && key("favOrderSave").disabled).toBe(true);
   act(() => app.dismissers.at(-1)());

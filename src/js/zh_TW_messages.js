@@ -2612,10 +2612,10 @@
     "message": "主功能表上顯示我的最愛（有新文章的會標出來）、最近去過的看板和新信提示，點一下就進看板。打開時會自動到 PTT 抓一次我的最愛（5 分鐘內不重抓）。按「原生主選單」或直接打字就回到原本的主功能表。"
   },
   "options_enableFavOrder": {
-    "message": "整理我的最愛的順序（用拖的排，再存回 PTT）"
+    "message": "整理我的最愛（用拖的排順序、刪除、加目錄，再存回 PTT）"
   },
   "tooltip_enableFavOrder": {
-    "message": "首頁「我的最愛」旁邊多一顆「整理」：列出最上層的看板、目錄和分隔線，拖右邊的把手或按「移到最上面」換順序，按「存回 PTT」才替你照著搬。目錄裡面的看板、改名和刪除還是用 PTT 自己的功能。"
+    "message": "首頁「我的最愛」旁邊多一顆「整理」：列出最上層的看板、目錄和分隔線，可以拖右邊的把手換順序、刪除、改目錄名稱、加目錄和分隔線，按「存回 PTT」才替你照著做。目錄裡面的看板還是用 PTT 自己的功能整理。"
   },
   "favOrder_open": {
     "message": "整理"
@@ -2630,16 +2630,16 @@
     "message": "還沒存"
   },
   "favOrder_hint": {
-    "message": "拖右邊的把手換順序；用鍵盤的話，停在把手上按 ↑↓。按「存回 PTT」才會真的改。"
+    "message": "拖右邊的把手換順序；用鍵盤的話，停在把手上按 ↑↓。點目錄的名稱可以改名。按「存回 PTT」才會真的改。"
   },
   "favOrder_hintMobile": {
-    "message": "拖右邊的把手換順序，按「存回 PTT」才會真的改。"
+    "message": "拖右邊的把手換順序，點目錄的名稱可以改名。按「存回 PTT」才會真的改。"
   },
   "favOrder_warn": {
-    "message": "存的時候，同一個帳號不要在別的視窗或 App 連著：比較晚離線的那一邊會把順序蓋掉。"
+    "message": "存的時候，同一個帳號不要在別的視窗或 App 連著：比較晚離線的那一邊會把這裡改的蓋掉。"
   },
   "favOrder_tooMany": {
-    "message": "要搬 #n# 項。一次最多搬 #max# 項，剩下的再按一次「存回 PTT」。"
+    "message": "要改 #n# 項。一次最多改 #max# 項，剩下的再按一次「存回 PTT」。"
   },
   "favOrder_folder": {
     "message": "目錄"
@@ -2657,13 +2657,13 @@
     "message": "存回 PTT"
   },
   "favOrder_leave": {
-    "message": "排好的順序還沒存回 PTT，要放棄嗎？"
+    "message": "改過的還沒存回 PTT，要放棄嗎？"
   },
   "favOrder_discard": {
     "message": "放棄"
   },
   "favOrder_keep": {
-    "message": "繼續排"
+    "message": "繼續整理"
   },
   "favOrder_busy": {
     "message": "正在整理我的最愛，請稍候…"
@@ -2674,26 +2674,26 @@
   "favOrder_stepRead": {
     "message": "存回 PTT：先看清單有沒有變…"
   },
-  "favOrder_stepMove": {
-    "message": "存回 PTT：搬第 #i# 項，共 #n# 項…"
+  "favOrder_step": {
+    "message": "存回 PTT：改第 #i# 項，共 #n# 項…"
   },
   "favOrder_stepCheck": {
-    "message": "存回 PTT：再對一次順序…"
+    "message": "存回 PTT：再對一次…"
   },
   "favOrder_saved": {
-    "message": "我的最愛的順序存好了"
+    "message": "我的最愛存好了"
   },
   "favOrder_more": {
-    "message": "已經搬好 #n# 項，還有 #left# 項，再按一次「存回 PTT」。"
+    "message": "已經改好 #n# 項，還有 #left# 項，再按一次「存回 PTT」。"
   },
   "favOrder_partly": {
-    "message": "已經搬好 #n# 項，會留著。"
+    "message": "已經改好 #n# 項，會留著。"
   },
   "favOrder_kept": {
-    "message": "我的最愛排到一半的順序還留著，重新連線後在首頁按「整理」就會接回來。"
+    "message": "我的最愛整理到一半的還留著，重新連線後在首頁按「整理」就會接回來。"
   },
   "favOrder_keptBack": {
-    "message": "斷線前排的順序接回來了，還沒存。"
+    "message": "斷線前改的接回來了，還沒存。"
   },
   "favOrder_notBack": {
     "message": "畫面停在 PTT 自己的清單。"
@@ -2707,17 +2707,71 @@
   "favOrder_errScreen": {
     "message": "PTT 的清單跟預期的不一樣，認不出來，所以沒有動它。可以用 PTT 自己的「我的最愛」整理（按 M 移動位置）。"
   },
-  "favOrder_errFew": {
-    "message": "我的最愛最上層不到兩項，不用排。"
-  },
   "favOrder_errMany": {
     "message": "我的最愛最上層超過 #n# 項，太多了，這裡排不了。"
   },
   "favOrder_errChanged": {
-    "message": "我的最愛在別的地方改過了，所以沒有動手。下面已經換成最新的內容，你排的順序也接過來了，看過再按一次「存回 PTT」。"
+    "message": "我的最愛在別的地方改過了，所以沒有動手。下面已經換成最新的內容，你改的也接過來了，看過再按一次「存回 PTT」。"
   },
   "favOrder_errMove": {
-    "message": "搬完之後的順序跟預期的不一樣，先停下來了。你排的順序還在，再按一次「存回 PTT」會重新對過再搬。"
+    "message": "改完之後的清單跟預期的不一樣，先停下來了。你改的還在，再按一次「存回 PTT」會重新對過再繼續。"
+  },
+  "favOrder_empty": {
+    "message": "我的最愛最上層是空的。"
+  },
+  "favOrder_addFolder": {
+    "message": "＋ 目錄"
+  },
+  "favOrder_addLine": {
+    "message": "＋ 分隔線"
+  },
+  "favOrder_rename": {
+    "message": "改名"
+  },
+  "favOrder_remove": {
+    "message": "刪除"
+  },
+  "favOrder_undo": {
+    "message": "復原"
+  },
+  "favOrder_removed": {
+    "message": "存回 PTT 時刪除"
+  },
+  "favOrder_removedFolder": {
+    "message": "存回時刪除，連裡面的看板一起"
+  },
+  "favOrder_name": {
+    "message": "目錄名稱"
+  },
+  "favOrder_nameOk": {
+    "message": "好"
+  },
+  "favOrder_nameNo": {
+    "message": "取消"
+  },
+  "favOrder_nameEmpty": {
+    "message": "目錄要有名稱。"
+  },
+  "favOrder_nameLong": {
+    "message": "太長了，PTT 的目錄名稱最多 24 個中文字（48 個英數字）。"
+  },
+  "favOrder_nameChars": {
+    "message": "PTT 顯示不出這些字，請先拿掉：#chars#"
+  },
+  "favOrder_confirm": {
+    "message": "這 #n# 項會從我的最愛刪掉，PTT 沒有復原："
+  },
+  "favOrder_confirmFolder": {
+    "message": "目錄「#name#」，裡面的看板也會一起移出我的最愛"
+  },
+  "favOrder_confirmYes": {
+    "message": "刪掉並存回 PTT"
+  },
+  "favOrder_errSaid": {
+    "message": "PTT 說「#said#」，先停下來了。你改的還在。"
+  },
+  "favOrder_errGone": {
+    "message": "#names#找不到了，可能在別處刪掉或改過名字，這次的改名沒有套用。"
   },
   "home_title": {
     "message": "首頁"

@@ -59,7 +59,7 @@ import { isMenuUnderWaterball } from "../../src/js/waterball_row";
 import { isEditorFooter } from "../../src/js/screen_captions";
 import { classifyPostEditScreen, colorCells, lockDoc } from "../../src/js/post_edit_doc";
 import editorFx from "./fixtures/ptt_src_screens/editor.json";
-import { favOrderPage, isMovePrompt } from "../../src/js/fav_order_doc";
+import { canConfirmDelete, favOrderPage, isMovePrompt } from "../../src/js/fav_order_doc";
 import { isEssenceListRows, isEssenceMouseFooter, parseEssenceRow } from "../../src/js/essence_list";
 import { ESSENCE_ROWS, ESSENCE_HEADER_ROW_INDEX, ESSENCE_ITEM_ROWS } from "./fixtures/essence_rows";
 import { isClassRootRows, parseClassRootRow } from "../../src/js/class_root";
@@ -1529,7 +1529,7 @@ describe("精華區／分類看板根目錄的滑鼠：認不出 ⇒ 項目照�
 });
 
 // 整理我的最愛（fav_order.js）：搬的號碼照畫面上的編號算，少認一列就全部差一。
-describe("整理我的最愛：清單認不出 ⇒ 一個都不搬", () => {
+describe("整理我的最愛：清單認不出 ⇒ 一個都不搬、不刪", () => {
   const factsOf = () => {
     loadBig5Tables();
     const buf = new TermBuf(boardListFx.cols, boardListFx.rows);
@@ -1554,7 +1554,7 @@ describe("整理我的最愛：清單認不出 ⇒ 一個都不搬", () => {
     expect(page.items).toHaveLength(f.rowTexts.slice(first, -1).filter((t) => t.trim()).length);
     expect(page.topNum).toBe(1);
   });
-  test.each([
+  const MUTATIONS = [
     ["標題改版", row(0, "看板列表", "看板總覽")],
     ["底列 caption 改版", row(23, /\S+.*/, "新的選單 (a)加入")],
     ["新文章模式（第一欄是文章數）", row(2, "編號", "總數")],
@@ -1564,10 +1564,26 @@ describe("整理我的最愛：清單認不出 ⇒ 一個都不搬", () => {
     ["按 M 的提問還在", (f) => ((f.rowTexts[22] = "請輸入新次序:"), (f.curY = 22), (f.curX = 13))],
     ["清單下面多了一列字", (f) => (f.rowTexts[21] = " 站方公告")],
     ["游標不在清單上", (f) => (f.curY = 1)],
-  ])("%s", (_n, mutate) => {
+  ];
+  test.each(MUTATIONS)("%s", (_n, mutate) => {
     const f = factsOf();
     mutate(f);
     expect(favOrderPage(f)).toBeNull();
+  });
+  // 按 d 之後：清單還在，問句蓋掉底列，終端機的游標在問句上。
+  test("刪除的問句：照原樣才可以答 y；上面那一頁同樣的改版、問句改字都不答", () => {
+    const confirm = (mutate, ask = "你確定刪除嗎? [N/y]") => {
+      const f = factsOf();
+      const { items, cursorNum } = favOrderPage(f);
+      f.rowTexts[23] = ask;
+      f.curY = 23;
+      mutate(f);
+      return canConfirmDelete(f, items, cursorNum);
+    };
+    expect(confirm(() => {})).toBe(true);
+    expect(MUTATIONS.filter(([, mutate]) => confirm(mutate)).map(([n]) => n)).toEqual([]);
+    expect(confirm((f) => (f.rowTexts = f.rowTexts.map((t) => t.replace(/^>/, " "))))).toBe(false);
+    for (const ask of ["你確定刪除嗎? [Y/n]", "你確定刪除嗎? [N/y] n", "確定移除嗎? [N/y]"]) expect(confirm(() => {}, ask)).toBe(false);
   });
   test("問次序的提問：字改了、游標不在那一列 ⇒ 不送號碼", () => {
     const ask = (text, curY) => isMovePrompt({ rowTexts: Object.assign(factsOf().rowTexts, { 22: text }), rows: 24, curX: 13, curY });
