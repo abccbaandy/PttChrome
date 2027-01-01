@@ -272,7 +272,7 @@ const twoAccounts = async ({ page }) => {
   await page.locator('[data-home-fav-order]').tap();
   await expect.poll(listed, { timeout: 20000 }).toEqual(finalOrder);
   // 搬進去的在目錄裡：用 PTT 自己的清單進去看。
-  await page.locator('[data-key="__favOrderClose"]').tap();
+  await page.locator('[data-key="__composeClose"]').tap();
   await page.locator('#mobileAppBar [data-key="__homeNative"]').tap();
   await pressAndSettle(page, 'f');
   await pressAndSettle(page, 'ArrowRight');
