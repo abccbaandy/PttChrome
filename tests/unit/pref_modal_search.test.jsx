@@ -349,8 +349,9 @@ describe("既有 e2e marker 未被破壞", () => {
 
   test("加了錨點的輸入元件仍保有 name", () => {
     openModal();
-    expect(document.querySelector('[name="mouseWheel"]')).toBeTruthy();
     expect(document.querySelector('[name="fontFace"]')).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: i18n("options_mouse") }));
+    expect(document.querySelector('[name="mouseWheel"]')).toBeTruthy();
   });
 
   test("錨點掛在整列外框上，不是掛在 input 上", () => {

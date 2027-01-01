@@ -70,7 +70,7 @@ const checkboxNames = [
 ]
   .map((m) => m[1])
   .concat(indexRenderedNames);
-const panelTabs = matchAll(/<Tabs\.Panel\s+value="([^"]+)"/g);
+const panelTabs = matchAll(/<(?:Tabs\.Panel|LazyPanel\s+opened=\{openedTabs\})\s+value="([^"]+)"/g);
 
 const indexedPrefKeys = new Set(
   PREF_SEARCH_ITEMS.filter((it) => it.kind === "pref").map((it) => it.key),
@@ -108,7 +108,7 @@ describe("設定搜尋索引 ↔ PrefModal.jsx", () => {
     expect(`豁免名單已失效: ${gone.join(", ")}`).toBe("豁免名單已失效: ");
   });
 
-  test("每個 tab 都是真實存在的 Tabs.Panel", () => {
+  test("每個 tab 都是真實存在的分頁", () => {
     const tabs = new Set(panelTabs);
     PREF_SEARCH_ITEMS.forEach((it) => {
       expect(tabs.has(it.tab)).toBe(true);

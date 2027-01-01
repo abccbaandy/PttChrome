@@ -187,6 +187,8 @@ WebCrypto 的 X25519／Ed25519 是較新的 API：沒有時自動退回 DH14＋E
 
 ## 設定頁重畫
 
+**沒打開過的分頁不畫**（`PrefModal.jsx#LazyPanel`）：打開設定只畫看得到的那一頁，手機停在分類清單時一頁都不畫；打開過的留著，打到一半的字與捲動位置都在。測試要一次看好幾頁用 `tests/unit/helpers/pref_tabs.js#openAllPrefTabs`，只看一頁的自己點那一頁（多畫一頁就多一份時間）。
+
 `PrefModal` 的 `values` 是一整個 state，改任何一格整份元件重畫（作用中分頁約 1,600 個 DOM 節點）。架構 review A7 的方向是宣告式設定表，第一步先讓重畫便宜：
 
 - **勾選列 `PrefCheckbox` 與灰字說明 `PrefHint` 包 `React.memo`**：props 沒變就跳過。前提是 props 都是穩定值（`name`／`checked`／`disabled` 是原始值、`onChange` 是 `useCallback` 出來的、children 是字串）。實測（headless Chromium，一般分頁，連點同一格 5 次）：每點一下約 70 ms → 約 35 ms，mount 不變（約 100 ms）。守護 `tests/unit/pref_modal_rerender.test.jsx`：數 Mantine `Checkbox` 的 render，點一格只准那一格重畫。

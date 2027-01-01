@@ -17,6 +17,7 @@ import {
   searchPrefSettings,
 } from "../../src/js/pref_search";
 import { setupI18n, i18n } from "../../src/js/i18n";
+import { openAllPrefTabs } from "./helpers/pref_tabs";
 import {
   DEFAULT_PREFS,
   NATIVE_SAFE_MODE_KEYS,
@@ -188,6 +189,7 @@ describe("設定頁：一般分區的小標與跳轉列", () => {
   test("由索引畫出：分區畫面上的設定項順序＝索引順序，sub 縮排", async () => {
     openModal();
     await mounted();
+    openAllPrefTabs();
     for (const sectionKey of [...INDEX_SECTIONS, ...SMALL_SECTIONS]) {
       const section = document.querySelector(
         `[data-pref-anchor="section:${sectionKey}"]`,
@@ -225,6 +227,7 @@ describe("設定頁：一般分區的小標與跳轉列", () => {
   test("由索引畫出：分區說明只畫一次，格子說明畫在格子下；憑證欄關掉自動填入", async () => {
     openModal();
     await mounted();
+    openAllPrefTabs();
     const section = (key) =>
       document.querySelector(`[data-pref-anchor="section:${key}"]`);
     const count = (el, text) => el.textContent.split(text).length - 1;
@@ -343,6 +346,7 @@ describe("設定頁：一般分區的小標與跳轉列", () => {
     ];
     const r = openModal({ mobile: true });
     await mounted();
+    openAllPrefTabs();
     for (const name of gone) expect(input(name), name).toBeNull();
     for (const key of [
       "options_mouseMove",
@@ -383,6 +387,7 @@ describe("設定頁：一般分區的小標與跳轉列", () => {
 
     openModal();
     await mounted();
+    openAllPrefTabs();
     for (const name of gone) expect(input(name), name).not.toBeNull();
     const desk = document.body.textContent;
     expect(desk).toContain(i18n("options_useMouseBrowsing"));
@@ -466,8 +471,9 @@ describe("設定頁：一般分區的小標與跳轉列", () => {
     );
     openModal();
     await mounted();
+    openAllPrefTabs();
     const input = (key) => document.querySelector(`input[name="${key}"]`);
-    // 名單裡每一項都要在設定頁找得到（分頁都掛著），而且是 disabled。
+    // 名單裡每一項都要在設定頁找得到（每一頁都打開過），而且是 disabled。
     const notDisabled = NATIVE_SAFE_MODE_KEYS.filter(
       (k) => !(input(k) && input(k).disabled),
     );
