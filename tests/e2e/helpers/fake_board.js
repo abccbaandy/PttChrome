@@ -141,4 +141,103 @@ function listCursorNum(page) {
   });
 }
 
-module.exports = { installFakeBoard, jumpsAfterEnd, listCursorNum };
+// 頁面裡的假精華區（gem.c#announce_renderer 的版面，psb.c 的翻頁與跳號規則）：24 列、一頁 20 項。
+// 最上層 `top` 項，最後一項是「◆ [文摘]」目錄，裡面 `digest` 項；其餘都是文章，開了是一頁的內文。
+// 懂的鍵：<數字>⏎、⏎／→（進目錄或開文章）、←／q（回上一層）、End、Home、PgUp／PgDn、↑／↓、\f。
+async function installFakeEssence(page, { top, digest, cursor }) {
+  await page.evaluate(
+    ({ top, digest, cursor }) => {
+      const P = 20;
+      const u2b = (str) =>
+        [...str].map((ch) => {
+          const c = ch.charCodeAt(0);
+          return c < 0x80 ? ch : String.fromCharCode(window.lib.u2bArray[2 * c]) + String.fromCharCode(window.lib.u2bArray[2 * c + 1]);
+        }).join('');
+      const cells = (str) => [...str].reduce((w, ch) => w + (ch.charCodeAt(0) < 0x80 ? 1 : 2), 0);
+      const pad = (str, n) => str + ' '.repeat(Math.max(0, n - cells(str)));
+      const REV = '\x1b[7m';
+      const OFF = '\x1b[0m';
+      const levels = [{ name: '測試板', total: top, cur: cursor, title: (n) => (n === top ? '◆ [文摘]' : '◇ [公告] 精華第' + n + '篇') }];
+      const DIGEST = () => ({ name: '文摘', total: digest, cur: 1, title: (n) => '◇ [心得] 文摘第' + n + '篇' });
+      let reading = false;
+      let digits = '';
+      const lv = () => levels[levels.length - 1];
+      const draw = () => {
+        const l = lv();
+        let d = '\x1b[H\x1b[2J';
+        if (reading) {
+          d += '\x1b[1;1H' + u2b('作者  writer (某人) 看板 Test') + '\x1b[2;1H' + u2b('標題  ' + l.title(l.cur).slice(2));
+          d += '\x1b[4;1H' + u2b('內文') + '\x1b[24;1H' + u2b('  瀏覽 第 1/1 頁 (100%)  目前顯示: 第 01~22 行  (y)回應(X/%)推文(h)說明(←)離開 ');
+          window.__app.onData(d);
+          return;
+        }
+        const head = Math.floor((l.cur - 1) / P) * P + 1;
+        d += '\x1b[1;1H' + REV + u2b(pad('【精華文章】                      ' + l.name + '                     看板《Test》', 80)) + OFF;
+        d += '\x1b[2;1H' + u2b('[→]讀取資料 [/]搜尋 [i]目錄索引');
+        d += '\x1b[3;1H' + REV + u2b(pad('   編號   標  題                                        編  選       日  期', 80)) + OFF;
+        for (let n = head; n < head + P && n <= l.total; ++n)
+          d += '\x1b[' + (4 + n - head) + ';1H' + (n === l.cur ? '>' : ' ') + String(n).padStart(6) + '.  ' + u2b(pad(l.title(n), 46)) + 'judy         [09/27/26]';
+        d += '\x1b[24;1H' + REV + u2b(pad(' 精華列表  (F)寄回信箱 (c)複製項目 (→)讀取資料 (/)搜尋       (←)離開 (h)說明', 79)) + OFF;
+        d += '\x1b[' + (4 + l.cur - head) + ';1H';
+        window.__app.onData(d);
+      };
+      const move = (n) => {
+        if (!reading) lv().cur = Math.max(1, Math.min(lv().total, n));
+      };
+      const open = () => {
+        if (reading) return;
+        if (levels.length === 1 && lv().cur === top) levels.push(DIGEST());
+        else reading = true;
+      };
+      const leave = () => {
+        if (reading) reading = false;
+        else if (levels.length > 1) levels.pop();
+      };
+      const KEYS = [
+        ['\x1b[4~', () => move(lv().total)],
+        ['\x1b[1~', () => move(1)],
+        ['\x1b[5~', () => move(lv().cur - P)],
+        ['\x1b[6~', () => move(lv().cur + P)],
+        ['\x1b[A', () => move(lv().cur - 1)],
+        ['\x1bOA', () => move(lv().cur - 1)],
+        ['\x1b[B', () => move(lv().cur + 1)],
+        ['\x1bOB', () => move(lv().cur + 1)],
+        ['\x1b[C', open],
+        ['\x1bOC', open],
+        ['\x1b[D', leave],
+        ['\x1bOD', leave],
+        ['q', leave],
+        ['\f', () => {}],
+      ];
+      const prev = window.__stubWSSent;
+      window.__stubWSSent = (data) => {
+        if (prev) prev(data);
+        let s = String(data);
+        let redraw = false;
+        while (s.length) {
+          const k = KEYS.find(([seq]) => s.startsWith(seq));
+          if (k) {
+            k[1]();
+            redraw = true;
+            s = s.slice(k[0].length);
+            continue;
+          }
+          const ch = s[0];
+          s = s.slice(1);
+          if (ch >= '0' && ch <= '9') digits += ch;
+          else if (ch === '\r') {
+            if (digits) move(Number(digits));
+            else open();
+            digits = '';
+            redraw = true;
+          }
+        }
+        if (redraw) setTimeout(draw, 0);
+      };
+      draw();
+    },
+    { top, digest, cursor }
+  );
+}
+
+module.exports = { installFakeBoard, installFakeEssence, jumpsAfterEnd, listCursorNum };

@@ -2304,10 +2304,10 @@ export const en_US = {
     "message": "Enable easy reading board list. (experimental, truly hides blacklisted rows)"
   },
   "options_enableBoardListSmoothScroll": {
-    "message": "Enable smooth scrolling for the board list. (experimental, favourites / class boards)"
+    "message": "Enable smooth scrolling for the board list and the archive. (experimental, favourites / class boards / archive)"
   },
   "tooltip_enableBoardListSmoothScroll": {
-    "message": "Accumulates the favourites and class-board listings into one sequence and hands scrolling straight to the browser (the same engine as list easy reading). The all-boards / hot-boards listings and the `c` new-post mode keep the native page-at-a-time behaviour."
+    "message": "Accumulates the favourites and class-board listings and the archive folders (digest included) into one sequence and hands scrolling straight to the browser (the same engine as list easy reading). The all-boards / hot-boards listings and the `c` new-post mode keep the native page-at-a-time behaviour."
   },
   "options_enableListNativeAutoResume": {
     "message": "Return to easy reading / smooth scrolling once a non-navigation action finishes"

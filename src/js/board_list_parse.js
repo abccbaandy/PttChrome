@@ -18,6 +18,7 @@
 
 import {
   BOARD_LIST,
+  ARCHIVE_LIST,
   MENU_TITLES,
   isArticleListTitleRow,
   rowHasAnyTitle,
@@ -174,6 +175,24 @@ function boardListVariant(foot, row1) {
   }
 }
 
+// 每列編號、游標停在哪一項、這一頁第一項。
+function listPosition(facts, rowTexts, rows) {
+  const nums = boardListRowNums(rowTexts, rows);
+  const curY = facts.curY;
+  const curX = facts.curX;
+  const parked =
+    curY != null && curY >= BRD_HEADER_ROWS && curY <= rows - 2 && (curX || 0) <= 1;
+  const cursorNum = parked ? nums[curY] : null;
+  let topNum = null;
+  for (let r = BRD_HEADER_ROWS; r <= rows - 2; ++r) {
+    if (nums[r] != null) {
+      topNum = nums[r];
+      break;
+    }
+  }
+  return { nums, cursorNum, topNum, parked };
+}
+
 // 一幀畫面是不是看板列表，以及是哪一種。回 null ＝根本不是（文章列表／主功能表／
 // 【分類看板】根／文章／prompt…）。
 //
@@ -198,19 +217,7 @@ export function classifyBoardListScreen(facts) {
 
   const variant = boardListVariant(foot, rowTexts[1] || '');
 
-  const nums = boardListRowNums(rowTexts, rows);
-  const curY = facts.curY;
-  const curX = facts.curX;
-  const parked =
-    curY != null && curY >= BRD_HEADER_ROWS && curY <= rows - 2 && (curX || 0) <= 1;
-  const cursorNum = parked ? nums[curY] : null;
-  let topNum = null;
-  for (let r = BRD_HEADER_ROWS; r <= rows - 2; ++r) {
-    if (nums[r] != null) {
-      topNum = nums[r];
-      break;
-    }
-  }
+  const { nums, cursorNum, topNum, parked } = listPosition(facts, rowTexts, rows);
   return {
     variant: variant,
     newflag: newflag,
@@ -225,6 +232,33 @@ export function classifyBoardListScreen(facts) {
       cursorNum != null &&
       topNum != null
   };
+}
+
+// 精華區的目錄（含 c0ce95bf 起搬進精華區的文摘：看板按 Tab）。跟看板列表同一個 psb 清單：編號在同一個
+// 欄位（gem.c#announce_renderer 的 1 格游標＋`%6d`）、從 1 起的絕對位置、分頁對齊，跳號、離開也同一組鍵
+// ⇒ 同一支 session 接管，variant 'essence'。回傳形狀同 classifyBoardListScreen。
+//
+// 只認一般使用者的「精華列表」：板主的「精華管理」n／p／e 是新增、貼上、編輯，有標記項目時 c 的記號要看得到
+// ⇒ 照舊原生。舊版精華區（沒有「精華列表」這個 caption）沒驗過分頁，也照舊。
+const ESSENCE_FOOT_RE = /^\s*精華列表\s/;
+const ESSENCE_COLS_RE = /^\s*編\s*號\s+標\s*題\s+編\s*選\s+日\s*期/;
+export function classifyEssenceListScreen(facts) {
+  const rowTexts = (facts && facts.rowTexts) || [];
+  const rows = (facts && facts.rows) || rowTexts.length;
+  if (!rowHasTitle(rowTexts[0] || '', ARCHIVE_LIST)) return null;
+  if (!ESSENCE_FOOT_RE.test(rowTexts[rows - 1] || '') || !ESSENCE_COLS_RE.test(rowTexts[2] || '')) return null;
+  const pos = listPosition(facts, rowTexts, rows);
+  return Object.assign({ variant: 'essence', newflag: false }, pos, {
+    engageable: pos.parked && pos.cursorNum != null && pos.topNum != null
+  });
+}
+
+// 判斷「還是不是同一份清單」用的那一列的名字。看板列表＝板名；精華區＝編號後面的中英數字（裝飾字、
+// 半形拼字轉換可能不同，不比）。空字串＝沒有可以比的。
+export function listRowIdentity(text, variant) {
+  if (variant !== 'essence') return parseBoardListName(text);
+  const m = /^[\s>]*\d+(.*)$/.exec(text || '');
+  return m ? m[1].replace(/[^0-9A-Za-z\u4e00-\u9fff]/g, '') : '';
 }
 
 // 這一幀屬於哪一種「情境」——state machine 只吃這個枚舉。

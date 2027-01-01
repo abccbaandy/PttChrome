@@ -26,12 +26,13 @@
 import {
   BRD_HEADER_ROWS,
   classifyBoardListScreen,
+  classifyEssenceListScreen,
+  listRowIdentity,
   boardListContextKind,
   boardListFetchTarget,
   boardListFetchVerdict,
   isBoardListSeparatorRow,
   isBoardListBlockedRow,
-  parseBoardListName,
   boardMarkReadTargetOfText
 } from './board_list_parse';
 import { bufferEdgeNum, jumpNumberKeys } from './list_session';
@@ -277,7 +278,7 @@ export function transitionBoardListSession(state, event) {
 // 凍結交易在線上時的提示（wire_lease.holdWireWhile），跟 _busyHint 吞鍵的條件與措辭相同。
 export function boardListWireHint(s) {
   if (!s || s._renderMode !== 'frozen') return null;
-  return s.state === 'opening' || s.state === 'functionMode' ? '看板列表：指令處理中，請稍候…' : null;
+  return s.state === 'opening' || s.state === 'functionMode' ? s._listName() + '：指令處理中，請稍候…' : null;
 }
 
 export function BoardListSession(core, view, termBuf, queue) {
@@ -377,13 +378,23 @@ BoardListSession.prototype = {
       rows: buf.rows,
       changedRows: snap ? snap.changedRows : null
     };
-    facts.brd = classifyBoardListScreen(facts);
+    facts.brd = classifyBoardListScreen(facts) || this._essenceList(facts);
     facts.ctx = facts.brd
       ? facts.brd.engageable
         ? 'brdlist'
         : 'brdlist-other'
       : boardListContextKind(facts);
     return facts;
+  },
+
+  // 精華區（含文摘）。手機版面照舊：精華區卡片自己一套（essence_list.js），這裡的列沒有對應的卡片畫法。
+  _essenceList: function(facts) {
+    return this._core.mobile ? null : classifyEssenceListScreen(facts);
+  },
+
+  // 提示裡怎麼叫現在這份清單。
+  _listName: function() {
+    return this._variant === 'essence' ? '精華區' : '看板列表';
   },
 
   _settleEvent: function(facts, consumed) {
@@ -421,21 +432,21 @@ BoardListSession.prototype = {
     if (!brd || brd.cursorNum == null) return false;
     const buffered = this._rowTextOf(brd.cursorNum);
     if (!buffered) return false;
-    const name = parseBoardListName(facts.rowTexts[facts.curY] || '');
-    if (!name || name !== parseBoardListName(buffered)) return false;
+    const name = listRowIdentity(facts.rowTexts[facts.curY], brd.variant);
+    if (!name || name !== listRowIdentity(buffered, brd.variant)) return false;
     return !this._listContradicts(facts);
   },
 
   // 這一頁有沒有任何一列跟緩衝裡同編號的列板名不同（＝畫面換了一份清單）。
   // 緩衝沒有的編號、解析不出板名的列（分隔線）不算證據。
   _listContradicts: function(facts) {
-    const nums = (facts && facts.brd && facts.brd.nums) || [];
+    const { nums = [], variant } = (facts && facts.brd) || {};
     for (let r = 0; r < nums.length; ++r) {
       if (nums[r] == null) continue;
       const bufText = this._rowTextOf(nums[r]);
       if (!bufText) continue;
-      const a = parseBoardListName(facts.rowTexts[r] || '');
-      const b = parseBoardListName(bufText);
+      const a = listRowIdentity(facts.rowTexts[r], variant);
+      const b = listRowIdentity(bufText, variant);
       if (a && b && a !== b) return true;
     }
     return false;
@@ -746,6 +757,8 @@ BoardListSession.prototype = {
     // 判準就是送出路徑本身（term_keyboard），不硬列鍵清單。
     if (keyEventToBytes(e) == null) return { class: 'ignore' };
     if (e.ctrlKey) return { class: 'passthrough' };
+    // gem.c#announce_base_cmds＋psb_base_cmds 沒有綁這幾個（看板列表才有）⇒ 原樣交給 PTT。
+    if (this._variant === 'essence' && /^[beltvV]$/.test(e.key)) return { class: 'passthrough' };
     switch (e.key) {
       case 'ArrowUp':
       case 'k':
@@ -839,7 +852,7 @@ BoardListSession.prototype = {
     if (this.state !== 'opening' && !(this.state === 'functionMode' && this._renderMode === 'frozen'))
       return false;
     if (this._view.flashListHint)
-      this._view.flashListHint('看板列表：指令處理中，請稍候…');
+      this._view.flashListHint(this._listName() + '：指令處理中，請稍候…');
     return true;
   },
 
@@ -1166,7 +1179,7 @@ BoardListSession.prototype = {
   onMouseClick: function(renderRow, col) {
     if (this._renderMode === 'native') return;
     if (this.state !== 'active' || this._renderMode !== 'buffer') {
-      if (this._view.flashListHint) this._view.flashListHint('看板列表：處理中，請稍候…');
+      if (this._view.flashListHint) this._view.flashListHint(this._listName() + '：處理中，請稍候…');
       return;
     }
     const idx = renderRow - this.headerRows();
@@ -1199,7 +1212,7 @@ BoardListSession.prototype = {
   },
 
   markBoardReadTargetAtRow: function(renderRow) {
-    if (this.state !== 'active' || this._renderMode !== 'buffer') return null;
+    if (this.state !== 'active' || this._renderMode !== 'buffer' || this._variant === 'essence') return null;
     const idx = renderRow - this.headerRows();
     if (idx < 0) return null;
     const nums = this._termBuf.brdListLineNums || [];
@@ -1542,18 +1555,20 @@ BoardListSession.prototype = {
     const num = this._selectedNum;
     const text = this._rowTextOf(num);
     if (num == null) return this._abortOpen('這一列不能進入');
-    if (isBoardListSeparatorRow(text)) return this._abortOpen('這是分隔線，不能進入');
-    if (isBoardListBlockedRow(text)) return this._abortOpen('這個看板目前無法進入');
+    const essence = this._variant === 'essence';
+    if (!essence && isBoardListSeparatorRow(text)) return this._abortOpen('這是分隔線，不能進入');
+    if (!essence && isBoardListBlockedRow(text)) return this._abortOpen('這個看板目前無法進入');
+    const failMsg = (essence ? '開啟' : '進入看板') + '逾時，已切至原生模式';
     this._freezeForTransaction();
     const self = this;
     const send = function() {
-      self._enqueueLandingKey('\r', 'open-board', '進入看板逾時，已切至原生模式', {
+      self._enqueueLandingKey('\r', 'open-board', failMsg, {
         enteringBoard: true
       });
     };
     if (this._serverCursorAt(num)) send();
     else this._enqueueCursorSyncJump('open-sync-jump', send, function() {
-      self._degradeToNative('進入看板逾時，已切至原生模式');
+      self._degradeToNative(failMsg);
     });
   },
 
@@ -1697,7 +1712,7 @@ BoardListSession.prototype = {
     this._scheduleResumeProbe();
     if (facts && this._view.flashListHint)
       this._view.flashListHint(
-        '畫面偏離看板列表格式，已切至原生模式' + nativeResumeHint(),
+        '畫面偏離' + this._listName() + '格式，已切至原生模式' + nativeResumeHint(),
         4000,
         HINT_ERROR
       );
@@ -2293,6 +2308,11 @@ BoardListSession.prototype = {
   // 視口高變了（同 ListSession.onViewportResized）。
   onViewportResized: function() {
     if (this.state !== 'active') return;
+    // 精華區在手機版面不接管（_essenceList）⇒ 換成手機版面就放手。
+    if (this._variant === 'essence' && this._core.mobile) {
+      this.disable();
+      return;
+    }
     const screen = this._screen();
     if (!screen || !screen.hasListViewport || !screen.hasListViewport()) return;
     this._forceRedraw();

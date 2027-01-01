@@ -19,7 +19,7 @@ import { textCellWidth, parseStatusRow, statusRowFits, statusSignature, normaliz
 import { rowToText, articleHeaderRow, articleContextFromScreen, articleBylineFromScreen, findPageOverlap, resolvePageOverlap, decideAccumulateBranch, classifyPageTransition, isShortPageGrowth, decideReverseBranch, resolveJoinOverlap, locateScreenInPage, pageArticleNums, isPinnedListRow, parseListArticleNumLoose, hasServerCursorMark, COMMENT_TYPE_FILTER_PREFIX, FilterChipCounter, userIdAsWritten } from './comment_parse';
 import { mergeListPage, flattenListBuffer, evictListBuffer, listGrowthDir, listNumRange, isHiddenListRow, pinnedRowKey, MAX_LIST_ROWS, MAX_LIST_TOTAL_ROWS, isLastReadStyledListRow, normalizeLastReadListRow, paintLastReadListRow, subjectOfListRow } from './list_session';
 import { labelListCursor, pruneListToSegment, LIST_HEADER_ROWS } from './list_window';
-import { BRD_HEADER_ROWS, boardListRowNums, classifyBoardListScreen } from './board_list_parse';
+import { BRD_HEADER_ROWS, boardListRowNums, classifyBoardListScreen, classifyEssenceListScreen } from './board_list_parse';
 import { BOARD_LIST, isArticleListTitleRow, rowHasTitle, parseBoardName } from './screen_titles';
 import { isArticleListFooter, isBoardListFooter } from './screen_captions';
 import { OWNER_BOARD_LIST } from './list_render_owner';
@@ -4414,9 +4414,11 @@ TermView.prototype = {
     buf.brdListLineNums = flat.nums;
     // 只在「長得像乾淨看板列表」的活幀更新 header/footer 快取：跳號回應會先把
     // 底列清成 prompt，污染快取就會讓視窗畫出半條 footer。
+    // 精華區（variant 'essence'）：標題、欄位、底列一次認完。
+    var essence = classifyEssenceListScreen({ rowTexts: rowTexts, rows: buf.rows }) !== null;
     if (
-      rowHasTitle(rowTexts[0] || '', BOARD_LIST) &&
-      (rowTexts[2] || '').indexOf('編號') >= 0
+      essence ||
+      (rowHasTitle(rowTexts[0] || '', BOARD_LIST) && (rowTexts[2] || '').indexOf('編號') >= 0)
     ) {
       this._brdHeaderRows = [
         cloneRow(buf.lines[0]),
@@ -4424,7 +4426,7 @@ TermView.prototype = {
         cloneRow(buf.lines[2])
       ];
     }
-    if (isBoardListFooter(rowTexts[buf.rows - 1]))
+    if (essence || isBoardListFooter(rowTexts[buf.rows - 1]))
       this._brdFooterRow = cloneRow(buf.lines[buf.rows - 1]);
   },
 
