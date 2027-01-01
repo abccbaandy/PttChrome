@@ -52,12 +52,11 @@ export class OfflineArticles {
   async summary() {
     const on = this._on();
     const { savedArticles, readArticles } = this._core;
-    const [saved, read, last] = await Promise.all([
+    const [saved, read] = await Promise.all([
       on.saved ? savedArticles.list() : [],
-      on.read ? readArticles.count() : 0,
-      on.read ? readArticles.list(1) : [],
+      on.read ? readArticles.list() : [],
     ]);
-    return { count: saved.length + read, last: last[0] || null };
+    return { count: saved.length + read.length, last: read[0] || null };
   }
 
   open() {

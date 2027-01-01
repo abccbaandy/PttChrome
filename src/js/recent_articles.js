@@ -289,6 +289,10 @@ RecentArticles.prototype = {
 
   // 現在登入的帳號（小寫；term_view 從選單底列認的）。還不知道是誰（沒連上、還沒到過選單）⇒ 這台上次
   // 讀文章的那個：只用一個帳號的人，登入前的指令面板照樣列得出來。
+  account: function() {
+    return this._owner();
+  },
+
   _owner: function() {
     const id = (this._core && this._core.view && this._core.view._selfId) || this._account;
     if (id) return String(id).toLowerCase();
