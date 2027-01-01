@@ -194,7 +194,11 @@ export function createAgentTools(core, opts = {}) {
     if (core.connectState !== 1 || core.autoLogin?.screenIsStale?.()) return;
     if (isMainMenuRow(core.buf.getRowText(0, 0, core.buf.cols))) loggedIn = true;
   };
-  if (core.buf && core.buf.addEventListener) core.buf.addEventListener('screenSettled', noteScreen);
+  if (core.buf && core.buf.addEventListener) {
+    core.buf.addEventListener('screenSettled', noteScreen);
+    // 主功能表可能還沒靜止就被換掉（reconnect_resume.js#_onFrame）。
+    core.buf.addEventListener('change', () => loggedIn || noteScreen());
+  }
 
   // 跟著這個分頁，不跟連線：PTT 記的是帳號，重連不該歸零。
   const rate = createRateCap();

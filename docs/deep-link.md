@@ -154,6 +154,7 @@ reset()       ← App.onClose：清 pending 與 _loggedIn
   （`mbbsd.c#user_login → check_mailbox_quota` 不進主功能表、直接 `m_read()`，遠超上限時離開
   又被送回來）。使用者整理完自己回主功能表才算登入完成，可能是好幾分鐘後 ⇒ 同上一條，提示他整理完再開一次連結。
   登入後自己進信箱不算（`_loggedIn` 已成立）。
+  `_loggedIn`（這裡、`reconnect_resume.js`、`agent_tools.js` 各一份）在主功能表一畫出來就成立（`change` 事件），不等靜止：使用者馬上按鍵會漏看，之後點連結一直停在「登入後將跳至」，發文、寄信都說「要先登入」。出發仍等靜止。
 - **`_dispatch` 必須先 `autoLogin.stop()`**。AutoLogin 是 500ms 自走輪詢，其「畫面
   有『請按任意鍵』就送空白鍵」分支（`auto_login.js:407`）會踩到進板畫面，打亂
   CommandQueue 正在等的那一幀。它自己看到主功能表也會 stop，但我們可能比它的下一次

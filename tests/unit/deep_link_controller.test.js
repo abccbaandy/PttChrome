@@ -114,13 +114,15 @@ function makeHarness({
   const core = wireFakeSessions({ connectState, aidNavigation: nav, autoLogin, easyReading });
   const ctl = new DeepLinkController(core, view, termBuf);
   const settle = () => (listeners.screenSettled || []).forEach(fn => fn());
+  // 畫出來了、還沒靜止。
+  const frame = () => (listeners.change || []).forEach(fn => fn());
   const arriveAtMainMenu = () => {
     termBuf.row0 = MAIN_MENU_ROW0;
     settle();
   };
   return {
     ctl, core, nav, autoLogin, easyReading, termBuf, view, hints, handoffNotices,
-    settle, arriveAtMainMenu
+    settle, frame, arriveAtMainMenu
   };
 }
 
@@ -141,6 +143,18 @@ describe("未登入", () => {
       { aid: "1gIeu-3A", board: "Gossiping" }
     ]);
     expect(h.ctl.hasPending()).toBe(false);
+  });
+
+  // 使用者在主功能表還沒靜止時就按了下一個鍵：之後點連結不可以一直停在「登入後將跳至」。
+  test("主功能表一閃而過也算登入過 ⇒ 之後的連結照樣跳", () => {
+    const h = makeHarness();
+    h.termBuf.row0 = MAIN_MENU_ROW0;
+    h.frame();
+    h.termBuf.row0 = "【看板列表】";
+    h.settle();
+    expect(h.nav.externalCalls).toEqual([]);
+    expect(h.ctl.request(TARGET)).toBe("navigating");
+    expect(h.nav.externalCalls).toHaveLength(1);
   });
 
   test("只跳一次：主功能表再次 settle 不會重跳", () => {

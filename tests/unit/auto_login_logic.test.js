@@ -388,11 +388,11 @@ describe("畫面靜止時也看一次登入完了沒", () => {
     const listeners = [];
     const al = makeLogin(overrides);
     al._done = false;
-    al._app.buf = { addEventListener: (type, fn) => listeners.push([type, fn]) };
+    al._app.buf = { addEventListener: (type, fn) => listeners.push([type, fn]), getRowText: () => al.__screen };
     al._watchSettle();
     al._watchSettle(); // 每次連線 start() 都會叫，只掛一條
-    expect(listeners.map((l) => l[0])).toEqual(["screenSettled"]);
-    return { al, settle: (screen) => ((al.__screen = screen), listeners[0][1]()) };
+    expect(listeners.map((l) => l[0])).toEqual(["change", "screenSettled"]);
+    return { al, settle: (screen) => ((al.__screen = screen), listeners[1][1]()) };
   }
 
   test("主功能表一靜止就收手，之後的「按任意鍵」留給使用者", () => {
@@ -411,6 +411,7 @@ describe("畫面靜止時也看一次登入完了沒", () => {
     expect(al.__stopped).toBe(false);
     al._residue = true;
     settle("【主功能表】                 批踢踢實業坊");
+    al._onFrame();
     expect(al.__stopped).toBe(false);
   });
 });

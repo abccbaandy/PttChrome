@@ -143,8 +143,10 @@ export function ReconnectResume(core, view, termBuf) {
   this._pending = null;
   // 這條連線看過主功能表了嗎（＝登入完成）。capture() 時清掉。
   this._loggedIn = false;
-  if (termBuf && termBuf.addEventListener)
+  if (termBuf && termBuf.addEventListener) {
+    termBuf.addEventListener('change', this._onFrame.bind(this), { owner: 'reconnectResume' });
     termBuf.addEventListener('screenSettled', this._onSettled.bind(this), { owner: 'reconnectResume' });
+  }
   // 倒數中的出發（開站接回）：{ timer, plan } | null。
   this._countdown = null;
   // 因為 PTT 限速中而沒有自動出發、等使用者決定的那份 | null。
@@ -406,6 +408,13 @@ ReconnectResume.prototype = {
   _inMailList: function() {
     const buf = this._termBuf;
     return !!(buf && typeof buf.isMailListScreen === 'function' && buf.isMailListScreen());
+  },
+
+  // 每次重畫：主功能表畫出來就算登入過。使用者可能還沒靜止就按了下一個鍵，只在靜止時看會漏掉，
+  // 之後整條連線都被當成沒登入（發文、寄信說「要先登入」）。出發仍等靜止。
+  _onFrame: function() {
+    if (this._loggedIn || this._core.autoLogin?.screenIsStale?.()) return;
+    if (this._atMainMenu()) this._loggedIn = true;
   },
 
   _onSettled: function() {
