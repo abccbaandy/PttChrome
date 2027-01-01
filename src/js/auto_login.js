@@ -225,9 +225,10 @@ AutoLogin.prototype.noteData = function(data) {
   this._residueRecv = '';
 };
 
-// App.onData 每包畫上去之後：主功能表一出現就收手，不等畫面靜止。使用者（或排著的鍵）可能在靜止之前就送出下一個鍵，
-// 那樣主功能表一閃而過，之後 90 秒內 PTT 每一則「按任意鍵」都會被我們按掉。
-AutoLogin.prototype.noteScreen = function() {
+// 每一次重畫（term_buf 的 change，在畫上螢幕之前）：主功能表一出現就收手，不等畫面靜止。使用者看到就可能按下一個鍵，
+// 那樣主功能表一閃而過，之後 90 秒內 PTT 每一則「按任意鍵」都會被我們按掉。不能收到資料就看：全形字的前後半是重畫時
+// 才配對的，那之前讀到的是亂碼。
+AutoLogin.prototype._onFrame = function() {
   if (this._done !== false || this._residue) return;
   this._finishIfLoggedIn(this._readScreen());
 };
@@ -667,7 +668,7 @@ AutoLogin.prototype._handleOtp = function(screen) {
   return true;
 };
 
-// 登入完了就收手，回傳有沒有收。主功能表可能一閃而過（使用者馬上按了鍵）⇒ 每包畫完就問一次（noteScreen），
+// 登入完了就收手，回傳有沒有收。主功能表可能一閃而過（使用者馬上按了鍵）⇒ 每次重畫就問一次（_onFrame），
 // 靜止時、輪詢時再問是保底。
 AutoLogin.prototype._finishIfLoggedIn = function(screen) {
   // Reached the main menu → login finished, detach.
@@ -692,6 +693,7 @@ AutoLogin.prototype._watchSettle = function() {
   const buf = this._app.buf;
   if (this._watching || !buf || !buf.addEventListener) return;
   this._watching = true;
+  buf.addEventListener('change', () => this._onFrame());
   buf.addEventListener('screenSettled', () => this._onSettled());
 };
 

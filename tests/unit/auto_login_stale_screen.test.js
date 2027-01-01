@@ -237,6 +237,25 @@ describe("畫面一靜止就回答：少見的登入畫面", () => {
   });
 });
 
+// 測試站的寄信、評分測試抓到的：主功能表還沒靜止，下一個鍵就送出去了，「信件已寄出」「已推」被按掉。
+describe("主功能表一畫出來就收手，不等靜止", () => {
+  test("馬上換到別頁 ⇒ 之後的「按任意鍵」不替使用者按", async () => {
+    const app = makeApp();
+    await app.connect();
+    for (const s of [WELCOME, PASSWD]) {
+      app.recv(s);
+      app.wait(150);
+    }
+    app.sent.length = 0;
+    app.recv(MENU);
+    app.wait(35); // 畫上螢幕了，還沒到一次 settle
+    app.recv(CLEAR + "【電子郵件】" + at(24, " ◆ 信件已寄出                          [按任意鍵繼續]"));
+    app.wait(3000);
+    expect(app.sent).toEqual([]);
+    expect(app.al._done).toBe(true);
+  });
+});
+
 describe("重連：上一條連線留下的畫面不算數", () => {
   for (const [name, stale] of [
     ["主功能表", null],

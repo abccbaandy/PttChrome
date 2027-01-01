@@ -777,7 +777,6 @@ App.prototype.onData = function(data) {
   // 新連線清過畫面沒有（自動登入不看上一條連線的殘影）。
   this.autoLogin?.noteData(data);
   this.parser.feed(data);
-  this.autoLogin?.noteScreen?.();
   // 收件匣每包都解析（跨包接續在模組裡）；下面的失焦通知照舊只在失焦時跑。
   this.messageInbox.noteData(data);
 
