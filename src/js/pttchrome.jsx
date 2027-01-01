@@ -102,6 +102,7 @@ import { isArticleNavTarget } from './article_nav';
 import { isBoardTabsTarget } from './board_tabs';
 import { isSearchStatusTarget, searchStripPx } from './search_status';
 import { isFollowOnlyTarget } from './follow_only';
+import { isListHiddenTarget } from './list_hidden';
 import { isListFastScrollTarget } from './list_fast_scroll';
 import { isEditorInputTarget } from './editor_input';
 import { closeFeatures, createFeatures, HOME_FEATURES, READING_FEATURES, PERIPHERAL_FEATURES, LATE_PERIPHERAL_FEATURES } from './features';
@@ -458,7 +459,14 @@ export const App = function() {
     this._busyEvent({ type: 'settled' });
   });
   // 首頁儀表板收起／出現不一定伴隨 settle（打字收起是 keydown）：工具列的「重整」跟著它。
-  this.homeDashboard.onChange(() => this._refreshScreenContext());
+  this.homeDashboard.onChange(state => {
+    this._refreshScreenContext();
+    // 換好帳號了：「正在改用 X 登入…」不留在首頁上。
+    if (state.visible && this._loginAsHint) {
+      this.view.hideListHint(this._loginAsHint);
+      this._loginAsHint = null;
+    }
+  });
   //   _busy           ：手機 App Bar 的等待進度條（mobile_busy.js），唯一寫入點 _busyEvent。
   this._busy = BUSY_IDLE;
   this._busyListeners = new Set();
@@ -893,7 +901,8 @@ App.prototype.onClose = function(e) {
   const loginAs = user => {
     this.autoLogin.useAccount(user);
     onDismiss();
-    this.view.flashListHint(i18n('switchAccount_connecting').replace('{name}', () => user), 5000);
+    this._loginAsHint = i18n('switchAccount_connecting').replace('{name}', () => user);
+    this.view.flashListHint(this._loginAsHint, 5000);
   };
   // 「用 X 重新連線」（onAccountRejected）：這次斷線是我們自己關的。
   const rejoinAs = this._rejoinAs;
@@ -2811,11 +2820,13 @@ App.prototype.onPrefChange = function(name, value) {
       this.view.blacklist = parseBlacklist(value);
       this.debugRecorder?.log('list.filter', filterSummary(this.view));
       this.view.redraw(true);
+      this.listHidden?.refresh();
       break;
     case 'titleBlacklist':
       this.view.titleBlacklist = parseTitleBlacklist(value);
       this.debugRecorder?.log('list.filter', filterSummary(this.view));
       this.view.redraw(true);
+      this.listHidden?.refresh();
       break;
     // 關注名單（P33）：只改顯示（列表標色、推文 id 上色），不送任何鍵。
     // 更新後的新功能介紹：關掉時正在顯示的一起收起（不記成看過）。
@@ -2979,7 +2990,7 @@ App.prototype._onUploadLayer = function(e) {
     isUploadLayerTarget(t) || isHomeDashboardTarget(t) || isSplitReaderTarget(t) || isArticleToolsTarget(t) || isDesktopToolbarTarget(t) ||
     isCommentBarTarget(t) || isMessageInboxTarget(t) || isNextArticleTarget(t) || isResumeToastTarget(t) || isRecentResumeTarget(t) ||
     isSearchStatusTarget(t) || isArticleNavTarget(t) || isBoardTabsTarget(t) || isWhatsNewTarget(t) ||
-    isCommentFilterBarTarget(t) || isFollowOnlyTarget(t) || isListFastScrollTarget(t) ||
+    isCommentFilterBarTarget(t) || isFollowOnlyTarget(t) || isListHiddenTarget(t) || isListFastScrollTarget(t) ||
     isEditorInputTarget(t) || isUndoCardTarget(t) || isActivitySlowTarget(t)
   );
 };

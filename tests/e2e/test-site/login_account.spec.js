@@ -121,6 +121,10 @@ const twoAccounts = async ({ page }) => {
   await shot(page, 'switch-account-home');
   await page.locator('[data-home-account="e2ebob"]').click();
   await atHome('e2ebob');
+  // 換好了：「正在改用 e2ebob 登入…」不留在首頁上（本來要 5 秒才自己收掉）。
+  await expect
+    .poll(() => page.locator('.ListHint').evaluate((el) => getComputedStyle(el).opacity === '0' || !el.textContent.includes('正在改用')), { timeout: 1500 })
+    .toBe(true);
   // 首頁的我的最愛：先用 PTT 自己的「a」加三個板，更新後照順序列出來，點了進得去；看完最新一篇回來，那個板不再標新文章。
   const cards = page.locator('[data-home-board]');
   const names = () => cards.evaluateAll((els) => els.map((el) => el.dataset.homeBoard + (el.dataset.unread === undefined ? '' : ' 新')));
@@ -156,6 +160,11 @@ const twoAccounts = async ({ page }) => {
   await shot(page, 'home-favorites');
   // 整理：用拖的把第一項放到最後，存回 PTT；首頁的順序跟著變。
   const favItems = page.locator('[data-fav-item]');
+  // 「⋯」→ 選一項。
+  const favAct = async (row, action) => {
+    await page.locator(`${row} > [data-fav-actions]`).tap();
+    await page.locator(`[data-fav-action="${action}"]`).tap();
+  };
   const listed = () => favItems.evaluateAll((els) => els.map((el) => (el.dataset.kind === 'line' ? '--' : el.dataset.favItem)));
   const saved = async () => {
     await page.locator('[data-key="__favOrderSave"]').click();
@@ -171,7 +180,7 @@ const twoAccounts = async ({ page }) => {
   await page.locator('[data-fav-folder="新的目錄"]').click();
   await expect(page.locator('[data-fav-item="Test"]')).toHaveAttribute('data-into', '新的目錄');
   await shot(page, 'fav-order');
-  await page.locator('[data-fav-item="Test"] > [data-fav-remove]').click();
+  await page.locator('[data-fav-item="Test"] > [data-fav-undo]').click();
   const grip = (r) => [r.left + r.width / 2, r.top + r.height / 2];
   const first = grip(await waitRectStable(page, 'li:first-child > [data-fav-handle]'));
   const last = grip(await waitRectStable(page, 'li:last-child > [data-fav-handle]'));
@@ -209,17 +218,19 @@ const twoAccounts = async ({ page }) => {
   // 與分隔線、把一個板搬進剛加的目錄，存第二次。
   await page.locator('[data-home-fav-order]').tap();
   await expect.poll(listed, { timeout: 20000 }).toEqual(dragged);
-  await page.locator('li:last-child > [data-fav-top]').tap();
+  await favAct('li:last-child', 'top');
   await page.locator('li:nth-child(3) > [data-fav-handle]').press('End');
   const moved = [dragged[4], dragged[0], dragged[2], dragged[3], dragged[1]];
   await expect.poll(listed).toEqual(moved);
-  await page.locator('[data-fav-item="NextRead"] > [data-fav-remove]').tap();
+  await page.locator('[data-fav-item="NextRead"] > [data-fav-actions]').tap();
+  await shot(page, 'fav-order-actions');
+  await page.locator('[data-fav-action="remove"]').tap();
   const folderName = async (name) => {
     await page.keyboard.type(name);
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-fav-phase="naming"]')).toHaveCount(0);
   };
-  await page.locator('[data-fav-item="新的目錄"] > [data-fav-rename]').tap();
+  await favAct('[data-fav-item="新的目錄"]', 'rename');
   await folderName('常看的 board');
   await page.locator('[data-key="__favOrderAddFolder"]').tap();
   await folderName('工作');

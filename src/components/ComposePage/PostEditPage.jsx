@@ -77,18 +77,17 @@ const Panel = ({ ctl, state }) => {
         {state.message}
       </div>
     );
-  if (state.leaving)
+  if (state.leaving) {
+    const native = state.leaving === "native";
     return (
       <div className="composePagePost" data-post-phase="leaving" role="alert">
-        <span>{i18n("postEdit_leave")}</span>
+        <span>{i18n(native ? "postEdit_leaveNative" : "postEdit_leave")}</span>
         <span className="composePagePostActions">
           <Btn
             id="postEditDiscard"
-            onClick={() =>
-              state.leaving === "native" ? ctl.useNative() : ctl.close()
-            }
+            onClick={() => (native ? ctl.useNative() : ctl.close())}
           >
-            {i18n("postEdit_discard")}
+            {i18n(native ? "postEdit_discardNative" : "postEdit_discard")}
           </Btn>
           <Btn id="postEditStay" primary onClick={() => ctl.keepEditing()}>
             {i18n("postEdit_keep")}
@@ -96,6 +95,7 @@ const Panel = ({ ctl, state }) => {
         </span>
       </div>
     );
+  }
   if (state.error)
     return (
       <div className="composePagePost" data-post-phase="failed" role="alert">

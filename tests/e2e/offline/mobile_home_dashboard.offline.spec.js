@@ -146,7 +146,8 @@ test.describe('手機首頁儀表板（離線重放）', () => {
     await page.keyboard.press('Enter');
     await expect(items).toHaveCount(FAVS.length + 1);
     await expect(page.locator('[data-fav-item="常看的"]')).toBeInViewport({ ratio: 1 });
-    await page.locator('[data-fav-item="Board1"] > [data-fav-remove]').tap();
+    await page.locator('[data-fav-item="Board1"] > [data-fav-actions]').tap();
+    await page.locator('[data-fav-action="remove"]').tap();
     await expect(page.locator('[data-fav-item="Board1"]')).toHaveAttribute('data-removed', '');
     await page.locator('[data-fav-item="Board18"] [data-fav-into]').tap();
     await page.locator('[data-fav-folder="常看的"]').tap();

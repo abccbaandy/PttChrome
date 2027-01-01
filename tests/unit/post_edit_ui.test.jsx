@@ -100,6 +100,18 @@ test("改標題：先列標題舊／新，再列內文；不能用的說明原�
   expect(panel().textContent).toContain(i18n("postEdit_leave"));
 });
 
+test("窄手機：確認框很高時，內文那邊的按鈕不疊到框上", () => {
+  const { ctl } = mount(null, { body: Array.from({ length: 30 }, (_, i) => `第 ${i} 行`) });
+  Object.assign(page().style, { width: "360px", height: "700px" });
+  fireEvent.change(title(), { target: { value: "[心得] 換冷氣" } });
+  type(Array.from({ length: 30 }, (_, i) => `第 ${i} 行${i % 2 ? "改過" : ""}`).join("\n"));
+  act(() => ctl.askSave());
+  const box = panel().getBoundingClientRect();
+  expect(box.height).toBeGreaterThan(300);
+  for (let y = box.top + 4; y < box.bottom - 4; y += 10)
+    for (const x of [30, 120, 200]) expect(panel().contains(document.elementFromPoint(x, y))).toBe(true);
+});
+
 test("Esc、系統返回：改過的先問，選繼續改就留著；沒改的直接關", () => {
   const { app, ctl } = mount();
   type("第一行");
@@ -190,7 +202,8 @@ describe("有鎖住的行", () => {
     const { ctl } = mount(null, locked);
     fireEvent.change(fields()[0], { target: { value: "改了" } });
     fireEvent.click(key("postEditNative"));
-    expect(panel().textContent).toContain(i18n("postEdit_leave"));
+    expect(panel().textContent).toContain(i18n("postEdit_leaveNative"));
+    expect(key("postEditDiscard").textContent).toBe(i18n("postEdit_discardNative"));
     fireEvent.click(key("postEditStay"));
     expect(fields()[0].value).toBe("改了");
     fireEvent.click(key("postEditNative"));

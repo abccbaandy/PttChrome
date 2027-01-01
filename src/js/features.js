@@ -35,6 +35,7 @@ import { FloorJump } from './floor_jump';
 import { CommentBar } from './comment_bar';
 import { SearchStatus } from './search_status';
 import { FollowOnly } from './follow_only';
+import { ListHidden } from './list_hidden';
 import { ListFastScroll } from './list_fast_scroll';
 import { EditorInput } from './editor_input';
 import { ComposePage } from './compose_page';
@@ -123,6 +124,8 @@ export const PERIPHERAL_FEATURES = Object.freeze([
   { name: 'searchStatus', pref: 'enableSearchStatus', create: (app) => construct(SearchStatus, app) },
   // 只看關注（文章列表右上角的切換鈕）。
   { name: 'followOnly', pref: 'enableFollowOnly', create: (app) => construct(FollowOnly, app) },
+  // 文章都被黑名單藏起來時說一聲（只有列表好讀會把列收掉）。
+  { name: 'listHidden', pref: 'enableEasyReadingList', create: (app) => construct(ListHidden, app) },
   // 列表快速捲動把手（P30）：捲動列表好讀時右緣出現，拖動不送鍵、放開跳號。
   { name: 'listFastScroll', pref: 'enableListFastScroll', create: (app) => construct(ListFastScroll, app) },
   // 編輯器輸入框（P27）：PTT 編輯器畫面用一般文字框打字，按插入走貼上漏斗。

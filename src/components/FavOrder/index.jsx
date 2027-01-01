@@ -10,6 +10,7 @@ import {
   IconArrowBarToUp,
   IconChevronRight,
   IconCornerLeftUp,
+  IconDots,
   IconFolder,
   IconFolderSymlink,
   IconMenu2,
@@ -123,7 +124,7 @@ const detailOf = (item, into, up) => {
   if (into != null) return fill("favOrder_goesInto", { name: into });
   if (item.removed)
     return i18n(folder ? "favOrder_removedFolder" : "favOrder_removed");
-  return folder ? i18n("favOrder_folder") : item.desc;
+  return item.desc; // 目錄沒有：圖示就看得出來，兩行都留給名稱
 };
 
 const Row = memo(function Row({
@@ -132,6 +133,7 @@ const Row = memo(function Row({
   count,
   shift,
   dragging,
+  acting,
   disabled,
   into,
   up,
@@ -139,12 +141,11 @@ const Row = memo(function Row({
   canOpen,
   moveLabel,
   dragHandlers,
-  onTop,
   onKey,
   onAsk,
+  onActions,
   onOpen,
-  onRemove,
-  onStay,
+  onUndo,
 }) {
   const name = nameOf(item);
   const detail = detailOf(item, into, up);
@@ -171,6 +172,7 @@ const Row = memo(function Row({
       data-fav-item={item.kind === "line" ? "" : item.name}
       data-kind={item.kind}
       data-dragging={dragging ? "" : undefined}
+      data-acting={acting ? "" : undefined}
       data-removed={removed ? "" : undefined}
       data-into={into ?? undefined}
       data-up={up ? "" : undefined}
@@ -195,47 +197,28 @@ const Row = memo(function Row({
       ) : (
         <span className="favOrderText">{label}</span>
       )}
-      {folder && !removed && (
+      {undo ? (
         <button
           type="button"
-          className="favOrderIcon pttRipple"
-          data-fav-rename
+          className="composePageLink pttRipple"
+          data-fav-undo
           disabled={disabled}
-          aria-label={i18n("favOrder_rename") + " " + name}
-          title={i18n("favOrder_rename")}
-          onClick={(e) => onAsk(item, e.currentTarget)}
+          aria-label={i18n("favOrder_undo") + " " + name}
+          onClick={() => onUndo(item.id, leaves)}
         >
-          <IconPencil size={20} stroke={1.8} aria-hidden="true" />
+          {i18n("favOrder_undo")}
         </button>
-      )}
-      <button
-        type="button"
-        className={(undo ? "composePageLink" : "favOrderIcon") + " pttRipple"}
-        data-fav-remove
-        disabled={disabled}
-        aria-label={
-          i18n(undo ? "favOrder_undo" : "favOrder_remove") + " " + name
-        }
-        title={undo ? undefined : i18n("favOrder_remove")}
-        onClick={() => (leaves ? onStay(item.id) : onRemove(item.id, !removed))}
-      >
-        {undo ? (
-          i18n("favOrder_undo")
-        ) : (
-          <IconTrash size={20} stroke={1.8} aria-hidden="true" />
-        )}
-      </button>
-      {!undo && (
+      ) : (
         <button
           type="button"
           className="favOrderIcon pttRipple"
-          data-fav-top
-          disabled={disabled || index === 0}
-          aria-label={i18n("favOrder_top") + " " + name}
-          title={i18n("favOrder_top")}
-          onClick={() => onTop(index)}
+          data-fav-actions
+          disabled={disabled}
+          aria-label={i18n("favOrder_actions") + " " + name}
+          title={i18n("favOrder_actions")}
+          onClick={(e) => onActions(item, e.currentTarget)}
         >
-          <IconArrowBarToUp size={20} stroke={1.8} aria-hidden="true" />
+          <IconDots size={22} stroke={1.8} aria-hidden="true" />
         </button>
       )}
       {!undo && (
@@ -330,6 +313,71 @@ const NamePanel = ({ ctl, naming }) => {
         </button>
       </span>
     </form>
+  );
+};
+
+// 「⋯」：對這一項能做的事。名稱整串寫出來（列上放不下的在這裡看得到全部）。
+const ActionsPanel = ({ ctl, state }) => {
+  const { items, acting } = state;
+  const list = useRef(null);
+  const index = items.findIndex((x) => x.id === acting);
+  const item = items[index];
+  const inFolder = ctl.folders().length > 0;
+  useEffect(() => list.current.querySelector("button").focus(), []);
+  const actions = [
+    item.kind === "folder" && {
+      id: "rename",
+      label: "favOrder_rename",
+      Icon: IconPencil,
+      run: () => ctl.askName(item.id),
+    },
+    folderMoves(items, inFolder).movable(item) && {
+      id: "move",
+      label: inFolder ? "favOrder_intoOther" : "favOrder_into",
+      Icon: IconFolderSymlink,
+      run: () => ctl.askFolder(item.id),
+    },
+    index > 0 && {
+      id: "top",
+      label: "favOrder_top",
+      Icon: IconArrowBarToUp,
+      run: () => ctl.move(index, 0),
+    },
+    {
+      id: "remove",
+      label: "favOrder_remove",
+      Icon: IconTrash,
+      run: () => ctl.setRemoved(item.id, true),
+    },
+  ].filter(Boolean);
+  return (
+    <div className="composePagePost" data-fav-phase="acting">
+      <span id="favOrderActing">{nameOf(item)}</span>
+      <ul
+        className="favOrderFolders"
+        ref={list}
+        aria-labelledby="favOrderActing"
+      >
+        {actions.map(({ id, label, Icon, run }) => (
+          <li key={id}>
+            <button
+              type="button"
+              className="favOrderFolder pttRipple"
+              data-fav-action={id}
+              onClick={run}
+            >
+              <Icon size={20} stroke={1.8} aria-hidden="true" />
+              <span>{i18n(label)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <span className="composePagePostActions">
+        <Btn id="favOrderActionsNo" onClick={() => ctl.keepEditing()}>
+          {i18n("favOrder_nameNo")}
+        </Btn>
+      </span>
+    </div>
   );
 };
 
@@ -448,6 +496,7 @@ const LeavePanel = ({ ctl, to }) => (
 );
 
 const Panel = ({ ctl, state }) => {
+  if (state.acting != null) return <ActionsPanel ctl={ctl} state={state} />;
   if (state.naming) return <NamePanel ctl={ctl} naming={state.naming} />;
   if (state.picking != null) return <FolderPanel ctl={ctl} state={state} />;
   if (state.confirming) return <ConfirmPanel ctl={ctl} to={state.to} />;
@@ -497,7 +546,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
   const toEnd = useRef(false); // 剛加了一項：捲到看得見它
   const { items, naming } = state;
   const count = items.length;
-  const asking = !!naming || state.picking != null;
+  const asking = state.acting != null || !!naming || state.picking != null;
   const editing = state.phase === "editing" && !asking && !state.confirming;
   const upper = upperName(ctl);
   const inFolder = upper != null;
@@ -510,7 +559,6 @@ const Editor = ({ pttchrome, ctl, state }) => {
     },
     [ctl],
   );
-  const onTop = useCallback((i) => move(i, 0), [move]);
   const onKey = useCallback(
     (e, i) => {
       const target = KEY_TARGET[e.key];
@@ -518,23 +566,30 @@ const Editor = ({ pttchrome, ctl, state }) => {
       e.preventDefault();
       const n = ctl.state.items.length;
       move(i, clamp(target(i, n), 0, n - 1));
-      // 用鍵盤換的要看得到它到了哪裡；用「移到最上面」的留在原地，接著挑下一個。
+      // 用鍵盤換的要看得到它到了哪裡；用「移到最上面」的清單不動，接著挑下一個。
       const row = e.currentTarget.closest("li");
       requestAnimationFrame(() => row.scrollIntoView({ block: "nearest" }));
     },
     [ctl, move],
   );
-  const onRemove = useCallback(
-    (id, removed) => ctl.setRemoved(id, removed),
+  const onUndo = useCallback(
+    (id, leaves) =>
+      leaves ? ctl.setInto(id, null) : ctl.setRemoved(id, false),
     [ctl],
   );
-  const onStay = useCallback((id) => ctl.setInto(id, null), [ctl]);
   const onOpen = useCallback((id) => ctl.openFolder(id), [ctl]);
   const onAsk = useCallback(
     (item, button) => {
       opener.current = { button, row: button.closest("li") };
       if (item?.kind === "board") ctl.askFolder(item.id);
       else ctl.askName(item?.id);
+    },
+    [ctl],
+  );
+  const onActions = useCallback(
+    (item, button) => {
+      opener.current = { button, row: button.closest("li") };
+      ctl.askActions(item.id);
     },
     [ctl],
   );
@@ -545,7 +600,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
     opener.current = null;
     const back = button.isConnected
       ? button
-      : row.querySelector("[data-fav-remove]");
+      : row.querySelector("[data-fav-undo]");
     back?.focus({ preventScroll: true });
   }, [asking]);
   const lastCount = useRef(count);
@@ -604,6 +659,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
               count={count}
               shift={shiftOf(i)}
               dragging={drag?.from === i}
+              acting={state.acting === item.id}
               disabled={!editing}
               into={moves.into(item)?.name}
               up={moves.up(item)}
@@ -611,12 +667,11 @@ const Editor = ({ pttchrome, ctl, state }) => {
               canOpen={ctl.canOpen()}
               moveLabel={inFolder ? "favOrder_intoOther" : "favOrder_into"}
               dragHandlers={dragHandlers}
-              onTop={onTop}
               onKey={onKey}
               onAsk={onAsk}
+              onActions={onActions}
               onOpen={onOpen}
-              onRemove={onRemove}
-              onStay={onStay}
+              onUndo={onUndo}
             />
           ))}
         </ol>
