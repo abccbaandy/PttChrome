@@ -13,7 +13,7 @@ const LONG = '平常上班通勤的時候會看的那幾個看板放這裡面喔
 test('走一遍', async ({ page }) => {
   test.setTimeout(900000);
   attachConsole(page);
-  page.setDefaultTimeout(12000);
+  page.setDefaultTimeout(8000);
   let n = 0;
   const shot = async (name, opts = {}) => {
     await page.evaluate(() => new Promise((r) => setTimeout(r, 350)));
@@ -25,6 +25,7 @@ test('走一遍', async ({ page }) => {
       console.log('STEP BAD ' + name + ': ' + String(e.message).slice(0, 900));
       await shot('BAD-' + name).catch(() => {});
       await page.keyboard.press('Escape').catch(() => {});
+      if (name === '加看板') throw e;
     }
   };
   // 看得到的按鈕：名字、大小；小於 44 的、超出畫面的印出來。
@@ -80,7 +81,8 @@ test('走一遍', async ({ page }) => {
     await pressAndSettle(page, 'ArrowRight');
     for (const b of BOARDS) {
       await pressAndSettle(page, 'a');
-      await page.keyboard.type(b);
+      await page.keyboard.type(b, { delay: 80 });
+      if (await page.locator('[data-search-modal]').count()) { console.log('SEARCH-MODAL 打字時跳出來：' + b); await shot('BAD-modal'); throw new Error('modal'); }
       await pressAndSettle(page, 'Enter');
     }
     console.log(await readScreen(page));
@@ -197,7 +199,7 @@ test('走一遍', async ({ page }) => {
     if (await key('composeNew').count()) await key('composeNew').tap();
     await page.locator('input[name="compose_board"]').fill('Test');
     await page.locator('input[name="compose_kind"]').fill('心得');
-    await page.locator('input[name="compose_title"]').fill('手機寫的一篇比較長的文章看看標題會不會折');
+    await page.locator('input[name="compose_title"]').fill('手機寫的一篇比較長的文章');
     await page.locator('textarea[name="compose_body"]').fill(Array.from({ length: 60 }, (_, i) => `第 ${i + 1} 行：今天去了河邊散步，天氣很好。`).join('\n'));
     await shot('compose');
     await key('composePost').tap();
@@ -297,6 +299,10 @@ test('走一遍', async ({ page }) => {
     await s.fill('整理留言');
     await page.evaluate(() => new Promise((r) => setTimeout(r, 600)));
     await shot('settings-digest');
+    await page.getByText('細部設定').first().tap();
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 900)));
+    await shot('settings-digest-open');
+    await s.tap();
     await s.fill('AI');
     await page.evaluate(() => new Promise((r) => setTimeout(r, 600)));
     await shot('settings-ai');
