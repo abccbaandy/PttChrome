@@ -1,16 +1,27 @@
-// 整理我的最愛（js/fav_order_doc.js、docs/home-dashboard.md「整理我的最愛」）：一列怎麼讀、要搬哪幾個、號碼怎麼算、
-// 別處改過時怎麼接回使用者排的順序。
+// 整理我的最愛（js/fav_order_doc.js、docs/home-dashboard.md「整理我的最愛」）：一列怎麼讀、要做哪幾步、號碼怎麼算、
+// 什麼時候可以答「確定刪除」、別處改過時怎麼接回使用者改的。
 import {
+  NEW_FOLDER,
+  applyStep,
+  canConfirmDelete,
+  favListUnder,
   favOrderPage,
+  folderName,
+  isDeletePrompt,
   moveItem,
   orderChanged,
   pageMatches,
   parseFavOrderRow,
   planMoves,
-  rebaseOrder,
+  planSteps,
+  rebaseEdits,
+  renamePrompt,
   sameList,
   withIds,
 } from "../../src/js/fav_order_doc";
+import { loadBig5Tables } from "./helpers/load_big5_tables";
+
+beforeAll(() => loadBig5Tables());
 
 // upstream fav.c#move_in_folder 照抄（src、dst 是 board.c#imovefav 減過 1 的）。
 function pttMove(list, src, dst) {
@@ -66,16 +77,121 @@ describe("要搬哪幾個、號碼怎麼算", () => {
     expect(orderChanged(base, [base[1], base[0], base[2]])).toBe(true);
   });
 
-  test("別處改過：留下來的照使用者排的，不見的拿掉，多的排最後；分隔線幾條就是幾條", () => {
-    const base = boards("ABCD");
-    const fresh = boards("XBADY");
-    const got = rebaseOrder([base[3], base[2], base[0], base[1]], fresh);
-    expect(names(got)).toBe("DABXY");
-    expect(got.every((x) => fresh.includes(x))).toBe(true);
-    const line = { kind: "line", key: "line:", name: "" };
-    const lines = withIds([line, line]);
-    expect(rebaseOrder([line, line, line], lines)).toEqual(lines);
+});
+
+const LINE = { kind: "line", key: "line:", name: "" };
+const folder = (name) => ({ kind: "folder", key: "folder:" + name, name });
+const show = (list) => list.map((x) => (x.removed ? "-" : "") + (x.name || "--")).join(" ");
+
+describe("刪、改名、加、排", () => {
+  // upstream 的清單：刪掉第 at 項；加在最後再搬到游標那一列（move_in_current_folder(brdnum, curr)）。
+  const pttDo = (list, s) => {
+    const i = s.at - 1;
+    if (s.do === "move") return pttMove(list, i, s.to - 1);
+    if (s.do === "delete") return list.filter((_, j) => j !== i);
+    if (s.do === "rename") return list.map((x, j) => (j === i ? { ...x, name: s.name } : x));
+    const added = { kind: s.item.kind, name: s.item.kind === "line" ? "" : NEW_FOLDER, tag: "new" };
+    return list.length ? pttMove([...list, added], list.length, i) : [added];
+  };
+  test("隨機改一通：照 PTT 的規則重放就是使用者要的；刪除在最前面、由下往上，刪的正是那一個", () => {
+    const rnd = random(20270101);
+    const int = (n) => Math.floor(rnd() * n);
+    for (let round = 0; round < 200; ++round) {
+      // tag ＝哪一個：目錄的名字會重複，分隔線都一樣。
+      const base = withIds(
+        Array.from({ length: int(25) }, (_, i) => {
+          const k = int(4);
+          return { ...(k === 0 ? LINE : k === 1 ? folder("F" + int(3)) : { kind: "board", key: "b" + i, name: "B" + i }), tag: i };
+        }),
+      );
+      let items = base.map((x) => ({
+        ...x,
+        removed: int(4) === 0,
+        name: x.kind === "folder" && int(3) === 0 ? "改" + int(2) : x.name,
+      }));
+      for (let n = int(5); n > 0; --n)
+        items.splice(int(items.length + 1), 0, { id: 100 + n, kind: n % 2 ? "line" : "folder", name: n % 2 ? "" : n > 2 ? NEW_FOLDER : "新" + n, tag: "new" });
+      for (let n = int(4); n > 0 && items.length > 1; --n) items = moveItem(items, int(items.length), int(items.length));
+      const steps = planSteps(base, items);
+      let list = base;
+      let mine = base;
+      for (const s of steps) {
+        expect(s.at >= 1 && s.at <= Math.max(1, list.length)).toBe(true);
+        list = pttDo(list, s);
+        mine = applyStep(mine, s);
+        expect(names(mine)).toBe(names(list));
+      }
+      const plain = (l) => l.map((x) => (x.kind === "line" ? "--" : x.tag + x.name)).join(" ");
+      expect(plain(list)).toBe(plain(items.filter((x) => !x.removed)));
+      const deletes = steps.filter((s) => s.do === "delete").map((s) => s.at);
+      expect(deletes).toEqual(base.flatMap((x, i) => (items.find((y) => y.id === x.id).removed ? [i + 1] : [])).reverse());
+      expect(steps.findLastIndex((s) => s.do === "delete")).toBe(deletes.length - 1);
+      expect(planSteps(mine, items.filter((x) => !x.removed))).toEqual([]);
+    }
   });
+
+  test("加在中間的不用再搬；加了又刪掉的什麼都不做", () => {
+    const base = boards("AB");
+    const line = { ...LINE, id: 9 };
+    expect(planSteps(base, [base[0], line, base[1]])).toEqual([{ do: "add", at: 2, item: line }]);
+    expect(planSteps(base, [base[0], { ...line, removed: true }, base[1]])).toEqual([]);
+    expect(planSteps([], [line])).toEqual([{ do: "add", at: 1, item: line }]);
+  });
+});
+
+describe("別處改過：接回使用者改的", () => {
+  const edit = (base, map) => base.map((x) => ({ ...x, ...map[x.name] }));
+  test("留下來的照使用者排的，不見的拿掉，多的排最後；要刪的、還沒加的都還在", () => {
+    const base = boards("ABCD");
+    const [a, b, c, d] = base;
+    const added = { ...folder("我加的"), id: 7 };
+    const r = rebaseEdits([d, c, { ...a, removed: true }, added, b], base, boards("XBADY"));
+    expect(show(r.items)).toBe("D -A 我加的 B X Y");
+    expect(names(r.base)).toBe("XBADY");
+    expect(r.gone).toEqual([]);
+    expect(new Set(r.items.map((x) => x.id)).size).toBe(r.items.length);
+    expect(show(applySteps(r))).toBe("D 我加的 B X Y");
+  });
+  const applySteps = ({ base, items }) => planSteps(base, items).reduce(applyStep, base);
+
+  test("要刪的已經不在 ⇒ 當刪好了；要改名的不在 ⇒ 說出來；已經是新名字 ⇒ 當改好了", () => {
+    const base = withIds([folder("甲"), folder("乙"), folder("丙")]);
+    const items = edit(base, { 甲: { removed: true }, 乙: { name: "乙二" }, 丙: { name: "丙二" } });
+    const r = rebaseEdits(items, base, [folder("丙二")]);
+    expect(show(r.items)).toBe("丙二");
+    expect(r.gone).toEqual(["乙"]);
+    expect(planSteps(r.base, r.items)).toEqual([]);
+  });
+
+  test("有同名的目錄又對不上 ⇒ 分不出是哪一個，刪除與改名都不帶過去；清單沒變就照帶", () => {
+    const base = withIds([folder("同名"), ...boards("A"), folder("同名")]);
+    const items = base.map((x, i) => (i === 2 ? { ...x, removed: true } : i === 0 ? { ...x, name: "改" } : x));
+    expect(show(rebaseEdits(items, base, [folder("同名"), ...boards("AB"), folder("同名")]).items)).toBe("同名 A 同名 B");
+    expect(show(rebaseEdits(items, base, [folder("同名"), ...boards("A")]).items)).toBe("同名 A");
+    const same = rebaseEdits(items, base, base);
+    expect(show(same.items)).toBe("改 A -同名");
+    expect(planSteps(same.base, same.items)).toMatchObject([{ do: "delete", at: 3 }, { do: "rename", at: 1 }]);
+  });
+
+  test("加的鍵送出去就斷線：多出來的那一個就是它，不再加一次；沒加成就還是要加", () => {
+    const base = boards("A");
+    const mine = { ...folder("我的"), id: 5 };
+    const line = { ...LINE, id: 6 };
+    const got = rebaseEdits([base[0], mine, line], base, [folder(NEW_FOLDER), ...boards("A")], 5);
+    expect(planSteps(got.base, got.items).map((s) => s.do)).toEqual(["rename", "add", "move"]);
+    const not = rebaseEdits([base[0], mine], base, boards("A"), 5);
+    expect(planSteps(not.base, not.items).map((s) => s.do)).toEqual(["add", "rename", "move"]);
+    // 不是我們送的：別人加的就是多一個。
+    expect(show(rebaseEdits([base[0], mine], base, [folder(NEW_FOLDER), ...boards("A")]).items)).toBe("A 我的 " + NEW_FOLDER);
+  });
+});
+
+test("目錄名稱：空的、放不下、畫不出來的擋下來", () => {
+  expect(folderName("  常看的 ")).toEqual({ name: "常看的" });
+  expect(folderName("  ")).toEqual({ problem: "favOrder_nameEmpty" });
+  expect(folderName("一".repeat(24))).toEqual({ name: "一".repeat(24) });
+  expect(folderName("一".repeat(24) + "a")).toEqual({ problem: "favOrder_nameLong" });
+  expect(folderName("好😀讀")).toEqual({ problem: "favOrder_nameChars", chars: "😀" });
 });
 
 describe("一列怎麼讀（board.c#brdlist_renderer、brdlist_folder、brdlist_separator、brdlist_hidden）", () => {
@@ -99,6 +215,49 @@ describe("一列怎麼讀（board.c#brdlist_renderer、brdlist_folder、brdlist_
     ["編號後面多了一欄", "     1 新增的欄 C_Chat       閒談 ◎[希洽]"],
   ])("認不出：%s", (_n, text) => {
     expect(parseFavOrderRow(text)).toBeNull();
+  });
+
+  const frame = (rows, last, curY, mark = 2) => {
+    const rowTexts = Array.from({ length: 24 }, () => "");
+    rowTexts[0] = "【看板列表】                     批踢踢實業坊";
+    rowTexts[2] = "   編號   看  板       類別   中   文   敘   述               人氣 板   主";
+    rows.forEach((n, i) => (rowTexts[3 + i] = `${i + 1 === mark ? ">" : " "}${String(i + 1).padStart(5)}   ${n.padEnd(12)} 測試 ◎說明`));
+    rowTexts[23] = last;
+    return { rowTexts, rows: 24, curX: 22, curY };
+  };
+  const ASK = "你確定刪除嗎? [N/y]   ";
+  const LIST = boards(["A1", "B1", "C1"]).map((x) => ({ ...x, key: "board:" + x.name.toLowerCase() }));
+  const at2 = () => frame(["A1", "B1", "C1"], ASK, 23);
+
+  test("可以答 y：問句、清單、標著的那一項都對", () => {
+    expect(canConfirmDelete(at2(), LIST, 2)).toBe(true);
+  });
+  test.each([
+    ["標著的是別項", () => frame(["A1", "B1", "C1"], ASK, 23, 3)],
+    ["沒有標著哪一項", () => frame(["A1", "B1", "C1"], ASK, 23, 0)],
+    ["標了兩項", () => { const f = at2(); f.rowTexts[5] = ">" + f.rowTexts[5].slice(1); return f; }],
+    ["那一項的名稱不一樣", () => frame(["A1", "B2", "C1"], ASK, 23)],
+    ["那一項的種類不一樣", () => { const f = at2(); f.rowTexts[4] = ">     2   MyFavFolder  目錄 □B1"; return f; }],
+    ["別的列不一樣", () => frame(["A1", "B1", "D1"], ASK, 23)],
+    ["清單少一項", () => frame(["A1", "B1"], ASK, 23)],
+    ["清單不見了", () => frame([], ASK, 23)],
+    ["問的是別件事", () => frame(["A1", "B1", "C1"], "刪除所有標記[N]?", 23)],
+    ["預設變成刪除", () => frame(["A1", "B1", "C1"], "你確定刪除嗎? [Y/n]", 23)],
+    ["欄位裡已經有字", () => frame(["A1", "B1", "C1"], ASK.trim() + "n", 23)],
+    ["游標不在問句上", () => frame(["A1", "B1", "C1"], ASK, 4)],
+    ["不是我的最愛", () => { const f = at2(); f.rowTexts[0] = "【主功能表】"; return f; }],
+    ["新文章模式", () => { const f = at2(); f.rowTexts[2] = f.rowTexts[2].replace("編號", "總數"); return f; }],
+  ])("不可以答 y：%s", (_n, make) => {
+    expect(canConfirmDelete(make(), LIST, 2)).toBe(false);
+  });
+  test("底列被蓋掉也讀得到上面的清單；改名的提問讀得出欄位裡的字", () => {
+    expect(isDeletePrompt(at2())).toBe(true);
+    expect(favListUnder(at2())).toMatchObject({ lastNum: 3, cursorNum: 2 });
+    const f = at2();
+    f.rowTexts[22] = "請修改名稱: 常看的 board   ";
+    expect(renamePrompt(f)).toBe(null);
+    f.curY = 22;
+    expect(renamePrompt(f)).toEqual({ field: "常看的 board" });
   });
 
   test("一頁跟預期的那一段比：名稱、順序、有沒有畫完整頁", () => {

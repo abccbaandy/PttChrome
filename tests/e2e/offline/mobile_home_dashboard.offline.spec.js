@@ -94,7 +94,7 @@ test.describe('手機首頁儀表板（離線重放）', () => {
     await answerFetch(page);
   });
 
-  test('整理我的最愛：在列上滑是捲清單；把手拖到下緣一路捲到底，放開排在最後；沒按存不送鍵', async ({ page }) => {
+  test('整理我的最愛：在列上滑是捲清單；把手拖到下緣一路捲到底，放開排在最後；刪、改、加都只在頁面上，沒按存不送鍵', async ({ page }) => {
     await bootHome(page);
     await drawMainMenu(page);
     await answerFetch(page);
@@ -139,6 +139,21 @@ test.describe('手機首頁儀表板（離線重放）', () => {
     await expect.poll(names).toEqual([...FAVS.slice(1).map((b) => b.name), 'Board1']);
     expect(await page.evaluate(() => document.querySelector('.composePage').scrollWidth <= window.innerWidth)).toBe(true);
     await expect(page.locator('[data-key="__favOrderSave"]')).toBeEnabled();
+
+    // 手指點「＋ 目錄」、真的打字、Enter；加在最後、捲得到；刪掉一個，按存先列出來問。
+    await page.locator('[data-key="__favOrderAddFolder"]').tap();
+    await page.keyboard.type('常看的');
+    await page.keyboard.press('Enter');
+    await expect(items).toHaveCount(FAVS.length + 1);
+    await expect(page.locator('[data-fav-item="常看的"]')).toBeInViewport({ ratio: 1 });
+    await page.locator('[data-fav-item="Board1"] > [data-fav-remove]').tap();
+    await expect(page.locator('[data-fav-item="Board1"]')).toHaveAttribute('data-removed', '');
+    const sizes = await items.evaluateAll((els) => [...new Set(els.map((el) => el.offsetHeight))]);
+    expect(sizes).toHaveLength(1);
+    await page.locator('[data-key="__favOrderSave"]').tap();
+    await expect(page.locator('[data-fav-phase="confirm"]')).toContainText('Board1');
+    await page.locator('[data-key="__favOrderConfirmNo"]').tap();
+    await expect(page.locator('[data-fav-item="Board1"]')).toHaveAttribute('data-removed', '');
     expect(await takeCapture(page)).toBe('');
   });
 

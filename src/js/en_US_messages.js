@@ -2613,10 +2613,10 @@ export const en_US = {
     "message": "Shows your favorite boards (boards with new posts are marked), recently visited boards and a new-mail notice on the main menu; click a card to enter the board. When it opens it fetches your favorites from PTT once (at most every 5 minutes). Press \"Native main menu\" or just start typing to get the original main menu back."
   },
   "options_enableFavOrder": {
-    "message": "Arrange favorites (drag them into order, then save to PTT)"
+    "message": "Arrange favorites (reorder, delete, add folders, then save to PTT)"
   },
   "tooltip_enableFavOrder": {
-    "message": "Adds an \"Arrange\" button next to your favorites on the home dashboard. It lists the top-level boards, folders and separators; drag the handle on the right or press \"Move to top\" to change the order, then \"Save to PTT\" moves them for you. Boards inside folders, renaming and deleting still use PTT's own commands."
+    "message": "Adds an \"Arrange\" button next to your favorites on the home dashboard. It lists the top-level boards, folders and separators; drag the handle on the right to reorder, delete items, rename folders, or add folders and separators, then \"Save to PTT\" does it for you. Boards inside folders still use PTT's own commands."
   },
   "favOrder_open": {
     "message": "Arrange"
@@ -2631,16 +2631,16 @@ export const en_US = {
     "message": "Not saved yet"
   },
   "favOrder_hint": {
-    "message": "Drag the handle on the right to change the order, or focus it and press ↑↓. Nothing changes until you press \"Save to PTT\"."
+    "message": "Drag the handle on the right to change the order, or focus it and press ↑↓. Click a folder's name to rename it. Nothing changes until you press \"Save to PTT\"."
   },
   "favOrder_hintMobile": {
-    "message": "Drag the handle on the right to change the order. Nothing changes until you press \"Save to PTT\"."
+    "message": "Drag the handle on the right to change the order; tap a folder's name to rename it. Nothing changes until you press \"Save to PTT\"."
   },
   "favOrder_warn": {
-    "message": "While saving, don't stay connected with the same account in another window or app: whichever disconnects last overwrites the order."
+    "message": "While saving, don't stay connected with the same account in another window or app: whichever disconnects last overwrites these changes."
   },
   "favOrder_tooMany": {
-    "message": "#n# items to move. At most #max# are moved at a time; press \"Save to PTT\" again for the rest."
+    "message": "#n# changes to make. At most #max# are made at a time; press \"Save to PTT\" again for the rest."
   },
   "favOrder_folder": {
     "message": "Folder"
@@ -2658,7 +2658,7 @@ export const en_US = {
     "message": "Save to PTT"
   },
   "favOrder_leave": {
-    "message": "The new order hasn't been saved to PTT. Discard it?"
+    "message": "Your changes haven't been saved to PTT. Discard them?"
   },
   "favOrder_discard": {
     "message": "Discard"
@@ -2675,26 +2675,26 @@ export const en_US = {
   "favOrder_stepRead": {
     "message": "Saving: checking that the list hasn't changed…"
   },
-  "favOrder_stepMove": {
-    "message": "Saving: moving item #i# of #n#…"
+  "favOrder_step": {
+    "message": "Saving: change #i# of #n#…"
   },
   "favOrder_stepCheck": {
-    "message": "Saving: checking the new order…"
+    "message": "Saving: checking the list again…"
   },
   "favOrder_saved": {
-    "message": "Your favorites are in the new order"
+    "message": "Your favorites are saved"
   },
   "favOrder_more": {
-    "message": "#n# items moved, #left# to go. Press \"Save to PTT\" again."
+    "message": "#n# changes made, #left# to go. Press \"Save to PTT\" again."
   },
   "favOrder_partly": {
-    "message": "Moved so far: #n#. Those stay where they are."
+    "message": "Changes made so far: #n#. Those stay."
   },
   "favOrder_kept": {
-    "message": "The order you were arranging is kept. Reconnect and press \"Arrange\" on the home dashboard to continue."
+    "message": "The changes you were making to your favorites are kept. Reconnect and press \"Arrange\" on the home dashboard to continue."
   },
   "favOrder_keptBack": {
-    "message": "This is the order you had before the disconnection. It isn't saved yet."
+    "message": "These are the changes you had before the disconnection. They aren't saved yet."
   },
   "favOrder_notBack": {
     "message": "PTT is still showing its own list."
@@ -2708,17 +2708,71 @@ export const en_US = {
   "favOrder_errScreen": {
     "message": "PTT's list doesn't look as expected, so nothing was changed. You can still arrange it in PTT's own favorites list (press M to move an item)."
   },
-  "favOrder_errFew": {
-    "message": "There are fewer than two items at the top level, so there's nothing to arrange."
-  },
   "favOrder_errMany": {
     "message": "There are more than #n# items at the top level, which is too many to arrange here."
   },
   "favOrder_errChanged": {
-    "message": "Your favorites were changed somewhere else, so nothing was moved. The list below is now up to date and keeps your order; check it and press \"Save to PTT\" again."
+    "message": "Your favorites were changed somewhere else, so nothing was done. The list below is now up to date and keeps your changes; check it and press \"Save to PTT\" again."
   },
   "favOrder_errMove": {
-    "message": "The list didn't match after a move, so it stopped. Your order is still here; press \"Save to PTT\" again to re-check and continue."
+    "message": "The list didn't match after a change, so it stopped. Your changes are still here; press \"Save to PTT\" again to re-check and continue."
+  },
+  "favOrder_empty": {
+    "message": "There is nothing at the top level of your favorites."
+  },
+  "favOrder_addFolder": {
+    "message": "+ Folder"
+  },
+  "favOrder_addLine": {
+    "message": "+ Separator"
+  },
+  "favOrder_rename": {
+    "message": "Rename"
+  },
+  "favOrder_remove": {
+    "message": "Delete"
+  },
+  "favOrder_undo": {
+    "message": "Undo"
+  },
+  "favOrder_removed": {
+    "message": "Will be deleted when you save"
+  },
+  "favOrder_removedFolder": {
+    "message": "Will be deleted with the boards inside"
+  },
+  "favOrder_name": {
+    "message": "Folder name"
+  },
+  "favOrder_nameOk": {
+    "message": "OK"
+  },
+  "favOrder_nameNo": {
+    "message": "Cancel"
+  },
+  "favOrder_nameEmpty": {
+    "message": "A folder needs a name."
+  },
+  "favOrder_nameLong": {
+    "message": "Too long. A folder name on PTT holds up to 48 letters or 24 Chinese characters."
+  },
+  "favOrder_nameChars": {
+    "message": "PTT can't display these characters, please remove them: #chars#"
+  },
+  "favOrder_confirm": {
+    "message": "These #n# items will be deleted from your favorites. PTT can't undo this:"
+  },
+  "favOrder_confirmFolder": {
+    "message": "Folder \"#name#\", along with every board inside it"
+  },
+  "favOrder_confirmYes": {
+    "message": "Delete and save to PTT"
+  },
+  "favOrder_errSaid": {
+    "message": "PTT said \"#said#\", so it stopped. Your changes are still here."
+  },
+  "favOrder_errGone": {
+    "message": "Couldn't find #names#; it may have been deleted or renamed somewhere else, so it wasn't renamed."
   },
   "home_title": {
     "message": "Home"

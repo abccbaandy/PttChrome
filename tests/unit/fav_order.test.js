@@ -1,9 +1,10 @@
 // 整理我的最愛（js/fav_order.js、docs/home-dashboard.md「整理我的最愛」）。
 //
-// 真的 TermBuf／AnsiParser／CommandQueue，對面是照 upstream 寫的假 PTT（menu.c、board.c#fav_cmd_move／imovefav、
-// fav.c#move_in_folder）。鎖的症狀：
-//   1. 只搬真的換位置的，搬完 PTT 上的順序就是使用者排的；使用者排的時候人在主功能表。
-//   2. 清單在別處改過、認不出、搬完不一樣、斷線 ⇒ 停手，使用者排的順序還在。
+// 真的 TermBuf／AnsiParser／CommandQueue，對面是照 upstream 寫的假 PTT（menu.c、board.c#fav_cmd_*／imovefav、
+// fav.c#move_in_folder、vtuikit.c#vgetstring_sz）。鎖的症狀：
+//   1. 只動真的改過的，做完 PTT 上的就是使用者要的；使用者改的時候人在主功能表。
+//   2. 清單在別處改過、認不出、做完不一樣、斷線 ⇒ 停手，使用者改的還在。
+//   3. 刪除的問句上面標著的不是要刪的那一項 ⇒ 不會送出 y。
 import { TermBuf } from "../../src/js/term_buf";
 import { AnsiParser } from "../../src/js/ansi_parser";
 import { CommandQueue } from "../../src/js/command_queue";
@@ -30,6 +31,7 @@ const stubPrefs = (values) =>
 const say = (key, map) => i18n(key).replace(/#(\w+)#/g, (m, k) => String(map[k]));
 const ROWS = 24;
 const PAGE = 20;
+const ASK_DELETE = "你確定刪除嗎? [N/y]";
 const at = (row, text) => `\x1b[${row + 1};1H\x1b[m\x1b[K${text}`;
 const CLEAR = "\x1b[m\x1b[2J";
 const board = (n) => ({ board: n });
@@ -51,7 +53,7 @@ function rowOf(x, i, cursor) {
 
 // on：{ 狀態: (keys, ptt) => 換掉那一次的反應（回畫面；undefined ＝照常） }
 function fakePtt(list, opts = {}) {
-  const ptt = { list: [...list], state: "home", cur: opts.cur || 0, log: [], note: "", header: "   編號   看  板       類別   中   文   敘   述" };
+  const ptt = { list: [...list], state: "home", cur: opts.cur || 0, log: [], note: "", field: "", ask: ASK_DELETE, noFoot: false, header: "   編號   看  板       類別   中   文   敘   述" };
   const screens = {
     home: () => CLEAR + at(0, "【主功能表】                 批踢踢實業坊") + at(13, "              (A)nnounce     【 精華公佈欄 】") + at(14, "            > (F)avorite     【 我 的 最愛 】") + at(23, " 主選單  12/31 週四 線上100人 (h)說明 ") + "\x1b[15;13H",
     list: () => {
@@ -59,14 +61,27 @@ function fakePtt(list, opts = {}) {
       let out = CLEAR + at(0, "【看板列表】                 批踢踢實業坊") + at(1, "[y]列出全部 [c]新文章 [/]搜尋") + at(2, ptt.header);
       if (!ptt.list.length) out += at(3, "          --- 空目錄，請按 a 新增或用 y 列出全部看板後按 z 增刪 ---");
       ptt.list.slice(top, top + PAGE).forEach((x, i) => (out += at(3 + i, rowOf(x, top + i, top + i === ptt.cur))));
+      if (ptt.cur >= 0 && ptt.noFoot) return out + `\x1b[${4 + ptt.cur - top};1H`;
       return out + at(23, " 我的最愛  (a)增加看板 (d)刪除 (M)移動位置      (←)回上層 (h)說明  ") + `\x1b[${4 + ptt.cur - top};1H`;
     },
     prompt: () => at(22, "請輸入新次序:\x1b[7m    \x1b[m") + "\x1b[23;14H",
+    del: () => at(23, `${ptt.ask}\x1b[7m${ptt.field.padEnd(3)}\x1b[m`) + `\x1b[24;${u2b(ptt.ask).length + 1 + ptt.field.length}H`,
+    name: () => at(22, `請修改名稱: \x1b[7m${ptt.field}${" ".repeat(49 - u2b(ptt.field).length)}\x1b[m`) + `\x1b[23;${13 + u2b(ptt.field).length}H`,
     vmsg: () => at(23, ` ◆ ${ptt.note}  [按任意鍵繼續]`),
   };
   const go = (s) => screens[(ptt.state = s)]();
   ptt.move = (src, dst) => ptt.list.splice(dst, 0, ...ptt.list.splice(src, 1));
   ptt.go = go;
+  ptt.remove = (i) => ptt.list.splice(i, 1);
+  const add = (item) => {
+    if (ptt.list.filter((x) => !!x.line === !!item.line && !x.board).length >= 64) {
+      ptt.noFoot = true; // 按掉之後不重畫底列
+      return (ptt.note = `新增失敗，${item.line ? "分隔線" : "目錄"}/總最愛 數量達最大值。`), go("vmsg");
+    }
+    ptt.list.push(item);
+    ptt.move(ptt.list.length - 1, ptt.cur);
+    return go("list");
+  };
   ptt.press = (raw) => {
     const keys = b2u(raw).replace(/\f$/, "");
     ptt.log.push(keys);
@@ -76,9 +91,31 @@ function fakePtt(list, opts = {}) {
     const num = /^(\d*)\r$/.exec(keys);
     if (ptt.state === "home" && keys === "\x1af") return go("list");
     if (ptt.state === "list" && keys === "M") return go("prompt");
+    if (ptt.state === "list" && keys === "d") return (ptt.field = ""), go("del");
+    if (ptt.state === "list" && keys === "T") return (ptt.field = ptt.list[ptt.cur].folder), go("name");
+    if (ptt.state === "list" && keys === "g") return add({ folder: "新的目錄" });
+    if (ptt.state === "list" && keys === "L") return add({ line: true });
+    if (ptt.state === "del") {
+      if (keys === "\x03") ptt.field = "";
+      else {
+        ptt.field += keys.replace(/\r$/, "");
+        if (!keys.endsWith("\r")) return go("del");
+      }
+      if (ptt.field[0] === "y") ptt.remove(ptt.cur);
+      ptt.cur = Math.max(0, Math.min(ptt.cur, ptt.list.length - 1));
+      return go("list");
+    }
+    if (ptt.state === "name") {
+      const typed = keys.replace(/\r$/, "");
+      ptt.field = typed[0] === "\x19" ? typed.slice(1) : ptt.field + typed;
+      if (!keys.endsWith("\r")) return go("name");
+      ptt.list[ptt.cur] = { ...ptt.list[ptt.cur], folder: ptt.field };
+      return go("list");
+    }
     if (ptt.state === "list" && keys === "q") return go("home");
     if (ptt.state === "vmsg" && keys === " ") return go("list");
     if (ptt.state === "list" && num && num[1]) {
+      ptt.noFoot = false;
       ptt.cur = Math.min(Number(num[1]), ptt.list.length) - 1; // stuff.c#search_num 夾回最後一項
       return go("list");
     }
@@ -138,8 +175,14 @@ function setup(ptt) {
     ptt,
     pending,
     pump,
+    show,
     open: () => (fav.open(), pump(), fav.state),
-    save: () => ((ptt.log.length = 0), fav.save(), pump(), fav.state),
+    // 裡面有刪除的要再按一次。
+    save: () => ((ptt.log.length = 0), fav.save(), fav.state?.confirming && fav.save(), pump(), fav.state),
+    id: (name) => fav.state.items.find((x) => x.name === name).id,
+    remove: (name) => fav.setRemoved(t.id(name), true),
+    rename: (name, to) => (fav.askName(t.id(name)), fav.setName(to)),
+    addFolder: (name) => (fav.askName(null), fav.setName(name)),
     // 把頁面上的順序排成 PTT 清單的這個排列。
     arrange: (want) => {
       want.forEach((x, to) => {
@@ -178,7 +221,7 @@ describe("排好存回去", () => {
     const want = [list[22], list[0], ...list.slice(2, 16), list[18], ...list.slice(16, 18), ...list.slice(19, 22), list[23], list[1]];
     t.arrange(want);
     expect(ptt.list).toEqual(list);
-    expect(t.fav.moveCount()).toBe(3);
+    expect(t.fav.stepCount()).toBe(3);
     t.fav.save();
     expect(t.fav.state.phase).toBe("saving");
     expect(serializedOpHint(t.core)).toBe(i18n("favOrder_busy"));
@@ -208,7 +251,7 @@ describe("排好存回去", () => {
     t.open();
     const want = [...t.ptt.list].reverse();
     t.arrange(want);
-    expect(t.fav.moveCount()).toBe(25);
+    expect(t.fav.stepCount()).toBe(25);
     expect(t.save()).toMatchObject({ phase: "editing", note: say("favOrder_more", { n: 20, left: 5 }) });
     expect(t.moved()).toBe(MOVE_LIMIT);
     expect(t.shown()).toBe(want.map(label).join(" "));
@@ -232,6 +275,201 @@ describe("排好存回去", () => {
     t.arrange([board("A1"), LINE, board("B1"), LINE]);
     t.save();
     expect(t.ptt.log).toEqual([]);
+  });
+});
+
+describe("刪、改名、加", () => {
+  const LIST = [board("A1"), { folder: "舊的", tag: 1 }, LINE, board("B1"), { folder: "新的目錄", tag: 2 }, { gone: "Hidden" }];
+
+  test("一次存回：刪除先問過才送，由下往上；改名、加目錄（同名的認得出剛加的那個）、加分隔線、排順序", () => {
+    const t = setup(fakePtt(LIST, { cur: 5 }));
+    t.open();
+    t.remove("A1");
+    t.remove("Hidden");
+    t.rename("舊的", "常看的 板");
+    t.addFolder("工作");
+    t.fav.addLine();
+    t.fav.move(6, 0);
+    expect(t.shown()).toBe("工作 A1 常看的 板 -- B1 新的目錄 Hidden --");
+    t.fav.save();
+    expect(t.fav.state).toMatchObject({ phase: "editing", confirming: true });
+    expect(t.fav.removals().map((x) => x.name)).toEqual(["A1", "Hidden"]);
+    expect(t.ptt.log.filter((k) => k === "d")).toEqual([]);
+    expect(t.save()).toBe(null);
+    expect(t.order()).toBe("工作 常看的 板 -- B1 新的目錄 --");
+    expect(t.ptt.list.map((x) => x.tag)).toEqual([undefined, 1, undefined, undefined, 2, undefined]);
+    expect(t.ptt.log.filter((k) => /^(d|y\r|T|g|L|M)$/.test(k)).join("")).toBe("dy\rdy\rTLgTM");
+    expect(t.core.homeDashboard.adoptFavorites.mock.lastCall[0].map((b) => b.name)).toEqual(["B1"]);
+    idle(t);
+  });
+
+  test("隨機改幾輪：存完 PTT 上的就是頁面上的", () => {
+    let seed = 7;
+    const int = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    const t = setup(fakePtt(LIST));
+    for (let round = 0; round < 6; ++round) {
+      t.open();
+      const { items } = t.fav.state;
+      items.forEach((x) => int(4) === 0 && t.fav.setRemoved(x.id, true));
+      items.forEach((x) => x.kind === "folder" && int(2) && (t.fav.askName(x.id), t.fav.setName("改" + int(9))));
+      if (int(3)) t.addFolder("加" + round);
+      if (int(3)) t.fav.addLine();
+      for (let n = 0; n < 2; ++n) t.fav.move(int(t.fav.state.items.length), int(t.fav.state.items.length));
+      const want = t.fav.state.items.filter((x) => !x.removed).map((x) => x.name || "--").join(" ");
+      if (t.fav.dirty()) expect(t.save()).toBe(null);
+      expect(t.order().replace("xHidden", "Hidden")).toBe(want);
+      idle(t);
+      t.fav.close();
+    }
+  });
+
+  test("全部刪光、從空的開始加", () => {
+    const t = setup(fakePtt([board("A1"), LINE], { cur: 1 }));
+    t.open();
+    t.fav.state.items.forEach((x) => t.fav.setRemoved(x.id, true));
+    expect(t.save()).toBe(null);
+    expect(t.ptt.list).toEqual([]);
+    expect(t.core.homeDashboard.adoptFavorites).toHaveBeenLastCalledWith([]);
+    idle(t);
+    expect(t.open()).toEqual({ phase: "editing", items: [] });
+    t.fav.addLine();
+    t.addFolder("甲");
+    expect(t.save()).toBe(null);
+    expect(t.order()).toBe("-- 甲");
+    idle(t);
+  });
+
+  test("復原、加了又刪、改回原名 ⇒ 沒有東西要存；不行的名稱不收", () => {
+    const t = setup(fakePtt(LIST));
+    t.open();
+    t.remove("A1");
+    t.fav.setRemoved(t.id("A1"), false);
+    t.addFolder("甲");
+    t.remove("甲");
+    t.rename("舊的", "乙");
+    t.rename("乙", "舊的");
+    expect(t.fav.dirty()).toBe(false);
+    for (const bad of [" ", "一".repeat(25), "😀"]) {
+      t.rename("舊的", bad);
+      expect(t.fav.state.naming).toMatchObject({ name: "舊的" });
+      t.fav.close(); // 先收掉詢問，頁面還在
+      expect(t.fav.state).toMatchObject({ phase: "editing" });
+      expect(t.fav.state.naming).toBeUndefined();
+    }
+  });
+
+  test(`合起來超過 ${MOVE_LIMIT} 步也分次；做好的刪除不再留在頁面上`, () => {
+    const t = setup(fakePtt(many(24)));
+    t.open();
+    many(22).forEach((b) => t.remove(b.board));
+    t.fav.addLine();
+    expect(t.save()).toMatchObject({ note: say("favOrder_more", { n: 20, left: 4 }) });
+    expect(t.shown()).toBe("B1 B2 B23 B24 --");
+    expect(t.save()).toBe(null);
+    expect(t.order()).toBe("B23 B24 --");
+  });
+});
+
+describe("刪除：標著的不是要刪的那一項 ⇒ 不送 y", () => {
+  const wrong = (change) => ({ list: (keys, ptt) => (keys === "d" ? (change(ptt), (ptt.field = ""), ptt.go("list") + ptt.go("del")) : undefined) });
+  test.each([
+    ["游標在別項", wrong((p) => (p.cur = 2))],
+    ["那一項變成別的看板", wrong((p) => (p.list[1] = board("Other")))],
+    ["那一項變成同名的目錄", wrong((p) => (p.list[1] = { folder: "B2" }))],
+    ["前面多了一項", wrong((p) => p.list.unshift(board("New")))],
+    ["後面少了一項", wrong((p) => p.list.pop())],
+    ["問的字改了", wrong((p) => (p.ask = "你確定刪除嗎? [Y/n]"))],
+    ["欄位裡已經有字", { list: (keys, p) => (keys === "d" ? ((p.field = "x"), p.go("del")) : undefined) }],
+    ["按 d 沒有反應", { list: (keys, p) => (keys === "d" ? p.go("list") : undefined) }],
+    ["按 d 出現一句訊息", { list: (keys, p) => (keys === "d" ? ((p.note = "不能刪"), p.go("vmsg")) : undefined) }],
+  ])("%s", (_n, on) => {
+    const ptt = fakePtt(many(4), { on });
+    ptt.remove = vi.fn();
+    const t = setup(ptt);
+    t.open();
+    t.remove("B2");
+    expect(t.save()).toMatchObject({ phase: "editing", error: i18n("favOrder_errMove") });
+    expect(ptt.log.filter((k) => k.includes("y"))).toEqual([]);
+    expect(ptt.remove).not.toHaveBeenCalled();
+    expect(t.fav.removals().map((x) => x.name)).toEqual(["B2"]);
+    idle(t);
+  });
+
+  test("問句認不出來 ⇒ 什麼都不答，停在那裡告訴使用者", () => {
+    const t = setup(fakePtt(many(3), { on: wrong((p) => (p.ask = "確定要移除? [N/y]")) }));
+    t.open();
+    t.remove("B2");
+    expect(t.save().error).toContain(i18n("favOrder_notBack"));
+    expect(t.ptt.log.filter(Boolean).at(-1)).toBe("d"); // 空的＝請 PTT 重畫
+    expect(t.ptt.list).toHaveLength(3);
+  });
+
+  test("答了 y 之後清單跟預期不一樣 ⇒ 不再刪下一個", () => {
+    const ptt = fakePtt(many(5));
+    ptt.remove = (i) => ptt.list.splice(i, 2);
+    const t = setup(ptt);
+    t.open();
+    t.remove("B1");
+    t.remove("B3");
+    const s = t.save();
+    expect(s.error).toContain(i18n("favOrder_errMove"));
+    expect(ptt.log.filter((k) => k === "d")).toHaveLength(1);
+    expect(t.order()).toBe("B1 B2 B5");
+    idle(t);
+  });
+});
+
+describe("改名、加：停手", () => {
+  const LIST = [board("A1"), { folder: "舊的" }];
+  test.each([
+    ["欄位裡不是舊名字", { list: (keys, p) => (keys === "T" ? ((p.field = "別的"), p.go("name")) : undefined) }, "別的"],
+    ["打進去的字少了", { name: (keys, p) => (keys === "\x19新名字" ? ((p.field = "新名"), p.go("name")) : undefined) }, "舊的"],
+    ["按 T 沒有反應", { list: (keys, p) => (keys === "T" ? p.go("list") : undefined) }, "舊的"],
+  ])("%s ⇒ 不改，原來的名字還在", (_n, on, left) => {
+    const t = setup(fakePtt(LIST, { on }));
+    t.open();
+    t.rename("舊的", "新名字");
+    expect(t.save()).toMatchObject({ phase: "editing", error: i18n("favOrder_errMove") });
+    expect(t.order()).toBe("A1 " + left);
+    expect(t.shown()).toBe("A1 新名字");
+    idle(t);
+  });
+
+  test("分隔線滿了：PTT 說的話給使用者看，清單照樣退得出來", () => {
+    const list = [board("A1"), ...Array.from({ length: 64 }, () => LINE)];
+    const t = setup(fakePtt(list));
+    t.open();
+    t.fav.addLine();
+    expect(t.save().error).toBe(say("favOrder_errSaid", { said: "新增失敗，分隔線/總最愛 數量達最大值。" }));
+    expect(t.ptt.list).toEqual(list);
+    idle(t);
+  });
+
+  test("加好目錄、改名前停手 ⇒ 下一次只補改名，不再加一個", () => {
+    let bad = true;
+    const t = setup(fakePtt(LIST, { on: { list: (keys, p) => (keys === "T" && bad ? p.go("list") : undefined) } }));
+    t.open();
+    t.addFolder("甲");
+    expect(t.save().error).toContain(say("favOrder_partly", { n: 1 }));
+    bad = false;
+    expect(t.save()).toBe(null);
+    expect(t.order()).toBe("A1 舊的 甲");
+  });
+
+  test("別處改過：要刪的已經不在就當刪好了；要改名的目錄不在就說", () => {
+    const t = setup(fakePtt([...LIST, board("B1")]));
+    t.open();
+    t.remove("B1");
+    t.rename("舊的", "新名字");
+    t.addFolder("甲");
+    t.ptt.list = [board("A1"), board("C1")];
+    const s = t.save();
+    expect(s.error).toContain(i18n("favOrder_errChanged"));
+    expect(s.error).toContain(say("favOrder_errGone", { names: "「舊的」" }));
+    expect(t.ptt.log).not.toContain("d");
+    expect(t.shown()).toBe("A1 甲 C1");
+    expect(t.save()).toBe(null);
+    expect(t.order()).toBe("A1 甲 C1");
   });
 });
 
@@ -305,12 +543,7 @@ describe("停手：不亂搬，使用者排的順序還在", () => {
     expect(t.fav.state).toBe(null);
   });
 
-  test("一項、空的、太多項 ⇒ 說明原因", () => {
-    for (const list of [many(1), []]) {
-      const t = setup(fakePtt(list));
-      expect(t.open()).toEqual({ phase: "refused", message: i18n("favOrder_errFew") });
-      idle(t);
-    }
+  test("太多項 ⇒ 說明原因", () => {
     const t = setup(fakePtt(many(PAGE * FAV_ORDER_MAX_PAGES + 5)));
     expect(t.open()).toMatchObject({ phase: "refused", message: expect.stringContaining(String(PAGE * FAV_ORDER_MAX_PAGES)) });
     idle(t);
@@ -355,6 +588,29 @@ describe("斷線、關掉", () => {
     expect(t.ptt.log.length).toBe(sent);
     expect(t.fav.active).toBe(false);
     expect(t.fav.state).toBe(null);
+  });
+
+  // 送出去的那一鍵 PTT 做了，畫面還沒回來線就斷了。
+  test.each([
+    ["刪除", "y\r", (t) => t.remove("B2"), "B1 B3"],
+    ["加目錄", "g", (t) => t.addFolder("甲"), "B1 B2 B3 甲"],
+    ["改名", "\r", (t) => t.rename("F", "甲"), "甲 B1 B2 B3"],
+  ])("%s做到一半斷線：接回來再存，不會多做一次", (kind, key, edit, want) => {
+    const t = setup(fakePtt([...(kind === "改名" ? [{ folder: "F" }] : []), ...many(3)]));
+    t.open();
+    edit(t);
+    t.fav.save();
+    if (t.fav.state.confirming) t.fav.save();
+    for (let i = 0; i < 50 && b2u(t.pending[0]).replace(/\f$/, "") !== key; ++i) t.pump(1);
+    t.ptt.press(t.pending.shift());
+    t.core.connected = false;
+    expect(t.fav.onDisconnect()).toBe(i18n("favOrder_kept"));
+    t.core.commandQueue.dropForNewConnection();
+    t.core.connected = true;
+    t.show(t.ptt.go("home"));
+    expect(t.open().note).toContain(i18n("favOrder_keptBack"));
+    if (t.fav.dirty()) expect(t.save()).toBe(null);
+    expect(t.order()).toBe(want);
   });
 
   test("換過順序的要先問；讀到一半關掉 ⇒ 退回主功能表，頁面不再跳出來", () => {
