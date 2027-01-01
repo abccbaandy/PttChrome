@@ -138,6 +138,44 @@ describe("首次開站", () => {
   });
 });
 
+describe("畫面一靜止就回答，不等輪詢", () => {
+  const ANY = at(24, " ▄▄▄▄▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄▄▄▄▄ ");
+  const QUICK = 150; // 一次 settle 夠了，遠不到輪詢（500）與間隔（900）
+
+  test("帳號、密碼、按任意鍵每一步都馬上送；同一個畫面不連送兩次", async () => {
+    const app = makeApp();
+    await app.connect();
+    for (const [screen, key] of [[WELCOME, USER + "\r"], [PASSWD, "pw\r"], [CLEAR + "公告一" + ANY, " "], [CLEAR + "公告二" + ANY, " "]]) {
+      app.sent.length = 0;
+      app.recv(screen);
+      app.wait(QUICK);
+      expect(app.sent).toEqual([key]);
+      // 只移了游標、內容沒變：PTT 還沒回應剛才那個鍵。
+      app.recv(ESC + "[24;1H" + ESC + "[24;80H");
+      app.wait(QUICK);
+      expect(app.sent).toEqual([key]);
+    }
+    app.sent.length = 0;
+    app.recv(MENU);
+    app.wait(QUICK);
+    expect(app.sent).toEqual([]);
+    expect(app.al._done).toBe(true);
+  });
+
+  test("公告裡有「密碼」兩個字、密碼提示還沒出來 ⇒ 先不送密碼", async () => {
+    const app = makeApp();
+    await app.connect();
+    app.recv(CLEAR + "公告：請定期更換密碼" + at(21, PROMPT));
+    app.wait(QUICK);
+    app.recv(USER); // 帳號的回顯
+    app.wait(QUICK);
+    expect(app.sent).toEqual([USER + "\r"]);
+    app.recv(PASSWD);
+    app.wait(QUICK);
+    expect(app.sent).toEqual(LOGIN_KEYS);
+  });
+});
+
 describe("重連：上一條連線留下的畫面不算數", () => {
   for (const [name, stale] of [
     ["主功能表", null],
