@@ -13,6 +13,7 @@ const look = (page) =>
     const view = document.querySelector('#mainContainer .listBodyView');
     const nums = app.buf.brdListLineNums || [];
     return {
+      state: [app.boardListSession.state, app.buf.listRenderMode, app.buf.pageState, app.buf.startedEasyReading].join(' '),
       smooth: app.boardListSession.state === 'active' && app.buf.listRenderMode === 'buffer' && app.commandQueue.idle && !!view,
       selected: app.boardListSession._selectedNum,
       count: nums.length,
@@ -45,7 +46,8 @@ test('精華區：平滑捲動、進文摘、讀文章退回原處', async ({ pa
   await ptt.sendKey(page, 'ArrowDown');
   await expectList(page, { smooth: true, selected: 2 });
   await ptt.sendKey(page, 'Enter');
-  await page.waitForFunction(() => window.__app.buf.pageState === 3);
+  // 開文落地之前按的鍵會被吞掉（opening）⇒ 等交出畫面才按。
+  await page.waitForFunction(() => window.__app.buf.settledPageState === 3 && window.__app.boardListSession.state === 'suspended');
   await ptt.sendKey(page, 'ArrowLeft');
   await expectList(page, { smooth: true, selected: 2 });
 
