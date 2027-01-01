@@ -750,6 +750,86 @@ bof_error_t __wrap_bof_bbs_find_post(const bof_post_key_t *key, bof_found_post_t
 WRAP_SIG(bof_bbs_find_post);
 #endif
 
+// 信箱（upstream bfc56ef 起只在 mailbox.svc，home/…/.DIR 與 M.* 是它的快取）：封數、列表、已讀都要問服務，連不上就是
+// 「您沒有來信」、進不了信箱 ⇒ --wrap：服務沒回應時直接讀寫 driver 種的 .DIR（之前的檔案後端也是這樣）。信件
+// 內容不用：bof 問不到服務會自己讀那個檔。之前的 upstream 問得到檔案後端，不受影響。HAS_MAILBOX_SVC 1＝接。
+#ifndef HAS_MAILBOX_SVC
+#define HAS_MAILBOX_SVC -1
+#endif
+#if HAS_MAILBOX_SVC == 1
+#include "bof.h"
+static FILE *open_mailbox_dir(const char *mailbox)
+{
+    char dir[PATHLEN];
+    sethomedir(dir, mailbox);
+    return fopen(dir, "r");
+}
+
+bof_error_t __real_bof_bbs_get_mailbox_counts(const char *mailbox, int *mails, int *unread, int *trash);
+bof_error_t __wrap_bof_bbs_get_mailbox_counts(const char *mailbox, int *mails, int *unread, int *trash)
+{
+    bof_error_t err = __real_bof_bbs_get_mailbox_counts(mailbox, mails, unread, trash);
+    FILE *fp = err == BOF_OK ? NULL : open_mailbox_dir(mailbox);
+    if (!fp) return err;
+    fileheader_t fh;
+    int total = 0, fresh = 0;
+    for (; fread(&fh, sizeof(fh), 1, fp) == 1; total++)
+        if (!(fh.filemode & FILE_READ)) fresh++;
+    fclose(fp);
+    if (mails) *mails = total;
+    if (unread) *unread = fresh;
+    return BOF_OK;
+}
+WRAP_SIG(bof_bbs_get_mailbox_counts);
+
+bof_error_t __real_bof_get_private_messages(const bof_get_private_messages_t *req, bof_private_message_t *out,
+                                            int *count, int *total);
+bof_error_t __wrap_bof_get_private_messages(const bof_get_private_messages_t *req, bof_private_message_t *out,
+                                            int *count, int *total)
+{
+    bof_error_t err = __real_bof_get_private_messages(req, out, count, total);
+    FILE *fp = err == BOF_OK || req->bbs_trash ? NULL : open_mailbox_dir(req->bbs_mailbox);
+    if (!fp) return err;
+    fileheader_t fh;
+    int all = 0, n = 0;
+    for (; fread(&fh, sizeof(fh), 1, fp) == 1; all++) {
+        if (all < req->offset || n >= req->limit) continue;
+        if (out[n].bbs_header) bof_post_import_stored(out[n].bbs_header, &fh);
+        n++;
+    }
+    fclose(fp);
+    if (count) *count = n;
+    if (total) *total = all;
+    return BOF_OK;
+}
+WRAP_SIG(bof_get_private_messages);
+
+// 讀過的信要記下來：不然回列表後未讀的「+」還在。
+bof_error_t __real_bof_mark_private_message_as_read(const bof_actor_t *actor, const bof_private_message_ref_t *pm,
+                                                    int read);
+bof_error_t __wrap_bof_mark_private_message_as_read(const bof_actor_t *actor, const bof_private_message_ref_t *pm,
+                                                    int read)
+{
+    bof_error_t err = __real_bof_mark_private_message_as_read(actor, pm, read);
+    if (err == BOF_OK) return err;
+    char dir[PATHLEN];
+    sethomedir(dir, pm->bbs_mailbox);
+    FILE *fp = fopen(dir, "r+");
+    if (!fp) return err;
+    fileheader_t fh;
+    while (fread(&fh, sizeof(fh), 1, fp) == 1) {
+        if (strcmp(fh.filename, pm->bbs_filename) != 0) continue;
+        fh.filemode = read ? fh.filemode | FILE_READ : fh.filemode & ~FILE_READ;
+        fseek(fp, -(long)sizeof(fh), SEEK_CUR);
+        fwrite(&fh, sizeof(fh), 1, fp);
+        break;
+    }
+    fclose(fp);
+    return BOF_OK;
+}
+WRAP_SIG(bof_mark_private_message_as_read);
+#endif
+
 #define MAX_FAV 16
 static char fav_names[MAX_FAV][IDLEN + 1];
 static int fav_count = 0;

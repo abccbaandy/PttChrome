@@ -126,6 +126,7 @@ HAS_GEM_SVC 1 gem_root_import
 HAS_BLOCK 1 is_blocked_user
 HAS_BOF_RULES 1 bofsvc_check_abilities
 HAS_ARCHIVE_FIND 1 bof_bbs_get_archive_years
+HAS_MAILBOX_SVC 1 bof_bbs_get_mailbox_counts
 HAS_GEM_DIGEST 1,0 !
 '
 try_driver || fail "driver.c 在相容點全關時仍編不過（upstream 改了 driver 的基本依賴）：$(grep -m3 'error:' "$OUT/try.log")"
