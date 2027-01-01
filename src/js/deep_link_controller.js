@@ -43,8 +43,10 @@ export function DeepLinkController(core, view, termBuf) {
   this._pending = null;
   // 這次連線看過主功能表了嗎（＝登入完成）。斷線時由 reset() 清掉。
   this._loggedIn = false;
-  if (termBuf && termBuf.addEventListener)
+  if (termBuf && termBuf.addEventListener) {
+    termBuf.addEventListener('change', this._onFrame.bind(this), { owner: 'deepLinkController' });
     termBuf.addEventListener('screenSettled', this._onSettled.bind(this), { owner: 'deepLinkController' });
+  }
 }
 
 DeepLinkController.prototype = {
@@ -419,6 +421,12 @@ DeepLinkController.prototype = {
     this._pending = null;
     this._hint('信箱超過上限，PTT 要求先整理信件：已取消跳至 #' + target.aid +
       ' (' + target.board + ')，整理完請再開一次連結', 8000);
+  },
+
+  // 主功能表一畫出來就算登入過，不等靜止（理由同 reconnect_resume.js#_onFrame）；要不要跳仍等靜止。
+  _onFrame: function() {
+    if (this._loggedIn || this._core.autoLogin?.screenIsStale?.()) return;
+    if (this._atMainMenu()) this._loggedIn = true;
   },
 
   _onSettled: function() {
