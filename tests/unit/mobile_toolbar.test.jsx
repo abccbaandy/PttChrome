@@ -70,8 +70,7 @@ function makeCore({ mobile = true, context } = {}) {
 }
 
 const byKey = (k) => document.querySelector(`[data-key="${k}"]`);
-// 「更多」是 Mantine Drawer：內容在 transition 開始後才掛上、結束後才卸下（非同步）。
-// 上限 5s：整批 unit 並行時 Drawer 的 transition 會超過 vi.waitFor 預設的 1s（只是等久一點，斷言不變）。
+// 面板的內容可能晚一拍才掛上／卸下。上限 5s：整批 unit 並行時會超過 vi.waitFor 預設的 1s（只是等久一點，斷言不變）。
 const SHEET_WAIT = { timeout: 5000 };
 const openMore = async () => {
   fireEvent.click(byKey("__more"));
@@ -79,10 +78,11 @@ const openMore = async () => {
 };
 const sheetClosed = () =>
   vi.waitFor(() => expect(byKey("__select")).toBeNull(), SHEET_WAIT);
-// 「更多」是 Mantine Drawer（components/MobileSheet）⇒ 要 MantineProvider。
+// 「更多」是 Mantine Drawer（components/MobileSheet）⇒ 要 MantineProvider。env="test"＝不跑進出場動畫：
+// 這支開關面板一百多次，每次等動畫 0.2～0.4 秒；動畫本身由手機的 e2e 看。
 const renderBar = (core, props = {}) =>
   render(
-    <MantineProvider>
+    <MantineProvider env="test">
       <MobileToolbar pttchrome={core} {...props} />
     </MantineProvider>,
   );

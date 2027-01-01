@@ -11,6 +11,7 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
 import { PrefModal } from "../../src/components/ContextMenu/PrefModal";
 import { setupI18n, i18n } from "../../src/js/i18n";
+import { openAllPrefTabs } from "./helpers/pref_tabs";
 
 const counter = vi.hoisted(() => ({
   renders: new Map(),
@@ -101,6 +102,7 @@ function openGeneralTab() {
 
 test("勾一格：只有那一格的 Checkbox 重畫，其他勾選列不動", () => {
   openGeneralTab();
+  openAllPrefTabs();
   const box = document.querySelector('input[name="enablePicPreview"]');
   expect(box).not.toBeNull();
   const rowsBefore = counter.renders.size;
@@ -143,6 +145,7 @@ test("改一個數字欄：只有那一欄重畫，勾選列與其他數字欄�
 
 test("PrefSelect 有被計數（不然上面「不動」會假綠）", () => {
   openGeneralTab();
+  openAllPrefTabs();
   expect(memoSelects().sort()).toEqual(expect.arrayContaining(ALWAYS_SELECTS));
 });
 

@@ -81,6 +81,7 @@ describe("設定頁：游標底色", () => {
 
   test("滑鼠停留底色與鍵盤游標底色各自獨立（前者現在住在「滑鼠」分頁）", () => {
     openModal({ keyboardCursorHighlight: false });
+    fireEvent.click(screen.getByRole("tab", { name: i18n("options_mouse") }));
     expect(box("mouseBrowsingHighlight")).toBeChecked();
     expect(box("keyboardCursorHighlight")).not.toBeChecked();
   });

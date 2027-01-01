@@ -864,6 +864,14 @@ const prefersReducedMotion = () =>
   typeof window.matchMedia === "function" &&
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+// 沒打開過的分頁不畫：整個設定頁有上千個節點，打開時只畫看得到的那一頁；打開過的留著（捲動位置、打到一半
+// 的字都在）。opened＝這次打開過的分頁。
+const LazyPanel = ({ opened, value, children, ...rest }) => (
+  <Tabs.Panel value={value} {...rest}>
+    {opened.includes(value) ? children : null}
+  </Tabs.Panel>
+);
+
 // 「一般」分區頂端的跳轉列（P94）：黏在捲動區上緣，點了捲到那一段，捲動時亮目前那段。
 // scrollRef＝右欄捲動容器。其他分頁也共用這個容器，跳轉列不在畫面上（分頁被
 // display:none）時 offsetParent 是 null，直接不算。
@@ -1124,6 +1132,9 @@ export const PrefModal = ({
 
   // 窄版在分類裡：系統返回（history_back_guard → App.dismissTopSheet）＝回分類清單。
   const inCategory = !!(show && narrow && !categoryList);
+  const [openedTabs, setOpenedTabs] = useState([]);
+  if (show && (!narrow || inCategory) && !openedTabs.includes(navActiveKey))
+    setOpenedTabs([...openedTabs, navActiveKey]);
   useEffect(() => {
     if (!inCategory || typeof registerBack !== "function") return undefined;
     return registerBack(() => setCategoryList(true));
@@ -1742,7 +1753,7 @@ export const PrefModal = ({
             )}
           </div>
           <div className="PrefModal__Grid__Col--right" ref={rightColRef}>
-            <Tabs.Panel value="general">
+            <LazyPanel opened={openedTabs} value="general">
               <PrefSection legendKey="options_general">
                 <PrefGroupNav scrollRef={rightColRef} />
                 <PrefIndexRows
@@ -1917,13 +1928,13 @@ export const PrefModal = ({
                   }}
                 />
               </PrefSection>
-            </Tabs.Panel>
+            </LazyPanel>
             {/* 滑鼠：總開關 + 四個子功能。子項一律 disabled={!useMouseBrowsing}，
               因為總開關現在真的管得住全部（含中鍵與滾輪）——改版前那兩個根本
               不看它。決策層是 js/mouse_regions.js，合約見 docs/mouse.md。 */}
             {/* 滑鼠分頁整頁由索引畫出（架構 review A7 第二十步，L 同意統一說明畫法）：
               勾選列的說明一律畫在勾選框下面、下拉的說明一律當 description（標題下面）。 */}
-            <Tabs.Panel value="mouse">
+            <LazyPanel opened={openedTabs} value="mouse">
               <PrefSection legendKey="options_mouseBrowsing">
                 <PrefIndexRows
                   sectionKey="options_mouseBrowsing"
@@ -2042,8 +2053,8 @@ export const PrefModal = ({
                   selectOptions={MOUSE_SELECT_OPTIONS}
                 />
               </PrefSection>
-            </Tabs.Panel>
-            <Tabs.Panel value="connection">
+            </LazyPanel>
+            <LazyPanel opened={openedTabs} value="connection">
               {/* Android APK：連線固定走原生前景服務的本機 proxy（android_bridge.js），
                 這組設定在 APK 裡不會生效，顯示出來只會誤導。 */}
               {isAndroidApp() ? (
@@ -2150,8 +2161,8 @@ export const PrefModal = ({
                   onNumberChange={onNumberChange}
                 />
               </PrefSection>
-            </Tabs.Panel>
-            <Tabs.Panel value="enhance">
+            </LazyPanel>
+            <LazyPanel opened={openedTabs} value="enhance">
               <PrefSection legendKey="options_enhance">
                 {/* 圖片上傳的總開關 enableImageUpload 在這裡；憑證（token）在「本機設定」
                   分頁 —— 它不上雲，與這個可同步的開關刻意分開放。 */}
@@ -2164,11 +2175,11 @@ export const PrefModal = ({
                   onTextInputChange={onTextInputChange}
                 />
               </PrefSection>
-            </Tabs.Panel>
+            </LazyPanel>
             {/* 快速搜尋分頁：右鍵選單（選取文字後）的搜尋項目清單。內建項目只能停用
               不能編輯／刪除——它們定義在 quick_search.js#BUILTIN_QUICK_SEARCH，
               pref 只存「被停用的 id」，所以日後新增內建項目舊使用者也拿得到。 */}
-            <Tabs.Panel value="quicksearch">
+            <LazyPanel opened={openedTabs} value="quicksearch">
               <PrefSection legendKey="options_quickSearchBuiltin">
                 <PrefHint textKey="tooltip_quickSearch" />
                 {BUILTIN_QUICK_SEARCH.map((b) => (
@@ -2197,12 +2208,12 @@ export const PrefModal = ({
                   {i18n("options_quickSearchAdd")}
                 </Button>
               </PrefSection>
-            </Tabs.Panel>
+            </LazyPanel>
             {/* 自動登入分頁：整條流程（開關＋憑證）集中在這裡，因為使用者要看懂
               「填什麼、存去哪、何時被清掉」得同時看到兩組。兩個 fieldset 刻意
               分開並各自標示同步性質：上面那組會雲端同步，下面的帳號／密碼／
               2FA 密鑰是 local-only（LOCAL_ONLY_PREF_KEYS in pref_sync_logic.js）。 */}
-            {/* 只在真的切到這一頁時才渲染（其他分頁維持 Tabs 預設的 keepMounted）。
+            {/* 只在這一頁開著時才渲染（其他分頁打開過就留著，見 LazyPanel）。
               這一頁是唯一「長得像登入表單」的內容，留在 DOM 只會讓瀏覽器的密碼
               管理員在使用者根本沒在看它的時候跑自動填入／存密碼提示。 */}
             <Tabs.Panel value="autologin">
@@ -2354,7 +2365,7 @@ export const PrefModal = ({
               顯示與否一律看 availability() 探測結果，勿用 typeof
               window.LanguageModel（Chromium 有 global 但沒模型，見
               docs/enhanced-addon.md 踩坑 A）。 */}
-            <Tabs.Panel value="ai">
+            <LazyPanel opened={openedTabs} value="ai">
               <PrefSection legendKey="options_ai">
                 <Text className="PrefModal__warning">{i18n("tooltip_ai")}</Text>
                 {/* 總開關另有 onChange（勾選那一下要觸發模型下載）與反灰（機器用不了、
@@ -2408,12 +2419,12 @@ export const PrefModal = ({
                   }}
                 />
               </PrefSection>
-            </Tabs.Panel>
+            </LazyPanel>
             {/* local-only 分頁：這裡的設定僅存本機、絕不上雲（LOCAL_ONLY_PREF_KEYS
               in pref_sync_logic.js）。之後新增的 local-only 設定一律放這。
               例外：自動登入的帳號／密碼／2FA 密鑰同樣 local-only，但整條登入
               流程要一起看才讀得懂，故集中在「自動登入」分頁。 */}
-            <Tabs.Panel value="local">
+            <LazyPanel opened={openedTabs} value="local">
               <PrefSection legendKey="options_local">
                 <Text className="PrefModal__warning">
                   {i18n("tooltip_local")}
@@ -2430,8 +2441,8 @@ export const PrefModal = ({
                   onTextInputChange={onTextInputChange}
                 />
               </PrefSection>
-            </Tabs.Panel>
-            <Tabs.Panel value="backup">
+            </LazyPanel>
+            <LazyPanel opened={openedTabs} value="backup">
               <PrefSection legendKey="options_backupExport">
                 <Text className="PrefModal__warning">
                   {i18n("tooltip_backupExport")}
@@ -2589,9 +2600,9 @@ export const PrefModal = ({
                   </Text>
                 )}
               </PrefSection>
-            </Tabs.Panel>
+            </LazyPanel>
             {/* 快捷鍵一覽（js/shortcut_list.js）：只列本站自己加的鍵，跟著目前的設定值走。 */}
-            <Tabs.Panel value="shortcuts">
+            <LazyPanel opened={openedTabs} value="shortcuts">
               <PrefSection legendKey="options_shortcuts">
                 <PrefHint textKey="tooltip_shortcuts" />
                 <table className="PrefModal__shortcuts">
@@ -2609,8 +2620,12 @@ export const PrefModal = ({
                   </tbody>
                 </table>
               </PrefSection>
-            </Tabs.Panel>
-            <Tabs.Panel value="about" className="PrefModal__about-selectable">
+            </LazyPanel>
+            <LazyPanel
+              opened={openedTabs}
+              value="about"
+              className="PrefModal__about-selectable"
+            >
               <div>
                 <Title order={4}>
                   PttChrome {i18n("about_appName_edition")}
@@ -2670,7 +2685,7 @@ export const PrefModal = ({
                   ))}
                 </ul>
               </PrefAnchor>
-            </Tabs.Panel>
+            </LazyPanel>
             {/* 窄版沒有左欄的底部空間：重設放在內容最底。 */}
             {narrow && (
               <Button
