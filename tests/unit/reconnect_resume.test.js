@@ -78,6 +78,7 @@ const MAIN_MENU = "【主功能表】                      批踢踢實業坊";
 // 假 termBuf：row0 決定「是不是主功能表」，settle() 觸發 screenSettled。
 function harness({ pageState = 3 } = {}) {
   const listeners = [];
+  const frames = [];
   const termBuf = {
     rows: 24,
     cols: 80,
@@ -93,6 +94,7 @@ function harness({ pageState = 3 } = {}) {
     },
     addEventListener(type, fn) {
       if (type === "screenSettled") listeners.push(fn);
+      if (type === "change") frames.push(fn);
     }
   };
   const view = { _articleBoard: "C_Chat", currentLineIndex: () => 37 };
@@ -117,7 +119,12 @@ function harness({ pageState = 3 } = {}) {
     termBuf.row0 = row0;
     for (const fn of listeners) fn();
   };
-  return { rr, core, termBuf, settle };
+  // 畫出來了、還沒靜止。
+  const paint = row0 => {
+    termBuf.row0 = row0;
+    for (const fn of frames) fn();
+  };
+  return { rr, core, termBuf, settle, paint };
 }
 
 describe("ReconnectResume（何時出發）", () => {
@@ -134,6 +141,24 @@ describe("ReconnectResume（何時出發）", () => {
     expect(h.rr.loggedInThisConnection()).toBe(false);
     h.settle(MAIN_MENU);
     expect(h.rr.loggedInThisConnection()).toBe(true);
+  });
+
+  // 測試站抓到的：登入完馬上按下一個鍵，發文、寄信說「要先登入 PTT 才能發」。
+  test("主功能表還沒靜止就被使用者換掉 ⇒ 也算登入過，但不出發", () => {
+    const h = harness();
+    let stale = true;
+    h.core.autoLogin.screenIsStale = () => stale;
+    h.paint(MAIN_MENU);
+    expect(h.rr.loggedInThisConnection()).toBe(false);
+    stale = false;
+    h.paint(MAIN_MENU);
+    expect(h.rr.loggedInThisConnection()).toBe(true);
+    h.rr.capture(false);
+    expect(h.rr.hasPending()).toBe(true);
+    h.paint(MAIN_MENU);
+    h.settle("【看板列表】");
+    expect(h.core.aidNavigation.startResume).not.toHaveBeenCalled();
+    expect(h.rr.hasPending()).toBe(false); // 使用者自己走開了
   });
 
   test("登入過 → 斷線 → 重連登入回到主功能表 ⇒ 出發；先停 AutoLogin", () => {

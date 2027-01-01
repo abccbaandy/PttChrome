@@ -50,7 +50,8 @@ const sendFromPage = async (page, to) => {
   await page.locator('[data-key="__composePost"]').click();
   await page.locator('[data-key="__composePostYes"]').click();
   await expect(page.locator('[data-post-phase="done"], [data-post-phase="failed"]')).toBeVisible({ timeout: 60000 });
-  await expect(page.locator('[data-post-phase="done"]')).toContainText(`已經寄給 ${to}`);
+  // 失敗時把頁面上的原因印出來。
+  await expect(page.locator('[data-post-phase]')).toContainText(`已經寄給 ${to}`);
   await page.locator('[data-key="__composeClose"]').click();
 };
 
