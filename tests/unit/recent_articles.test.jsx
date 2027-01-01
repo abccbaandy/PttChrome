@@ -104,6 +104,70 @@ describe("清單", () => {
   });
 });
 
+describe("各帳號分開", () => {
+  const read = (core, a) => {
+    core.buf.pageState = 2;
+    core.settle();
+    core.buf.pageState = 3;
+    core.current = { board: a.board, aid: a.aid };
+    core.view._articleTitle = a.title;
+    core.settle();
+  };
+  const aids = (ra) => ra.state.recent.map((e) => e.aid);
+
+  test("換帳號只看得到自己讀的，換回來還在；換的當下就通知首頁", () => {
+    const core = fakeCore();
+    const ra = new RecentArticles(core, memStorage());
+    core.view._selfId = "Alice";
+    read(core, A1);
+    const seen = [];
+    ra.onChange((d) => seen.push(d.recent.map((e) => e.aid)));
+    core.view._selfId = null; // 斷線：還沒登入別的之前照舊
+    core.buf.pageState = 0;
+    core.settle();
+    expect(aids(ra)).toEqual([A1.aid]);
+    core.view._selfId = "bob";
+    core.settle();
+    expect(seen).toEqual([[]]);
+    // 兩個人讀同一篇：各記各的，位置也不共用。
+    read(core, A1);
+    read(core, A2);
+    expect(ra._saveLine(recentKey(A1.board, A1.aid), 20)).toBe(true);
+    expect(aids(ra)).toEqual([A2.aid, A1.aid]);
+    core.view._selfId = "alice";
+    core.settle();
+    expect(aids(ra)).toEqual([A1.aid]);
+    expect(ra.savedLine(recentKey(A1.board, A1.aid))).toBe(null);
+  });
+
+  test("以前存的：一篇都不掉，算第一個登入的帳號的；上限各帳號分開算", () => {
+    const old = Array.from({ length: RECENT_ARTICLES_LIMIT }, (_, i) => ({ board: "B" + i, aid: A1.aid, title: "", at: 99 - i, line: 3 }));
+    const st = memStorage({ [RECENT_ARTICLES_KEY]: JSON.stringify({ recent: old }) });
+    const core = fakeCore();
+    core.buf.pageState = 1;
+    const ra = new RecentArticles(core, st);
+    expect(ra.state.recent).toEqual(old); // 還不知道是誰：照舊列出來
+    core.view._selfId = "alice";
+    core.settle();
+    expect(ra.state.recent).toEqual(old.map((e) => ({ ...e, owner: "alice" })));
+    core.view._selfId = "bob";
+    core.settle();
+    read(core, A2);
+    expect(aids(ra)).toEqual([A2.aid]);
+    core.view._selfId = "alice";
+    core.settle();
+    expect(ra.state.recent).toHaveLength(RECENT_ARTICLES_LIMIT);
+  });
+
+  test("重新開站、還沒登入 ⇒ 先列上次讀文章的那個帳號的", () => {
+    const st = memStorage({
+      [RECENT_ARTICLES_KEY]: JSON.stringify({ recent: [{ ...A2, at: 2, owner: "bob" }, { ...A1, at: 1, owner: "alice" }] }),
+    });
+    const ra = new RecentArticles(fakeCore(), st);
+    expect(aids(ra)).toEqual([A2.aid]);
+  });
+});
+
 describe("控制器", () => {
   test("文章裡讀得到網址列才記；同一篇只記一次；離開再回來排回最前面", () => {
     const core = fakeCore();

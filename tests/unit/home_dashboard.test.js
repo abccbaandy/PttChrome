@@ -474,6 +474,36 @@ describe("HomeDashboard：何時出現", () => {
     }
   });
 
+  test("換帳號登入 ⇒ 最近看板換成那個帳號的，換回來還在；以前存的算第一個登入的", () => {
+    const store = new Map([["pttchrome.homeRecentBoards.v1", JSON.stringify(["Stock"])]]);
+    const fake = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    };
+    vi.stubGlobal("window", { localStorage: fake });
+    try {
+      const { core, home, show } = makeCore();
+      core.view._selfId = "Alice";
+      show(mainMenu());
+      expect(home.state.recents).toEqual(["Stock"]);
+      show(ARTICLE_LIST());
+      expect(home.state.recents).toEqual(["C_Chat", "Stock"]);
+      core.view._selfId = "bob";
+      show(mainMenu());
+      expect(home.state.recents).toEqual([]);
+      show(ARTICLE_LIST("Test"));
+      expect(home.state.recents).toEqual(["Test"]);
+      // 重新整理之後換回來。
+      const again = makeCore();
+      again.core.view._selfId = "alice";
+      again.show(mainMenu());
+      expect(again.home.state.recents).toEqual(["C_Chat", "Stock"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   // P98：設定備份匯入的最近看板直接寫進 storage，開機時讀的那份看不到 ⇒ 回到首頁時重讀一次。
   test("storage 裡的最近看板被別人改了（設定備份匯入）⇒ 回到首頁就看得到", () => {
     const KEY = "pttchrome.homeRecentBoards.v1";

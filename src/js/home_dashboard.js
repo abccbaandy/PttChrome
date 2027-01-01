@@ -183,6 +183,20 @@ export function pushRecentBoard(list, name) {
   return [name].concat(rest).slice(0, RECENT_LIMIT);
 }
 
+// 最近看板各帳號分開：homeRecentBoards 永遠是「現在這個帳號」的那一份（搜尋彈窗、設定備份照舊讀它），
+// 換帳號時把它收進 others、換成新帳號之前收著的。以前存的沒寫是誰的，算第一個登入的帳號的。
+// stash＝{ owner, others: { 帳號: [看板…] } }。不用換 ⇒ null。
+export function swapRecentBoards(stash, boards, account) {
+  const s = stash && typeof stash === 'object' ? stash : {};
+  if (!account || s.owner === account) return null;
+  const others = Object.assign({}, s.others);
+  if (!s.owner) return { stash: { owner: account, others: others }, boards: boards };
+  others[s.owner] = boards;
+  const mine = Array.isArray(others[account]) ? others[account] : [];
+  delete others[account];
+  return { stash: { owner: account, others: others }, boards: mine };
+}
+
 // 這一幀是哪個看板的文章列表（記最近看板用）。看板列表的標題列也有《板名》（目前看板），
 // 所以要連底列一起認。
 export function articleListBoard(rowTexts, rows) {
@@ -376,6 +390,9 @@ export function HomeDashboard(core) {
   this._pendingViewport = null;
   // 上一次記進最近看板的板：停在同一個板（每一幀都 settle）不再記；離開文章列表就清掉。
   this._recentNoted = null;
+  // 最近看板現在是哪個帳號的；_recentStash＝存不進去（無痕）時留在記憶體的那份。
+  this._recentsFor = '';
+  this._recentStash = null;
   const fav = readJson('homeFavorites');
   const recent = readJson('homeRecentBoards');
   // 這份我的最愛是哪個帳號抓的（小寫；以前存的沒寫）。換了帳號就不能再列（_dropOthersFavorites）。
@@ -460,6 +477,24 @@ HomeDashboard.prototype = {
     this._set({ boards: null, savedAt: null, fetchedAt: null, failedAt: null });
   },
 
+  // 最近看板換成現在這個帳號的（swapRecentBoards）。還不知道是誰 ⇒ 先不動。
+  _useAccountRecents: function() {
+    const me = this._me();
+    if (!me) return;
+    this._recentsFor = me;
+    const stored = readJson('homeRecentBoards');
+    const swapped = swapRecentBoards(
+      readJson('otherRecentBoards') || this._recentStash,
+      Array.isArray(stored) ? stored : this._state.recents,
+      me
+    );
+    if (!swapped) return;
+    this._recentStash = swapped.stash;
+    writeJson('otherRecentBoards', swapped.stash);
+    writeJson('homeRecentBoards', swapped.boards);
+    this._set({ recents: swapped.boards });
+  },
+
   _hint: function(msg, ms, level) {
     const view = this._core.view;
     if (view && view.flashListHint) view.flashListHint(msg, ms || 3000, level);
@@ -528,6 +563,7 @@ HomeDashboard.prototype = {
       return;
     }
     this._dropOthersFavorites();
+    if (!this._atHome || this._recentsFor !== this._me()) this._useAccountRecents();
     if (!this._atHome) {
       this._atHome = true;
       this._dismissed = false;
@@ -552,6 +588,7 @@ HomeDashboard.prototype = {
   // 每次從 storage 重讀再推（架構 review A10 ③）：兩個分頁同時開著時，開機時讀到的清單會過期，
   // 拿它寫回會把另一個分頁剛記的看板蓋掉。storage 讀不到（無痕、被封鎖）才用記憶體裡的。
   _noteRecent: function(name) {
+    this._useAccountRecents();
     const stored = readJson('homeRecentBoards');
     const cur = Array.isArray(stored) ? stored : this._state.recents;
     const next = cur[0] === name ? cur : pushRecentBoard(cur, name);

@@ -799,8 +799,9 @@ password 欄是 `pttchrome:v2:` ＋ JSON `[[帳號, 密碼, 密鑰?], …]`。�
 - **換過去卻登不進去**（密碼存錯、帳號不存在）：停在 PTT 的登入畫面讓使用者看原因，這台記的帳號名換回上一個真的能用的
   （`AutoLogin._onRejected`），不自己再試（連續失敗會被鎖）；上方的提示有「用 X 重新連線」（`App.onAccountRejected`），按了才斷線重連。
   提示不攔鍵盤，使用者自己打帳號登入就收掉。登入成功過一次就不再換回。
-- 換帳號不重新整理網頁 ⇒ 開機後只讀一次、又跟帳號有關的快取要自己認人：首頁我的最愛記 `owner`（`home_dashboard._dropOthersFavorites`）；
-  收件匣、信件往來斷線就清。黑名單、關注、最近讀過、草稿目前所有帳號共用。
+- 換帳號不重新整理網頁 ⇒ 開機後只讀一次、又跟帳號有關的快取要自己認人：首頁我的最愛記 `owner`（`home_dashboard._dropOthersFavorites`），
+  最近看板換成那個帳號的（`_useAccountRecents`），最近讀過每一筆記 `owner`（`docs/recent-articles.md`「各帳號分開」）；
+  收件匣、信件往來斷線就清。黑名單、關注、稍後閱讀、草稿、看板分頁、搜尋紀錄目前所有帳號共用。
 守護：`login_accounts.test.js`、`auto_login_accounts.test.js`、`login_accounts_ui.test.jsx`、`logout_quit_app.test.js`；測試站 `login_account.spec.js`（兩個帳號真的換過去再換回來）。
 
 UI 警語/placeholder 依 `window.PasswordCredential` 切換。需 secure context（localhost/HTTPS）。

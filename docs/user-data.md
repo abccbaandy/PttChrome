@@ -28,13 +28,14 @@
 |---|---|---|---|---|---|
 | `pttchrome.pref.v1` | `pref_storage.js` | 設定 | 設定同步（帳密等本機專用欄位除外） | 有 | 固定欄位 |
 | `pttchrome.prefsync.enabled` | `pref_sync.js` | 介面 | 否 | 否 | 一個旗標 |
-| `pttchrome.recentArticles.v1` | `recent_articles.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `RECENT_ARTICLES_LIMIT` 篇 |
+| `pttchrome.recentArticles.v1` | `recent_articles.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | 每個帳號 `RECENT_ARTICLES_LIMIT` 篇 |
 | `pttchrome.readLater.v2` | `recent_articles.js` | 紀錄 | 稍後閱讀同步（`read_later_sync.js`） | 有（閱讀紀錄一區） | `READ_LATER_LIMIT` 篇 |
 | `pttchrome.myPosts.v1` | `my_posts.js` | 紀錄（含發文的帳號） | 否 | 有（閱讀紀錄一區） | `MY_POSTS_LIMIT` 篇（滿了丟最舊的） |
 | `pttchrome.newComments.v1` | `new_comments.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `NEW_COMMENTS_LIMIT` 篇 |
 | `pttchrome.boardTabs.v1` | `board_tabs.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `BOARD_TABS_MAX` 個 |
 | `pttchrome.homeFavorites.v1` | `home_dashboard.js` | 快取 | 否 | 否 | `FAV_MAX_PAGES` 頁 |
 | `pttchrome.homeRecentBoards.v1` | `home_dashboard.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `RECENT_LIMIT` 個看板 |
+| `pttchrome.otherRecentBoards.v1` | `home_dashboard.js` | 紀錄（換帳號時收著的最近看板） | 否 | 否 | 每個帳號 `RECENT_LIMIT` 個看板 |
 | `pttchrome.searchHistory.v1` | `search_history.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | 每種 `MAX_SEARCH_HISTORY` 筆 |
 | `pttchrome.upload.v1` | `upload_history.js` | 紀錄 | 否 | 有（閱讀紀錄一區） | `MAX_HISTORY` 筆 |
 | `pttchrome.longPush.draft.v1` | `long_push_draft.js` | 草稿 | 否 | 否 | 一份 |

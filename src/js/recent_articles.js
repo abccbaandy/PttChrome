@@ -10,6 +10,9 @@
 //      貼文章網址同一條（登入前暫存、AID 跳文、閱讀紀錄、忙碌提示都由那條負責）。
 //   3. 這裡只管清單：首頁儀表板、指令面板、右鍵選單只讀 state、呼叫 open／toggleLater。
 //
+// 最近讀過各帳號分開：每一筆記著是哪個帳號讀的（owner），清單只給現在登入的這個；稍後閱讀是使用者自己
+// 收的、跟著雲端同步走，照舊共用。
+//
 // 接著上次讀到的地方（pref resumeRecentArticles，預設開）：好讀文章裡捲動時順手記下視窗頂端
 // 那一列（閱讀紀錄的文章量測，記在「最近讀過」那一筆的 line）；開回去時 AID 跳文落地、
 // 落地那篇確實是這一篇，才交給好讀的一次性還原（easy_reading.requestScrollRestore，累積到位
@@ -20,6 +23,7 @@ import { defaultStorage, readRaw, writeRaw } from './user_data';
 import { readEffectivePrefs } from './pref_storage';
 import { recordFor } from './reading_record';
 import { i18n } from './i18n';
+import { isLoginUserId } from './login_accounts';
 import { PAGE_STATE, screenOf } from './screen_model';
 import {
   READ_LATER_LIMIT,
@@ -59,15 +63,42 @@ function cleanEntry(e) {
   const board = typeof e.board === 'string' ? e.board : '';
   const aid = typeof e.aid === 'string' ? e.aid : '';
   if (!/^[0-9A-Za-z_.-]+$/.test(board) || !/^[0-9A-Za-z_-]{8}$/.test(aid)) return null;
-  return withLine(
-    {
-      board: board,
-      aid: aid,
-      title: typeof e.title === 'string' ? e.title : '',
-      at: typeof e.at === 'number' ? e.at : 0
-    },
-    e.line
-  );
+  const out = {
+    board: board,
+    aid: aid,
+    title: typeof e.title === 'string' ? e.title : '',
+    at: typeof e.at === 'number' ? e.at : 0
+  };
+  if (isLoginUserId(e.owner)) out.owner = e.owner.toLowerCase();
+  return withLine(out, e.line);
+}
+
+const ownerOf = (e) => e.owner || '';
+
+// 同一篇、同一個帳號讀的才是同一筆。
+export function recentEntryId(e) {
+  return ownerOf(e) + ' ' + recentKey(e.board, e.aid);
+}
+
+// 每個帳號各留前 limit 筆（清單是新的在前）。
+export function capPerAccount(list, limit) {
+  const counts = new Map();
+  return list.filter(function(e) {
+    const n = counts.get(ownerOf(e)) || 0;
+    counts.set(ownerOf(e), n + 1);
+    return n < limit;
+  });
+}
+
+// 這個帳號看得到的：自己讀的，加上還沒認領的（加上帳號之前存的）；同一篇只列一次。
+export function recentOf(list, account) {
+  const seen = new Set();
+  return list
+    .filter(function(e) {
+      const k = recentKey(e.board, e.aid);
+      return (!e.owner || e.owner === account) && !seen.has(k) && seen.add(k);
+    })
+    .slice(0, RECENT_ARTICLES_LIMIT);
 }
 
 // 有位置才帶 line 欄位（沒讀到一半的紀錄維持原本的四個欄位）。
@@ -112,12 +143,12 @@ function cleanList(list, limit) {
   (Array.isArray(list) ? list : []).forEach(function(raw) {
     const e = cleanEntry(raw);
     if (!e) return;
-    const k = recentKey(e.board, e.aid);
-    if (seen.has(k) || out.length >= limit) return;
+    const k = recentEntryId(e);
+    if (seen.has(k)) return;
     seen.add(k);
     out.push(e);
   });
-  return out;
+  return capPerAccount(out, limit);
 }
 
 export function parseRecentArticles(raw) {
@@ -134,24 +165,25 @@ export function parseRecentArticles(raw) {
   };
 }
 
-// 新的放最前、同一篇去重（舊的那筆沒有標題時沿用新標題，反之亦然）、超過上限丟最舊的。
+// 新的放最前、同一篇去重（舊的那筆沒有標題時沿用新標題，反之亦然）、這個帳號超過上限丟最舊的。
 export function pushEntry(list, entry, limit) {
-  const k = recentKey(entry.board, entry.aid);
+  const k = recentEntryId(entry);
   const old = list.find(function(e) {
-    return recentKey(e.board, e.aid) === k;
+    return recentEntryId(e) === k;
   });
   // 位置同理：重讀一次（noteRead 不帶位置）不洗掉上次讀到的地方。
   const merged = withLine(
     Object.assign({}, entry, { title: entry.title || (old && old.title) || '' }),
     entry.line != null ? entry.line : old && old.line
   );
-  return [merged]
-    .concat(
+  return capPerAccount(
+    [merged].concat(
       list.filter(function(e) {
-        return recentKey(e.board, e.aid) !== k;
+        return recentEntryId(e) !== k;
       })
-    )
-    .slice(0, limit);
+    ),
+    limit
+  );
 }
 
 export function removeEntry(list, key) {
@@ -199,6 +231,11 @@ export function RecentArticles(core, storage, cloud, now) {
   this._laterRaw = undefined;
   this._laterMapCache = {};
   this._data = { recent: [], later: [] };
+  // 全部帳號的最近讀過；state.recent 只有現在這個帳號的。
+  this._all = [];
+  // 登入過的帳號（小寫）。斷線後還沒再登入時照舊用它。
+  this._account = '';
+  this._shownFor = '';
   // 雲端的稍後閱讀（normalize 過的 map）。null＝還沒收到伺服器確定過的狀態。
   this._cloudLater = null;
   if (this._cloud && typeof this._cloud.subscribe === 'function') {
@@ -235,11 +272,44 @@ RecentArticles.prototype = {
   get state() {
     const raw = readRaw('recentArticles', this._storage);
     const map = this._laterMap();
-    if (raw !== this._raw || this._data.laterMap !== map) {
+    if (raw !== this._raw) {
       this._raw = raw;
-      this._data = { recent: parseRecentArticles(raw).recent, later: liveReadLater(map), laterMap: map };
+      this._all = parseRecentArticles(raw).recent;
+      this._shownFor = null;
     }
+    const owner = this._owner();
+    if (owner !== this._shownFor || this._data.laterMap !== map) this._show(owner, map);
     return this._data;
+  },
+
+  _show: function(owner, map) {
+    this._shownFor = owner;
+    this._data = { recent: recentOf(this._all, owner), later: liveReadLater(map), laterMap: map };
+  },
+
+  // 現在登入的帳號（小寫；term_view 從選單底列認的）。還不知道是誰（沒連上、還沒到過選單）⇒ 這台上次
+  // 讀文章的那個：只用一個帳號的人，登入前的指令面板照樣列得出來。
+  _owner: function() {
+    const id = (this._core && this._core.view && this._core.view._selfId) || this._account;
+    if (id) return String(id).toLowerCase();
+    const last = this._all.find(ownerOf);
+    return last ? last.owner : '';
+  },
+
+  // 登入的帳號換了 ⇒ 清單換成那個帳號的。以前存的沒寫是誰讀的，算這台更新後第一個登入的帳號的
+  //（不然換過去還是看得到全部）。
+  _noteAccount: function() {
+    const id = String((this._core.view && this._core.view._selfId) || '').toLowerCase();
+    if (!id || id === this._account) return;
+    this._account = id;
+    const data = this.state;
+    if (this._all.some((e) => !e.owner)) {
+      const claimed = this._all.map((e) => (e.owner ? e : Object.assign({}, e, { owner: id })));
+      this._writeAll(cleanList(claimed, RECENT_ARTICLES_LIMIT));
+    } else
+      this._listeners.forEach(function(fn) {
+        fn(data);
+      });
   },
 
   // 稍後閱讀的 map（含墓碑）。每次比對 storage 原文（別的分頁寫的讀得到）。
@@ -337,18 +407,20 @@ RecentArticles.prototype = {
     };
   },
 
-  // 只寫最近讀過（稍後閱讀走 _writeLater）。data.later 不看。
-  _write: function(data) {
-    const raw = JSON.stringify({ recent: data.recent });
+  // 寫最近讀過（all＝全部帳號的；稍後閱讀走 _writeLater）。quiet＝不通知清單的聽眾。
+  _writeAll: function(all, quiet) {
+    const raw = JSON.stringify({ recent: all });
+    const map = this._laterMap();
     // 寫不進去（無痕、容量滿）：這次只活在記憶體。
     writeRaw('recentArticles', raw, this._storage);
     this._raw = raw;
-    const map = this._laterMap();
-    const next = { recent: data.recent, later: liveReadLater(map), laterMap: map };
-    this._data = next;
-    this._listeners.forEach(function(fn) {
-      fn(next);
-    });
+    this._all = all;
+    this._show(this._owner(), map);
+    const data = this._data;
+    if (!quiet)
+      this._listeners.forEach(function(fn) {
+        fn(data);
+      });
   },
 
   // 本篇（findLocalPostAid）。不在文章、讀不到網址列 ⇒ null。
@@ -361,6 +433,7 @@ RecentArticles.prototype = {
   },
 
   _onSettled: function() {
+    this._noteAccount();
     this._bindScroll();
     this._advanceResume();
     const buf = this._core.buf;
@@ -438,18 +511,14 @@ RecentArticles.prototype = {
 
   // 只改「最近讀過」那一筆的 line，不換順序、不通知清單的聽眾（位置不顯示在任何清單上）。
   _saveLine: function(key, line) {
-    const data = this.state;
-    const i = data.recent.findIndex(function(e) {
+    const hit = this.state.recent.find(function(e) {
       return recentKey(e.board, e.aid) === key;
     });
-    if (i < 0 || (data.recent[i].line == null ? null : data.recent[i].line) === line) return false;
-    const recent = data.recent.slice();
-    recent[i] = withLine(recent[i], line);
-    const next = { recent: recent, later: data.later, laterMap: data.laterMap };
-    const raw = JSON.stringify({ recent: recent });
-    writeRaw('recentArticles', raw, this._storage); // 寫不進去：只活在記憶體。
-    this._raw = raw;
-    this._data = next;
+    if (!hit || (hit.line == null ? null : hit.line) === line) return false;
+    this._writeAll(
+      this._all.map((e) => (e === hit ? withLine(e, line) : e)),
+      true
+    );
     return true;
   },
 
@@ -594,10 +663,11 @@ RecentArticles.prototype = {
   },
 
   noteRead: function(entry, now) {
-    const e = cleanEntry(Object.assign({}, entry, { at: now || Date.now() }));
+    // 先讀 state：別的分頁剛寫的才會在 _all 裡。
+    void this.state;
+    const e = cleanEntry(Object.assign({}, entry, { at: now || Date.now(), owner: this._owner() }));
     if (!e) return false;
-    const data = this.state;
-    this._write({ recent: pushEntry(data.recent, e, RECENT_ARTICLES_LIMIT) });
+    this._writeAll(pushEntry(this._all, e, RECENT_ARTICLES_LIMIT));
     // 稍後閱讀裡那一筆沒有標題（從連結收的）、或標題後來改過 ⇒ 讀到時補上。**不動 mt**：補標題不是使用者的
     // 增刪，不可以蓋掉別台在這之後的刪除（同 mt 時 newerEntry 讓有標題的贏，別台照樣收得到）。
     const lk = readLaterKey(e.board, e.aid);

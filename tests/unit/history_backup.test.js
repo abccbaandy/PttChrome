@@ -87,6 +87,24 @@ describe('匯入：跟這台合併，不蓋掉', () => {
     expect(read(local, 'recentArticles').recent).toHaveLength(RECENT_ARTICLES_LIMIT);
   });
 
+  test('最近讀過：各帳號分開合併、各自照上限截', () => {
+    const local = memStorage({
+      recentArticles: { recent: [art('Test', 'AAAAAAAA', 10, { owner: 'alice' })] },
+    });
+    const file = memStorage({
+      recentArticles: {
+        recent: [
+          art('Test', 'AAAAAAAA', 20, { owner: 'bob' }),
+          ...Array.from({ length: RECENT_ARTICLES_LIMIT }, (_, i) => art('B' + i, 'AAAAAAAA', 100 + i, { owner: 'bob' })),
+        ],
+      },
+    });
+    importHistory(exportOf(file), local, NOW);
+    const rec = read(local, 'recentArticles').recent;
+    expect(rec).toHaveLength(RECENT_ARTICLES_LIMIT + 1);
+    expect(rec.filter((e) => e.owner === 'alice').map((e) => e.at)).toEqual([10]);
+  });
+
   test('最近讀過：舊版 v1 的 later 還在本機 ⇒ 照留（之後照常遷移），稍後閱讀匯入時也算進本機那份', () => {
     const local = memStorage({ recentArticles: { recent: [], later: [art('Test', 'LLLLLLLL', 7)] } });
     const file = memStorage({
