@@ -225,6 +225,13 @@ AutoLogin.prototype.noteData = function(data) {
   this._residueRecv = '';
 };
 
+// App.onData 每包畫上去之後：主功能表一出現就收手，不等畫面靜止。使用者（或排著的鍵）可能在靜止之前就送出下一個鍵，
+// 那樣主功能表一閃而過，之後 90 秒內 PTT 每一則「按任意鍵」都會被我們按掉。
+AutoLogin.prototype.noteScreen = function() {
+  if (this._done !== false || this._residue) return;
+  this._finishIfLoggedIn(this._readScreen());
+};
+
 // App.onClose：畫面從這一刻起屬於已經結束的連線（下一次可能連 open 都沒有就又 close）。
 AutoLogin.prototype.noteClosed = function() {
   this._residue = true;
@@ -660,8 +667,8 @@ AutoLogin.prototype._handleOtp = function(screen) {
   return true;
 };
 
-// 登入完了就收手，回傳有沒有收。輪詢每 POLL_MS 才看一次：主功能表一閃而過（使用者馬上按了鍵）就會漏看，
-// 之後到 _deadline 為止 PTT 每一則「按任意鍵」都被我們按掉、使用者看不到 ⇒ 畫面每次靜止也問一次（_watchSettle）。
+// 登入完了就收手，回傳有沒有收。主功能表可能一閃而過（使用者馬上按了鍵）⇒ 每包畫完就問一次（noteScreen），
+// 靜止時、輪詢時再問是保底。
 AutoLogin.prototype._finishIfLoggedIn = function(screen) {
   // Reached the main menu → login finished, detach.
   // 密碼要是我們送的才存：帳號選擇器開著（start 還沒開始輪詢）或等密碼時，使用者可能自己登入完，

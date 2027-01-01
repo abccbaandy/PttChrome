@@ -405,12 +405,26 @@ describe("畫面靜止時也看一次登入完了沒", () => {
     expect(al.__sent).toEqual([]);
   });
 
+  // 測試站的寄信測試抓到的：主功能表還沒靜止，下一個鍵就送出去了，「信件已寄出」被按掉。
+  test("主功能表還沒靜止就換頁了也收手", () => {
+    const { al, settle } = watching({ _sentUser: true, _sentPass: true });
+    al.__screen = "【主功能表】                 批踢踢實業坊";
+    al.noteScreen();
+    expect(al.__stopped).toBe(true);
+    settle(" ◆ 信件已寄出                                       [按任意鍵繼續]");
+    expect(al.__sent).toEqual([]);
+  });
+
   test("還在登入的畫面不收手；上一條連線的殘影不算", () => {
     const { al, settle } = watching({ _sentUser: true, _sentPass: true });
+    al.__screen = "請按任意鍵繼續";
+    al.noteScreen();
+    expect(al.__stopped).toBe(false);
     settle("請按任意鍵繼續");
     expect(al.__stopped).toBe(false);
     al._residue = true;
     settle("【主功能表】                 批踢踢實業坊");
+    al.noteScreen();
     expect(al.__stopped).toBe(false);
   });
 });

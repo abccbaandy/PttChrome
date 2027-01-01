@@ -14,6 +14,7 @@ const shot = async (page, name) => {
 };
 
 // PTT 自己的寄信流程（mail.c#m_send）：每一步等到下一題才送。
+// 緊接在 autoLoginBoot 後面呼叫：主功能表還沒靜止就送出第一個鍵，自動登入要已經收手，不然「信件已寄出」會被它按掉。
 async function sendNatively(page, to, title, body) {
   const steps = [
     ['m\r', '站內寄信'],
