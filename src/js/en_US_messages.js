@@ -4448,10 +4448,10 @@ export const en_US = {
     "message": "Search articles you have read"
   },
   "tooltip_enableReadArticleSearch": {
-    "message": "Articles read in easy reading have their text (body and comments) kept on this device, so typing in the command palette (F4) finds articles by what was said in them. Up to 500 articles; the oldest are dropped. Never uploaded and not part of the settings backup, but anyone sharing this computer can search it too. Turning this off stops recording and searching; use Clear to delete what is already kept."
+    "message": "Articles read in easy reading have their text (body and comments) kept on this device, so typing in the command palette (F4) finds articles by what was said in them. Up to 500 articles; the oldest are dropped. With several saved accounts, only what the current account has read is found. Never uploaded and not part of the settings backup, but anyone sharing this computer can search it too. Turning this off stops recording and searching; use Clear to delete what is already kept."
   },
   "readSearch_count": {
-    "message": "{0} articles kept"
+    "message": "{0} articles kept on this device"
   },
   "readSearch_clear": {
     "message": "Clear"

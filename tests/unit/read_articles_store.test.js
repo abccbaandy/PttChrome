@@ -1,6 +1,6 @@
 // @unit-env browser
 // 讀過的文章的儲存層（src/js/read_articles_store.js），真 IndexedDB。
-import { ReadArticlesStore } from "../../src/js/read_articles_store";
+import { ReadArticlesStore, readAt } from "../../src/js/read_articles_store";
 
 const stores = [];
 const make = (opts) => {
@@ -91,4 +91,36 @@ test("沒空間 ⇒ 先丟舊的再試一次", async () => {
   };
   expect(await s.put(rec("1b", 2))).toBe(true);
   expect(await aids(s, ["內文"])).toEqual(["1b"]);
+});
+
+describe("各帳號分開", () => {
+  const as = (account, legacy) => (r) => readAt(r, account, legacy);
+  const found = async (s, account, legacy) => (await s.search(["內文"], 10, null, as(account, legacy))).map((h) => [h.aid, h.at]);
+
+  test("只找得到、只列得出自己讀過的，時間也是自己的；內文只存一份", async () => {
+    const s = make();
+    await s.put(rec("1a", 1, undefined, { owner: "amy" }));
+    await s.put(rec("1b", 2, undefined, { owner: "bob" }));
+    await s.put(rec("1a", 3, undefined, { owner: "constructor" }));
+    expect(await found(s, "amy")).toEqual([["1a", 1]]);
+    expect(await found(s, "bob")).toEqual([["1b", 2]]);
+    expect(await found(s, "constructor")).toEqual([["1a", 3]]);
+    expect(await found(s, "toString")).toEqual([]);
+    expect(await found(s, "")).toEqual([["1a", 3], ["1b", 2]]); // 不知道是誰 ⇒ 不篩
+    expect((await s.list(5, as("bob"))).map((e) => [e.aid, e.at])).toEqual([["1b", 2]]);
+    expect(await s.count()).toBe(2);
+  });
+
+  test("以前存的算第一個登入的帳號的；別人再讀同一篇，原本那個人的還在", async () => {
+    const s = make();
+    await s.put(rec("1a", 1));
+    expect(await found(s, "amy", "amy")).toEqual([["1a", 1]]);
+    expect(await found(s, "bob", "amy")).toEqual([]);
+    await s.put(rec("1a", 5, undefined, { owner: "bob" }), "amy");
+    expect(await found(s, "amy", "amy")).toEqual([["1a", 1]]);
+    expect(await found(s, "bob", "amy")).toEqual([["1a", 5]]);
+    // 只讀到一半、不知道是誰讀的：誰讀過照舊。
+    await s.put(rec("1a", 6, ""), "amy");
+    expect(await found(s, "amy", "amy")).toEqual([["1a", 1]]);
+  });
 });

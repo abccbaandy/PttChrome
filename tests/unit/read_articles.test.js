@@ -13,7 +13,7 @@ import { DEFAULT_PREFS, NATIVE_SAFE_MODE_KEYS } from "../../src/js/pref_storage"
 import { PAGE_STATE } from "../../src/js/screen_model";
 
 const row = (text) => ({ text });
-let core, store, ra;
+let core, store, ra, storage;
 
 function setup() {
   const listeners = [];
@@ -30,7 +30,11 @@ function setup() {
     aidNavigation: { findLocalPostAid: () => core.hit },
   };
   store = { put: vi.fn(async () => true), search: vi.fn(async () => []), clear: vi.fn(async () => true), count: vi.fn(async () => 3) };
-  ra = new ReadArticles(core, store, () => 777);
+  storage = new Map();
+  ra = new ReadArticles(core, store, () => 777, {
+    getItem: (k) => storage.get(k) ?? null,
+    setItem: (k, v) => storage.set(k, v),
+  });
   core.settle = () => listeners.forEach((fn) => fn());
 }
 const HIT = { board: "Home-Sale", aid: "1abcDEFG" };
@@ -75,7 +79,8 @@ test("讀到網址列之後，閒下來才寫一次；內容沒變不再寫", ()
     at: 777,
     text: "第一行\n第二行\n※ 文章網址",
     lines: 3,
-  });
+    owner: "",
+  }, "");
   core.settle();
   core.settle();
   vi.advanceTimersByTime(WRITE_IDLE_MS * 2);
@@ -152,7 +157,7 @@ test("清空：正在讀的這篇不會馬上又寫回去", async () => {
 describe("搜尋", () => {
   test("交給儲存層；又打了字 ⇒ 前一次知道自己過期了", async () => {
     ra.search("冷氣 滴水");
-    expect(store.search).toHaveBeenCalledWith(["冷氣", "滴水"], READ_SEARCH_LIMIT, expect.any(Function));
+    expect(store.search).toHaveBeenCalledWith(["冷氣", "滴水"], READ_SEARCH_LIMIT, expect.any(Function), expect.any(Function));
     const stale = store.search.mock.calls[0][2];
     expect(stale()).toBe(false);
     ra.search("冷氣");
@@ -182,4 +187,25 @@ describe("搜尋", () => {
     expect(buildPaletteItems("", ctx).some((i) => i.source === "read")).toBe(false);
     expect(buildPaletteItems("Test #1cccDDDD", ctx).map((i) => i.id)).toEqual(["article"]);
   });
+});
+
+test("記著是哪個帳號讀的；換帳號後搜尋只給現在這個帳號的", async () => {
+  core.view._selfId = "Amy";
+  readTo([row("一")], HIT);
+  core.view._selfId = "bob"; // 讀完才換帳號：這篇還是 amy 讀的
+  leave();
+  expect(store.put).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ owner: "amy" }), "amy");
+  await ra.search("冷氣");
+  const when = store.search.mock.calls[0][3];
+  expect(when({ at: 9, owners: { amy: 3, bob: 4 } })).toBe(4);
+  expect(when({ at: 9, owners: { amy: 3 } })).toBeNull();
+  expect(when({ at: 9 })).toBeNull(); // 以前存的算第一個登入的 amy
+});
+
+test("還沒登入 ⇒ 用最近讀過認得的上一個帳號", async () => {
+  core.recentArticles = { account: () => "bob" };
+  await ra.search("冷氣");
+  const when = store.search.mock.calls[0][3];
+  expect(when({ at: 9, owners: { amy: 3 } })).toBeNull();
+  expect(when({ at: 9, owners: { bob: 4 } })).toBe(4);
 });

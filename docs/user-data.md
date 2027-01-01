@@ -49,6 +49,7 @@
 | `pttchrome.splitReader.collapsed.v1` | `split_reader.js` | 介面 | 否 | 否 | 一個旗標 |
 | `pttchrome.floatToolsPos` | `mobile_layout.js` | 介面 | 否 | 否 | 一組座標 |
 | `pttchrome.autoLogin.active.v1` | `login_accounts.js` | 小狀態 | 否 | 否 | 一個帳號名（不含密碼） |
+| `pttchrome.readArticles.legacyOwner.v1` | `read_articles.js` | 小狀態 | 否 | 否 | 一個帳號名：分帳號之前記的讀過文章算誰的 |
 | `pttchrome.unknownScreens.v1` | `unknown_screens.js` | 紀錄 | 否 | 否（只給回報用） | `UNKNOWN_SCREENS_LIMIT` 頁（滿了丟最舊的） |
 | `pttchrome-saved-articles`（IndexedDB） | `saved_articles_store.js` | 紀錄 | 否 | 有（離線文章一區） | `SAVED_ARTICLES_LIMIT` 篇 |
 | `pttchrome-read-articles`（IndexedDB） | `read_articles_store.js` | 紀錄 | 否 | 否（內文多、而且是自動記的；見 `docs/read-article-search.md`） | `READ_ARTICLES_LIMIT` 篇（滿了丟最舊的） |
