@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import { IconX } from "@tabler/icons-react";
+import { IconArrowLeft, IconX } from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
 import "./ComposePage.css";
 
 // 「寫文章」「修改這篇」兩頁的外殼：全螢幕、恆為暗色。規則同 SelectTextPage：開著＝modal
 // （App.setModalOpen 具名來源 source，終端機鍵盤／滑鼠入口讓位）、系統返回與 Esc＝onClose
-//（registerSheetDismiss）。
+//（registerSheetDismiss）。頁面裡還有上一層的（整理我的最愛的目錄）：onDismiss ＝返回與 Esc 改做什麼，
+// back ＝標題前面的返回鈕 { label, disabled, onClick }。
 const COMPOSE_PAGE_Z_INDEX = 3200; // 高於 MobileSheet（3000）與登出確認（3100）
 
 export const fill = (id, map) =>
@@ -20,6 +21,8 @@ export const ComposeShell = ({
   status,
   closeLabel,
   onClose,
+  onDismiss = onClose,
+  back,
   children,
 }) => {
   useEffect(() => {
@@ -27,8 +30,8 @@ export const ComposeShell = ({
     return () => pttchrome.setModalOpen(source, false);
   }, [pttchrome, source]);
   useEffect(
-    () => pttchrome.registerSheetDismiss(onClose),
-    [pttchrome, onClose],
+    () => pttchrome.registerSheetDismiss(onDismiss),
+    [pttchrome, onDismiss],
   );
   useEffect(() => {
     const onKey = (e) => {
@@ -36,11 +39,11 @@ export const ComposeShell = ({
       if (e.key !== "Escape" || e.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      onDismiss();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  }, [onDismiss]);
 
   return createPortal(
     <div
@@ -52,6 +55,19 @@ export const ComposeShell = ({
       style={{ zIndex: COMPOSE_PAGE_Z_INDEX }}
     >
       <div className="composePageHeader">
+        {back && (
+          <button
+            type="button"
+            className="composePageIcon composePageBack pttRipple"
+            data-key="__composeBack"
+            aria-label={back.label}
+            title={back.label}
+            disabled={back.disabled}
+            onClick={back.onClick}
+          >
+            <IconArrowLeft size={22} stroke={2} aria-hidden="true" />
+          </button>
+        )}
         <span className="composePageTitle">{title}</span>
         <span className="composePageStatus" role="status">
           {status}

@@ -2,7 +2,9 @@
 // 什麼時候可以答「確定刪除」、別處改過時怎麼接回使用者改的。
 import {
   NEW_FOLDER,
+  UP,
   applyStep,
+  findFolder,
   folderMoves,
   canConfirmDelete,
   favListUnder,
@@ -95,6 +97,7 @@ describe("刪、改名、加、排", () => {
     // 接在目錄最後面，照原來的先後。
     if (s.do === "into")
       return list.map((x, j) => (j === i ? { ...x, in: [...(x.in || []), ...list.filter((_, k) => s.boards.includes(k + 1)).map((y) => y.name)] } : x)).filter((_, j) => !s.boards.includes(j + 1));
+    if (s.do === "up") return list.filter((_, j) => !s.boards.includes(j + 1));
     if (s.do === "rename") return list.map((x, j) => (j === i ? { ...x, name: s.name } : x));
     const added = { kind: s.item.kind, name: s.item.kind === "line" ? "" : NEW_FOLDER, tag: "new" };
     return list.length ? pttMove([...list, added], list.length, i) : [added];
@@ -120,19 +123,26 @@ describe("刪、改名、加、排", () => {
       for (let n = int(4); n > 0 && items.length > 1; --n) items = moveItem(items, int(items.length), int(items.length));
       const folders = items.filter((x) => x.kind === "folder");
       if (folders.length) items = items.map((x) => (x.kind === "board" && int(3) === 0 ? { ...x, into: folders[int(folders.length)].id } : x));
+      // 一半的回合是在目錄裡：有些搬到上一層。
+      if (round % 2) items = items.map((x) => (x.kind === "board" && int(4) === 0 ? { ...x, into: UP } : x));
       const steps = planSteps(base, items);
       let list = base;
       let mine = base;
+      const went = [];
       for (const s of steps) {
-        expect(s.at >= 1 && s.at <= Math.max(1, list.length)).toBe(true);
+        if (s.do === "up") {
+          went.push(...list.filter((_, k) => s.boards.includes(k + 1)).map((x) => x.id));
+          expect(s).toBe(steps.at(-1));
+        } else expect(s.at >= 1 && s.at <= Math.max(1, list.length)).toBe(true);
         list = pttDo(list, s);
         mine = applyStep(mine, s);
         expect(names(mine)).toBe(names(list));
       }
-      const { into } = folderMoves(items);
+      const { into, up } = folderMoves(items);
+      expect(went.sort()).toEqual(items.filter(up).map((x) => x.id).sort());
       const plain = (l) => l.map((x) => (x.kind === "line" ? "--" : x.tag + x.name + (x.in || ""))).join(" ");
       const moved = (f) => base.filter((b) => items.some((x) => x.id === b.id && into(x) === f)).map((b) => b.name);
-      const want = items.filter((x) => !x.removed && !into(x));
+      const want = items.filter((x) => !x.removed && !into(x) && !up(x));
       expect(plain(list)).toBe(plain(want.map((x) => ({ ...x, in: x.kind === "folder" && moved(x).join() }))));
       const deletes = steps.filter((s) => s.do === "delete").map((s) => s.at);
       expect(deletes).toEqual(base.flatMap((x, i) => (items.find((y) => y.id === x.id).removed ? [i + 1] : [])).reverse());
@@ -149,6 +159,16 @@ describe("刪、改名、加、排", () => {
     const more = [{ do: "delete", at: 9 }, ...steps, { do: "move", at: 1, to: 2 }];
     expect(takeSteps(more, 3)).toEqual([more[0], { do: "into", at: 1, boards: [2, 3] }]);
     expect(takeSteps(more, 9)).toEqual(more);
+  });
+
+  test("要搬到上一層的不用先排；有兩個的看板不給搬，只有在目錄裡才有上一層", () => {
+    const base = boards("ABCD");
+    const up = (x) => ({ ...x, into: UP });
+    expect(planSteps(base, [base[1], up(base[3]), up(base[0]), base[2]])).toEqual([{ do: "up", boards: [1, 4] }]);
+    expect(planSteps(base, [base[2], up(base[3]), base[0], base[1]])).toEqual([{ do: "move", at: 3, to: 1 }, { do: "up", boards: [4] }]);
+    const two = withIds([...boards("A"), ...boards("A")]);
+    expect(planSteps(two, two.map(up))).toEqual([]);
+    expect([folderMoves(base).movable(base[0]), folderMoves(base, true).movable(base[0]), folderMoves(two, true).movable(two[0])]).toEqual([false, true, false]);
   });
 
   test("加在中間的不用再搬；加了又刪掉的什麼都不做", () => {
@@ -206,6 +226,23 @@ describe("別處改過：接回使用者改的", () => {
     const two = rebaseEdits(items, base, [...boards("BC"), folder("甲"), folder("甲"), folder("乙")]);
     expect([two.away, two.stuck]).toEqual([["A"], ["B"]]);
     expect(target(two, "C")).toBe("乙");
+  });
+
+  test("要搬到上一層的：還在就照帶，不在了說出來，變成兩個就留在原位", () => {
+    const base = boards("ABC");
+    const items = base.map((x) => ({ ...x, into: UP }));
+    const r = rebaseEdits(items, base, boards("CCXB"));
+    expect(r.items.filter(folderMoves(r.items).up).map((x) => x.name)).toEqual(["B"]);
+    expect([r.away, r.stuck]).toEqual([["A"], ["C"]]);
+  });
+
+  test("記得的目錄在新的清單裡是第幾項：同名的靠編號，清單不一樣又同名就分不出來", () => {
+    const list = [folder("甲"), ...boards("A"), folder("乙"), folder("甲")];
+    expect(findFolder(list, 4, list)).toBe(4);
+    expect(findFolder(list, 3, [folder("乙"), ...boards("AB")])).toBe(1);
+    expect(findFolder(list, 4, [...list, LINE])).toBe(null);
+    expect(findFolder(list, 3, [...list, folder("乙")])).toBe(null);
+    expect(findFolder(list, 3, boards("A"))).toBe(null);
   });
 
   test("加的鍵送出去就斷線：多出來的那一個就是它，不再加一次；沒加成就還是要加", () => {

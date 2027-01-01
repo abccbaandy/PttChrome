@@ -59,7 +59,7 @@
   color: #ffd43b;
 }
 
-/* 名稱那一塊整塊可以點：目錄改名、看板搬進目錄。 */
+/* 名稱那一塊整塊可以點：打開目錄、看板搬到別處。 */
 .favOrderAsk {
   align-self: stretch;
   justify-content: center;
@@ -113,15 +113,15 @@
   color: #ffa8a8;
 }
 
-.favOrderRow[data-into] {
+.favOrderRow:is([data-into], [data-up]) {
   background: #1c2433;
 }
 
-.favOrderRow[data-into] .favOrderName {
+.favOrderRow:is([data-into], [data-up]) .favOrderName {
   color: #909296;
 }
 
-.favOrderRow[data-into] .favOrderDesc {
+.favOrderRow:is([data-into], [data-up]) .favOrderDesc {
   color: #74c0fc;
 }
 

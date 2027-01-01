@@ -8,6 +8,8 @@ import {
 } from "react";
 import {
   IconArrowBarToUp,
+  IconChevronRight,
+  IconCornerLeftUp,
   IconFolder,
   IconFolderSymlink,
   IconMenu2,
@@ -16,12 +18,12 @@ import {
 } from "@tabler/icons-react";
 import { i18n } from "../../js/i18n";
 import { MOVE_LIMIT } from "../../js/fav_order";
-import { folderMoves, folderName } from "../../js/fav_order_doc";
+import { UP, folderMoves, folderName } from "../../js/fav_order_doc";
 import { ComposeShell, fill } from "../ComposePage/ComposeShell";
 import "./FavOrder.css";
 
 // 「整理我的最愛」頁（js/fav_order.js、docs/home-dashboard.md「整理我的最愛」）：外殼同「寫文章」頁，狀態只從
-// pttchrome.favOrder.onChange 來。這裡只管改：按了「存回 PTT」才送鍵。
+// pttchrome.favOrder.onChange 來。這裡只管改：按了「存回 PTT」、打開目錄才送鍵。
 
 const EDGE_PX = 56; // 拖到清單上下緣這麼近就自己捲
 const EDGE_SPEED = 14; // 貼到邊時一幀捲幾 px
@@ -115,8 +117,9 @@ function useRowDrag(scroller, count, onDrop) {
   return [drag, stable];
 }
 
-const detailOf = (item, into) => {
+const detailOf = (item, into, up) => {
   const folder = item.kind === "folder";
+  if (up) return i18n("favOrder_goesUp");
   if (into != null) return fill("favOrder_goesInto", { name: into });
   if (item.removed)
     return i18n(folder ? "favOrder_removedFolder" : "favOrder_removed");
@@ -131,26 +134,28 @@ const Row = memo(function Row({
   dragging,
   disabled,
   into,
-  canMoveInto,
+  up,
+  canMove,
+  canOpen,
+  moveLabel,
   dragHandlers,
   onTop,
   onKey,
   onAsk,
+  onOpen,
   onRemove,
   onStay,
 }) {
   const name = nameOf(item);
-  const detail = detailOf(item, into);
+  const detail = detailOf(item, into, up);
   const { removed } = item;
-  const leaves = into != null; // 存回時搬進目錄
+  const leaves = up || into != null; // 存回時搬走
   const undo = removed || leaves;
   const folder = item.kind === "folder";
-  // 名稱那一塊點下去：目錄是改名，看板是搬進目錄。
-  const canRename = folder && !removed;
-  const ask = canRename
-    ? "favOrder_rename"
-    : canMoveInto && !undo && "favOrder_into";
-  const AskIcon = canRename ? IconPencil : IconFolderSymlink;
+  // 名稱那一塊點下去：目錄是打開，看板是選要搬到哪裡。
+  const opens = folder && canOpen && !removed;
+  const ask = opens ? "favOrder_openFolder" : canMove && !undo && moveLabel;
+  const AskIcon = opens ? IconChevronRight : IconFolderSymlink;
   const label = (
     <>
       <span className="favOrderName">
@@ -168,6 +173,7 @@ const Row = memo(function Row({
       data-dragging={dragging ? "" : undefined}
       data-removed={removed ? "" : undefined}
       data-into={into ?? undefined}
+      data-up={up ? "" : undefined}
       style={shift ? { transform: `translateY(${shift}px)` } : undefined}
     >
       {folder && <IconFolder size={20} stroke={1.6} aria-hidden="true" />}
@@ -175,17 +181,32 @@ const Row = memo(function Row({
         <button
           type="button"
           className="favOrderText favOrderAsk pttRipple"
-          data-fav-rename={canRename ? "" : undefined}
-          data-fav-into={canRename ? undefined : ""}
+          data-fav-open={opens ? item.id : undefined}
+          data-fav-into={opens ? undefined : ""}
           disabled={disabled}
           aria-label={i18n(ask) + " " + name}
           title={i18n(ask)}
-          onClick={(e) => onAsk(item, e.currentTarget)}
+          onClick={(e) =>
+            opens ? onOpen(item.id) : onAsk(item, e.currentTarget)
+          }
         >
           {label}
         </button>
       ) : (
         <span className="favOrderText">{label}</span>
+      )}
+      {folder && !removed && (
+        <button
+          type="button"
+          className="favOrderIcon pttRipple"
+          data-fav-rename
+          disabled={disabled}
+          aria-label={i18n("favOrder_rename") + " " + name}
+          title={i18n("favOrder_rename")}
+          onClick={(e) => onAsk(item, e.currentTarget)}
+        >
+          <IconPencil size={20} stroke={1.8} aria-hidden="true" />
+        </button>
       )}
       <button
         type="button"
@@ -312,11 +333,19 @@ const NamePanel = ({ ctl, naming }) => {
   );
 };
 
-// 選要搬進哪個目錄；同名的寫出是第幾項。
+// 在目錄裡的話，上一層叫什麼；最上層回 null。
+const upperName = (ctl) => {
+  const folders = ctl.folders();
+  if (!folders.length) return null;
+  return folders.length > 1 ? folders.at(-2) : i18n("favOrder_topLevel");
+};
+
+// 選要搬到哪裡：上一層、這一層的目錄；同名的寫出是第幾項。
 const FolderPanel = ({ ctl, state }) => {
   const { items, picking } = state;
   const list = useRef(null);
   const { folders } = folderMoves(items);
+  const upper = upperName(ctl);
   useEffect(() => list.current.querySelector("button").focus(), []);
   const label = (folder) =>
     folders.filter((f) => f.name === folder.name).length > 1
@@ -337,6 +366,19 @@ const FolderPanel = ({ ctl, state }) => {
         ref={list}
         aria-labelledby="favOrderIntoWhich"
       >
+        {upper != null && (
+          <li>
+            <button
+              type="button"
+              className="favOrderFolder pttRipple"
+              data-fav-up
+              onClick={() => ctl.setInto(picking, UP)}
+            >
+              <IconCornerLeftUp size={20} stroke={1.6} aria-hidden="true" />
+              <span>{fill("favOrder_intoUp", { name: upper })}</span>
+            </button>
+          </li>
+        )}
         {folders.map((folder) => (
           <li key={folder.id}>
             <button
@@ -361,7 +403,7 @@ const FolderPanel = ({ ctl, state }) => {
 };
 
 // 要存的裡面有刪除：列出來，再按一次才動手。
-const ConfirmPanel = ({ ctl }) => {
+const ConfirmPanel = ({ ctl, to }) => {
   const gone = ctl.removals();
   return (
     <div className="composePagePost" data-fav-phase="confirm" role="alert">
@@ -379,7 +421,7 @@ const ConfirmPanel = ({ ctl }) => {
         <Btn id="favOrderConfirmNo" onClick={() => ctl.keepEditing()}>
           {i18n("favOrder_keep")}
         </Btn>
-        <Btn id="favOrderConfirmYes" primary onClick={() => ctl.save()}>
+        <Btn id="favOrderConfirmYes" primary onClick={() => ctl.save(to)}>
           {i18n("favOrder_confirmYes")}
         </Btn>
       </span>
@@ -387,16 +429,35 @@ const ConfirmPanel = ({ ctl }) => {
   );
 };
 
+// 要換一層、這一層還沒存：一次只改一層。
+const LeavePanel = ({ ctl, to }) => (
+  <div className="composePagePost" data-fav-phase="leaving" role="alert">
+    <span>{i18n("favOrder_leaveLevel")}</span>
+    <span className="composePagePostActions">
+      <Btn id="favOrderStay" onClick={() => ctl.keepEditing()}>
+        {i18n("favOrder_leaveStay")}
+      </Btn>
+      <Btn id="favOrderDiscard" onClick={() => ctl.discard()}>
+        {i18n("favOrder_leaveDrop")}
+      </Btn>
+      <Btn id="favOrderSaveFirst" primary onClick={() => ctl.save(to)}>
+        {i18n("favOrder_leaveSave")}
+      </Btn>
+    </span>
+  </div>
+);
+
 const Panel = ({ ctl, state }) => {
   if (state.naming) return <NamePanel ctl={ctl} naming={state.naming} />;
   if (state.picking != null) return <FolderPanel ctl={ctl} state={state} />;
-  if (state.confirming) return <ConfirmPanel ctl={ctl} />;
+  if (state.confirming) return <ConfirmPanel ctl={ctl} to={state.to} />;
+  if (state.leaving && state.to) return <LeavePanel ctl={ctl} to={state.to} />;
   if (state.leaving)
     return (
       <div className="composePagePost" data-fav-phase="leaving" role="alert">
         <span>{i18n("favOrder_leave")}</span>
         <span className="composePagePostActions">
-          <Btn id="favOrderDiscard" onClick={() => ctl.close()}>
+          <Btn id="favOrderDiscard" onClick={() => ctl.discard()}>
             {i18n("favOrder_discard")}
           </Btn>
           <Btn id="favOrderStay" primary onClick={() => ctl.keepEditing()}>
@@ -405,11 +466,11 @@ const Panel = ({ ctl, state }) => {
         </span>
       </div>
     );
-  if (state.phase === "saving" || state.note)
+  if (state.phase !== "editing" || state.note)
     return (
       <div
         className="composePagePost"
-        data-fav-phase={state.phase === "saving" ? "saving" : "note"}
+        data-fav-phase={state.phase === "editing" ? "note" : state.phase}
         role="status"
       >
         {state.message || state.note}
@@ -438,7 +499,9 @@ const Editor = ({ pttchrome, ctl, state }) => {
   const count = items.length;
   const asking = !!naming || state.picking != null;
   const editing = state.phase === "editing" && !asking && !state.confirming;
-  const moves = folderMoves(items);
+  const upper = upperName(ctl);
+  const inFolder = upper != null;
+  const moves = folderMoves(items, inFolder);
   const move = useCallback(
     (from, to) => {
       if (from === to) return;
@@ -466,6 +529,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
     [ctl],
   );
   const onStay = useCallback((id) => ctl.setInto(id, null), [ctl]);
+  const onOpen = useCallback((id) => ctl.openFolder(id), [ctl]);
   const onAsk = useCallback(
     (item, button) => {
       opener.current = { button, row: button.closest("li") };
@@ -500,11 +564,17 @@ const Editor = ({ pttchrome, ctl, state }) => {
         .querySelector(`[data-fav-handle="${id}"]`)
         ?.focus({ preventScroll: true });
   }, [items]);
-  useEffect(() => {
-    if (!pttchrome.mobile)
-      scroller.current
-        .querySelector("[data-fav-handle]")
-        ?.focus({ preventScroll: true });
+  // 剛從哪個目錄回到上一層：看得到它、焦點在它身上。
+  const from = useRef(state.from);
+  useLayoutEffect(() => {
+    const back =
+      from.current != null &&
+      scroller.current.querySelector(`[data-fav-open="${from.current}"]`);
+    if (back) back.scrollIntoView({ block: "center" });
+    if (back || !pttchrome.mobile)
+      (back || scroller.current.querySelector("[data-fav-handle]"))?.focus({
+        preventScroll: true,
+      });
   }, [pttchrome]);
 
   const shiftOf = (i) => {
@@ -536,11 +606,15 @@ const Editor = ({ pttchrome, ctl, state }) => {
               dragging={drag?.from === i}
               disabled={!editing}
               into={moves.into(item)?.name}
-              canMoveInto={moves.movable(item)}
+              up={moves.up(item)}
+              canMove={moves.movable(item)}
+              canOpen={ctl.canOpen()}
+              moveLabel={inFolder ? "favOrder_intoOther" : "favOrder_into"}
               dragHandlers={dragHandlers}
               onTop={onTop}
               onKey={onKey}
               onAsk={onAsk}
+              onOpen={onOpen}
               onRemove={onRemove}
               onStay={onStay}
             />
@@ -548,7 +622,7 @@ const Editor = ({ pttchrome, ctl, state }) => {
         </ol>
         {!count && (
           <p className="favOrderNote" data-fav-empty>
-            {i18n("favOrder_empty")}
+            {i18n(inFolder ? "favOrder_emptyInside" : "favOrder_empty")}
           </p>
         )}
         <div className="favOrderAdd">
@@ -599,18 +673,28 @@ const Editor = ({ pttchrome, ctl, state }) => {
 
 const Page = ({ pttchrome, ctl, state }) => {
   const close = useCallback(() => ctl.close(), [ctl]);
+  const dismiss = useCallback(() => ctl.back(), [ctl]);
+  const folder = ctl.folders().at(-1);
   return (
     <ComposeShell
       pttchrome={pttchrome}
       source="favOrder"
       label={i18n("favOrder_page")}
-      title={i18n("favOrder_page")}
+      title={folder ?? i18n("favOrder_page")}
       status={ctl.dirty() ? i18n("favOrder_untouched") : ""}
       closeLabel={i18n("favOrder_close")}
       onClose={close}
+      onDismiss={dismiss}
+      back={
+        folder != null && {
+          label: i18n("favOrder_up"),
+          disabled: state.phase !== "editing" || !!state.leaving,
+          onClick: dismiss,
+        }
+      }
     >
       {state.items ? (
-        <Editor pttchrome={pttchrome} ctl={ctl} state={state} />
+        <Editor key={ctl.visit} pttchrome={pttchrome} ctl={ctl} state={state} />
       ) : (
         <div className="composePageBody composePageList">
           <div
