@@ -395,12 +395,13 @@ describe("有顏色、太長的行鎖住，其他行照改", () => {
     expect(ptt.title).toBe("新標題");
   });
 
-  test("亂改一通：存下來的就是使用者看到的，鎖住的行照原本的順序全都在", () => {
-    let seed = 11;
+  // 分四條跑：每一輪都是完整的開檔、打字、存檔，60 輪放一條在量 coverage 時（程式慢十倍）會超過單條的 5 秒。
+  test.each([11, 23, 37, 41])("亂改一通（亂數 %i）：存下來的就是使用者看到的，鎖住的行照原本的順序全都在", (start) => {
+    let seed = start;
     const rnd = (n) => ((seed = (seed * 1103515245 + 12345) % 2147483648) >> 16) % n;
     const pick = (list) => list[rnd(list.length)];
     const free = ["", "一", "二", "x".repeat(79), "*[1;33m黃字*[m"];
-    for (let round = 0; round < 60; ++round) {
+    for (let round = 0; round < 15; ++round) {
       const body = Array.from({ length: 1 + rnd(9) }, () => pick([...free, YELLOW, LONG_LINE, "\x1b[7m" + "x".repeat(100)]));
       const original = rnd(2) ? file(body) : [...HEAD, ...body, "檔尾沒有換行"];
       const ptt = fakePtt({ file: original, half: rnd(2) === 1 });

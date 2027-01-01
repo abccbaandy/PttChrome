@@ -208,6 +208,8 @@ pfterm 只在阻塞讀鍵前 flush。鍵送早了會被 typeahead 吃掉中間�
   `gem.svc -D -bbshome <場景 home>`、`gem_set_socket`、`gem_root_import("board:<板>")`。匯入保留 mtime ⇒ 日期欄釘 `FIXED_NOW`。
   **文摘**（c0ce95bf）不直接呼叫 `gem_digest_add`（項目時間是 gem.svc 的現在時間，fixture 每天不同），照
   `gem_digest.c` 的 `digest_dir_item`／`digest_item` 寫 `man/…/DIGEST/` 跟 E 列一起匯入。
+- **信箱只在 mailbox.svc**（bfc56ef，`HAS_MAILBOX_SVC`）：封數、列表、已讀都問服務，沒回應就是「您沒有來信」⇒ driver `--wrap`
+  掉那三個 bof 函式，服務沒回應時讀寫種子寫的 `.DIR`（信件內容 bof 自己會退回讀檔）。
 - 假服務子程序（gem.svc、readmark）一律 `PR_SET_PDEATHSIG` 並把 0／1／2 與 fd 3 以上關掉：留著 capture.mjs 的管線，
   driver 死了 capture 也等不到 close。
 - 場景每一步都要有輸出（沒有就報「第 N 步沒有任何輸出」，該場景降級）：upstream 把某個鍵改成「忽略」時（例：490ceaf
