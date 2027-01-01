@@ -1345,6 +1345,12 @@
   "followOnly_tip": {
     "message": "只顯示關注名單的文章（再按一下顯示全部）"
   },
+  "listHidden_all": {
+    "message": "這一頁的文章都被黑名單藏起來了"
+  },
+  "listHidden_settings": {
+    "message": "看黑名單設定"
+  },
   "options_enableListFastScroll": {
     "message": "文章列表快速捲動把手"
   },
@@ -1497,6 +1503,12 @@
   },
   "postEdit_discard": {
     "message": "不要了，關掉"
+  },
+  "postEdit_leaveNative": {
+    "message": "改的還沒存回去，換成 PTT 的編輯器就沒有了。"
+  },
+  "postEdit_discardNative": {
+    "message": "不要了，換過去"
   },
   "postEdit_busy": {
     "message": "正在修改文章，請稍候…"
@@ -2630,10 +2642,10 @@
     "message": "還沒存"
   },
   "favOrder_hint": {
-    "message": "拖右邊的把手換順序；用鍵盤的話，停在把手上按 ↑↓。點目錄可以打開它，按鉛筆改名；有目錄的話，點看板的名稱可以搬走。按「存回 PTT」才會真的改。"
+    "message": "拖右邊的把手換順序（停在把手上也可以按 ↑↓），點目錄可以打開它，其他的按「⋯」。按「存回 PTT」才會真的改。"
   },
   "favOrder_hintMobile": {
-    "message": "拖右邊的把手換順序，點目錄可以打開它，按鉛筆改名；有目錄的話，點看板的名稱可以搬走。按「存回 PTT」才會真的改。"
+    "message": "拖右邊的把手換順序，點目錄可以打開它，其他的按「⋯」。按「存回 PTT」才會真的改。"
   },
   "favOrder_warn": {
     "message": "存的時候，同一個帳號不要在別的視窗或 App 連著：比較晚離線的那一邊會把這裡改的蓋掉。"
@@ -2641,14 +2653,14 @@
   "favOrder_tooMany": {
     "message": "要改 #n# 項。一次最多改 #max# 項，剩下的再按一次「存回 PTT」。"
   },
-  "favOrder_folder": {
-    "message": "目錄"
-  },
   "favOrder_line": {
     "message": "分隔線"
   },
   "favOrder_top": {
     "message": "移到最上面"
+  },
+  "favOrder_actions": {
+    "message": "更多動作"
   },
   "favOrder_handle": {
     "message": "#name#，第 #i# 項，共 #n# 項。拖曳或按上下鍵換順序"

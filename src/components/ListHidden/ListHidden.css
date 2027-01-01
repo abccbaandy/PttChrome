@@ -1,0 +1,39 @@
+/* 列表的文章全被黑名單藏起來時的說明（ListHidden/index.jsx），浮在空白的列表中間。z-index 同搜尋狀態列。 */
+.listHiddenNote {
+  position: fixed;
+  z-index: 160;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  padding: 0 24px;
+  color: #c1c2c5;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+.listHiddenSettings {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid #495057;
+  border-radius: 8px;
+  background: #1a1b1e;
+  color: #dee2e6;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.listHiddenSettings:hover {
+  background: #2c2e33;
+}
+
+.listHiddenSettings:focus-visible {
+  outline: 2px solid #4dabf7;
+  outline-offset: 2px;
+}

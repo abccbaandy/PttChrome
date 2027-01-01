@@ -1346,6 +1346,12 @@ export const en_US = {
   "followOnly_tip": {
     "message": "Show only posts from your follow list (press again to show all)"
   },
+  "listHidden_all": {
+    "message": "Your blacklist hides every post on this page"
+  },
+  "listHidden_settings": {
+    "message": "Blacklist settings"
+  },
   "options_enableListFastScroll": {
     "message": "Fast-scroll handle on the article list"
   },
@@ -1498,6 +1504,12 @@ export const en_US = {
   },
   "postEdit_discard": {
     "message": "Discard and close"
+  },
+  "postEdit_leaveNative": {
+    "message": "Your changes aren't saved and won't carry over to PTT's editor."
+  },
+  "postEdit_discardNative": {
+    "message": "Discard and switch"
   },
   "postEdit_busy": {
     "message": "Editing the post, please wait…"
@@ -2631,10 +2643,10 @@ export const en_US = {
     "message": "Not saved yet"
   },
   "favOrder_hint": {
-    "message": "Drag the handle on the right to change the order, or focus it and press ↑↓. Click a folder to open it, or the pencil to rename it; if there are folders, click a board's name to move it. Nothing changes until you press \"Save to PTT\"."
+    "message": "Drag the handle on the right to change the order, or focus it and press ↑↓. Click a folder to open it; everything else is under \"⋯\". Nothing changes until you press \"Save to PTT\"."
   },
   "favOrder_hintMobile": {
-    "message": "Drag the handle on the right to change the order; tap a folder to open it, or the pencil to rename it; if there are folders, tap a board's name to move it. Nothing changes until you press \"Save to PTT\"."
+    "message": "Drag the handle on the right to change the order; tap a folder to open it; everything else is under \"⋯\". Nothing changes until you press \"Save to PTT\"."
   },
   "favOrder_warn": {
     "message": "While saving, don't stay connected with the same account in another window or app: whichever disconnects last overwrites these changes."
@@ -2642,14 +2654,14 @@ export const en_US = {
   "favOrder_tooMany": {
     "message": "#n# changes to make. At most #max# are made at a time; press \"Save to PTT\" again for the rest."
   },
-  "favOrder_folder": {
-    "message": "Folder"
-  },
   "favOrder_line": {
     "message": "Separator"
   },
   "favOrder_top": {
     "message": "Move to top"
+  },
+  "favOrder_actions": {
+    "message": "More actions"
   },
   "favOrder_handle": {
     "message": "#name#, item #i# of #n#. Drag, or press the up and down arrow keys, to move it"

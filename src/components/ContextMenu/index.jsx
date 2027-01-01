@@ -57,6 +57,7 @@ import ArticleNav from "../ArticleNav";
 import BoardTabs from "../BoardTabs";
 import SearchStatus from "../SearchStatus";
 import FollowOnly from "../FollowOnly";
+import ListHidden from "../ListHidden";
 import ListFastScroll from "../ListFastScroll";
 import EditorInput from "../EditorInput";
 import ComposePage from "../ComposePage";
@@ -2384,6 +2385,7 @@ export const ContextMenu = ({ pttchrome }) => {
       <BoardTabs pttchrome={pttchrome} />
       <SearchStatus pttchrome={pttchrome} />
       <FollowOnly pttchrome={pttchrome} />
+      <ListHidden pttchrome={pttchrome} onOpenSetting={onOpenSettingFromHome} />
       <ListFastScroll pttchrome={pttchrome} />
       <EditorInput pttchrome={pttchrome} />
       <MobileAppBar pttchrome={pttchrome} />
