@@ -2616,7 +2616,7 @@ export const en_US = {
     "message": "Arrange favorites (reorder, delete, add folders, then save to PTT)"
   },
   "tooltip_enableFavOrder": {
-    "message": "Adds an \"Arrange\" button next to your favorites on the home dashboard. It lists the top-level boards, folders and separators; drag the handle on the right to reorder, delete items, rename folders, or add folders and separators, then \"Save to PTT\" does it for you. Boards inside folders still use PTT's own commands."
+    "message": "Adds an \"Arrange\" button next to your favorites on the home dashboard. It lists the top-level boards, folders and separators; drag the handle on the right to reorder, delete items, rename folders, add folders and separators, or move boards into folders, then \"Save to PTT\" does it for you. Arranging the inside of a folder still uses PTT's own commands."
   },
   "favOrder_open": {
     "message": "Arrange"
@@ -2631,10 +2631,10 @@ export const en_US = {
     "message": "Not saved yet"
   },
   "favOrder_hint": {
-    "message": "Drag the handle on the right to change the order, or focus it and press ↑↓. Click a folder's name to rename it. Nothing changes until you press \"Save to PTT\"."
+    "message": "Drag the handle on the right to change the order, or focus it and press ↑↓. Click a folder's name to rename it, or a board's name to move it into one of the folders. Nothing changes until you press \"Save to PTT\"."
   },
   "favOrder_hintMobile": {
-    "message": "Drag the handle on the right to change the order; tap a folder's name to rename it. Nothing changes until you press \"Save to PTT\"."
+    "message": "Drag the handle on the right to change the order; tap a folder's name to rename it, or a board's name to move it into one of the folders. Nothing changes until you press \"Save to PTT\"."
   },
   "favOrder_warn": {
     "message": "While saving, don't stay connected with the same account in another window or app: whichever disconnects last overwrites these changes."
@@ -2740,6 +2740,33 @@ export const en_US = {
   },
   "favOrder_removedFolder": {
     "message": "Will be deleted with the boards inside"
+  },
+  "favOrder_into": {
+    "message": "Move into a folder"
+  },
+  "favOrder_intoWhich": {
+    "message": "Move \"#name#\" into which folder?"
+  },
+  "favOrder_intoNth": {
+    "message": "#name# (item #i#)"
+  },
+  "favOrder_goesInto": {
+    "message": "Will move into \"#name#\" when you save"
+  },
+  "favOrder_already": {
+    "message": "\"#name#\" was already in \"#folder#\", so it was left at the top level."
+  },
+  "favOrder_errAway": {
+    "message": "#names# isn't at the top level anymore, so there is nothing to move."
+  },
+  "favOrder_errStuck": {
+    "message": "The folder to move into is missing or can't be told apart, so #names# stays at the top level."
+  },
+  "favOrder_errManyInside": {
+    "message": "That folder has more than #n# items, which is too many to move boards into from here."
+  },
+  "favOrder_tagged": {
+    "message": "Some items in PTT's list may still be marked (a D after the number). Press Ctrl+E there to clear all marks."
   },
   "favOrder_name": {
     "message": "Folder name"

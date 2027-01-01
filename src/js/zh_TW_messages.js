@@ -2615,7 +2615,7 @@
     "message": "整理我的最愛（用拖的排順序、刪除、加目錄，再存回 PTT）"
   },
   "tooltip_enableFavOrder": {
-    "message": "首頁「我的最愛」旁邊多一顆「整理」：列出最上層的看板、目錄和分隔線，可以拖右邊的把手換順序、刪除、改目錄名稱、加目錄和分隔線，按「存回 PTT」才替你照著做。目錄裡面的看板還是用 PTT 自己的功能整理。"
+    "message": "首頁「我的最愛」旁邊多一顆「整理」：列出最上層的看板、目錄和分隔線，可以拖右邊的把手換順序、刪除、改目錄名稱、加目錄和分隔線、把看板搬進目錄，按「存回 PTT」才替你照著做。目錄裡面怎麼排還是用 PTT 自己的功能。"
   },
   "favOrder_open": {
     "message": "整理"
@@ -2630,10 +2630,10 @@
     "message": "還沒存"
   },
   "favOrder_hint": {
-    "message": "拖右邊的把手換順序；用鍵盤的話，停在把手上按 ↑↓。點目錄的名稱可以改名。按「存回 PTT」才會真的改。"
+    "message": "拖右邊的把手換順序；用鍵盤的話，停在把手上按 ↑↓。點目錄的名稱可以改名，有目錄的話，點看板的名稱可以搬進去。按「存回 PTT」才會真的改。"
   },
   "favOrder_hintMobile": {
-    "message": "拖右邊的把手換順序，點目錄的名稱可以改名。按「存回 PTT」才會真的改。"
+    "message": "拖右邊的把手換順序，點目錄的名稱可以改名，有目錄的話，點看板的名稱可以搬進去。按「存回 PTT」才會真的改。"
   },
   "favOrder_warn": {
     "message": "存的時候，同一個帳號不要在別的視窗或 App 連著：比較晚離線的那一邊會把這裡改的蓋掉。"
@@ -2739,6 +2739,33 @@
   },
   "favOrder_removedFolder": {
     "message": "存回時刪除，連裡面的看板一起"
+  },
+  "favOrder_into": {
+    "message": "搬進目錄"
+  },
+  "favOrder_intoWhich": {
+    "message": "「#name#」要搬進哪個目錄？"
+  },
+  "favOrder_intoNth": {
+    "message": "#name#（第 #i# 項）"
+  },
+  "favOrder_goesInto": {
+    "message": "存回時搬進「#name#」"
+  },
+  "favOrder_already": {
+    "message": "「#folder#」裡本來就有「#name#」，所以沒有搬，留在最上層。"
+  },
+  "favOrder_errAway": {
+    "message": "#names#已經不在最上層，不用再搬進目錄。"
+  },
+  "favOrder_errStuck": {
+    "message": "要搬進去的目錄找不到或分不出是哪一個，#names#先留在最上層。"
+  },
+  "favOrder_errManyInside": {
+    "message": "那個目錄裡超過 #n# 項，太多了，這裡沒辦法搬進去。"
+  },
+  "favOrder_tagged": {
+    "message": "PTT 的清單上可能還留著標記（編號後面的 D），在那裡按 Ctrl+E 可以全部清掉。"
   },
   "favOrder_name": {
     "message": "目錄名稱"
