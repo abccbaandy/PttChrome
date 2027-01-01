@@ -271,18 +271,23 @@ const twoAccounts = async ({ page }) => {
   await atHome('e2ebob');
   await page.locator('[data-home-fav-order]').tap();
   await expect.poll(listed, { timeout: 20000 }).toEqual(finalOrder);
-  // 搬進去的在目錄裡：用 PTT 自己的清單進去看。
+  // 搬進去的在目錄裡：用 PTT 自己的清單進去看（手機的列表是卡片，讀終端機那幾列）。
+  const pttRows = () =>
+    page.evaluate(() => {
+      const { buf } = window.__app;
+      return Array.from({ length: buf.rows }, (_, r) => buf.getRowText(r, 0, buf.cols)).join('\n');
+    });
   await page.locator('[data-key="__composeClose"]').tap();
   await page.locator('#mobileAppBar [data-key="__homeNative"]').tap();
   await pressAndSettle(page, 'f');
   await pressAndSettle(page, 'ArrowRight');
-  await expect.poll(() => readScreen(page), { timeout: 10000 }).toContain('□工作');
+  await expect.poll(pttRows, { timeout: 10000 }).toContain('□工作');
   await page.keyboard.type(String(finalOrder.indexOf('工作') + 1));
   await pressAndSettle(page, 'Enter');
-  await expect.poll(() => readScreen(page), { timeout: 10000 }).toMatch(/^[>●]\s*\d+\s+MyFavFolder\s+目錄\s*□工作/m);
+  await expect.poll(pttRows, { timeout: 10000 }).toMatch(/^[>●]\s*\d+\s+MyFavFolder\s+目錄\s*□工作/m);
   await pressAndSettle(page, 'Enter');
-  await expect.poll(() => readScreen(page), { timeout: 10000 }).not.toContain('MyFavFolder');
-  const inside = (await readScreen(page)).split('\n').filter((t) => /^[>●\s]*\d+\s/.test(t));
+  await expect.poll(pttRows, { timeout: 10000 }).not.toContain('MyFavFolder');
+  const inside = (await pttRows()).split('\n').filter((t) => /^[>●\s]*\d+\s/.test(t));
   expect(inside).toHaveLength(1);
   expect(inside[0]).toMatch(/\d+\s+ˇ?\s*Test\s/);
 };
