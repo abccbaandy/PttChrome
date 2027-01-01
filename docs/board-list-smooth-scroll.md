@@ -23,7 +23,17 @@ pref `enableBoardListSmoothScroll`（**預設 `true`**）。實作 `src/js/board
 | 熱門看板 | `TopBoards()`／`BRD_TOP` 群組 → `class_bid=-1` | `(m)加入/移出最愛` ＋ `(y)只列最愛` | caption `看板列表`（**與分類子分類無法區分**） | 舊 ❌ `all`／新 ✅ `class`（使用者定案，排序動態 ⇒ 拼接可能重複／漏板） |
 | 全部看板 | 最愛按 `y` → `class_bid=0` + `LIST_BRD()` | 同熱門看板 | caption **仍是** `我的最愛` ＋ `(m)加入最愛`／row 1 `[y]只列最愛` | ❌ `all`（上萬列，evict 體感未驗） |
 | 「新文章」模式 | 任一看板列表按 `c` | 同上之一 | 同上之一 | ❌ `newflag`（row2「總數」） |
+| **精華區的目錄**（含文摘） | 列表按 `z`；c0ce95bf 起文摘也搬進來（看板按 `Tab` ＝精華區的「◆ [文摘]」） | 無（不接管） | 【精華文章】＋欄位列「編號 標題 編選 日期」＋底列 `精華列表` | ✅ `essence`（只有電腦版面） |
 | 分類看板**根** | 主功能表 `C`（`class_bid==1`） | 無 footer | caption `分類看板` | ❌ 指紋不命中（row0 是【分類看板】） |
+
+**精華區**（`board_list_parse.js#classifyEssenceListScreen`，2027-01）：`gem.c` 的目錄跟看板列表同一個 psb 清單
+（編號 1 起的絕對位置、分頁對齊、數字跳號、`^L`），所以同一支 session 接管，只有這些不同：
+- `classifyBoardListScreen` **不認它**（新文章標記、最愛、首頁都靠那支判「這是看板列表」）；`_collectFacts` 另外問。
+- 手機版面不接管（`_essenceList` 看 `core.mobile`）：那裡是精華區卡片。板主的「精華管理」、有標記項目、輸入欄開著、
+  空目錄、舊版精華區 ⇒ 照舊原生。
+- 同一份清單的判準是編號後面那一段的中英數字（`listRowIdentity`），不是板名；進出子目錄＝內容不同 ⇒ 重建。
+- `b`／`e`／`l`／`t`／`v`／`V` 沒有綁（`gem.c#announce_base_cmds`）⇒ 原樣送；沒有已讀、最愛的右鍵項。
+守護：unit `board_list_parse`／`board_list_session`，offline e2e `essence_smooth_scroll`（假 server 翻頁、進子目錄、讀文章退回）。
 
 前提：row0 以 `【看板列表】` 開頭（`src/js/screen_titles.js#rowHasTitle`，**`【X】` 與 ` X ` 兩種形狀都吃**，理由見
 protocol §11.9）**且** footer caption 是看板列表（`src/js/screen_captions.js#isBoardListFooter`）→ row2 是「編號」

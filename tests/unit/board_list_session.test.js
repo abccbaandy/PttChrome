@@ -1933,3 +1933,82 @@ describe("凍結交易期間線路算佔著", () => {
     expect(serializedOpHint(h.s._core)).toBe(null);
   });
 });
+
+describe("精華區的目錄（variant essence）", () => {
+  const essRow = (num, title, cur) =>
+    (cur ? ">" : " ") + String(num).padStart(6) + ".  ◇ [心得] " + title + "   judy         [09/27/26] ";
+  const essScreen = ({ startNum = 1, count = 20, name = "第", cur = startNum, foot = " 精華列表  (F)寄回信箱 (c)複製項目 (→)讀取資料 (/)搜尋 " } = {}) => [
+    "【精華文章】                        測試板                       看板《Test》 ",
+    "[→]讀取資料 [/]搜尋 [i]目錄索引",
+    "   編號   標  題                                        編  選       日  期     ",
+    ...Array.from({ length: 20 }, (_, i) => (i < count ? essRow(startNum + i, name + (startNum + i) + "篇", startNum + i === cur) : "")),
+    foot,
+  ];
+  const seed = (termBuf, rows) => {
+    termBuf.brdListLines = [];
+    termBuf.brdListLineNums = [];
+    rows.slice(3, 23).forEach((t, i) => {
+      if (!t) return;
+      termBuf.brdListLines.push(rowChars(t));
+      termBuf.brdListLineNums.push(i + 1);
+    });
+  };
+  const enter = (o) => {
+    const h = makeSession();
+    h.termBuf.feed(essScreen(o));
+    seed(h.termBuf, essScreen(o));
+    return h;
+  };
+
+  test("進到精華區（或按 Tab 的文摘）就接管；手機版面、板主畫面照舊原生", () => {
+    const { s, termBuf } = enter();
+    expect(s.state).toBe("active");
+    expect(termBuf.listRenderMode).toBe("buffer");
+    const phone = makeSession();
+    phone.s._core.mobile = true;
+    phone.termBuf.feed(essScreen());
+    expect(phone.s.state).toBe("idle");
+    const bm = makeSession();
+    bm.termBuf.feed(essScreen({ foot: " 精華管理  (n)新增文章 (p)貼上 " }));
+    expect(bm.s.state).toBe("idle");
+  });
+
+  test("接管後換成手機版面 ⇒ 放手，交給卡片", () => {
+    const { s, termBuf } = enter();
+    s._core.mobile = true;
+    s.onViewportResized();
+    expect(s.state).toBe("idle");
+    expect(termBuf.listRenderMode).toBe("native");
+  });
+
+  test("精華區沒綁的鍵（b e l t v V）原樣送出；翻頁、開、離開照舊", () => {
+    const { s } = enter();
+    for (const k of ["b", "e", "l", "t", "v", "V"]) expect(s._classifyKey(keyEvent(k)).class).toBe("passthrough");
+    expect(s._classifyKey(keyEvent("ArrowDown")).class).toBe("nav");
+    for (const k of ["Enter", "ArrowRight", "r"]) expect(s._classifyKey(keyEvent(k)).class).toBe("open");
+    for (const k of ["q", "ArrowLeft"]) expect(s._classifyKey(keyEvent(k)).class).toBe("leave");
+  });
+
+  test("沒有已讀、最愛的右鍵項（那是看板才有的）", () => {
+    const { s } = enter();
+    expect(s.markBoardReadTargetAtRow(5)).toBe(null);
+    expect(s.markBoardFavTargetAtRow(5)).toBe(null);
+  });
+
+  test("讀完文章退回同一層 ⇒ 接回原處；進到別的目錄 ⇒ 整份重建", () => {
+    const back = enter();
+    back.s.state = "suspended";
+    const resume = vi.spyOn(back.s, "_resumeInPlace");
+    back.termBuf.feed(essScreen({ cur: 4 }), { curY: 6 });
+    expect(back.s.state).toBe("active");
+    expect(resume).toHaveBeenCalled();
+
+    const sub = enter();
+    sub.s.state = "suspended";
+    const again = vi.spyOn(sub.s, "_resumeInPlace");
+    sub.termBuf.feed(essScreen({ name: "別層", count: 5 }));
+    expect(sub.s.state).toBe("active");
+    expect(again).not.toHaveBeenCalled();
+    expect(sub.s._selectedNum).toBe(1);
+  });
+});

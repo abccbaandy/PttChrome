@@ -19,7 +19,10 @@ import {
   boardListFetchVerdict,
   BRD_HEADER_ROWS,
   parseBoardListName,
+  classifyEssenceListScreen,
+  listRowIdentity,
 } from "../../src/js/board_list_parse";
+import { ESSENCE_ROWS, ESSENCE_ROWS_GEM, ESSENCE_ROWS_OLD } from "./fixtures/essence_rows";
 
 const pad7 = (n) => String(n).padStart(7, " ");
 
@@ -401,5 +404,39 @@ describe("classifyBoardListScreen — 新版 caption（brdlist_caption / vs_cmd_
     expect(boardListContextKind({ rowTexts, curX: 0, curY: 3, rows: 24 })).not.toBe(
       "article-list"
     );
+  });
+});
+
+describe("精華區的目錄（含文摘）", () => {
+  const facts = (rowTexts, o = {}) => ({ rowTexts, rows: rowTexts.length, curX: 0, curY: 3, ...o });
+  const withFoot = (foot) => [...ESSENCE_ROWS_GEM.slice(0, -1), foot];
+
+  test("認得 upstream 產的畫面，而且不會被當成看板列表（最愛、新文章標記都靠那支判斷）", () => {
+    for (const rows of [ESSENCE_ROWS, ESSENCE_ROWS_GEM]) {
+      expect(classifyEssenceListScreen(facts(rows))).toMatchObject({
+        variant: "essence", newflag: false, cursorNum: 1, topNum: 1, parked: true, engageable: true,
+      });
+      expect(classifyBoardListScreen(facts(rows))).toBe(null);
+    }
+  });
+
+  test("板主的精華管理、有標記項目、舊版精華區、看板列表 ⇒ 不接管", () => {
+    expect(classifyEssenceListScreen(facts(withFoot(" 精華管理  (n)新增文章 (p)貼上 ")))).toBe(null);
+    expect(classifyEssenceListScreen(facts(withFoot(" 標記項目  (c)複製項目 ")))).toBe(null);
+    expect(classifyEssenceListScreen(facts(ESSENCE_ROWS_OLD))).toBe(null);
+    expect(classifyEssenceListScreen(brdScreen({ foot: FOOT_FAV }))).toBe(null);
+  });
+
+  test("游標停在空列、輸入欄裡 ⇒ 認得但先不接管", () => {
+    expect(classifyEssenceListScreen(facts(ESSENCE_ROWS_GEM, { curY: 9 })).engageable).toBe(false);
+    expect(classifyEssenceListScreen(facts(ESSENCE_ROWS_GEM, { curY: 22, curX: 12 })).engageable).toBe(false);
+  });
+
+  test("同一份清單的判準：只比編號後面的中英數字", () => {
+    expect(listRowIdentity(ESSENCE_ROWS[3], "essence")).toBe("爆卦收進精華區的文章judy092726");
+    expect(listRowIdentity("      1.  ◇ [爆卦] 收進精華區的文章                    judy         [09/27/26] ", "essence"))
+      .toBe(listRowIdentity(ESSENCE_ROWS[3], "essence"));
+    expect(listRowIdentity("", "essence")).toBe("");
+    expect(listRowIdentity(brdRow(1, "Gossiping"), "fav")).toBe("Gossiping");
   });
 });
