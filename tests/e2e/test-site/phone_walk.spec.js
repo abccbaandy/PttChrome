@@ -45,6 +45,11 @@ test('走一遍', async ({ page }) => {
   };
   const key = (k) => page.locator(`[data-key="__${k}"]`);
   const row = (name) => page.locator(`[data-fav-item="${name}"]`);
+  const act = async (name, id, pic) => {
+    await row(name).locator('[data-fav-actions]').tap();
+    if (pic) await shot(pic);
+    await page.locator(`[data-fav-action="${id}"]`).tap();
+  };
   const atHome = (user) => expect.poll(() => page.evaluate(() => {
     const { homeDashboard: h, view } = window.__app; const s = h.state;
     return s.visible && !s.fetching && s.fetchedAt && !s.failedAt ? view._selfId : '-';
@@ -141,7 +146,7 @@ test('走一遍', async ({ page }) => {
     for (let i = 1; i <= 6; i++) await s.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 30 }] });
     await shot('fav-dragging');
     await s.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await row('工作').locator('[data-fav-top]').tap();
+    await act('工作', 'top', 'fav-actions-folder');
     await shot('fav-dragged');
     await key('favOrderSave').tap();
     await shot('fav-saving');
@@ -156,7 +161,7 @@ test('走一遍', async ({ page }) => {
     await page.locator('[data-home-fav-order]').tap();
     await expect(row(LONG)).toHaveCount(1, { timeout: 30000 });
     await shot('fav-again');
-    await row(LONG).locator('[data-fav-rename]').tap();
+    await act(LONG, 'rename', 'fav-actions-long');
     await keyboard(true);
     await shot('fav-rename');
     await keyboard(false);
@@ -165,7 +170,7 @@ test('走一遍', async ({ page }) => {
     await shot('fav-opening-folder');
     await expect(row('NextRead')).toHaveCount(1, { timeout: 30000 });
     await shot('fav-inside');
-    await row('NextRead').locator('[data-fav-remove]').tap();
+    await act('NextRead', 'remove', 'fav-actions-board');
     await row('Rated').locator('[data-fav-into]').tap();
     await shot('fav-inside-pick');
     await page.locator('[data-fav-up]').tap();
@@ -182,8 +187,8 @@ test('走一遍', async ({ page }) => {
     await shot('fav-back-top');
   });
   await step('刪目錄', async () => {
-    await row('工作').locator('[data-fav-remove]').tap();
-    await row('Stock').locator('[data-fav-remove]').tap();
+    await act('工作', 'remove');
+    await act('Stock', 'remove');
     await key('favOrderSave').tap();
     await shot('fav-confirm');
     await key('favOrderConfirmNo').tap();
@@ -295,20 +300,10 @@ test('走一遍', async ({ page }) => {
     await key('settings').tap();
     await page.evaluate(() => new Promise((r) => setTimeout(r, 800)));
     await shot('settings');
-    const s = page.locator('input[type="search"], input[placeholder*="搜尋"]').first();
-    await s.fill('整理留言');
-    await page.evaluate(() => new Promise((r) => setTimeout(r, 600)));
-    await shot('settings-digest');
-    await page.getByText('細部設定').first().tap();
+    await page.getByText('裝置端 AI 輔助').tap();
     await page.evaluate(() => new Promise((r) => setTimeout(r, 900)));
-    await shot('settings-digest-open');
-    await s.tap();
-    await s.fill('AI');
-    await page.evaluate(() => new Promise((r) => setTimeout(r, 600)));
     await shot('settings-ai');
-    await page.keyboard.press('Escape');
-    await page.evaluate(() => new Promise((r) => setTimeout(r, 400)));
-    if (await s.isVisible().catch(() => false)) await page.keyboard.press('Escape');
+    for (let i = 0; i < 4 && (await page.locator('.PrefModal').count()); i++) { await page.keyboard.press('Escape'); await page.evaluate(() => new Promise((r) => setTimeout(r, 400))); }
   });
   await step('黑名單', async () => {
     await toHome();
@@ -319,9 +314,20 @@ test('走一遍', async ({ page }) => {
     await waitScreenIdle(page);
     await page.evaluate(() => new Promise((r) => setTimeout(r, 1500)));
     await shot('blacklist-empty');
-    await page.touchscreen.tap(180, 300);
-    await page.evaluate(() => new Promise((r) => setTimeout(r, 800)));
-    await shot('blacklist-empty-tap');
+    await sizes('blacklist');
+    if (await page.locator('#listHiddenNote button').count()) {
+      await page.locator('#listHiddenNote button').tap();
+      await page.evaluate(() => new Promise((r) => setTimeout(r, 1200)));
+      await shot('blacklist-settings');
+      for (let i = 0; i < 4 && (await page.locator('.PrefModal').count()); i++) { await page.keyboard.press('Escape'); await page.evaluate(() => new Promise((r) => setTimeout(r, 400))); }
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await applyPrefs(page, { mobileLayout: 'off' });
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 1500)));
+    await shot('blacklist-desktop');
+    await page.setViewportSize({ width: 360, height: 740 });
+    await applyPrefs(page, { mobileLayout: 'on' });
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 1500)));
     await applyPrefs(page, { blacklist: '' });
     await waitScreenIdle(page);
     await shot('blacklist-off');
