@@ -126,6 +126,9 @@ describe("自動登入分頁：欄位集中", () => {
 
   test("已從增強功能／本機設定分頁搬走", () => {
     openTab();
+    // 另外兩頁打開過才畫；自動登入只在開著時畫 ⇒ 最後回到它。
+    for (const key of ["options_enhance", "options_local", "options_autoLoginTab"])
+      fireEvent.click(screen.getByRole("tab", { name: i18n(key) }));
     const panelOf = (name) => field(name).closest('[role="tabpanel"]');
     expect(panelOf("autoLoginUser")).not.toBe(panelOf("enableWorkMode"));
     expect(panelOf("autoLogin")).not.toBe(panelOf("blacklist"));
