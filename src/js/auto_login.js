@@ -174,7 +174,7 @@ function isLoginFailedScreen(screen, sentPass) {
   );
 }
 
-// 畫面是不是停在「按任意鍵」。vtuikit.c#vshowmsg 恆畫在底列 ⇒ 只看最後一個有字的列：
+// 畫面（或其中一列）是不是停在「按任意鍵」。vtuikit.c#vshowmsg 恆畫在底列 ⇒ 只看最後一個有字的列：
 // welcome_msg 的「歡迎您再度拜訪」按完還留在畫面上，底列卻可能已經是等使用者回答的提示
 // （mbbsd.c#user_login 的「找到 N 個新看板，確定要加入我的最愛嗎？[y/N]」），那時送空白會進輸入欄。
 const ANY_KEY = ['按任意鍵', '任意鍵繼續', 'Press any key'];
@@ -722,19 +722,20 @@ AutoLogin.prototype._tick = function(responded) {
   // Throttle repeatable prompts so a slow screen transition isn't double-answered.
   if (!responded && Date.now() - this._lastActionAt < ACTION_COOLDOWN_MS) return;
 
+  // 剛靜止就回答時，提問只認游標那一列：PTT 由上往下只重畫有變的字，網路卡一下就會停在畫到一半，上一頁底列的
+  // 「按任意鍵」還在、公告裡也可能有「密碼」；游標停在提問那一列才是畫完了在等。認不出就留給輪詢。
+  const asked = responded ? this._cursorRow() : screen;
+
   // 1. Account prompt.
   if (!this._sentUser &&
-      ACCOUNT_PROMPTS.some(m => screen.includes(m))) {
+      ACCOUNT_PROMPTS.some(m => asked.includes(m))) {
     this._sentUser = true;
     this._send(this._user + '\r');
     return;
   }
 
   // 2. Password prompt.
-  // 剛回顯完帳號就靜止的那一幀，密碼提示可能還沒到，而歡迎畫面的公告裡可能就有「密碼」兩個字 ⇒ 不等間隔的
-  // 那條路要游標真的停在密碼提示那一列，不然密碼會打進別的欄位、顯示出來。
-  if (this._sentUser && !this._sentPass && screen.includes('密碼') &&
-      (!responded || this._cursorRow().includes('密碼'))) {
+  if (this._sentUser && !this._sentPass && asked.includes('密碼')) {
     this._sentPass = true;
     this._send(this._pass + '\r');
     return;
@@ -751,8 +752,8 @@ AutoLogin.prototype._tick = function(responded) {
   // it's answered — re-sending would leak keys into later screens. The loose
   // 「重複登入」match additionally requires a y/n indicator for the same reason.
   if (this._sentPass && !this._answeredDup &&
-      (screen.includes('您想刪除其他重複登入') ||
-       (screen.includes('重複登入') && /\[Y\/n\]|\(Y\/N\)/i.test(screen)))) {
+      (asked.includes('您想刪除其他重複登入') ||
+       (asked.includes('重複登入') && /\[Y\/n\]|\(Y\/N\)/i.test(asked)))) {
     this._answeredDup = true;
     this._send(this._dupConn + '\r');
     return;
@@ -760,15 +761,15 @@ AutoLogin.prototype._tick = function(responded) {
 
   // 5. Keep/clear error-attempt prompts → default no. One-shot, same as #4.
   if (this._sentPass && !this._answeredErr &&
-      (screen.includes('您要刪除以上錯誤嘗試') || screen.includes('是否保留') ||
-       screen.includes('保留上次') || screen.includes('清除錯誤嘗試'))) {
+      (asked.includes('您要刪除以上錯誤嘗試') || asked.includes('是否保留') ||
+       asked.includes('保留上次') || asked.includes('清除錯誤嘗試'))) {
     this._answeredErr = true;
     this._send('n\r');
     return;
   }
 
   // 6. Welcome / "press any key" screens → advance (only if enabled).
-  if (this._skipWelcome && isWaitingAnyKey(screen)) {
+  if (this._skipWelcome && isWaitingAnyKey(screen) && isWaitingAnyKey(asked)) {
     this._send(' ');
     return;
   }

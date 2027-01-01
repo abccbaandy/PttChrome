@@ -176,6 +176,67 @@ describe("畫面一靜止就回答，不等輪詢", () => {
   });
 });
 
+describe("畫面一靜止就回答：少見的登入畫面", () => {
+  const ANY = at(24, " ▄▄▄▄▄▄▄▄ 請按任意鍵繼續 ▄▄▄▄▄▄▄▄ ");
+  const QUICK = 150;
+  const loggedIn = async () => {
+    const app = makeApp();
+    await app.connect();
+    for (const s of [WELCOME, PASSWD]) {
+      app.recv(s);
+      app.wait(QUICK);
+    }
+    expect(app.sent).toEqual(LOGIN_KEYS);
+    app.sent.length = 0;
+    return app;
+  };
+
+  // pfterm 只送有變的字、由上往下；網路卡住超過一次 settle，底列還是上一頁的「按任意鍵」。
+  test("下一頁畫到一半卡住 ⇒ 不替使用者按掉；畫完是要他自己看的就收手", async () => {
+    const app = await loggedIn();
+    app.recv(CLEAR + "公告" + ANY);
+    app.wait(QUICK);
+    expect(app.sent).toEqual([" "]);
+    app.recv(at(5, "抱歉，你的"));
+    app.wait(QUICK);
+    expect(app.sent).toEqual([" "]);
+    app.recv(at(1, "停權通知  部份功能已被暫停使用") + ESC + "[24;79H");
+    app.wait(3000);
+    expect(app.sent).toEqual([" "]);
+    expect(app.al._done).toBe(true);
+  });
+
+  test("重複登入、錯誤嘗試紀錄：只答一次，之後 PTT 想幾秒都不再送", async () => {
+    const app = await loggedIn();
+    app.recv(at(21, "注意: 您有其它連線已登入此帳號。") + at(23, "您想刪除其他重複登入的連線嗎？[Y/n] "));
+    app.wait(QUICK);
+    expect(app.sent).toEqual(["Y\r"]);
+    app.recv("Y");
+    app.wait(6000);
+    expect(app.sent).toEqual(["Y\r"]);
+    app.recv(CLEAR + "錯誤嘗試 10.0.0.1" + at(24, "您要刪除以上錯誤嘗試的記錄嗎? "));
+    app.wait(QUICK);
+    expect(app.sent).toEqual(["Y\r", "n\r"]);
+    app.recv("n");
+    app.wait(6000);
+    expect(app.sent).toEqual(["Y\r", "n\r"]);
+  });
+
+  test("密碼錯、系統維護 ⇒ 馬上收手，之後的鍵盤都是使用者的", async () => {
+    for (const why of ["密碼不對或無此帳號。", "帳號系統維護中，暫時無法登入，請稍後再試。"]) {
+      const app = await loggedIn();
+      app.al._onRejected = vi.fn();
+      app.recv(at(23, "正在檢查帳號與密碼..."));
+      app.wait(2000);
+      app.recv(at(23, why) + at(21, PROMPT));
+      app.wait(QUICK);
+      expect(app.sent).toEqual([]);
+      expect(app.al._done).toBe(true);
+      expect(app.al._onRejected).toHaveBeenCalledTimes(1);
+    }
+  });
+});
+
 describe("重連：上一條連線留下的畫面不算數", () => {
   for (const [name, stale] of [
     ["主功能表", null],

@@ -388,7 +388,7 @@ describe("畫面靜止時也看一次登入完了沒", () => {
     const listeners = [];
     const al = makeLogin(overrides);
     al._done = false;
-    al._app.buf = { addEventListener: (type, fn) => listeners.push([type, fn]) };
+    al._app.buf = { addEventListener: (type, fn) => listeners.push([type, fn]), getRowText: () => al.__screen };
     al._watchSettle();
     al._watchSettle(); // 每次連線 start() 都會叫，只掛一條
     expect(listeners.map((l) => l[0])).toEqual(["screenSettled"]);
