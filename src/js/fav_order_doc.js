@@ -322,7 +322,10 @@ export function rebaseEdits(items, base, fresh, lost) {
   };
   const want = new Map(items.map((x) => [x.id, x]));
   const same = sameList(base, fresh);
-  const found = new Map(base.map((x) => [x.id, take(x.key)]));
+  // 分隔線、有兩個的看板彼此分不出來：變少了 ⇒ 少掉的當成要刪的那一個，留下來的先認。
+  const count = (list, key) => list.filter((x) => x.key === key).length;
+  const done = (x) => !!(want.get(x.id) || {}).removed && count(fresh, x.key) < count(base, x.key);
+  const found = new Map([...base.filter((x) => !done(x)), ...base.filter(done)].map((x) => [x.id, take(x.key)]));
   const unclear = (key) => !same && [base, fresh].some((l) => l.filter((x) => x.kind === 'folder' && x.key === key).length > 1);
   const gone = [];
   for (const x of base) {
