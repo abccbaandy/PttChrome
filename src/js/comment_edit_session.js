@@ -18,6 +18,7 @@ import { LIVE_REPEAT_DECLINE } from './open_prompt';
 import { KEY_ABORT, KEY_DISMISS } from './screen_dismiss';
 import { waterballGuardKey } from './waterball_row';
 import { classifyEditScreen, commentListRows, isGoneText, readArea, sameContent, stepToFloor, tidyComment } from './comment_edit';
+import { classifyPostEditScreen } from './post_edit_doc';
 
 const KEY_LEFT = '\x1b[D';
 const KEY_PGUP = '\x1b[5~';
@@ -26,6 +27,9 @@ const STEP_HARD_MS = 12000;
 const MAX_LIST_STEPS = 60; // 一頁二十則 ⇒ 一千多則
 const MAX_BACK_STEPS = 10;
 const KIND = 'commentedit';
+// 自己的文章上已經沒有自己的留言（別處刪掉了、看板不給改留言）⇒ E 不問、直接進文章的編輯器（bbs.c#edit_post）。
+// 走到這幾張就照這樣退出來，什麼都不改。
+const POST_EDIT_BACK = { abandon: 'y', editor: '\x11', markdown: 'q\r', paid: 'n\r' };
 
 export function CommentEditSession(core, view, termBuf, queue) {
   this._core = core;
@@ -54,6 +58,7 @@ CommentEditSession.prototype = {
     this._pages = 0;
     this._backSteps = 0;
     this._after = null; // 退回文章之後要顯示的（error 狀態或提示字）
+    this._committing = false; // 會改到留言的鍵送出去了、還沒看到回答
   },
 
   _emit: function(patch) {
@@ -97,7 +102,7 @@ CommentEditSession.prototype = {
     this._emit({ phase: 'opening' });
     this._step({
       keys: waterballGuardKey(this._termBuf) + 'E',
-      accept: (s) => s.kind === 'ownChoice' || s.kind === 'list' || s.kind === 'notice',
+      accept: (s) => s.kind === 'ownChoice' || s.kind === 'list' || s.kind === 'notice' || s.kind in POST_EDIT_BACK,
       done: (s) => (s.kind === 'ownChoice' ? this._chooseMine() : this._onList(s)),
       failKey: 'commentEdit_errNoEdit'
     });
@@ -113,7 +118,20 @@ CommentEditSession.prototype = {
     return out;
   },
 
+  _classify: function(rowTexts, curY) {
+    const buf = this._termBuf;
+    const post = classifyPostEditScreen({
+      rowTexts: rowTexts,
+      rows: buf.rows,
+      curY: curY,
+      curX: buf.cur_x,
+      typing: buf.isEditorTypingNow()
+    });
+    return post.kind in POST_EDIT_BACK ? { kind: post.kind } : classifyEditScreen(rowTexts, buf.rows);
+  },
+
   _step: function({ keys, accept, done, failKey, commits }) {
+    this._committing = !!commits;
     this._queue.enqueue({
       kind: KIND,
       keys: keys,
@@ -122,9 +140,10 @@ CommentEditSession.prototype = {
       timeoutMs: STEP_MS,
       hardTimeoutMs: STEP_HARD_MS,
       expect: (snapshot, facts) => {
-        const s = classifyEditScreen(facts.rowTexts, facts.rows);
+        const s = this._classify(facts.rowTexts, facts.curY);
         if (!accept(s, facts)) return false;
         this._facts = facts;
+        this._committing = false;
         return s;
       },
       onDone: (s) => {
@@ -153,6 +172,7 @@ CommentEditSession.prototype = {
 
   _onList: function(s) {
     if (s.kind === 'notice') return this._error(s.message, true);
+    if (s.kind !== 'list') return this._error(i18n('commentEdit_errNotFound'));
     const list = commentListRows(this._facts.rowTexts, this._facts.rows);
     const next = stepToFloor(list, this._floor, this._userid);
     if (!next || ++this._pages > MAX_LIST_STEPS) return this._error(i18n('commentEdit_errNotFound'));
@@ -297,10 +317,11 @@ CommentEditSession.prototype = {
   _backStep: function(factsKind) {
     const buf = this._termBuf;
     const rowTexts = this._liveRows();
-    const now = classifyEditScreen(rowTexts, buf.rows);
+    const now = this._classify(rowTexts, buf.cur_y);
     const inArticle = atPagerStatusRow(rowTexts[buf.rows - 1]);
     const onList = now.kind === 'other' && factsKind === 'clean-list';
     let keys = {
+      ...POST_EDIT_BACK,
       notice: KEY_DISMISS,
       ownChoice: 'q\r',
       areaConfirm: 'q\r',
@@ -328,7 +349,7 @@ CommentEditSession.prototype = {
       timeoutMs: STEP_MS,
       hardTimeoutMs: STEP_HARD_MS,
       expect: (snapshot, facts) => {
-        const s = classifyEditScreen(facts.rowTexts, facts.rows);
+        const s = this._classify(facts.rowTexts, facts.curY);
         const moved =
           s.kind !== now.kind ||
           s.message !== now.message ||
@@ -362,8 +383,10 @@ CommentEditSession.prototype = {
 
   onDisconnect: function() {
     if (!this.active) return;
-    const after = this._errorState(i18n('longPushError_disconnected'));
-    this._finish(after, false);
+    // 已經在退回文章的路上 ⇒ 結果早就知道了，照那個說。
+    const leaving = this.state && this.state.phase === 'closing';
+    const message = this._committing ? 'commentEdit_errUnsure' : 'longPushError_disconnected';
+    this._finish(leaving ? this._after : this._errorState(i18n(message)), false);
     this._queue.flushKind(KIND);
   }
 };

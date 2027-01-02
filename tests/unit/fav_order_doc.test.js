@@ -204,6 +204,23 @@ describe("別處改過：接回使用者改的", () => {
     expect(planSteps(r.base, r.items)).toEqual([]);
   });
 
+  test("刪了一條分隔線、沒看到結果就停手 ⇒ 少掉的那一條就是它，不拿剩下的那條來刪；有兩個的看板也一樣", () => {
+    for (const twin of [LINE, ...boards("T")]) {
+      const base = withIds([...boards("A"), twin, ...boards("B"), twin, ...boards("C")]);
+      const [a, , b, , c] = base;
+      const items = base.map((x, i) => (i === 1 ? { ...x, removed: true } : x));
+      const r = rebaseEdits(items, base, [a, b, twin, c]);
+      expect(r.items.filter((x) => x.removed)).toEqual([]);
+      expect(planSteps(r.base, r.items)).toEqual([]);
+      // 兩條都要刪、只刪成一條：剩下的那條照樣要刪。
+      const both = rebaseEdits(base.map((x, i) => ({ ...x, removed: i % 2 === 1 })), base, [a, b, twin, c]);
+      expect(planSteps(both.base, both.items)).toEqual([{ do: "delete", at: 3 }]);
+      // 一條都沒少：要刪的還是原來那條。
+      const none = rebaseEdits(items, base, [...boards("X"), ...base]);
+      expect(planSteps(none.base, none.items)).toContainEqual({ do: "delete", at: 3 });
+    }
+  });
+
   test("有同名的目錄又對不上 ⇒ 分不出是哪一個，刪除與改名都不帶過去；清單沒變就照帶", () => {
     const base = withIds([folder("同名"), ...boards("A"), folder("同名")]);
     const items = base.map((x, i) => (i === 2 ? { ...x, removed: true } : i === 0 ? { ...x, name: "改" } : x));

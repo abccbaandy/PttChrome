@@ -29,6 +29,10 @@ function makePtt(opts = {}) {
           Object.assign({ 1: HEAD }, ...mine.map(([f, t], i) => ({ [2 + i]: `${i === ptt.cur ? ">" : " "} ${String(f).padStart(6)} e2ealice     ${t}` }))),
           FOOT,
         );
+      case "editor":
+        return at({ 0: "作者: e2ebob (鮑伯) 看板: Test" }, " 編輯文章  (^Z/F1)說明 (^P/^G)插入符號/範本 (^X/^Q)離開    ║插入│aipr║  1:  1");
+      case "abandon":
+        return at({}, " ◆ 結束但不儲存 [y/N]?                                  [按任意鍵繼續]");
       case "line":
         return at({ 22: "請編輯留言內容 (Tab/Ctrl-I 改為多行)" }, "  " + ptt.text);
       case "area":
@@ -48,7 +52,9 @@ function makePtt(opts = {}) {
   ptt.press = (keys) => {
     ptt.sent.push(keys);
     const s = ptt.screen;
-    if (s === "article" && keys === "E" && !ptt.dead) ptt.screen = ptt.own ? "own" : "list";
+    if (s === "article" && keys === "E" && !ptt.dead) ptt.screen = ptt.own ? "own" : ptt.noneLeft ? "editor" : "list";
+    else if (s === "editor") ptt.screen = keys === "\x11" ? "abandon" : "editor";
+    else if (s === "abandon") ptt.screen = keys === "y" ? "articles" : "editor";
     else if (s === "own") ptt.screen = keys === "2\r" ? "list" : "articles";
     else if (s === "list" && keys === "\x1b[D") ptt.screen = "articles";
     else if (s === "list" && keys.startsWith("\x1b[B")) ptt.cur += keys.length / 3;
@@ -97,6 +103,7 @@ function setup(opts) {
       };
       return Array.from({ length: 24 }, (_, y) => row(y === 20 && ptt.screen === "area" ? ptt.text : ""));
     },
+    isEditorTypingNow: () => ptt.screen === "editor",
     getRowText(y, a, b) {
       if (ptt.screen === "area" && y === 20) return buf.lines[y].slice(a, b).map((c) => c.ch).join("");
       return ptt.rows()[y];
@@ -105,6 +112,7 @@ function setup(opts) {
   const queue = {
     pending: null,
     enqueue(cmd) {
+      if (opts?.dropAt && opts.dropAt(ptt, cmd.keys)) return s.onDisconnect();
       ptt.press(cmd.keys);
       const facts = { rows: 24, rowTexts: ptt.rows(), curY: 5, kind: ptt.screen === "articles" ? "clean-list" : ptt.screen === "article" ? "article" : "unknown" };
       const r = cmd.expect(null, facts);
@@ -228,6 +236,33 @@ describe("修改、刪除自己的留言", () => {
     t.s.onDisconnect();
     expect(t.s.active).toBe(false);
     expect(t.s.state).toMatchObject({ phase: "error", text: "路過" });
+  });
+
+  it("已經改好了、退回文章的路上才斷線：說改好了，不說「沒有改」", () => {
+    t = setup({ dropAt: (ptt, keys) => ptt.screen === "notice" && keys === " " });
+    t.s.open({ floor: 29, userid: "e2ealice" });
+    send(t, "abc");
+    expect(t.ptt.saved).toBe("abc");
+    expect(t.s.active).toBe(false);
+    expect(t.s.state).toBeNull();
+    expect(t.view.flashListHint).toHaveBeenCalledWith("留言已修改。", 5000);
+  });
+
+  it("送出的鍵已經按了、還沒回答就斷線：說不確定", () => {
+    t = setup({ dropAt: (ptt, keys) => ptt.screen === "confirm" && keys === "y\r" });
+    t.s.open({ floor: 29, userid: "e2ealice" });
+    send(t, "abc");
+    expect(t.s.state).toMatchObject({ phase: "error", text: "abc", message: i18n("commentEdit_errUnsure") });
+  });
+
+  it("自己的文章上已經沒有自己的留言：E 直接進文章的編輯器 ⇒ 放棄離開、回到文章，不停在編輯器裡", () => {
+    for (const deleting of [false, true]) {
+      t = setup({ noneLeft: true });
+      t.s.open({ floor: 29, userid: "e2ealice", deleting });
+      expect(t.ptt.sent).toEqual(["E", "\x11", "y", "\r"]);
+      expect(t.ptt.screen).toBe("article");
+      expect(t.s.state).toMatchObject({ phase: "error", message: i18n("commentEdit_errNotFound") });
+    }
   });
 
   it("刪除：先給使用者看是哪一則，按了才送 d", () => {
