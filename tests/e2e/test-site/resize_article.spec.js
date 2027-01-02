@@ -213,6 +213,11 @@ test("讀文章時改視窗高度：讀完、讀到一半、正在開，都還�
           .poll(() => page.evaluate(() => window.__app.buf.getRowText(window.__app.buf.rows - 1, 0, 80)), { timeout: 5000 })
           .toContain("★e2ebob " + text);
       }
+      // 同一個人再丟、上一則還在底列：PTT 只送有變的那幾個字，收件匣要收到整則。
+      await bob.throwWaterball("e2ealice", "another two");
+      await expect
+        .poll(() => page.evaluate(() => window.__app.messageInbox.state.items.slice(0, 3).map((i) => i.from + " " + i.text)), { timeout: 5000 })
+        .toEqual(["e2ebob another two", "e2ebob another one", "e2ebob first ball"]);
     } finally {
       bob.close();
     }

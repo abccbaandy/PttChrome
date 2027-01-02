@@ -1616,7 +1616,8 @@ export class ScreenController {
     // 行距由 CSS 依 pref 的 body class 加 ⇒ 不進 annotationsKey，切開關不必重畫。
     if (enhance && enhance.commentCards && !(ann && ann.hidden)) {
       applyArticleLineClasses(built.node, lines[row]);
-      if (isLiveBannerRow(rowToText(lines[row]))) built.node.classList.add("liveBanner", "b1");
+      if (isLiveBannerRow(rowToText(lines[row])))
+        built.node.classList.add("liveBanner", "b1");
     }
     for (let i = 0; i < built.slots.length; ++i) slots.push(built.slots[i]);
     return built.node;
