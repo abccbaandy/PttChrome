@@ -4376,6 +4376,9 @@ export const en_US = {
   "liveHelperBellOff": {
     "message": "Bell: off"
   },
+  "live_lostComments": {
+    "message": "... about %d comments not shown; leave live and reopen the post to see them"
+  },
   "liveHelperReadyNote": {
     "message": "New comments appear at the end as they are posted"
   },

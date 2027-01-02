@@ -5,6 +5,7 @@ import { TermBuf } from './term_buf';
 import { TelnetConnection } from './telnet';
 import { createTransport, sshSupported } from './transport';
 import { EasyReading, switchModePlan, isEasyReadingLive } from './easy_reading';
+import { liveNudgeKey } from './live_mode';
 import { ListSession } from './list_session';
 import { BoardListSession } from './board_list_session';
 import { OWNER_BOARD_LIST, listRenderOwnerOf } from './list_render_owner';
@@ -1963,6 +1964,8 @@ App.prototype.antiIdle = function() {
 
 App.prototype._sendLineProbe = function(timeoutMs) {
   wire.sendKeepAliveProbe(this.conn);
+  // 官方實況裡只送這個的話，新留言會停住，直到使用者按鍵（live_mode.liveNudgeKey）。
+  this.sendMachineBytes(liveNudgeKey(this.buf.getRowText(this.buf.rows - 1, 0, this.buf.cols)));
   this._keepAliveProbeAt = Date.now();
   this._keepAliveProbeTimeout = timeoutMs;
   this._keepAliveProbeTicks = 0;

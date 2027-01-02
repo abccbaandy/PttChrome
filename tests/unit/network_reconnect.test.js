@@ -104,16 +104,18 @@ describe("NetworkReconnect", () => {
 });
 
 describe("App：檢查連線", () => {
-  let app, socket, conn;
+  let app, socket, conn, lastRow;
   beforeEach(() => {
     vi.useFakeTimers({ now: 1e6 });
     socket = { sent: [], send: (s) => socket.sent.push(s), close: vi.fn() };
     Event.mixin(socket);
     conn = new TelnetConnection(socket);
+    lastRow = "";
     app = Object.create(App.prototype);
     Object.assign(app, {
       connectState: 1,
       conn,
+      buf: { rows: 24, cols: 80, getRowText: () => lastRow },
       antiIdleTime: 180000,
       networkReconnect: new NetworkReconnect({ visible: () => true }),
       _keepAliveProbeAt: null,
@@ -149,6 +151,14 @@ describe("App：檢查連線", () => {
     run(3000, () => conn.sendUserKey("a"));
     expect(app.connectState).toBe(2);
     expect(socket.close).toHaveBeenCalled();
+  });
+
+  // PTT 的 igetch.c#dogetch 收到整包 telnet 指令後卡在等下一個按鍵 ⇒ 看官方實況時新留言全部停住。
+  test("REGRESSION 官方實況裡的防閒置要多送一個沒有作用的鍵", () => {
+    lastRow = " 實況中 03:00 [+2]  (X)留言 (B)鈴聲[關閉] (T/M/S)調時 (←/q)離開   01/02 13:42";
+    conn.isConnected = true;
+    run(181000);
+    expect(socket.sent.join("")).toBe(PROBE + "\x1b[24~");
   });
 
   test("有回應就一直不送：打字、PTT 每次都回", () => {

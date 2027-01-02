@@ -13,6 +13,7 @@
 import fs from "fs";
 import path from "path";
 import {
+  ModernCommentThread,
   parseComment,
   parseArticleAuthor,
   parseArticleBoard,
@@ -1219,6 +1220,35 @@ function loadFixture(name) {
       };
     });
 }
+
+// 測試站實測：官方實況裡，併進上一樓的、太長的留言由 PTT 用舊格式送來，沒有樓號（mbbsd/post.c#CommentAddRecord）。
+describe("官方實況：新舊格式混在一起", () => {
+  const row = (id, text, no) => `${id}: ${text}`.padEnd(64) + `01/02 13:42 #${no}`.padStart(16);
+  const old = (id, text) => `→ ${id}: ${text}`.padEnd(67) + "01/02 13:42";
+  const META = "※ 文章網址: https://www.ptt.cc/bbs/Test/M.1.A.1.html";
+  const walk = (rows) => {
+    const ctx = { showFloorNumbers: true, floorCounter: new FloorCounter(), modernThread: new ModernCommentThread() };
+    return rows.map((t) => annotateComment(t, ctx));
+  };
+
+  test("留言自己有樓號 ⇒ 舊格式的那幾則不編號（以前編成 1、2、3…）", () => {
+    const [, a, b, c] = walk([META, row("e2ebob", "one", 16), old("e2ebob", "two"), old("e2ecat", "three")]);
+    expect(a.seq).toBe(16);
+    expect(b).toMatchObject({ userid: "e2ebob", floor: undefined });
+    expect(c).toMatchObject({ userid: "e2ecat", floor: undefined });
+  });
+
+  test("新留言只出現在內文（貼別篇的）⇒ 這篇的舊推文照樣編號", () => {
+    const got = walk([row("e2ebob", "quoted", 16), META, old("e2ecat", "real")]);
+    expect(got[2].floor.seq).toBe(1);
+  });
+
+  test("「實 況 開 始」不算前一則的續行", () => {
+    const head = "e2ecat      : " + "hi".padEnd(50) + "01/02 13:42 #16".padStart(16);
+    expect(walk([META, head, " ".repeat(14) + "second row"])[2]).toMatchObject({ modernBody: true });
+    expect(walk([META, head, " ".repeat(34) + "實 況 開 始" + " ".repeat(34)])[2]).toBeNull();
+  });
+});
 
 describe("floor fixtures (saved articles)", () => {
   FIXTURES.forEach(name => {

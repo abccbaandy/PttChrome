@@ -15,8 +15,8 @@ import { trailingPx } from './reading_record';
 import { runIsolated } from './event';
 import { i18n } from './i18n';
 import { setTimer, TRACE } from './util';
-import { textCellWidth, parseStatusRow, statusRowFits, statusSignature, normalizePasteText, parseStatusUserid } from './string_util';
-import { rowToText, articleHeaderRow, articleContextFromScreen, articleBylineFromScreen, findPageOverlap, resolvePageOverlap, decideAccumulateBranch, classifyPageTransition, isShortPageGrowth, decideReverseBranch, resolveJoinOverlap, locateScreenInPage, pageArticleNums, isPinnedListRow, parseListArticleNumLoose, hasServerCursorMark, COMMENT_TYPE_FILTER_PREFIX, FilterChipCounter, userIdAsWritten } from './comment_parse';
+import { textCellWidth, parseStatusRow, statusRowFits, statusSignature, normalizePasteText, parseStatusUserid, u2b } from './string_util';
+import { rowToText, parseComment, parseModernCommentHeader, articleHeaderRow, articleContextFromScreen, articleBylineFromScreen, findPageOverlap, resolvePageOverlap, decideAccumulateBranch, classifyPageTransition, isShortPageGrowth, decideReverseBranch, resolveJoinOverlap, locateScreenInPage, pageArticleNums, isPinnedListRow, parseListArticleNumLoose, hasServerCursorMark, COMMENT_TYPE_FILTER_PREFIX, FilterChipCounter, userIdAsWritten } from './comment_parse';
 import { mergeListPage, flattenListBuffer, evictListBuffer, listGrowthDir, listNumRange, isHiddenListRow, pinnedRowKey, MAX_LIST_ROWS, MAX_LIST_TOTAL_ROWS, isLastReadStyledListRow, normalizeLastReadListRow, paintLastReadListRow, subjectOfListRow } from './list_session';
 import { labelListCursor, pruneListToSegment, LIST_HEADER_ROWS } from './list_window';
 import { BRD_HEADER_ROWS, boardListRowNums, classifyBoardListScreen, classifyEssenceListScreen } from './board_list_parse';
@@ -138,6 +138,18 @@ function blankRowLike(src) {
     row[i].isLeadByte = false;
     row[i].resetAttr();
   }
+  return row;
+}
+
+// 累積頁裡我們自己加的一列灰字（不是 PTT 送的）。
+function noteRowLike(src, text) {
+  const row = blankRowLike(src);
+  for (const cell of row) Object.assign(cell, { hyperlink: '', startOfURL: false, endOfURL: false, partOfURL: false, partOfKeyWord: false });
+  let lead = false;
+  [...u2b(text)].slice(0, row.length).forEach((ch, i) => {
+    lead = !lead && ch > '\x80';
+    Object.assign(row[i], { ch: ch, fg: 0, bright: true, isLeadByte: lead });
+  });
   return row;
 }
 
@@ -1007,7 +1019,8 @@ TermView.prototype = {
         // 這一支實際上不會生效（pageState 仍是 3，render 層的守門
         // screen_annotations.annotationsAreRowIndependent 一律拒絕 READING），
         // 刻意照傳是為了「呼叫端只回報事實，能不能用由守門一處決定」。
-        this._renderScreenLines(lines.slice(), /* dropHidden */ false, /* inlinePreview */ false, /* hoverPreview */ false, { changedRows: changedRows });
+        // 樓層不編：只有這一個畫面，從 1 數起的一定不對（同原生模式）。
+        this._renderScreenLines(lines.slice(), /* dropHidden */ false, /* inlinePreview */ false, /* hoverPreview */ false, { changedRows: changedRows, showFloorNumbers: false });
       } else if (
         (this.buf.listRenderMode === 'buffer' || this.buf.listRenderMode === 'frozen') &&
         this.buf.pageState !== PAGE_STATE.READING
@@ -1140,6 +1153,10 @@ TermView.prototype = {
         // 官方推文實況（文章裡按 v）：畫面是「文章最後一頁＋推文」而且會上捲，不是 pmore 的頁，
         // 另走 _accumulateLive 把新推文接在累積頁後面。認不出（對不上累積頁）⇒ 'native'＝照原生鏡像。
         var liveResult = this.buf.isLiveScreenNow() ? this._accumulateLive() : null;
+        // 實況中暫時看不到狀態列（剛改過列數，PTT 還沒重畫）：照樣畫累積頁，不可以當成 pmore 的頁去接。
+        if (liveResult === null && this.isLiveReading() &&
+            !parseStatusRow(this.buf.getRowText(this.buf.rows - 1, 0, this.buf.cols)))
+          liveResult = 'idle';
         var liveFollow = false;
         if (liveResult === null) {
           this.accumulatePageLines();
@@ -3518,6 +3535,7 @@ TermView.prototype = {
   // buf.pageLines。狀態 this._live：
   //   base      累積頁裡實況段從哪一列開始（前面是文章）
   //   texts     實況段每一列的文字（第 0 列是「實 況 開 始」橫幅），對齊下一幀用
+  //   screen    上一幀畫面每一列的文字（不含狀態列）
   //   received  上一幀狀態列的 [+N]
   // 累積頁被別人換掉（離開文章、關好讀、重建）時長度對不上 ⇒ 視為沒接管，下一幀從橫幅重新接。
   // 回：'engaged'（這一幀剛接管）／'appended'（接了新列）／'idle'（沒有新東西）／
@@ -3548,6 +3566,7 @@ TermView.prototype = {
       this._live = {
         base: m.keep + article.length,
         texts: screenTexts.slice(m.liveFrom, m.liveTo),
+        screen: screenTexts,
         received: received
       };
       // pmore 的行號追蹤到此為止（實況畫面沒有行號）；離開實況就回列表、整份重來。
@@ -3555,15 +3574,25 @@ TermView.prototype = {
       buf.easyReadingSeekBack = null;
       return 'engaged';
     }
+    var self = this;
     var d = mergeLiveWindow({
       liveTexts: live.texts,
+      prevTexts: live.screen,
       screenTexts: screenTexts,
-      receivedDelta: received - live.received
+      receivedDelta: received - live.received,
+      isComment: function(t) { return !!(parseComment(t) || parseModernCommentHeader(t, self._articleAuthor)); }
     });
     live.received = received;
+    live.screen = screenTexts;
     if (d.action === 'none') return 'idle';
     var added = snap(d.from, d.to);
     var addedTexts = screenTexts.slice(d.from, d.to);
+    // PTT 沒送來的那幾則要講，不然看起來像沒有漏。
+    if (d.lost > 0) {
+      var note = internRow(noteRowLike(lines[0], i18n('live_lostComments').replace('%d', String(d.lost))));
+      added.unshift(note);
+      addedTexts.unshift(rowToText(note));
+    }
     if (d.action === 'replace') {
       buf.pageLines = buf.pageLines.slice(0, live.base).concat(added);
       live.texts = addedTexts;

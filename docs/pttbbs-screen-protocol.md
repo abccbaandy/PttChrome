@@ -283,6 +283,9 @@ Mantine Modal 的 Escape handler 比 `term_view` 的 keydown listener 先跑，�
 - server：`common/sys/telnet.c#telnet_handler` IAC_COMMAND `DO` → IAC_WAIT_OPT → option 6 落 `default`
   → 回 `IAC WONT 6`，回傳非 0 ＝ bytes 從輸入緩衝剔除，**不進 vkey**。站方公告（PttCurrent 2026-09-23）同此。
 - client 收 `WONT 6`／`WILL 6` 一律忽略、**不回 DONT**（`telnet.js` STATE_WILL 的 TIMING_MARK case）。
+- **副作用：PTT 收到整包都是 telnet 指令之後，要等到下一個真的按鍵才會再動**（`mbbsd/igetch.c#dogetch` 的 `do { len = read_vin(); } while (len <= 0)`
+  卡在 `read(0)`，不看 IPC）⇒ 官方實況的新留言、水球都停住。CONFIRMED @ f02578a 測試站實測：實況中只送 TIMING-MARK，3 秒後留的言看不到，
+  補一個 F12 就全部出來。實況已處理（`live_mode.liveNudgeKey`）；其他畫面的水球會晚到下一次按鍵才跳，沒有處理。
 - 不用的替代品：按鍵式（ESC ESC／NUL／^L／方向鍵）會進 vkey——ESC ESC 被吃成 esc_arg 產生一個 `KEY_ESC`，
   落在推文型別選單就是型別靜默變「推」（本專案舊實作的坑）；`IAC NOP`（telnet.c `case NOP`）無回應
   ⇒ 單向流量、偵測不到半開；`IAC AYT`（`telnet_send_ayt`）回明文 `I'm still alive.` 加 CRLF，污染畫面。

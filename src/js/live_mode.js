@@ -23,13 +23,13 @@
 // 所以累積分兩步：
 //   進實況那一幀（mergeLiveArticle）：橫幅以上＝文章最後一頁，跟累積頁的尾巴對齊（內容重疊，
 //     findPageOverlap 同一套）⇒ 補上累積頁還沒有的尾巴，再接橫幅以下。對不上 ⇒ 不接管（原生鏡像）。
-//   之後每一幀（mergeLiveWindow）：橫幅還在畫面上 ⇒ 橫幅以下就是整段實況；橫幅捲走了 ⇒ 畫面是
-//     實況段的最後 R 列，找「上捲了幾列」對齊後只接新的。
+//   之後每一幀（mergeLiveWindow）：跟上一幀畫面比，找「多了幾列」，只接新的。
 // 認不出就不接管（docs/easy-reading.md「實況模式」）。
 
-import { findPageOverlap } from './comment_parse';
+import { findPageOverlap, LIVE_BANNER_TEXT } from './comment_parse';
+import { KEY_ABSORB } from './waterball_row';
 
-export const LIVE_BANNER_TEXT = '實 況 開 始';
+export { LIVE_BANNER_TEXT };
 
 // 實況狀態列 part1：" 實況中 %s%02d:%02d [+%d] "（more.c#live_draw_status；%s 是倒數的 "-"，432e98a）。
 const LIVE_STATUS_RE = /^ 實況中 (-?)(\d+):(\d\d) \[\+(\d+)\] /;
@@ -108,50 +108,76 @@ export function mergeLiveArticle({ accTexts, screenTexts }) {
   return { keep, articleFrom, articleTo, liveFrom: banner, liveTo };
 }
 
+// 去掉尾端空白列。改過列數（變高）之後舊的狀態列會留在中間，下一則留言才蓋掉它（live_next_row 從那一列往下印）
+// ⇒ 也當成空白。
+function windowOf(texts) {
+  const rows = texts.map((t) => (isLiveStatusRow(t) ? '' : trimRight(t)));
+  return rows.slice(0, contentLength(rows, 0, rows.length));
+}
+
 // 之後每一幀：實況段（liveTexts，第 0 列是橫幅）要怎麼更新。
+//   prevTexts     上一幀畫面（不含狀態列）。跟它比而不是跟累積頁的尾巴比：視窗變矮之後 PTT 的畫面停在比較前面
+//                 （term.c#term_resize 只留上半部），累積頁的最後幾列已經不在上面
 //   screenTexts   這一幀畫面（不含狀態列）
 //   receivedDelta 狀態列 [+N] 比上一幀多了幾則（多列推文、catchup 不算 ⇒ 只是下界提示）
+//   isComment     這一列是不是一則留言的第一列（算漏了幾則用）
 // 回：
 //   { action: 'none' }                       沒有新東西
 //   { action: 'append', from, to }           接上畫面第 from..to 列
-//   { action: 'replace', from, to }          實況段整段換成畫面第 from..to 列（橫幅還在、但對不上舊的）
-//   { action: 'resync', from, to }           橫幅捲走而且找不到對齊點：整個畫面當新列接上（一次湧進超過一個畫面）
-export function mergeLiveWindow({ liveTexts, screenTexts, receivedDelta }) {
-  const n = liveTexts.length;
-  const R = screenTexts.length;
-  const banner = findLiveBanner(screenTexts);
-  if (banner >= 0) {
-    const to = banner + contentLength(screenTexts, banner, R);
-    const m = to - banner;
-    let same = m >= n;
-    for (let i = 0; same && i < n; ++i)
-      if (trimRight(liveTexts[i]) !== trimRight(screenTexts[banner + i])) same = false;
-    if (!same) return { action: 'replace', from: banner, to };
-    if (m === n) return { action: 'none' };
-    return { action: 'append', from: banner + n, to };
-  }
-  // 橫幅捲走了 ⇒ 畫面已滿，整個畫面都是實況段最後 R 列。上捲 d 列 ⇔
-  // screen[0 .. R-d) == live[n-(R-d) .. n)。
-  const matches = (d) => {
-    const keepRows = R - d;
-    if (keepRows > n) return false;
-    for (let i = 0; i < keepRows; ++i)
-      if (trimRight(screenTexts[i]) !== trimRight(liveTexts[n - keepRows + i])) return false;
-    return true;
+//   { action: 'replace', from, to }          實況段整段換成畫面第 from..to 列（橫幅還在、但對不上上一幀）
+//   { action: 'resync', from, to, lost }     找不到對齊點：一次湧進超過一個畫面，整個畫面當新列接上。PTT 只送最後那一個
+//                                            畫面（pfterm 只畫最後的樣子），中間約 lost 則沒有送來
+export function mergeLiveWindow({ liveTexts, prevTexts, screenTexts, receivedDelta, isComment }) {
+  const prev = windowOf(prevTexts);
+  const cur = windowOf(screenTexts);
+  const p = prev.length;
+  const c = cur.length;
+  const resized = prevTexts.length !== screenTexts.length;
+  // 這一幀多了 added 列 ⇔ 前 keep 列就是上一幀的最後 keep 列（改過列數：上一幀的任何一段）。
+  const matches = (added) => {
+    const keep = c - added;
+    if (keep > p) return false;
+    for (let at = resized ? 0 : p - keep; at <= p - keep; ++at) {
+      let same = false; // 整段都是空白不算
+      let i = 0;
+      for (; i < keep && cur[i] === prev[at + i]; ++i) same = same || cur[i] !== '';
+      if (same && i === keep) return true;
+    }
+    return false;
   };
   const want = Math.max(0, receivedDelta | 0);
-  let first = -1;
-  let chosen = -1;
-  for (let d = 0; d < R; ++d) {
-    if (!matches(d)) continue;
-    if (first < 0) first = d;
-    // 同樣的推文連刷好幾列時，好幾個 d 都對得上；[+N] 的增量是下界，取第一個不小於它的。
-    if (d >= want) { chosen = d; break; }
+  let added = -1;
+  for (let n = 0; n < c; ++n) {
+    if (!matches(n)) continue;
+    if (added < 0) added = n;
+    // 同樣的推文連刷好幾列時，好幾個 n 都對得上；[+N] 的增量是下界，取第一個不小於它的。
+    if (n >= want) {
+      added = n;
+      break;
+    }
   }
-  if (chosen < 0) chosen = first;
-  if (chosen < 0) return { action: 'resync', from: 0, to: R };
-  if (chosen === 0) return { action: 'none' };
-  return { action: 'append', from: R - chosen, to: R };
+  // 視窗變矮又變高：新留言印在最下面，跟舊的之間隔著空白列。
+  const skipBlank = (from) => {
+    while (from < c && cur[from] === '') ++from;
+    return from;
+  };
+  if (added === 0) return { action: 'none' };
+  if (added > 0) return { action: 'append', from: skipBlank(c - added), to: c };
+
+  const banner = findLiveBanner(cur);
+  if (banner >= 0 && c - banner >= liveTexts.length) return { action: 'replace', from: banner, to: c };
+  const from = skipBlank(banner + 1);
+  const shown = (isComment && cur.slice(from).filter(isComment).length) || c - from;
+  return { action: 'resync', from, to: c, lost: Math.max(0, want - shown) };
+}
+
+// 實況中替使用者送一個沒有作用的鍵（F12，live_run 的 default 分支忽略它）。兩個時機都是 PTT 自己不會動：
+//   - 收到整包都是 telnet 指令（防閒置的 TIMING-MARK、改列數的 NAWS）之後，igetch.c#dogetch 的 read_vin() 會卡在
+//     等下一個真的按鍵，IPC 推來的新留言全部停住 ⇒ 看實況的人三分鐘沒按鍵，畫面就再也不動；
+//   - 改列數之後狀態列要等 live_run 再跑一圈才畫在新的最後一列。
+// 844e8d0 版「(任意鍵)離開」會被它踢出去 ⇒ 只給寫著 q 離開的版本；認不出就不送。
+export function liveNudgeKey(lastRowText) {
+  return isLiveStatusRow(lastRowText) && /[(/]q\)離開/.test(lastRowText) ? KEY_ABSORB : '';
 }
 
 // 好讀實況中按下的單字元鍵要不要先切原生鏡像（_enterFunctionMode）。

@@ -4375,6 +4375,9 @@
   "liveHelperBellOff": {
     "message": "鈴聲：關"
   },
+  "live_lostComments": {
+    "message": "… 一次來太多，中間約 %d 則沒有顯示，離開實況再開文章就看得到"
+  },
   "liveHelperReadyNote": {
     "message": "新推文會即時出現在文末"
   },

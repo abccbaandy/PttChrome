@@ -10,6 +10,8 @@ const {
   waitScreenIdle,
 } = require("../helpers/ptt");
 
+const { SiteUser } = require("../helpers/site_user");
+
 const TALL = 839;
 const SHORT = 440;
 
@@ -146,5 +148,62 @@ test("讀文章時改視窗高度：讀完、讀到一半、正在開，都還�
     await resize(TALL);
     await resize(SHORT);
     await onList();
+  });
+
+  // 官方實況（文章裡按 v）：另一個人留言，這邊什麼鍵都不按就要看得到。借同一次登入，本身不只測改大小。
+  await test.step("實況：別人的新留言自己出現；往上看不被拉走；防閒置、改大小之後照樣收得到", async () => {
+    const live = () =>
+      page.evaluate(() => {
+        const { view } = window.__app;
+        const el = view.mainDisplay;
+        return {
+          live: view.isLiveReading(),
+          top: el.scrollTop,
+          end: el.scrollTop + el.clientHeight >= el.scrollHeight - view.chh,
+        };
+      });
+    const seen = (text) =>
+      expect(
+        page.locator('#mainContainer [type="bbsrow"]').filter({ hasText: text }),
+      ).toHaveCount(1, { timeout: 10000 });
+
+    const bob = await SiteUser.login("e2ebob", process.env.PTT_PASS);
+    try {
+      await bob.openBoardLast("Test");
+      await pressAndSettle(page, "End");
+      await page.keyboard.press("Enter");
+      await readWhole(page);
+      await page.keyboard.press("v");
+      await expect.poll(live, { timeout: 10000 }).toMatchObject({ live: true, end: true });
+
+      bob.burst(Array.from({ length: 9 }, (_, i) => `live talk ${i + 1}.`));
+      await seen("live talk 9.");
+      await expect.poll(live).toMatchObject({ live: true, end: true });
+
+      await page.keyboard.press("PageUp");
+      await expect.poll(live).toMatchObject({ end: false });
+      const up = await live();
+      await bob.say("while reading above");
+      await seen("while reading above");
+      expect(await live()).toEqual(up);
+      await page.keyboard.press("End");
+      await expect.poll(live).toMatchObject({ end: true });
+
+      // PTT 收到整包都是 telnet 指令之後，要再等到一個按鍵才會動（live_mode.liveNudgeKey）。
+      await page.evaluate(() => window.__app._sendLineProbe(30000));
+      await bob.say("after keep alive");
+      await seen("after keep alive");
+
+      await resize(TALL);
+      await bob.say("after resize");
+      await seen("after resize");
+      await seen("live talk 1.");
+      await expect.poll(live).toMatchObject({ live: true, end: true });
+
+      await backToList();
+      await expect.poll(() => page.evaluate(() => window.__app.buf.pageState)).toBe(2);
+    } finally {
+      bob.close();
+    }
   });
 });
