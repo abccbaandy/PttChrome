@@ -112,6 +112,7 @@ function setup(opts) {
   const queue = {
     pending: null,
     enqueue(cmd) {
+      if (opts?.dropAt && opts.dropAt(ptt, cmd.keys)) return s.onDisconnect();
       ptt.press(cmd.keys);
       const facts = { rows: 24, rowTexts: ptt.rows(), curY: 5, kind: ptt.screen === "articles" ? "clean-list" : ptt.screen === "article" ? "article" : "unknown" };
       const r = cmd.expect(null, facts);
@@ -235,6 +236,23 @@ describe("修改、刪除自己的留言", () => {
     t.s.onDisconnect();
     expect(t.s.active).toBe(false);
     expect(t.s.state).toMatchObject({ phase: "error", text: "路過" });
+  });
+
+  it("已經改好了、退回文章的路上才斷線：說改好了，不說「沒有改」", () => {
+    t = setup({ dropAt: (ptt, keys) => ptt.screen === "notice" && keys === " " });
+    t.s.open({ floor: 29, userid: "e2ealice" });
+    send(t, "abc");
+    expect(t.ptt.saved).toBe("abc");
+    expect(t.s.active).toBe(false);
+    expect(t.s.state).toBeNull();
+    expect(t.view.flashListHint).toHaveBeenCalledWith("留言已修改。", 5000);
+  });
+
+  it("送出的鍵已經按了、還沒回答就斷線：說不確定", () => {
+    t = setup({ dropAt: (ptt, keys) => ptt.screen === "confirm" && keys === "y\r" });
+    t.s.open({ floor: 29, userid: "e2ealice" });
+    send(t, "abc");
+    expect(t.s.state).toMatchObject({ phase: "error", text: "abc", message: i18n("commentEdit_errUnsure") });
   });
 
   it("自己的文章上已經沒有自己的留言：E 直接進文章的編輯器 ⇒ 放棄離開、回到文章，不停在編輯器裡", () => {

@@ -58,6 +58,7 @@ CommentEditSession.prototype = {
     this._pages = 0;
     this._backSteps = 0;
     this._after = null; // 退回文章之後要顯示的（error 狀態或提示字）
+    this._committing = false; // 會改到留言的鍵送出去了、還沒看到回答
   },
 
   _emit: function(patch) {
@@ -130,6 +131,7 @@ CommentEditSession.prototype = {
   },
 
   _step: function({ keys, accept, done, failKey, commits }) {
+    this._committing = !!commits;
     this._queue.enqueue({
       kind: KIND,
       keys: keys,
@@ -141,6 +143,7 @@ CommentEditSession.prototype = {
         const s = this._classify(facts.rowTexts, facts.curY);
         if (!accept(s, facts)) return false;
         this._facts = facts;
+        this._committing = false;
         return s;
       },
       onDone: (s) => {
@@ -380,8 +383,10 @@ CommentEditSession.prototype = {
 
   onDisconnect: function() {
     if (!this.active) return;
-    const after = this._errorState(i18n('longPushError_disconnected'));
-    this._finish(after, false);
+    // 已經在退回文章的路上 ⇒ 結果早就知道了，照那個說。
+    const leaving = this.state && this.state.phase === 'closing';
+    const message = this._committing ? 'commentEdit_errUnsure' : 'longPushError_disconnected';
+    this._finish(leaving ? this._after : this._errorState(i18n(message)), false);
     this._queue.flushKind(KIND);
   }
 };
