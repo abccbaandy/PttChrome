@@ -1989,6 +1989,52 @@ describe("精華區的目錄（variant essence）", () => {
     for (const k of ["q", "ArrowLeft"]) expect(s._classifyKey(keyEvent(k)).class).toBe("leave");
   });
 
+  // gem.c#isvisible_man：看不到的項目按 Enter，PTT 一個 byte 都不回 ⇒ 以前凍住兩三秒再切原生。
+  const lockedScreen = (lock, over) => essScreen(over).map((t) => t.replace(/^(.)( +4)\./, "$1$2" + lock));
+  const openFourth = (lock) => {
+    const h = makeSession();
+    h.termBuf.feed(lockedScreen(lock, { cur: 4 }), { curY: 6 });
+    seed(h.termBuf, lockedScreen(lock, { cur: 4 }));
+    h.enqueued.length = 0;
+    h.s.onKeyDown(keyEvent("Enter"));
+    return { ...h, cmd: h.enqueued.find((c) => c.kind === BRD_CMD_PREFIX + "open-board") };
+  };
+  const facts = (h, rows, curY) => {
+    Object.assign(h.termBuf, { _rowTexts: rows, cur_y: curY, cur_x: 0 });
+    return h.s._collectFacts(null);
+  };
+
+  test("板主限定的項目（X）⇒ 不送鍵，說一聲", () => {
+    const h = openFourth("X");
+    expect(h.cmd).toBe(undefined);
+    expect(h.s.state).toBe("active");
+    expect(h.hints).toEqual(["這一項只有板主能看"]);
+  });
+
+  test("隱藏的項目（)）⇒ 照送（板友看得到），附整頁重畫；還停在原處 ⇒ 說一聲、留在平滑捲動", () => {
+    const h = openFourth(")");
+    expect(h.cmd.keys).toBe("\r");
+    expect(h.cmd.fullRepaint).toBe(true);
+    expect(h.cmd.expect(null, facts(h, lockedScreen(")", { cur: 4 }), 6))).toBe(true);
+    h.cmd.onDone();
+    expect(h.s.state).toBe("active");
+    expect(h.termBuf.listRenderMode).toBe("buffer");
+    expect(h.s._selectedNum).toBe(4);
+    expect(h.hints).toEqual(["這一項沒有開放閱讀"]);
+  });
+
+  test("隱藏的項目打得開 ⇒ 文章照常交出畫面、目錄照常重建；一般項目不附整頁重畫", () => {
+    const art = openFourth(")");
+    art.cmd.expect(null, { ctx: "other" });
+    art.cmd.onDone();
+    expect(art.s.state).toBe("suspended");
+    const dir = openFourth(")");
+    dir.cmd.expect(null, facts(dir, essScreen({ name: "別層", count: 5 }), 3));
+    dir.cmd.onDone();
+    expect(dir.s.state).toBe("idle");
+    expect(openFourth(".").cmd.fullRepaint).toBe(false);
+  });
+
   test("沒有已讀、最愛的右鍵項（那是看板才有的）", () => {
     const { s } = enter();
     expect(s.markBoardReadTargetAtRow(5)).toBe(null);

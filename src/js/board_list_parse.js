@@ -253,6 +253,14 @@ export function classifyEssenceListScreen(facts) {
   });
 }
 
+// 精華區一列有沒有限制閱讀（gem.c#announce_renderer 的編號後綴）：'X' 板主限定、')' 隱藏，其餘 ''。
+// 沒有權限時按 Enter，PTT 一個 byte 都不回（gem.c#isvisible_man）：「精華列表」的人看 'X' 一定沒有，
+// 看 ')' 則是板友可以、畫面上分不出來。
+export function essenceRowLock(text) {
+  const m = /^[\s>]*\d+([X)])/.exec(text || '');
+  return m ? m[1] : '';
+}
+
 // 判斷「還是不是同一份清單」用的那一列的名字。看板列表＝板名；精華區＝編號後面的中英數字（裝飾字、
 // 半形拼字轉換可能不同，不比）。空字串＝沒有可以比的。
 export function listRowIdentity(text, variant) {

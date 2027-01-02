@@ -28,6 +28,7 @@ import {
   classifyBoardListScreen,
   classifyEssenceListScreen,
   listRowIdentity,
+  essenceRowLock,
   boardListContextKind,
   boardListFetchTarget,
   boardListFetchVerdict,
@@ -1558,12 +1559,15 @@ BoardListSession.prototype = {
     const essence = this._variant === 'essence';
     if (!essence && isBoardListSeparatorRow(text)) return this._abortOpen('這是分隔線，不能進入');
     if (!essence && isBoardListBlockedRow(text)) return this._abortOpen('這個看板目前無法進入');
+    const lock = essence ? essenceRowLock(text) : '';
+    if (lock === 'X') return this._abortOpen('這一項只有板主能看');
     const failMsg = (essence ? '開啟' : '進入看板') + '逾時，已切至原生模式';
     this._freezeForTransaction();
     const self = this;
     const send = function() {
       self._enqueueLandingKey('\r', 'open-board', failMsg, {
-        enteringBoard: true
+        enteringBoard: true,
+        lockedNum: lock ? num : null
       });
     };
     if (this._serverCursorAt(num)) send();
@@ -1613,18 +1617,29 @@ BoardListSession.prototype = {
   // `currbid != bnote_lastbid` 時出現（同一連線第二次進同一板就沒有）⇒ 白名單版
   // 的守門會時好時壞。
   // 落點未知（facts 缺）同樣保留緩衝，交給退板落地幀的 `landedSameList` 指紋。
+  //
+  // opts.lockedNum：精華區的隱藏項目（essenceRowLock 的 ')'）。沒有權限時 PTT 零回應 ⇒ 附 \f 一定有一幀
+  // 可以判，還停在同一份清單的那一項就是打不開：說一聲，不等到逾時才切原生。
   _enqueueLandingKey: function(keys, kind, failMsg, opts) {
     const self = this;
-    let landedCtx = null;
+    const lockedNum = opts && opts.lockedNum != null ? opts.lockedNum : null;
+    let landed = null;
     this._queue.enqueue({
       keys: keys,
       kind: BRD_CMD_PREFIX + kind,
+      fullRepaint: lockedNum != null,
       expect: function(snap, facts) {
-        landedCtx = facts ? facts.ctx : null;
+        landed = facts;
         return true;
       },
       timeoutMs: NATIVE_PASSTHROUGH_MS,
       onDone: function() {
+        const brd = landed && landed.brd;
+        if (lockedNum != null && brd && brd.cursorNum === lockedNum && self._landedSameList(landed)) {
+          self._abortOpen('這一項沒有開放閱讀');
+          return self._resumeInPlace(landed);
+        }
+        const landedCtx = landed ? landed.ctx : null;
         const otherSpace =
           landedCtx === 'brdlist' ||
           landedCtx === 'brdlist-other' ||
