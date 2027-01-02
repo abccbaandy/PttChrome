@@ -111,8 +111,8 @@
   **每片條數照秒數給**（2026-12-26，`PWTEST_SHARD_WEIGHTS`）：Playwright 只照條數平分，5 片各約 178 條，測試本體卻是 78～130s。
   重算法：抓 3～5 輪各片的 job log，把 `✓ N [project] › 檔:行 … (秒)` 依片號、N 排成一列，切成 4 段（片數）、每段秒數總和相同，段內條數就是比重。
   只改切點、不會漏跑；測試增減後慢慢失準沒關係，最慢片比最快片多 30s 以上再重算。
-  **小 job 讓位**：兩格 `test-unit-project` 排在 test-imgur-worker（十幾秒）之後、test-ptt-announcements-worker 排在 test-integration 之後，開頭那一波（約 20 個 job 就排隊）
-  先給慢的 e2e 片。unit 以前等 test-integration（約 1 分鐘），不擠的時候 unit-browser 反而最後跑完。一般 PR 25 個 job，動到測試站的 30 個。跟 dev 的部署撞在一起時兩邊都慢，量時間要避開。
+  **小 job 讓位**：test-imgur-worker、test-ptt-announcements-worker（都十幾秒）排在 test-integration 之後，開頭那一波（約 20 個 job 就排隊）
+  先給慢的 e2e 片。unit 不讓位：offline 片縮到 2 分半之後 unit-browser 一樣久，晚開始就最後跑完（2027-01-02 起跟 offline 片同時開始）。一般 PR 25 個 job，動到測試站的 30 個。跟 dev 的部署撞在一起時兩邊都慢，量時間要避開。
   **unit 拆成 `unit`／`unit-browser` 兩格**（`test-unit-project` matrix，收斂 job 仍叫 `test-unit`）：兩邊都吃滿 CPU，擠同一台時
   看抽到的 CPU 型號要 170～230 秒，分開各約 110～165 秒。再慢先找單檔（見上一條），不要再加片：帳號同時跑的 job 約 20 個就排隊。
   不改 worker 數：4 vCPU 跑 4 workers 已吃滿 CPU（slow 桶例外，見 test.yml）。

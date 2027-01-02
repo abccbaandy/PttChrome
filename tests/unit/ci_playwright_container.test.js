@@ -180,8 +180,8 @@ describe("test.yml：e2e job 跑在 Playwright 官方 image", () => {
     const projects = [...pkg.scripts["test:unit"].matchAll(/--project (\S+)/g)].map((m) => m[1]);
     expect(projects.length).toBeGreaterThan(1);
     expect(/^\s*project: \[([^\]]+)\]\s*$/m.exec(job.body)[1].split(",").map((s) => s.trim())).toEqual(projects);
-    // 晚一步排隊，讓 offline 片先拿到機器；`!cancelled()` 少了的話 test-imgur-worker 紅時它會 skipped。
-    expect(job.body).toMatch(/^\s*needs: \[playwright-version, test-imgur-worker\]\s*$/m);
+    // 跟 offline 片同時開始（一樣久，晚開始就最後跑完）；`!cancelled()` 少了的話 playwright-version 紅時它會 skipped。
+    expect(job.body).toMatch(/^\s*needs: playwright-version\s*$/m);
     expect(job.body).toMatch(/^ {4}if: \$\{\{ !cancelled\(\) \}\}\s*$/m);
     expect(job.body).toMatch(
       /^\s*image: mcr\.microsoft\.com\/playwright:v\$\{\{ needs\.playwright-version\.outputs\.version \}\}-noble\s*$/m,

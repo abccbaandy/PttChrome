@@ -12,6 +12,10 @@ const TOP_OF = `(el) => {
   return y;
 }`;
 
+// 走一步可以比一個視窗多出這麼多：每步等的終局已經包含視野下方 LAZY_MOUNT_MARGIN_PX（1500）內的圖，
+// 跨過去的那一段在上一步就載過了。要小於那個邊界（守護 tests/unit/e2e_lazy_margin_constant.test.js）。
+const WALK_EXTRA_PX = 700;
+
 // 一路往下走完整篇（每步等整頁終局），讓每張圖都真的載入過一次。
 //
 // **scrollHeight 必須每一步重讀**：圖片一張張載進來，整篇會邊走邊長高（實測一篇
@@ -28,7 +32,7 @@ async function walkDown(page) {
       return { scrollHeight: s.scrollHeight, clientHeight: s.clientHeight };
     });
   const first = await readGeom();
-  const step = Math.max(200, first.clientHeight * 0.8);
+  const step = first.clientHeight + WALK_EXTRA_PX;
   // 上限只是防呆（載入異常導致 scrollHeight 無限長時不要跑不完）。
   const MAX_STEPS = 500;
   let y = 0;
@@ -48,4 +52,4 @@ async function walkDown(page) {
   await waitPreviewsSettled(page);
 }
 
-module.exports = { TOP_OF, walkDown };
+module.exports = { TOP_OF, WALK_EXTRA_PX, walkDown };

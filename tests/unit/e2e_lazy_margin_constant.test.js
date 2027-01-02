@@ -30,3 +30,11 @@ test("mount_collapse spec 抄的 MOUNT_MARGIN_PX 與產品端的 LAZY_MOUNT_MARG
   ).not.toBeNull();
   expect(Number(m[1])).toBe(LAZY_MOUNT_MARGIN_PX);
 });
+
+// 走長文的步長＝一個視窗＋WALK_EXTRA_PX；超過掛載邊界的話，中間會有圖從來沒被載過。
+test("article_walk 每步跨過的距離小於掛載邊界", () => {
+  const src = fs.readFileSync(path.join(SPEC, "..", "..", "helpers", "article_walk.js"), "utf8");
+  const m = /^const WALK_EXTRA_PX = (\d+);$/m.exec(src);
+  expect(m, "找不到 `const WALK_EXTRA_PX = <數字>;`").not.toBeNull();
+  expect(Number(m[1])).toBeLessThan(LAZY_MOUNT_MARGIN_PX);
+});
