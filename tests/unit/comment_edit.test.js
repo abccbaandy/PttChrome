@@ -84,7 +84,17 @@ describe("從文字區讀回原文", () => {
   ])("%s", (_, text) => {
     const r = read(text);
     expect(r.text).toBe(text);
-    expect(r.paras).toBe(text.split("\n").length);
+    expect(r.clears).toBeGreaterThanOrEqual(text.split("\n").length);
+  });
+  // 從頭按 k 次 ^Y 之後剩下的（vtextarea 的 Ctrl('Y')：刪掉游標所在那一段連同換行；框裡只有這一則，空了就只響鈴）。
+  const afterCtrlY = (text, k) => text.split("\n").slice(k).join("\n");
+  it.each([
+    ["兩行都剛好打滿才換行", ["字".repeat(30), "a".repeat(60), "最後一行"].join("\n")],
+    ["15 行全部打滿", Array(15).fill("字".repeat(30)).join("\n")],
+    ["打滿的行與折行混在一起", ["字".repeat(70), "b".repeat(60), "", "字".repeat(30), "尾"].join("\n")],
+    ["一般自動折行的長留言", "word ".repeat(100).trim()],
+  ])("REGRESSION 舊內容清得乾淨：%s", (_, text) => {
+    expect(afterCtrlY(text, read(text).clears)).toBe("");
   });
   it("空的文字區是空字串；比一列寬的反白不是文字區", () => {
     expect(read("").text).toBe("");
