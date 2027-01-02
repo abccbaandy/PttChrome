@@ -11,13 +11,11 @@ jobs:
   # 理由同下方 e2e job（不跑 playwright install）。
   # 兩個 vitest project 各一個 job：都是吃 CPU 的，擠在同一台要 170～230 秒，分開後各約 110～165 秒
   #（docs/ci-troubleshooting.md「CI 耗時」）。漏一格＝那個 project 靜默不跑（守護 ci_playwright_container.test.js）。
-  # 排在 test-imgur-worker（十幾秒的小 job）之後：帳號同時約 20 個 job，動到測試站的 PR 開頭會擠滿，晚一步排隊
-  # 就會讓要跑 3 分鐘的 offline 片先拿到機器。以前等的是 test-integration（約 1 分鐘），不擠的時候 unit-browser
-  # 反而變成最後跑完的那個。
-  # `!cancelled()` 不能省：test-imgur-worker 紅時沒有它會 skipped；playwright-version 紅時下面的
-  # container 版本是空的，照樣會紅。
+  # 跟 offline 片同時開始：offline 片縮到 2 分半之後，unit-browser 一樣久，晚開始就變成最後跑完的那個。
+  # 開頭讓位給慢 job 的是十幾秒的 test-imgur-worker／test-ptt-announcements-worker（它們等 test-integration）。
+  # `!cancelled()` 不能省：playwright-version 紅時沒有它會 skipped；有它，下面的 container 版本是空的，照樣會紅。
   test-unit-project:
-    needs: [playwright-version, test-imgur-worker]
+    needs: playwright-version
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -187,7 +185,7 @@ jobs:
         env:
           E2E_SERVER: bundle
           E2E_VIDEO: "off"
-          PWTEST_SHARD_WEIGHTS: "234:222:267:181"
+          PWTEST_SHARD_WEIGHTS: "226:228:249:199"
         run: |
           yarn install --immutable
           yarn test:e2e:offline --shard=${{ matrix.shard }}/4
@@ -533,10 +531,10 @@ jobs:
   # 只能靠人在本機 npm ci && npm test 才驗得到）。
   # 成本極低（純 node 測試，55 條約 0.2 秒），牆鐘時間不變。
   # 守護：tests/unit/ci_imgur_worker_job.test.js。
-  # 跟 offline 片同時開始，兩格 unit 等它（見 test-unit-project）。
-  # `!cancelled()` 不能省：playwright-version 紅時沒有它會 skipped，看起來像通過。
+  # 等 test-integration 讓出機器才跑（理由同下面的 test-ptt-announcements-worker）。
+  # `!cancelled()` 不能省：test-integration 紅時沒有它會 skipped，看起來像通過。
   test-imgur-worker:
-    needs: playwright-version
+    needs: test-integration
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:

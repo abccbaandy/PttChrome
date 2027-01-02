@@ -30,6 +30,7 @@ const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayCassette } = require('../helpers/replay');
 const { waitPreviewsSettled } = require('../helpers/layout');
+const { WALK_EXTRA_PX } = require('../helpers/article_walk');
 const { pageImageProfile, setPageImageProfile } = require('../helpers/offline_images');
 
 // 需要「放大後夠長，捲下去足以把上方佔位盒推出 6000px 卸載邊界」的素材。
@@ -154,7 +155,7 @@ test('放大→捲遠→縮小→捲回：佔位盒不得留下放大態的高�
 
   // 2. 往下滑（逐段捲，讓 IntersectionObserver 有機會回報）到底
   let geom = await scrollGeometry(page);
-  for (let y = 0; y <= geom.scrollHeight; y += step) {
+  for (let y = 0; y <= geom.scrollHeight; y += geom0.clientHeight + WALK_EXTRA_PX) {
     await scrollTo(page, y);
     await waitPreviewsSettled(page);
     geom = await scrollGeometry(page); // 放大態的圖會一路把總高撐大
