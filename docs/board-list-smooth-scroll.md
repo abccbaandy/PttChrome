@@ -33,7 +33,13 @@ pref `enableBoardListSmoothScroll`（**預設 `true`**）。實作 `src/js/board
   空目錄、舊版精華區 ⇒ 照舊原生。
 - 同一份清單的判準是編號後面那一段的中英數字（`listRowIdentity`），不是板名；進出子目錄＝內容不同 ⇒ 重建。
 - `b`／`e`／`l`／`t`／`v`／`V` 沒有綁（`gem.c#announce_base_cmds`）⇒ 原樣送；沒有已讀、最愛的右鍵項。
-守護：unit `board_list_parse`／`board_list_session`，offline e2e `essence_smooth_scroll`（假 server 翻頁、進子目錄、讀文章退回）。
+- 看不到的項目按 Enter，PTT **零回應**（`gem.c#isvisible_man`，同 I5）：編號後面是 `X`（板主限定）⇒ 本地擋掉；
+  `)`（隱藏，板友看得到、畫面分不出來）⇒ 照送但附 `\f`，還停在原來那一項就說「沒有開放閱讀」（`essenceRowLock`）。
+守護：unit `board_list_parse`／`board_list_session`，offline e2e `essence_smooth_scroll`（假 server 翻頁、進子目錄、讀文章退回），
+測試站 `helpers/walk_essence.js`（真的 `mbbsd`＋`gem.svc`：捲到底再回頂、進出目錄與空目錄、讀文章退回原處、文摘、退回文章列表）。
+2027-01-02 另在測試站手動走過一遍都正常：剛好一頁與一項的目錄、跳號（含超過總數）、`f` 讀下一篇後退回停在那一篇、沒綁的鍵、
+`/`／`?`／`h`／`i`／`^Y`／`z`（多層跳號）、`c`／`t` 標記後停在原生、自己管理的目錄（精華管理）停在原生、連按翻頁或 End 後馬上 Enter、
+手機卡片進出、電腦與手機版面互換。
 
 前提：row0 以 `【看板列表】` 開頭（`src/js/screen_titles.js#rowHasTitle`，**`【X】` 與 ` X ` 兩種形狀都吃**，理由見
 protocol §11.9）**且** footer caption 是看板列表（`src/js/screen_captions.js#isBoardListFooter`）→ row2 是「編號」
@@ -224,7 +230,7 @@ pin 1 只跑 `applyFunctionKeys`，而 `functionKeyRows(1,n) === functionKeyRows
 只往下填的話那一腿一次就撞到板尾（`search_num` 夾值），背景填充就此結束 —— 實測
 `buffered=4`、視口 20 列、上面整份清單要等使用者自己按 ↑ 才補得回來。
 `_maybeFill` 因此是「先往下、下面到邊了再往上」，而且**視口還沒填滿時無條件補**
-（那不是預抓，是這一頁本身畫不滿）；`_enqueueFetch` 判到 edge 之後也要再叫一次
+（那不是預抓，是這一頁本身畫不滿）；頁數額度（`FILL_MAX_PAGES`）在 End 落地與退板回來時重算，不然最後一頁不滿時會空到下一個鍵；`_enqueueFetch` 判到 edge 之後也要再叫一次
 `_maybeFill` 才換得了方向。回歸守護在 `board_list_session.test.js`。
 
 ### 4.4 交易
