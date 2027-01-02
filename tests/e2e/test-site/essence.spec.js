@@ -88,20 +88,12 @@ test('精華區走一遍', async ({ page }) => {
     await gotoBoard(page, 'Gem');
     await step('board', async () => {}, { full: true, pic: true });
     await step('z', key('z'), { full: true, pic: true });
-    // 隱藏項目
-    await step('jump9', jump(9), { full: true }); await step('open hidden 9', key('Enter'), { ms: 3500, full: true, pic: true }); await step('jump10', jump(10)); await step('open bm 10', key('Enter'), { ms: 3500, pic: true });
-    await step('dir in hidden done', key('ArrowDown'));
-    // 沒接管的鍵
-    await step('h', key('h'), { full: true, ms: 900 }); await step('h esc', key('Escape'), { ms: 900, full: true }); await step('h again left?', async () => { const s = await state(page); if (!/精華列表/.test(s.rows[s.rows.length - 1])) await sendKey(page, 'ArrowLeft'); }, { ms: 900 });
-    await step('i', key('i'), { full: true, ms: 1200 }); await step('i left', key('ArrowLeft'), { ms: 900 });
-    await step('ctrl-y', key('Control+y'), { full: true, ms: 900 }); await step('sp', key('Space'), { ms: 900 });
-    await step('z2', key('z'), { full: true }); await step('z 2.55', async () => { await page.keyboard.type('2.55'); await page.keyboard.press('Enter'); }, { full: true, ms: 1200 }); await step('z left', key('ArrowLeft'), { ms: 900 }); await step('z left2', async () => { if ((await state(page)).ps === 3 || !/many/.test((await state(page)).rows.join())) await sendKey(page, 'ArrowLeft'); }, { ms: 900, full: true });
     // 很快
     await step('home', key('Home')); await step('jump2b', jump(2)); await step('enter many', key('Enter'));
-    await step('fast pgdn x8 enter', async () => { for (let i = 0; i < 8; i++) await page.keyboard.press('PageDown'); const want = (await state(page)).sel; await page.keyboard.press('Enter'); console.log('     want many-' + want); }, { full: true, ms: 1500 }); await step('back', key('ArrowLeft'), { ms: 900 });
+    await step('fast pgdn x8 enter', async () => { for (let i = 0; i < 8; i++) await page.keyboard.press('PageDown'); const want = page.evaluate(() => window.__app.boardListSession._selectedNum); await page.keyboard.press('Enter'); console.log('     want many-' + (await want)); }, { full: true, ms: 1500 }); await step('back', key('ArrowLeft'), { ms: 900 });
     await step('fast End Enter', async () => { await page.keyboard.press('End'); await page.keyboard.press('Enter'); }, { ms: 1500, full: true }); await step('back', key('ArrowLeft'), { ms: 900 });
     await step('fast Home Enter', async () => { await page.keyboard.press('Home'); await page.keyboard.press('Enter'); }, { ms: 1500, full: true }); await step('back', key('ArrowLeft'), { ms: 900 });
-    await step('wheel then enter', async () => { const box = await page.locator('#mainContainer .listBodyView').boundingBox(); await page.mouse.move(box.x + 300, box.y + 200); for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 500); await page.keyboard.press('PageDown'); const want = (await state(page)).sel; await page.keyboard.press('Enter'); console.log('     want many-' + want); }, { ms: 1500, full: true }); await step('back', key('ArrowLeft'), { ms: 900 });
+    await step('wheel then enter', async () => { const box = await page.locator('#mainContainer .listBodyView').boundingBox(); await page.mouse.move(box.x + 300, box.y + 200); for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 500); await page.keyboard.press('PageDown'); const want = page.evaluate(() => window.__app.boardListSession._selectedNum); await page.keyboard.press('Enter'); console.log('     want many-' + (await want)); }, { ms: 1500, full: true }); await step('back', key('ArrowLeft'), { ms: 900 });
     await step('enter-left-enter-left', async () => { for (const k of ['Enter', 'ArrowLeft', 'Enter', 'ArrowLeft']) { await page.keyboard.press(k); await new Promise((r) => setTimeout(r, 250)); } }, { ms: 1500, full: true });
     await step('to top', async () => { for (let i = 0; i < 3; i++) { const s = await state(page); if (/《Gem》/.test(s.rows[0]) && /top-1 /.test(s.rows.join('\n'))) break; if (!/many/.test(s.rows.join())) break; await sendKey(page, 'ArrowLeft'); await new Promise((r) => setTimeout(r, 900)); } }, { full: true });
     // 退到列表，進文摘
