@@ -2138,6 +2138,12 @@ App.prototype._listScrollTop = function() {
 // 「現在可不可以送」的守門（純函式 navKeyAllowed，與 history 那條共用）。
 App.prototype.sendNavKeyAsUser = function(keyName) {
   if (!navKeyAllowed(this)) return false;
+  // 水球訊息視窗、聊天室：← 只在輸入欄裡移游標 ⇒ 返回手勢按了沒反應、出不去。離開是 ^C
+  // （chat.c#chat_ui_vgetcb_peek；聊天室會先問一次）。
+  if (keyName === 'ArrowLeft' && this.buf.isChatWindowNow && this.buf.isChatWindowNow()) {
+    this.view.sendKeyAsUser('c', { ctrlKey: true });
+    return true;
+  }
   this.view.sendKeyAsUser(keyName);
   return true;
 };
@@ -2829,9 +2835,8 @@ App.prototype.onPrefChange = function(name, value) {
       this.view.redraw(true);
       break;
     case 'blacklist':
-      this.view.blacklist = parseBlacklist(value);
       this.debugRecorder?.log('list.filter', filterSummary(this.view));
-      this.view.redraw(true);
+      this.view.setBlacklist(parseBlacklist(value));
       this.listHidden?.refresh();
       break;
     case 'titleBlacklist':

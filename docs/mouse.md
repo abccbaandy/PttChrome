@@ -512,6 +512,8 @@ frozen 之後畫面會自己再捲幾像素。
 3. 用 `this.onKeyDown(ev)` 直接呼叫，**不 dispatch**（`#t` 上已掛 keydown listener，
    dispatch 會讓同一個事件跑兩次分派）。
 
+聊天畫面（`isChatWindowNow()`）的「往外退」送的是 `^C` 不是 ←：← 在那裡只移輸入欄的游標，返回手勢按了出不去。
+
 送鍵守門 `nav_key_gate.navKeyAllowed(core)`：`modalShown` 關、未連線關、`pageState`
 只允許 1/2/3/4（0/5/6 不送，與 `resolveMouseRegion` 的動作集合一致）、
 `buf.isCursorOnInputField()` 為真時不送。

@@ -315,4 +315,19 @@ describe("P41 view：橫幅切換沒給 anchorRow ⇒ 錨在視窗頂端那一�
     expect(v.setCommentTypeFilter("噓", 7)).toBe(true);
     expect(rows).toEqual([42, 42, 7]);
   });
+
+  test("加黑名單、按復原：讀文章時重畫前先記住頂端那一列，重畫後放回原位；列表上不管", () => {
+    const v = Object.create(TermView.prototype);
+    v.useEasyReadingMode = true;
+    v.buf = { pageState: 3, pageLines: [] };
+    v._topRowNode = () => ({ el: { getAttribute: () => "42" } });
+    const log = [];
+    v._filterAnchor = (r) => (log.push("記 " + r), { row: r, offset: 5 });
+    v.redraw = () => log.push("畫 " + v.blacklist.size);
+    v._restoreFilterAnchor = (a) => log.push("放回 " + (a && a.row));
+    v.setBlacklist(new Set(["bob"]));
+    v.buf.pageState = 2;
+    v.setBlacklist(new Set());
+    expect(log).toEqual(["記 42", "畫 1", "放回 42", "畫 0", "放回 null"]);
+  });
 });

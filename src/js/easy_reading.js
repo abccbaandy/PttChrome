@@ -1409,6 +1409,9 @@ function recoverTermResize(er) {
   if (Date.now() - er._termResizeAt > TERM_RESIZE_WATCH_MS) er._termResizeBudget = 0;
   const buf = er._termBuf;
   const values = readEffectivePrefs();
+  // 官方實況：狀態列由 resize_repaint.js 請 PTT 重畫。送 `:1` 沒有用（live_run 不理），還會把累積頁丟掉、
+  // 停在原生小字。
+  if (isEasyReadingLive(er) || (buf.isLiveScreenNow && buf.isLiveScreenNow())) return false;
   if (!er._termResizeBudget || er._functionMode || !values.enableEasyReading || pausedByError(er) ||
       !er._core.connectedUrl.easyReadingSupported)
     return false;
