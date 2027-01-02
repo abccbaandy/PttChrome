@@ -82,6 +82,18 @@ class SiteUser {
   burst(texts) {
     this.send(texts.map(SiteUser.keysFor).join(''));
   }
+  // 丟水球：使用者名單（^U，已經在名單上就留在那裡）找到那個人，按 w（chat.c#chatmsg_write）。
+  async throwWaterball(to, text) {
+    if (!this.onUserList) {
+      await this.ask('\x15', /休閒聊天/);
+      this.onUserList = true;
+    }
+    await this.ask('s', /請輸入使用者代號/);
+    await this.ask(to + '\r', /排序:/); // 找不到的話下一步的「傳給」會等不到
+    await this.ask('w', new RegExp('傳給' + to));
+    await this.ask(text + '\r', /\[Y\/n\]/);
+    await this.ask('\r', /休閒聊天/); // 「訊息送出去了」馬上被重畫蓋掉，看不到
+  }
   close() {
     this.sock.destroy();
   }

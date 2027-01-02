@@ -5,7 +5,6 @@ import { TermBuf } from './term_buf';
 import { TelnetConnection } from './telnet';
 import { createTransport, sshSupported } from './transport';
 import { EasyReading, switchModePlan, isEasyReadingLive } from './easy_reading';
-import { liveNudgeKey } from './live_mode';
 import { ListSession } from './list_session';
 import { BoardListSession } from './board_list_session';
 import { OWNER_BOARD_LIST, listRenderOwnerOf } from './list_render_owner';
@@ -111,7 +110,8 @@ import { closeFeatures, createFeatures, HOME_FEATURES, READING_FEATURES, PERIPHE
 import { inputModeFor, isListCardTarget, isTouchCardMultiTap, touchTapClearsSelection, menuCardTargetRow, isMobileEnv, keyboardInset, overlayKeyboardInset, listRowSpan, listViewportGeometry, mobileTermGeometry, mobileRowsHeight, mobileChromeInsets, normalizeMobileFontPx, MOBILE_ROW_FONT_PX } from './mobile_layout';
 import { essenceCursorRowOk } from './essence_list';
 import { classRootCursorRowOk, parseClassRootRow } from './class_root';
-import { needsCursorSync, rowEnterKeys } from './waterball_row';
+import { isOwnRedraw, needsCursorSync, noteOwnRedraw, rowEnterKeys } from './waterball_row';
+import { KEY_REDRAW, wakeKey } from './server_wake';
 import { syncCursorThenEnter } from './row_enter_sync';
 import { readMenuBannerExpanded, writeMenuBannerExpanded } from './menu_banner';
 import { EMPTY_TOOLBAR_CONTEXT, mobileToolbarContext, sameToolbarContext } from './mobile_toolbar';
@@ -791,7 +791,7 @@ App.prototype.onData = function(data) {
   if ((!this.appFocused || isAndroidApp()) && this.view.enableNotifications) {
     // parse received data for waterball
     var wb = parseWaterball(b2u(data));
-    if (wb) {
+    if (wb && !isOwnRedraw(this, wb.userId, wb.message)) {
       if ('userId' in wb) {
         this.waterball.userId = wb.userId;
       }
@@ -1932,11 +1932,12 @@ function resetLineCheck(app) {
   app._keepAliveProbeTimeout = KEEP_ALIVE_TIMEOUT_MS;
   app._keepAliveProbeTicks = 0;
   app._lineRecheckAt = null;
+  app._wakeDueAt = null;
 }
 
 // 防閒置／連線保持（每秒一次，onConnect 的 timerEverySec）。送的是 IAC DO
 // TIMING-MARK，在 server 的 telnet 層就被吃掉、不進 vkey ⇒ 插在 AID 跳文／長推文
-// 這類序列化操作中間也不會變成按鍵，不需要守門。決策與半開斷線判定見 keep_alive.js。
+// 這類序列化操作中間也不會變成按鍵，不需要守門；後面跟的那個鍵由 server_wake.js 守門。決策與半開斷線判定見 keep_alive.js。
 App.prototype.antiIdle = function() {
   if (this.connectState != 1 || !this.conn) return;
   var now = Date.now();
@@ -1959,13 +1960,20 @@ App.prototype.antiIdle = function() {
     this.debugRecorder?.log('keepAlive.dead', { probeAt: this._keepAliveProbeAt });
     // abort 會同步 dispatch close → onClose（斷線提示、重連入口）。
     this.conn.abort();
+  } else if (this._wakeDueAt != null && this._wakeDueAt !== this.conn.lastSendAt) {
+    this._wakeDueAt = null; // 之後送過別的鍵 ⇒ PTT 已經醒了
+  } else if (this._wakeDueAt != null && wakeKey(this)) {
+    this._sendLineProbe(KEEP_ALIVE_TIMEOUT_MS);
   }
 };
 
 App.prototype._sendLineProbe = function(timeoutMs) {
   wire.sendKeepAliveProbe(this.conn);
-  // 官方實況裡只送這個的話，新留言會停住，直到使用者按鍵（live_mode.liveNudgeKey）。
-  this.sendMachineBytes(liveNudgeKey(this.buf.getRowText(this.buf.rows - 1, 0, this.buf.cols)));
+  // 只送這個的話 PTT 會卡到下一個按鍵，水球、實況的新留言全部停住（server_wake.js）。
+  const key = wakeKey(this);
+  if (key === KEY_REDRAW) noteOwnRedraw(this);
+  if (key) this.sendMachineBytes(key);
+  this._wakeDueAt = key === null ? this.conn.lastSendAt : null;
   this._keepAliveProbeAt = Date.now();
   this._keepAliveProbeTimeout = timeoutMs;
   this._keepAliveProbeTicks = 0;

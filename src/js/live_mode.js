@@ -172,7 +172,7 @@ export function mergeLiveWindow({ liveTexts, prevTexts, screenTexts, receivedDel
 }
 
 // 實況中替使用者送一個沒有作用的鍵（F12，live_run 的 default 分支忽略它）。兩個時機都是 PTT 自己不會動：
-//   - 收到整包都是 telnet 指令（防閒置的 TIMING-MARK、改列數的 NAWS）之後，igetch.c#dogetch 的 read_vin() 會卡在
+//   - 收到整包都是 telnet 指令（防閒置的 TIMING-MARK，見 server_wake.js；改列數的 NAWS）之後，igetch.c#dogetch 的 read_vin() 會卡在
 //     等下一個真的按鍵，IPC 推來的新留言全部停住 ⇒ 看實況的人三分鐘沒按鍵，畫面就再也不動；
 //   - 改列數之後狀態列要等 live_run 再跑一圈才畫在新的最後一列。
 // 844e8d0 版「(任意鍵)離開」會被它踢出去 ⇒ 只給寫著 q 離開的版本；認不出就不送。

@@ -10,7 +10,7 @@
 //   但收件匣**每個 chunk 都解析**（失焦通知那條只在 !appFocused 時跑）。WebSocket 會在
 //   任意位元組切塊 ⇒ 一則水球可能跨兩包：沒收尾的開頭留到下一包再接（carry）。
 // - 重畫去重：^L 重繪會把還在畫面上的水球列再送一次 ⇒ 跟最後一則一模一樣（同人同字）
-//   且在 REPAINT_WINDOW_MS 內就當成重畫。
+//   且在 REPAINT_WINDOW_MS 內就當成重畫。防閒置自己送的 ^L（server_wake.js）不受時間窗限制。
 // - 新信提示：標題列中段的「你有新信件」由無變有時收一則（noteScreen，見 newMailOnScreen）。
 import { b2u, WATERBALL_SCAN_RE, BROADCAST_SCAN_RE } from './string_util';
 import { readEffectivePrefs } from './pref_storage';
@@ -19,6 +19,7 @@ import { NEW_MAIL_MARK } from './mobile_app_bar';
 import { i18n } from './i18n';
 import { startWaterballReply } from './waterball_reply';
 import { PAGE_STATE } from './screen_model';
+import { isOwnRedraw } from './waterball_row';
 import { UNDO_MS } from './blacklist_undo';
 
 export const MESSAGE_INBOX_ID = 'messageInbox';
@@ -213,6 +214,7 @@ MessageInbox.prototype = {
     for (const msg of r.messages) {
       // 跟同類最新一則比（中間夾一則廣播不影響水球的重畫判定，反之亦然）。
       if (isRepaint(items.find((i) => i.kind === msg.kind), msg, now)) continue;
+      if (msg.kind === 'waterball' && isOwnRedraw(this._core, msg.from, msg.text)) continue;
       const item = { id: ++this._seq, kind: msg.kind, from: msg.from, text: msg.text, at: now };
       items = [item].concat(items).slice(0, INBOX_LIMIT);
       added.push(item);

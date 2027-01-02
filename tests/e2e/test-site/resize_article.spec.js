@@ -151,7 +151,8 @@ test("讀文章時改視窗高度：讀完、讀到一半、正在開，都還�
   });
 
   // 官方實況（文章裡按 v）：另一個人留言，這邊什麼鍵都不按就要看得到。借同一次登入，本身不只測改大小。
-  await test.step("實況：別人的新留言自己出現；往上看不被拉走；防閒置、改大小之後照樣收得到", async () => {
+  // 後半接著守水球：放著沒按鍵（送過防閒置）也要馬上跳出來。
+  await test.step("實況：別人的新留言自己出現；往上看不被拉走；防閒置、改大小之後照樣收得到，水球也是", async () => {
     const live = () =>
       page.evaluate(() => {
         const { view } = window.__app;
@@ -202,6 +203,16 @@ test("讀文章時改視窗高度：讀完、讀到一半、正在開，都還�
 
       await backToList();
       await expect.poll(() => page.evaluate(() => window.__app.buf.pageState)).toBe(2);
+
+      // PTT 收到防閒置之後要等到一個按鍵才會動（server_wake.js）。第二則丟來時第一則還蓋在底列，走的是另一個鍵。
+      await waitScreenIdle(page);
+      for (const text of ["first ball", "another one"]) {
+        await page.evaluate(() => window.__app._sendLineProbe(30000));
+        await bob.throwWaterball("e2ealice", text);
+        await expect
+          .poll(() => page.evaluate(() => window.__app.buf.getRowText(window.__app.buf.rows - 1, 0, 80)), { timeout: 5000 })
+          .toContain("★e2ebob " + text);
+      }
     } finally {
       bob.close();
     }

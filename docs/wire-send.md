@@ -28,7 +28,7 @@
 | `CPR` | 游標位置回應（UTF-8 線路偵測、OSC 8 偵測） | 只回應目前這條連線；Big5 線路只回 (1,1) |
 
 不帶身分的：`sendUserKey`／`sendUserText`（真鍵盤）、`sendWindowSize`（NAWS）、`sendKeepAliveProbe`
-（TIMING-MARK，在 server 的 telnet 層就被吃掉、不是按鍵）。
+（TIMING-MARK，在 server 的 telnet 層就被吃掉、不是按鍵；後面會跟一個沒有作用的鍵把 PTT 叫醒，走 `MACHINE`，見 `server_wake.js`）。
 
 ## 線路使用權（`src/js/wire_lease.js`）
 
