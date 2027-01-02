@@ -166,7 +166,11 @@ async function collectSent(page) {
     window.__stubWSSent = (s) => window.__sent.push(s);
   });
 }
-const sentText = (page) => page.evaluate(() => (window.__sent || []).join(''));
+// 不含連線檢查：切到別的 App 再回來、手機網路一有變動就會送 telnet 的 IAC DO TIMING-MARK，後面緊跟一個沒有作用的
+// 鍵（F12，或底列是水球時的 ^L，src/js/server_wake.js）。什麼時候送看模擬器的網路通知，跟被測的操作無關。
+const LINE_CHECK_RE = /\xff\xfd\x06(?:\x1b\[24~|\x0c)?/g;
+const sentText = async (page) =>
+  (await page.evaluate(() => (window.__sent || []).join(''))).replace(LINE_CHECK_RE, '');
 
 // 軟鍵盤蓋住的高度（CSS px）：layout viewport 底 − visual viewport 底。Chrome 預設
 // resizes-visual：鍵盤升起只縮 visual viewport（產品的 keyboardInset 也是這樣量）。
