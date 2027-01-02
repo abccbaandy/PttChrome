@@ -197,7 +197,7 @@ async function watch(page) {
   });
 }
 // 使用者看得到的副作用：沒有我們的選單、沒有下拉重整／下一篇、沒有送任何按鍵。
-// （閒置時的 telnet 連線檢查 IAC DO TIMING-MARK 不是按鍵。）
+// （連線檢查不是按鍵，重放的假 WebSocket 不會算進來，helpers/replay.js。）
 async function expectNothingElse(page) {
   await expect(page.locator(CONTEXT_SHEET)).toHaveCount(0);
   await expectNoKeys(page);
@@ -225,7 +225,7 @@ async function selectModeListed(page) {
 }
 async function expectNoKeys(page) {
   expect(await page.evaluate(() => window.__did.filter((x) => x !== 'touchcancel'))).toEqual([]);
-  expect((await sentText(page)).replace(/\xff\xfd\x06/g, '')).toBe('');
+  expect(await sentText(page)).toBe('');
 }
 
 test.describe('Android App：長按文章的字直接選字（真觸控）', () => {
