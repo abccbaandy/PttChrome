@@ -73,9 +73,11 @@ const W = MODERN_COMMENT_LINE_LEN;
 //   最後列 字的後面是一格普通空白；再下面是 '_' 畫的空列
 // cell(y, x) → { ch, rev }；textOf(y, from, to) → 那幾欄的字。認不出來回 null。
 // 兩種分不出來的照機率選：剛好打滿 W 欄才按 Enter ＝ 當折行；折行處「空白＋全形字」＝ 當沒有空白。
+// clears：最多有幾段＝要按幾次 ^Y 才清得乾淨。滿的那一列可能是換行 ⇒ 也算一段；多按的 ^Y 只會響鈴
+// （vtextarea 的 Ctrl('Y')：框裡只有這一則，空了就沒有東西可刪）。
 export function readArea(cell, textOf, promptRow, rows) {
   let text = '';
-  let paras = 1;
+  let clears = 1;
   let any = false;
   for (let y = promptRow + 1; y < rows - 1; ++y) {
     let n = 0;
@@ -85,17 +87,18 @@ export function readArea(cell, textOf, promptRow, rows) {
     if (n === 0 && next.ch === '_') break;
     any = true;
     if (n === W + 1) {
+      ++clears;
       const wide = y + 1 < rows - 1 && /^[^\x00-\x7f]/.test(textOf(y + 1, TEXT_COL, TEXT_COL + 2));
       text += textOf(y, TEXT_COL, TEXT_COL + (wide && cell(y, TEXT_COL + W - 1).ch === ' ' ? W - 1 : W));
     } else if (next.ch === '_') {
       text += textOf(y, TEXT_COL, TEXT_COL + n - 1) + '\n';
-      ++paras;
+      ++clears;
     } else {
       text += textOf(y, TEXT_COL, TEXT_COL + n);
       break;
     }
   }
-  return any ? { text: text.replace(/\n+$/, ''), paras: paras } : null;
+  return any ? { text: text.replace(/\n+$/, ''), clears: clears } : null;
 }
 
 // PTT 收下時的整理（vta_output）：每列去掉尾端空白、連續空行併成一行、頭尾不留空行。

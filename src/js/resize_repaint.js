@@ -14,7 +14,8 @@ import { liveNudgeKey } from './live_mode';
 import { promptPendingNow, serializedOpHint } from './serialized_op_gate';
 import { isFooterWaterball, KEY_ABSORB } from './waterball_row';
 
-function onKnownList(buf) {
+// 也給 server_wake.js 用。
+export function onKnownList(buf) {
   const last = buf.getRowText(buf.rows - 1, 0, buf.cols);
   if (isEditorFooter(last)) return false;
   return (

@@ -50,7 +50,7 @@ CommentEditSession.prototype = {
     this._userid = '';
     this._deleting = false;
     this._original = '';
-    this._paras = 0;
+    this._clears = 0;
     this._anchor = null;
     this._bookmark = null;
     this._facts = null;
@@ -216,7 +216,7 @@ CommentEditSession.prototype = {
     const area = this._readArea(s.row);
     if (!area) return this._error(i18n('commentEdit_errScreen'));
     this._original = area.text;
-    this._paras = area.paras;
+    this._clears = area.clears;
     this._emit({ phase: 'editing', text: area.text });
   },
 
@@ -227,9 +227,9 @@ CommentEditSession.prototype = {
     if (!text) return;
     if (text === this._original) return this.cancel();
     this._emit({ phase: 'sending', text: text });
-    // 整則換掉：回到開頭、每段一個 ^Y（多按只會響一聲），再打新內容；段落用 Enter。
+    // 整則換掉：回到開頭、每段一個 ^Y（多按只會響鈴），再打新內容；段落用 Enter。
     this._step({
-      keys: KEY_PGUP + '\x19'.repeat(this._paras + 1) + text.split('\n').map((l) => u2b(l)).join('\r'),
+      keys: KEY_PGUP + '\x19'.repeat(this._clears + 1) + text.split('\n').map((l) => u2b(l)).join('\r'),
       accept: (s) => {
         if (s.kind !== 'area') return false;
         const area = this._readArea(s.row);

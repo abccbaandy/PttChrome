@@ -41,6 +41,19 @@ export function isFooterWaterball(buf) {
   return !!buf && isWaterballRow(buf, buf.rows - 1);
 }
 
+// 我們自己請 PTT 重畫（server_wake.js 的 ^L）時，底列那一則會再送一次：這麼久內再看到同一則，不通知、不收進收件匣。
+const OWN_REDRAW_MS = 5000;
+
+export function noteOwnRedraw(core) {
+  const { buf } = core;
+  core._waterballRedraw = { row: buf.getRowText(buf.rows - 1, 0, buf.cols), until: Date.now() + OWN_REDRAW_MS };
+}
+
+export function isOwnRedraw(core, from, text) {
+  const r = core && core._waterballRedraw;
+  return !!r && Date.now() < r.until && r.row.replace(/\s+/g, '') === ('★' + from + text).replace(/\s+/g, '');
+}
+
 // 多鍵序列要不要先墊一個 KEY_ABSORB。只給查證過 F12 沒有作用的畫面（列表、選單），
 // 或反正要離開的第一個 ← 前面用（docs/pttbbs-screen-protocol.md §9）。
 export function waterballGuardKey(buf) {

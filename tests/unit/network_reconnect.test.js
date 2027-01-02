@@ -111,11 +111,12 @@ describe("App：檢查連線", () => {
     Event.mixin(socket);
     conn = new TelnetConnection(socket);
     lastRow = "";
+    const no = () => false;
     app = Object.create(App.prototype);
     Object.assign(app, {
       connectState: 1,
       conn,
-      buf: { rows: 24, cols: 80, getRowText: () => lastRow },
+      buf: { rows: 24, cols: 80, getRowText: () => lastRow, isMenuScreen: no, isMailListScreen: no, isEssenceListScreen: no },
       antiIdleTime: 180000,
       networkReconnect: new NetworkReconnect({ visible: () => true }),
       _keepAliveProbeAt: null,

@@ -284,8 +284,14 @@ Mantine Modal 的 Escape handler 比 `term_view` 的 keydown listener 先跑，�
   → 回 `IAC WONT 6`，回傳非 0 ＝ bytes 從輸入緩衝剔除，**不進 vkey**。站方公告（PttCurrent 2026-09-23）同此。
 - client 收 `WONT 6`／`WILL 6` 一律忽略、**不回 DONT**（`telnet.js` STATE_WILL 的 TIMING_MARK case）。
 - **副作用：PTT 收到整包都是 telnet 指令之後，要等到下一個真的按鍵才會再動**（`mbbsd/igetch.c#dogetch` 的 `do { len = read_vin(); } while (len <= 0)`
-  卡在 `read(0)`，不看 IPC）⇒ 官方實況的新留言、水球都停住。CONFIRMED @ f02578a 測試站實測：實況中只送 TIMING-MARK，3 秒後留的言看不到，
-  補一個 F12 就全部出來。實況已處理（`live_mode.liveNudgeKey`）；其他畫面的水球會晚到下一次按鍵才跳，沒有處理。
+  卡在 `read(0)`，不看 IPC）⇒ 官方實況的新留言、**每一種畫面的水球**都停住（通知也就不跳）。CONFIRMED @ f02578a 測試站實測：信件列表、我的最愛、
+  文章列表、文章裡，送過一次（或改列數的 NAWS，只在文章裡試過）之後等 4 秒也不來，按下一個鍵才出現；沒送時 0.03 秒內到（主功能表、文章列表、文章）。
+  - **沒有別的 telnet 指令可換**：`telnet_process` 只要把整包濾光就回 -1，`read_vin()` 一律再讀一次（NOP、AYT、協商都一樣）；
+    按鍵層裡不產生按鍵的位元組只有 ^L 與新版才有的滑鼠放開（舊版會把後面的數字當成按鍵，不能用）。
+  - 做法（`src/js/server_wake.js`）：TIMING-MARK 後面緊跟一個沒有作用的鍵。認得出來的列表、選單、文章、實況送 F12（上述畫面 PTT 一個 byte 都不回）；
+    底列是水球送 ^L（F12 會替使用者按掉它；重畫約 0.7KB，同一則不再通知）；其他畫面（編輯器、提問、說明、按任意鍵）不送，等使用者自己按。
+    使用者的鍵還沒有回應時先不送（畫面不可信），有回應之後連同 TIMING-MARK 補一次。
+  - 改列數之後：列表、選單、實況、好讀的文章本來就會送鍵（`docs/terminal-size.md` §3）；原生模式的文章沒有，要等使用者按鍵。
 - 不用的替代品：按鍵式（ESC ESC／NUL／^L／方向鍵）會進 vkey——ESC ESC 被吃成 esc_arg 產生一個 `KEY_ESC`，
   落在推文型別選單就是型別靜默變「推」（本專案舊實作的坑）；`IAC NOP`（telnet.c `case NOP`）無回應
   ⇒ 單向流量、偵測不到半開；`IAC AYT`（`telnet_send_ayt`）回明文 `I'm still alive.` 加 CRLF，污染畫面。
