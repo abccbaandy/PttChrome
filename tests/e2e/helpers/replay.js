@@ -672,7 +672,19 @@ async function replayListCassette(page, cassette) {
           }
         }
         const replayed = servedJumps.get(stripFF(data));
-        if (replayed) app.onData(atob(replayed));
+        if (replayed) {
+          app.onData(atob(replayed));
+          return;
+        }
+        // 背景預讀翻到素材盡頭：PgUp 沒得回，佇列改送單獨的 \f 問「畫面現在長怎樣」。真 PTT 在看板最舊
+        // 那一頁按 PgUp 也是零回應，但 \f 一定整頁重畫 ⇒ 立刻判定到邊。stub 以前連 \f 都不回，等於整條線路
+        // 斷掉，每次進列表都要等滿 LINK_STALL_CAP_MS（4 秒）才收工。重畫的結果就是 client 手上這一幀，
+        // 所以只送游標定位。只回預讀的：開文、指令交易收不到回應的情境是 spec 自己要的，照舊不回。
+        if (data === '\x0c' && /^prefetch/.test(app.commandQueue.inFlightKind || '')) {
+          setTimeout(() => {
+            app.onData('\x1b[' + (app.buf.cur_y + 1) + ';' + (app.buf.cur_x + 1) + 'H');
+          }, 0);
+        }
       };
     },
     { cassette }
@@ -774,6 +786,7 @@ async function installOfflineNetwork(page, opts = {}) {
   const profile = offlineImageProfile(opts.profile);
   setPageImageProfile(page, profile);
   const delayMs = slowImageDelayMs(process.env);
+  const loadedSlowImages = new Set();
   // 用**述词**过滤而非 '**/*' + route.continue()：Vite dev server 一页要发好几百个
   // module 请求，全部拉进 Playwright 的拦截层再 continue()（等于每一笔都重发一次）
   // 会把整批 offline e2e 拖到不稳（实测会出现整轮大面积逾时，且与被测 code 无关）。
@@ -818,7 +831,9 @@ async function installOfflineNetwork(page, opts = {}) {
           const scenario = imageScenarioFor(raw, pageImageProfile(page));
           beginImageRequest(page);
           try {
-            await fulfillImageRequest(route, { scenario, rawUrl: raw, delayMs });
+            await fulfillImageRequest(route, {
+              scenario, rawUrl: raw, delayMs, loaded: loadedSlowImages,
+            });
           } finally {
             endImageRequest(page);
           }

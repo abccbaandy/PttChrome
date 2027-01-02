@@ -10,12 +10,15 @@ import {
   IMAGE_PROFILES,
   MIXED_BUCKETS,
   DEFAULT_SLOW_IMAGE_MS,
+  REPEAT_SLOW_IMAGE_MS,
+  fulfillImageRequest,
   imageResponseFor,
   imageScenarioFor,
   profileFromProjectName,
   redirectTargetFor,
   resolveImageProfile,
   slowImageDelayMs,
+  slowImageWaitMs,
 } from "../../tests/e2e/helpers/offline_images.js";
 
 // 現有 cassette 真的會請求到的圖床網址（imgur / urusai / twimg / meee / ibb…）。
@@ -229,6 +232,32 @@ describe("離線重放：圖片載入情境", () => {
     test("無效值退回預設", () => {
       expect(slowImageDelayMs({ OFFLINE_SLOW_IMAGE_MS: "abc" })).toBe(DEFAULT_SLOW_IMAGE_MS);
       expect(slowImageDelayMs({ OFFLINE_SLOW_IMAGE_MS: "-5" })).toBe(DEFAULT_SLOW_IMAGE_MS);
+    });
+
+    // 下界：要比取樣窗長（waitPreviewsSettled 300ms、常見的固定等待 500ms），重建後沒等版面停就量才會紅。
+    test("載完過的圖再要一次：短，但版面仍在重建之後才位移", () => {
+      expect(slowImageWaitMs(DEFAULT_SLOW_IMAGE_MS, false)).toBe(DEFAULT_SLOW_IMAGE_MS);
+      expect(slowImageWaitMs(DEFAULT_SLOW_IMAGE_MS, true)).toBe(REPEAT_SLOW_IMAGE_MS);
+      expect(REPEAT_SLOW_IMAGE_MS).toBeGreaterThanOrEqual(1000);
+      expect(slowImageWaitMs(200, true)).toBe(200);
+    });
+
+    test("只有真的慢慢載完的圖算載過（取消的、HEAD、秒回的都不算）", async () => {
+      const url = REAL_IMAGE_URLS[0];
+      const run = async (scenario, { method = "GET", failure = null } = {}) => {
+        const loaded = new Set();
+        const route = {
+          fulfill: async () => {},
+          request: () => ({ method: () => method, failure: () => failure }),
+        };
+        await fulfillImageRequest(route, { scenario, rawUrl: url, delayMs: 0, loaded });
+        return loaded.has(url);
+      };
+      expect(await run("slow")).toBe(true);
+      expect(await run("slow", { method: "HEAD" })).toBe(false);
+      expect(await run("slow", { failure: { errorText: "net::ERR_ABORTED" } })).toBe(false);
+      expect(await run("cache")).toBe(false);
+      expect(await run("broken")).toBe(false);
     });
   });
 });

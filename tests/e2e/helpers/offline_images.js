@@ -51,6 +51,12 @@ const GONE_ORIGIN = 'https://offline-gone.invalid';
 // >5 秒（使用者要求的「讀圖超久」下界）。可用 env 覆寫供本機除錯，CI 不設。
 const DEFAULT_SLOW_IMAGE_MS = 5200;
 
+// 同一頁第二次要**已經慢慢載完過**的那張圖時等多久。Playwright 攔截請求時會關掉瀏覽器的 HTTP 快取，
+// 佔位盒一重建（換設定、捲遠再捲回）同一張圖就重新下載一次；真實瀏覽器這時是從快取拿，不會再等 5 秒，
+// 以前每重建一次就多等一輪 5.2 秒。不縮成 0：版面要在重建「之後」才位移，
+// 沒等版面停就量座標的測試才會照樣紅；1 秒比任何一次取樣窗（最長 300ms）都長。
+const REPEAT_SLOW_IMAGE_MS = 1000;
+
 // mixed 的分桶順序。四個桶都要出現，否則 mixed 會退化成別的 profile。
 const MIXED_BUCKETS = ['cache', 'slow', 'broken', 'redirect'];
 
@@ -84,6 +90,11 @@ function redirectTargetFor(rawUrl) {
 function slowImageDelayMs(env) {
   const raw = Number((env || {}).OFFLINE_SLOW_IMAGE_MS);
   return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_SLOW_IMAGE_MS;
+}
+
+// 一筆 slow 請求要等多久（純函式，unit 守護）。
+function slowImageWaitMs(firstMs, loadedBefore) {
+  return loadedBefore ? Math.min(firstMs, REPEAT_SLOW_IMAGE_MS) : firstMs;
 }
 
 // project 名 → profile。用 project 名而非 env 傳遞，是為了不引入 cross-env
@@ -134,10 +145,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // 把一筆圖片請求依情境回應。
 // `slow` 會真的等 delayMs 才 fulfill —— 頁面在這段期間關掉的話 fulfill 會 reject
 //（`Target closed`），一律吞掉：那不是測試失敗，是收尾順序。
-async function fulfillImageRequest(route, { scenario, rawUrl, delayMs }) {
-  if (scenario === 'slow' && delayMs > 0) await sleep(delayMs);
+// loaded：這一頁已經慢慢載完過的圖（呼叫端每次裝攔截層給一個新的 Set）。中途取消的、只問有沒有的
+//（HEAD）都不算載完；'cache' 回的也不算 ⇒ 準備階段用 'cache'、量測前換 'slow' 的 spec 照樣等滿第一次。
+async function fulfillImageRequest(route, { scenario, rawUrl, delayMs, loaded }) {
+  const slow = scenario === 'slow';
+  const wait = slow ? slowImageWaitMs(delayMs, !!loaded && loaded.has(rawUrl)) : 0;
+  if (wait > 0) await sleep(wait);
   try {
     await route.fulfill(imageResponseFor(scenario, rawUrl));
+    const req = route.request();
+    if (slow && loaded && req.method() === 'GET' && !req.failure()) loaded.add(rawUrl);
   } catch (e) {
     // page/context 已關閉；靜默收工。
   }
@@ -193,5 +210,7 @@ module.exports = {
   profileFromProjectName,
   redirectTargetFor,
   resolveImageProfile,
+  REPEAT_SLOW_IMAGE_MS,
   slowImageDelayMs,
+  slowImageWaitMs,
 };
