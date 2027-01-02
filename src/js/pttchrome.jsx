@@ -64,6 +64,7 @@ import {
 import * as wire from './wire_send';
 import { WIRE_SOURCE } from './wire_send';
 import { isPushKey, pushGateFacts, shouldInterceptPushKey } from './long_push_gate';
+import { TypedAhead } from './typed_ahead';
 import { effectivePrefs, readEffectivePrefs, readValuesWithDefault, writeValues } from './pref_storage';
 import { answersCursorRequest, cursorPositionReport } from './wire_charset';
 import * as prefSync from './pref_sync';
@@ -242,6 +243,8 @@ export const App = function() {
     // watchdog 能救，等於每篇文章開頭固定卡一下。見 easy_reading.onWireIdle。
     onIdle: () => this.easyReading.onWireIdle()
   });
+  // 使用者按的鍵 PTT 回應了沒（搜尋鍵、推文鍵攔截前問，typed_ahead.js）。
+  this.typedAhead = new TypedAhead();
   this.listSession = new ListSession(this, this.view, this.buf, this.commandQueue);
   // 看板列表（我的最愛／分類看板子分類）的平滑捲動。與 listSession 共用
   // buf.listRenderMode（所有權層見 js/list_render_owner.js）與同一條 CommandQueue
@@ -698,6 +701,7 @@ App.prototype._attachConn = function(conn) {
   };
   conn.onDataSent = function(bytes) {
     self.boardNoteSkip.noteSent(bytes);
+    self.typedAhead.noteSent(bytes);
     // 手機等待進度條：只有「我們的 UI 剛被按」之後的送出才算（mobile_busy.js）。
     if (self.mobile) self._busyEvent({ type: 'sent' });
   };
@@ -774,6 +778,7 @@ App.prototype.onData = function(data) {
   // 在 parser.feed 之前：這包內容引發的 settle／逾時判定都要看得到「線路有聲音」。
   this.commandQueue.noteRecv();
   this.boardNoteSkip.noteRecv();
+  this.typedAhead?.noteRecv();
   // 新連線清過畫面沒有（自動登入不看上一條連線的殘影）。
   this.autoLogin?.noteData(data);
   this.parser.feed(data);

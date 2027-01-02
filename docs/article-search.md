@@ -17,6 +17,9 @@
 
 `shouldInterceptSearchKey`：key ∈ `/ ? a Z s`、無 Ctrl/Alt/Meta、pref `searchKeyOpensModal`（預設 true，**會同步**）、`availableSearchKinds(facts)` 含該種類。
 `availableSearchKinds`（工具列共用）：游標在輸入欄（`buf.isCursorOnInputField`）⇒ 無；文章列表（`listRenderOwner==='article-list'` 或 `boardListContextKind==='article-list'`）⇒ title/author/push/board；看板列表、主功能表 ⇒ board；其他 ⇒ 無。
+- **畫面還沒跟上就不攔**（`typed_ahead.screenBehindKeys`，推文鍵 `X`／`%` 共用）：上一個鍵 PTT 還沒回應時，畫面是舊的、輸入欄還沒畫出來
+  （我的最愛按 `a` 馬上打 `Gossiping`，`s` 會被當成找看板）⇒ 鍵照原樣送。收到回應而且畫面靜止了才算跟上；純移動鍵不算（按住 ↓ 再按 `/` 照樣開），
+  PTT 不理的鍵等 2 秒。代價：按了別的鍵之後馬上按搜尋鍵，開的是 PTT 原生的提問。
 - 看板列表的 `/` 是「看板中文關鍵字」（`board.c:2063`），**不攔**。
 - `s`＝board，只在可用種類含 board 的畫面攔（文章列表／看板列表／主功能表）；看板列表的 `a`／`Z` 不攔。小寫 `z` 是精華區（`bbs.c:4406`），不是推文數。
 - e2e 的 `helpers/ptt.js#gotoBoard` 兩條路都吃（彈窗出現就填彈窗並等 `searchInFlight` 收尾，否則原生 prompt）。

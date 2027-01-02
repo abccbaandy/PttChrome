@@ -138,12 +138,15 @@ const twoAccounts = async ({ page }) => {
   await page.locator('[data-home-native]').click();
   await pressAndSettle(page, 'f');
   await pressAndSettle(page, 'ArrowRight');
-  for (const name of ['Test', 'Rated', 'NextRead']) {
+  // 不等提問出來、一口氣打完：Test 的 s 到的時候畫面還是看板列表，不可以被當成「找看板」（列表裡已經有一個板才會遇到）。
+  for (const name of ['Rated', 'Test', 'NextRead']) {
     // 加在游標那一列後面還是前面由 PTT 決定，下面只比有哪些。
-    await pressAndSettle(page, 'a');
-    await page.keyboard.type(name);
+    await page.keyboard.type('a' + name);
+    await expect.poll(() => readScreen(page), { timeout: 10000 }).toMatch(new RegExp(`欲加入的看板名稱.*${name}`));
+    await expect(page.locator('input[name="searchKeyword"]')).toHaveCount(0);
     await pressAndSettle(page, 'Enter');
     await expect.poll(() => readScreen(page), { timeout: 10000 }).toMatch(new RegExp(`\\d+\\s+ˇ?\\s*${name}\\s`));
+    await page.waitForFunction(() => window.__app.boardListSession.state === 'active', null, { timeout: 10000 });
   }
   // 目錄、分隔線也排得動（首頁不列）。
   await pressAndSettle(page, 'g');
