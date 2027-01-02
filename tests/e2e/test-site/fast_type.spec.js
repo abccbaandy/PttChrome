@@ -15,7 +15,11 @@ const probe = () => {
   window.WebSocket = class extends WS {
     constructor(...a) {
       super(...a);
-      this.addEventListener('message', (e) => { const [n, s] = dec(e.data); window.__ev.push({ t: t(), k: 'recv', n, s }); });
+      super.addEventListener('message', (e) => { const [n, s] = dec(e.data); window.__ev.push({ t: t(), k: 'recv', n, s }); });
+    }
+    addEventListener(type, fn, o) {
+      if (type !== 'message') return super.addEventListener(type, fn, o);
+      return super.addEventListener(type, (e) => { const lat = window.__lat || 0; if (!lat) fn(e); else setTimeout(() => { window.__ev.push({ t: t(), k: 'feed', n: e.data.byteLength || e.data.length, s: '' }); fn(e); }, lat); }, o);
     }
     send(d) { const [n, s] = dec(d); window.__ev.push({ t: t(), k: 'send', n, s }); return super.send(d); }
   };
@@ -57,17 +61,31 @@ async function run(page, tag) {
   };
   const settledA = (delay) => async (text) => { await pressAndSettle(page, 'a'); await page.keyboard.type(text, { delay }); };
   const fast = (delay) => async (text) => { await page.keyboard.type('a' + text, { delay }); };
-  for (const r of [1, 2, 3]) {
-    await one(`settled-0-${r}`, settledA(0), 'Gossiping');
-    await one(`settled-10-${r}`, settledA(10), 'Gossiping');
-    await one(`settled-30-${r}`, settledA(30), 'Gossiping');
-    await one(`fast-0-${r}`, fast(0), 'Gossiping');
-    await one(`fast-15-${r}`, fast(15), 'Gossiping');
-    await one(`fast-40-${r}`, fast(40), 'Gossiping');
+  // 1/1 的順序：連著加，不等別的。
+  const seq = async (n, boards) => {
+    await page.evaluate(() => { window.__ev.length = 0; });
+    for (const b of boards) { await pressAndSettle(page, 'a'); await page.keyboard.type(b); await pressAndSettle(page, 'Enter', { timeout: 3000 }); }
+    const ev = await page.evaluate(() => [...window.__ev.splice(0), { k: 'end', ...window.__facts(), v: document.querySelector('input[name="searchKeyword"]')?.value }]);
+    console.log(`RUN ${tag} seq-${n} modal=${ev.some((e) => e.modal)} final=${JSON.stringify(ev.at(-1))}`);
+    for (const e of ev) console.log(`EV ${tag} seq-${n} ${JSON.stringify(e).slice(0, 1500)}`);
+    await page.screenshot({ path: `test-results/test-site-shots/${tag}-seq-${n}.jpg`, type: 'jpeg', quality: 50, scale: 'css' });
+    await page.keyboard.press('Escape'); await page.evaluate(() => new Promise((r) => setTimeout(r, 400)));
+    await page.evaluate(() => { const c = window.__app.view; if (window.__app.buf.isCursorOnInputField()) c._send('\x03'); });
+    await page.evaluate(() => new Promise((r) => setTimeout(r, 1500)));
+  };
+  await seq(1, ['Test', 'Gossiping', 'MissZA', 'Rated']);
+  for (const lat of [0, 20, 60]) {
+    await page.evaluate((l) => { window.__lat = l; }, lat);
+    for (const r of [1, 2]) {
+      await one(`L${lat}-settled-0-${r}`, settledA(0), 'Gossiping');
+      await one(`L${lat}-settled-20-${r}`, settledA(20), 'Gossiping');
+      await one(`L${lat}-fast-0-${r}`, fast(0), 'Gossiping');
+      await one(`L${lat}-fast-25-${r}`, fast(25), 'Gossiping');
+      await page.keyboard.press('ArrowDown'); await page.evaluate(() => new Promise((r) => setTimeout(r, 300)));
+      await one(`L${lat}-moved-0-${r}`, fast(0), 'Gossiping');
+      await one(`L${lat}-moved-settled-${r}`, settledA(0), 'Gossiping');
+    }
   }
-  await one('settled-miss', settledA(0), 'MissZA');
-  await one('settled-test', settledA(0), 'Test');
-  await one('fast-test', fast(0), 'Test');
 }
 
 test.describe('電腦', () => {
