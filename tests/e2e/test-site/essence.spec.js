@@ -71,7 +71,7 @@ test('精華區走一遍', async ({ page }) => {
     if (pic) await page.screenshot({ path: `test-results/test-site-shots/${String(n).padStart(3, '0')}.jpg`, type: 'jpeg', quality: 40, scale: 'css' });
     return s;
   };
-  const key = (k) => () => sendKey(page, k);
+  const key = (k) => () => page.keyboard.press(k);
   const jump = (num) => async () => { for (const c of String(num)) { await sendKeyRaw(c); } await page.keyboard.press('Enter'); };
   const sendKeyRaw = async (c) => page.keyboard.press(c);
   const sweep = async (name, dy, max = 120) => step(name, async () => {
