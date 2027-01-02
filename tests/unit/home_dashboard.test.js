@@ -164,6 +164,9 @@ describe("parseFavRow：我的最愛的一列", () => {
     const r = parseFavRow(pad7(1) + "   " + "Test".padEnd(13, " ") + "綜合 ◎" + long + "爆!  someone");
     expect(r.desc).toBe(long);
   });
+  test.each(["看板目錄與索引", "[禁入] 未滿十八歲"])("敘述寫著「%s」的一般看板照樣收", (desc) => {
+    expect(parseFavRow(pad7(1) + "   " + "Test".padEnd(13, " ") + "綜合 ◎" + desc)).toMatchObject({ name: "Test", desc });
+  });
   test("找不到 ◎Σ☆ 符號 ⇒ 敘述留空，不猜", () => {
     expect(parseFavRow(pad7(1) + "   " + "Test".padEnd(13, " ") + "綜合 測試").desc).toBe("");
   });

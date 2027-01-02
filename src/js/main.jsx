@@ -3,6 +3,7 @@ import { setupI18n, loadI18n, i18n } from './i18n';
 import { getQueryVariable } from './util';
 import { bootSite } from './boot_site';
 import { readValuesWithDefault } from './pref_storage';
+import { preconnectImageHost } from './image_preconnect';
 import { pageArticleNums } from './comment_parse';
 import { registerOnCloudValues, startIfPreviouslySignedIn } from './pref_sync';
 import { installDeepLink, claimDeepLink } from './deep_link_entry';
@@ -71,6 +72,7 @@ function startApp() {
     // 同 bootstrap：存成變數再交給 onValuesPrefChange（它自己先過 effectivePrefs，見安全模式守護）。
     const prefs = readValuesWithDefault();
     app.onValuesPrefChange(prefs);
+    preconnectImageHost();
     document.getElementById('BBSWindow').style.display = '';
     app.onWindowResize({ immediate: true });
     if (savedKey) bootSavedReader(app, savedKey);
@@ -91,6 +93,7 @@ function startApp() {
       process.env.ALLOW_SITE_IN_QUERY ? getQueryVariable('site') : ''));
     console.log("load pref from storage");
     app.onValuesPrefChange(prefs);
+    preconnectImageHost();
     // Cloud prefs (Firestore) arrive later — and keep arriving via the
     // realtime listener — and are re-applied on top; no-op unless the user
     // enabled sync by signing in before (see pref_sync.js). The callback is

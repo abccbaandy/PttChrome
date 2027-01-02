@@ -436,7 +436,7 @@ export const en_US = {
     "message": "Another operation is in progress; please wait."
   },
   "longPushError_disconnected": {
-    "message": "Disconnected, nothing was sent. Reconnect, then comment again."
+    "message": "Disconnected, nothing was sent. Reconnect, then try again."
   },
   "longPushError_notArticle": {
     "message": "Open the post you want to comment on first, then choose long comment."

@@ -22,6 +22,7 @@ import {
   classifyEssenceListScreen,
   listRowIdentity,
   essenceRowLock,
+  boardMarkReadTargetOfText,
 } from "../../src/js/board_list_parse";
 import { ESSENCE_ROWS, ESSENCE_ROWS_GEM, ESSENCE_ROWS_OLD } from "./fixtures/essence_rows";
 
@@ -182,11 +183,20 @@ describe("列型態判定（Enter 前的本地守門）", () => {
       )
     ).toBe(true);
     expect(isBoardListBlockedRow(brdRow(4, "Gossiping"))).toBe(false);
+    // 按 t 標記過、按 c 的新文章模式（沒有編號）。
+    expect(isBoardListBlockedRow(blockedRow(4, "SYSOP").replace("X  ", "XD "))).toBe(true);
+    expect(isBoardListBlockedRow(" ".repeat(7) + blockedRow(4, "SYSOP").slice(7))).toBe(true);
+    // 一般看板的敘述裡寫到 ⇒ 照樣打得開。
+    expect(isBoardListBlockedRow(brdRow(4, "Test", "綜合 ◎[禁入] 未滿十八歲"))).toBe(false);
   });
 
   test("目錄列：Enter 會遞迴進另一份看板列表（不是文章列表）", () => {
     expect(isBoardListFolderRow(folderRow(2))).toBe(true);
+    expect(isBoardListFolderRow(folderRow(2).replace("2   ", "2 D "))).toBe(true);
     expect(isBoardListFolderRow(brdRow(2, "Gossiping"))).toBe(false);
+    // 敘述裡有「目錄」兩個字的一般看板。
+    expect(isBoardListFolderRow(brdRow(2, "Test", "綜合 ◎看板目錄與索引"))).toBe(false);
+    expect(boardMarkReadTargetOfText(brdRow(2, "Test", "綜合 ◎看板目錄與索引"))).toEqual({ num: 2, name: "Test" });
   });
 });
 
