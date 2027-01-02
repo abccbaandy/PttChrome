@@ -333,7 +333,7 @@ live 核心只驗幾個畫面；這個工具把整卷 live 錄製檔**每一幀*
 | scenario | 回應 | 產品端 |
 |---|---|---|
 | `cache` | 立即 `preview.png` | 秒開（＝本地快取命中，本層引入前的唯一行為） |
-| `slow` | 等 `SLOW_IMAGE_MS`（預設 **5200**，`OFFLINE_SLOW_IMAGE_MS` 可覆寫）後 `preview.png` | 期間維持 `.previewLoading`；終局 DOM 與 `cache` 相同 |
+| `slow` | 等 `SLOW_IMAGE_MS`（預設 **5200**，`OFFLINE_SLOW_IMAGE_MS` 可覆寫）後 `preview.png`；同一頁已經載完過的網址再要一次只等 **1000** | 期間維持 `.previewLoading`；終局 DOM 與 `cache` 相同 |
 | `broken` | `404` + **空 `text/plain`** | 候選耗盡 → `.previewError`；佔位盒不得被釘高度 |
 | `redirect` | `301` → `https://offline-gone.invalid/__offline-gone__/<n>.png`（該路徑一律 `broken`） | 圖拿不到 → `.previewError` |
 
@@ -341,6 +341,9 @@ profile 取值：`cache`（預設）／`slow`／`broken`／`redirect`／`mixed`�
 解析優先序 **env `OFFLINE_IMAGE_PROFILE` > Playwright project 名 > `cache`**
 （`offline-slow`／`offline-broken`／`offline-mixed`；用 project 名而非 env 才不必引入 cross-env）。
 單一測試可用 `bootOffline(page, ptt, { imageProfile })` 直接指定。
+
+同一張圖第二次只等 1 秒：Playwright 攔截時 HTTP 快取是關的，佔位盒一重建就重新下載，真實瀏覽器是從快取拿。不縮成 0 是為了保住
+「重建之後版面才位移」。驗過（2027-01-02）：把 `waitPreviewsSettled` 換成固定等 300ms，slow 桶新舊兩種延遲紅的是同樣那 8 條。
 
 三條硬性不變量（改這層之前先讀）：
 1. **決定性**。逆境 profile 的用途是把偶發紅變成**必現紅**，它自己不可以是不確定的。
@@ -563,6 +566,8 @@ project 名，同 `image_load_conditions.offline.spec.js`）。這樣兩個 job 
 - **開著列表好讀的 scenario 卷要答得出它自己的跳號**：接管時補頁、送鍵前對齊游標都會送「`<編號>⏎`」，沒有人回答就卡在
   第一步、逾時後變回原生。在步驟裡放 `{ on: 'jump', num, recv: 同一個畫面 }`，答過一次之後同一個編號會重複回答。範例
   `offline/mobile_archive_older_year.offline.spec.js`。
+- **列表預讀翻到素材盡頭會立刻收工**：`replayListCassette` 會回應預讀指令的單獨 `\f`（重送目前畫面的游標位置 ⇒ 判定到邊），
+  而且等列表的捲動收尾（頂端保留區歸位）做完才回。只回預讀的；開文、指令交易的 `\f` 照舊不回，要驗「收不到回應」的 spec 不受影響。
 - 必須先 `applyPrefs(enableEasyReading:true)` 寫 localStorage **再** `enterEasyReading()`，否則
   `easy_reading.js` 的 `_onChanged` 讀到 pref off 會立刻 `exitEasyReading`。
 - `installReplay()` 的 `addInitScript` 必須在 `page.goto` **之前**（覆寫 `window.WebSocket` 要早於 bundle）。
