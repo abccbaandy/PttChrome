@@ -35,6 +35,7 @@ import { serializedOpHint } from './serialized_op_gate';
 import { bottomPromptShown, hintBottomCss, hintColors, hintPlacement, shouldShowHint, HINT_TOP_CSS } from './status_hint';
 import { isPushKey, pushGateFacts, shouldInterceptPushKey } from './long_push_gate';
 import { tryOpenSearchModal } from './article_search';
+import { screenBehindKeys } from './typed_ahead';
 import { isRefreshKeyEvent } from './screen_refresh';
 import { mobileCtrlKey, mobileMenuLayout, listViewportGeometry, listFillRows, LIST_CARD_ROWS } from './mobile_layout';
 import { PAGE_STATE } from './screen_model';
@@ -1932,7 +1933,7 @@ TermView.prototype = {
     // noteTextInput 的註解已把這個情境列為 case (a) 並宣示三條入口一致）。
     // **isPasting 排除**：貼上一個 'X' 不是按鍵。只匹配單一字元，IME 一次上字
     // "XD" 自然落回原路。同樣排在 noteTextInput 之前（那兩個會 _enterFunctionMode）。
-    if (!isPasting && isPushKey(text)) {
+    if (!isPasting && isPushKey(text) && !screenBehindKeys(this.bbscore)) {
       var pushFacts = pushGateFacts(this.bbscore);
       if (pushFacts && shouldInterceptPushKey({
             key: text, prefs: readEffectivePrefs(),
@@ -2133,7 +2134,9 @@ TermView.prototype = {
     // 順序只能是「先開成功、再吞」：openLongPushModal 在 ContextMenu 尚未 mount 時
     // 是 noop（回 undefined）⇒ 不 preventDefault，X 照原生路徑送出去。吞掉按鍵又
     // 不開輸入框＝使用者按 X 沒反應，是這個功能最嚴重的失敗模式。
-    if (isPushKey(e.key)) {
+    //
+    // 上一個鍵 PTT 還沒回應 ⇒ 不攔（文章裡按 s 馬上打 XBOX，typed_ahead.js）。
+    if (isPushKey(e.key) && !screenBehindKeys(this.bbscore)) {
       var pushFacts = pushGateFacts(this.bbscore);
       if (pushFacts && shouldInterceptPushKey({
             key: e.key, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey,

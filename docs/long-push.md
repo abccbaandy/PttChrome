@@ -215,6 +215,8 @@ pref `pushKeyOpensLongPush`（預設開，從屬於 `enableLongPush`）。**在�
 | 底列功能鍵按鈕 | 元素 `onClick` → `App.onFunctionKey` → `view._send` | `onFunctionKey`，`serializedOpHint` 之後、`noteListNativeInput` 之前 |
 | IME | `input` 事件 → `term_view.onTextInput` → `_convSend` | `onTextInput`，`serializedOpHint` 之後、`noteTextInput` 之前 |
 
+鍵盤與 IME 先問 `typed_ahead.screenBehindKeys`：上一個鍵 PTT 還沒回應（按 `s` 馬上打 `XBOX`）就不攔，見 `docs/article-search.md`。
+
 三條在應用層**沒有交會點**（唯一匯流在 `telnet.js` 傳輸層，太低），所以各攔一次。
 IME 那條非補不可：IME 開著時 keydown 的 `keyCode` 是 229，被 `keyEventFilter` 擋在
 `onKeyDown` 之外 ⇒ 少了它，「中文輸入法開著按 X」會得到原生推文（`easy_reading.js`
