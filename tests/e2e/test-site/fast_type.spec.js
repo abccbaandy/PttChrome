@@ -65,6 +65,7 @@ async function run(page, tag) {
     await one(`fast-15-${r}`, fast(15), 'Gossiping');
     await one(`fast-40-${r}`, fast(40), 'Gossiping');
   }
+  await one('settled-miss', settledA(0), 'MissZA');
   await one('settled-test', settledA(0), 'Test');
   await one('fast-test', fast(0), 'Test');
 }
