@@ -4,6 +4,7 @@
 // 使用者沒有別的地方可以推／噓。offline 的畫面是測試餵的，這裡守的是真的 mbbsd 畫出來的那一列。
 const { test, expect } = require('@playwright/test');
 const { autoLoginBoot, applyPrefs, gotoBoard, pressAndSettle, waitEasyReadingComplete, waitScreenIdle } = require('../helpers/ptt');
+const { walkEssence } = require('../helpers/walk_essence');
 
 const promptKind = (page) => page.evaluate(() => window.__app.buf.promptKind());
 const row = (page, fromBottom) =>
@@ -12,7 +13,7 @@ const row = (page, fromBottom) =>
     return b.getRowText(n < 0 ? b.rows + n : n, 0, b.cols);
   }, fromBottom);
 
-test('開放評分的看板：文章裡按 % 是評分，不是長推文', async ({ page }) => {
+test('開放評分的看板：文章裡按 % 是評分，不是長推文；接著把這塊板的精華區走一遍', async ({ page }) => {
   test.setTimeout(90000);
   await autoLoginBoot(page);
   await gotoBoard(page, 'Rated');
@@ -34,6 +35,9 @@ test('開放評分的看板：文章裡按 % 是評分，不是長推文', async
 
   await page.keyboard.press('Space');
   await expect.poll(() => row(page, 3), { timeout: 10000 }).toMatch(/^[>●]?\s*1 .\s+1\s*\d+\/\d+ e2ebob/);
+
+  // 精華區跟評分無關，只是借這次登入。
+  await test.step('精華區與文摘', () => walkEssence(page, 'Rated'));
 });
 
 // 手機沒有 % 鍵：「更多」的「評分」（docs/mobile.md「評分」）。上一條推過了 ⇒ 這裡改成噓，再取消。

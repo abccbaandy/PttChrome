@@ -521,7 +521,9 @@ BoardListSession.prototype = {
         return this._suspend({ flush: true });
       case 'resume-in-place':
         this._resumeInPlace(facts);
-        // 進板時被 flush 掉的背景填充要接回去（緩衝可能還沒填到 _fillTarget）。
+        // 進板時被 flush 掉的背景填充要接回去（緩衝可能還沒填到 _fillTarget）。進來時補過的頁數不算：
+        // 按 End 換成最後一段之後馬上進板，回來時緩衝只有最後那一頁，畫不滿。
+        this._fillPages = 0;
         return this._maybeFill();
       case 'cleanup':
         return this._cleanup();
@@ -2003,6 +2005,8 @@ BoardListSession.prototype = {
         self._setLoading(false); // 這筆交易自己點亮的膠囊，自己負責關掉
         self._serverNum = landed;
         self._edgeDown = true;
+        // 換了一段緩衝 ⇒ 補頁重新算。最後一頁常常不滿，進來時已經補滿額度的話，下半截會空到下一個鍵。
+        self._fillPages = 0;
         const len = self._sequenceLength();
         if (!len) return;
         self._setCursorPos(len - 1);

@@ -37,7 +37,7 @@ jobs:
         # 「留言」多放三個讀文章的，兩格才一樣長。
         # 加了情境先看那一格的秒數：不要讓任何一格比走遍的（約 250 秒）慢。
         include:
-          - { name: 精華, key: ess, args: test-site/essence }
+          - { name: 精華, key: ess, args: "'test-site/(essence|rate_post)'" }
     # 直接跑在 runner 上（不進 Playwright image）：要 clang 與 Go 編 upstream，瀏覽器用 runner 內建的 Chrome。
     runs-on: ubuntu-latest
     timeout-minutes: 35
