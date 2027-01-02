@@ -31,12 +31,14 @@ function seedEssence(board) {
   }
 }
 
-// 平滑捲動接手了沒、游標在第幾項、看得到哪幾項、編號跟標題對不上的列。
+// 平滑捲動接手了沒、游標在第幾項、看得到哪幾項、是哪一層、編號跟標題對不上的列。
+// 哪一層看項目，不看標題列：有新信時 PTT 把那裡換成「你有新信件」（前面的 spec 會寄信）。
 const look = (page) =>
   page.evaluate(() => {
     const { buf, boardListSession: s, commandQueue } = window.__app;
     const view = document.querySelector('#mainContainer .listBodyView');
-    const out = { smooth: false, selected: s._selectedNum, title: buf.getRowText(0, 0, buf.cols), seen: [], wrong: [], top: view && view.scrollTop };
+    const out = { smooth: false, selected: s._selectedNum, level: '', seen: [], wrong: [], top: view && view.scrollTop };
+    const levels = new Set();
     out.smooth = !!view && s.state === 'active' && buf.listRenderMode === 'buffer' && commandQueue.idle;
     const box = view && view.getBoundingClientRect();
     for (const el of view ? view.querySelectorAll('[data-type="bbsline"]') : []) {
@@ -45,14 +47,16 @@ const look = (page) =>
       const num = Number((/^[>\s]*(\d+)\./.exec(el.textContent) || [])[1]);
       if (!num) continue;
       out.seen.push(num);
-      const named = /[a-z]+-(\d+)/.exec(el.textContent);
-      if (named && Number(named[1]) !== num) out.wrong.push(el.textContent.trim());
+      const named = /([a-z]+)-(\d+)/.exec(el.textContent);
+      if (!named) continue;
+      levels.add(named[1]);
+      if (Number(named[2]) !== num) out.wrong.push(el.textContent.trim());
     }
+    out.level = [...levels].join(' ');
     return out;
   });
 const expectList = (page, want) =>
   expect.poll(() => look(page), { timeout: 10000 }).toMatchObject({ smooth: true, wrong: [], ...want });
-const titled = (text) => expect.stringContaining(text);
 
 async function jumpTo(page, num) {
   await page.keyboard.type(String(num));
@@ -79,7 +83,7 @@ async function walkEssence(page, board) {
   seedEssence(board);
   await expectArticleList(page);
   await sendKey(page, 'z');
-  await expectList(page, { selected: 1, title: titled('精華文章') });
+  await expectList(page, { selected: 1, level: 'top' });
 
   // 滾到底再滾回頂：每一幀編號都連著，全部看過一次。
   const box = await page.locator('#mainContainer .listBodyView').boundingBox();
@@ -102,11 +106,11 @@ async function walkEssence(page, board) {
 
   // 點目錄進去（超過一頁），回來停在那個目錄上；空的目錄也一樣。
   await page.locator('#mainContainer .listBodyView [data-type="bbsline"]', { hasText: '◆ sub' }).click({ position: { x: 300, y: 12 } });
-  await expectList(page, { selected: 1, title: titled('sub') });
+  await expectList(page, { selected: 1, level: 'sub' });
   await page.keyboard.press('End');
   await expectList(page, { selected: 25 });
   await page.keyboard.press('ArrowLeft');
-  await expectList(page, { selected: 2, title: expect.not.stringContaining('sub') });
+  await expectList(page, { selected: 2, level: 'top' });
   await jumpTo(page, 3);
   await page.keyboard.press('Enter');
   await expect(page.locator('#mainContainer')).toContainText('日月精華', { timeout: 10000 });
@@ -124,7 +128,7 @@ async function walkEssence(page, board) {
   await page.keyboard.press('ArrowLeft');
   await expectArticleList(page);
   await page.keyboard.press('Tab');
-  await expectList(page, { selected: 1, title: titled('[文摘]') });
+  await expectList(page, { selected: 1, level: 'digest' });
   await page.keyboard.press('ArrowDown');
   await expectList(page, { selected: 2 });
   await readAndBack(page, 'digest-2');
