@@ -71,15 +71,16 @@ export function isBoardListSeparatorRow(text) {
 
 // 禁入／隱板列（board.c#brdlist_hidden）：`HasBoardPerm` 為假的看板。Enter 同樣
 // **零回應**（外層 `if (HasBoardPerm(...))` 直接落空），理由同上。
+// 版型 `%7dX%c %-13.13s%-7.7s`：這兩個字要在板名後面那一欄才算，一般看板的敘述裡也可能寫到。
 export function isBoardListBlockedRow(text) {
-  if (!text) return false;
-  return text.indexOf('[禁入]') >= 0 || text.indexOf('[隱板]') >= 0;
+  return /^[\s>]*\d*X[D ] \S+\s+\[(?:禁入|隱板)\]/.test(text || '');
 }
 
 // 目錄列（`NBRD_FOLDER`，board.c#brdlist_folder）：Enter 會遞迴進一層新的 choose_board
 // （＝另一份看板列表、另一個編號空間），不是進文章列表。
+// 名稱那欄固定印 `MyFavFolder  目錄 □`；只找「目錄」會把敘述裡有這兩個字的看板當成目錄（首頁的最愛就少那一板）。
 export function isBoardListFolderRow(text) {
-  return !!text && text.indexOf('目錄') >= 0 && parseBoardListNum(text) != null;
+  return parseBoardListNum(text) != null && /^[\s>]*\d+ [D ] MyFavFolder\s+目錄\s*□/.test(text);
 }
 
 // 看板列（board.c#brdlist_renderer）的兩個標記，按 cell 判（TermChar 陣列，不走 rowToText）：
