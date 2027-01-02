@@ -231,12 +231,17 @@ async function installReplay(page, opts = {}) {
         // 所以 app 看來一直「沒收到東西」。
         if (s === '\xff\xfd\x06') {
           window.__stubWSProbes = (window.__stubWSProbes || 0) + 1;
+          // 緊跟著（同一個 tick）的沒有作用的鍵也算檢查的一部分（src/js/server_wake.js：F12，底列是水球時 ^L）。
+          // 手機網路一有變動就會檢查、35 秒後再查一次 ⇒ 算成按鍵的話，慢機器上「沒有送任何按鍵」會紅。
+          this._probing = true;
+          Promise.resolve().then(() => { this._probing = false; });
           setTimeout(() => {
             if (this.readyState !== 1) return;
             this._emit('message', { data: new Uint8Array([0xff, 0xfc, 0x06]).buffer });
           }, 5);
           return;
         }
+        if (this._probing && (s === '\x1b[24~' || s === '\x0c')) return;
         if (window.__stubWSSent) window.__stubWSSent(s);
       }
       close() {

@@ -5,9 +5,11 @@
 //   3) 把任意 bytes 喂进 App.onData 会经 parser→termBuf→<Screen> 渲染到 #mainContainer。
 // 这条永远不需要连真实 PTT，也不依赖任何录制素材。
 const { test, expect } = require('@playwright/test');
-const { installReplay, waitConnected, feedRaw, waitScreenSettled } = require('../helpers/replay');
+const { bootOffline, installReplay, waitConnected, feedRaw, waitScreenSettled } = require('../helpers/replay');
 const { startCapture, peekCapture } = require('../helpers/capture');
-const { readScreen } = require('../helpers/ptt');
+const ptt = require('../helpers/ptt');
+const { drawMainMenu } = require('../helpers/main_menu');
+const { readScreen } = ptt;
 
 test.describe('离线重放 harness', () => {
   test('stub WebSocket 离线 boot + onData 喂入能渲染到 #mainContainer', async ({ page }) => {
@@ -42,6 +44,27 @@ test.describe('离线重放 harness', () => {
     expect(await page.evaluate(() => window.__stubWSProbes || 0)).toBeGreaterThan(0);
     expect(await page.evaluate(() => window.__app.isConnected())).toBe(true);
     await expect(page.locator('.PageTopAlert')).toHaveCount(0);
+  });
+
+  // 手機網路一有變動就檢查，35 秒後再查一次：慢機器上會落在 spec「沒有送任何按鍵」的那一段。
+  test('連線檢查後面緊跟的 F12 不算按鍵', async ({ page }) => {
+    await bootOffline(page, ptt);
+    await drawMainMenu(page);
+    await startCapture(page);
+    const wire = await page.evaluate(() => {
+      const { conn } = window.__app;
+      const out = [];
+      const send = conn.send;
+      conn.send = function(s) {
+        out.push(s);
+        return send.apply(this, arguments);
+      };
+      window.__app.onNetworkChange();
+      delete conn.send;
+      return out;
+    });
+    expect(wire).toContain('\x1b[24~'); // 前提：真的送了
+    expect(await peekCapture(page)).toBe('');
   });
 
   // REGRESSION：stub 覆写的是**全域** window.WebSocket，一度连 Vite dev server 的

@@ -197,6 +197,7 @@ async function watch(page) {
   });
 }
 // 使用者看得到的副作用：沒有我們的選單、沒有下拉重整／下一篇、沒有送任何按鍵。
+// （連線檢查不是按鍵，重放的假 WebSocket 不會算進來，helpers/replay.js。）
 async function expectNothingElse(page) {
   await expect(page.locator(CONTEXT_SHEET)).toHaveCount(0);
   await expectNoKeys(page);
