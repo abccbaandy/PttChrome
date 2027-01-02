@@ -628,6 +628,28 @@ async function replayListCassette(page, cassette) {
       // 跳同一序號時，重喂已消耗的 jump 回應（不推進 step 指標）＝與真 server
       // 行為一致。只登記有 num 的絕對定位步（jump/jumpsame/jumpmax）。
       const servedJumps = new Map();
+      // 等列表自己延後的捲動收尾做完才回（頂端保留區要「捲動靜止」才歸位，screen.js#_syncListReserve）：
+      // 判到邊的那一幀保留區就直接歸零，spec 等到佇列閒下來時 scrollTop 已經是最後的座標，跟以前等滿
+      // 4 秒時一樣；馬上回的話保留區晚 250ms 才歸位，spec 自己寫的 scrollTop 會被它平移掉。
+      // 靜止要隔兩幀再看一次：歸位那次寫入的 scroll 事件下一幀才派發。
+      const answerPrefetchProbe = () => {
+        const probing = () => /^prefetch/.test(app.commandQueue.inFlightKind || '');
+        const quiet = () => {
+          const s = app.view.componentScreen;
+          return !s || (!s._listScrollBusy() && s._listReserveTimer == null);
+        };
+        const nextFrame = (cb) => requestAnimationFrame(() => requestAnimationFrame(cb));
+        const poll = () => {
+          if (!probing()) return;
+          if (!quiet()) return void setTimeout(poll, 30);
+          nextFrame(() => {
+            if (!probing()) return;
+            if (!quiet()) return poll();
+            app.onData('\x1b[' + (app.buf.cur_y + 1) + ';' + (app.buf.cur_x + 1) + 'H');
+          });
+        };
+        poll();
+      };
       window.__stubWSSent = (data) => {
         window.__replay.sent.push(data);
         if (idx < steps.length) {
@@ -680,11 +702,7 @@ async function replayListCassette(page, cassette) {
         // 那一頁按 PgUp 也是零回應，但 \f 一定整頁重畫 ⇒ 立刻判定到邊。stub 以前連 \f 都不回，等於整條線路
         // 斷掉，每次進列表都要等滿 LINK_STALL_CAP_MS（4 秒）才收工。重畫的結果就是 client 手上這一幀，
         // 所以只送游標定位。只回預讀的：開文、指令交易收不到回應的情境是 spec 自己要的，照舊不回。
-        if (data === '\x0c' && /^prefetch/.test(app.commandQueue.inFlightKind || '')) {
-          setTimeout(() => {
-            app.onData('\x1b[' + (app.buf.cur_y + 1) + ';' + (app.buf.cur_x + 1) + 'H');
-          }, 0);
-        }
+        if (data === '\x0c') answerPrefetchProbe();
       };
     },
     { cassette }
