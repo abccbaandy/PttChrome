@@ -252,7 +252,7 @@ test.describe('文章列表好读模式（离线）', () => {
       let s = await waitState(page, (x) => x.state === 'active' && x.renderMode === 'buffer');
       expect(s.cursorHidden).toBe(true);
 
-      // fill 消耗两对锚定命令后，第三对的 PgUp 无素材可喂 → soft timeout → 良性到边。
+      // fill 消耗两对锚定命令后，第三对的 PgUp 无素材可喂 → \f 探针回同一画面 → 到边。
       s = await waitState(page, (x) => x.listLen > 40 && x.queueIdle, 20000);
       console.log('accumulated:', s.listLen, 'state:', s.state);
       expect(s.state).toBe('active');
@@ -1036,7 +1036,7 @@ test.describe('文章列表好读模式（离线）', () => {
       // restore 后继续往旧深卷：demand-up 锚定对（jumpsame + pageup）让缓冲
       // 最旧序号变小 —— 真游标曾被开文流程移走，锚定必须先跳回缓冲顶。
       // 前面 demand chain 的第三对（刪除文隱藏縮短 seq 觸發）其 PgUp 在
-      // cassette 无素材 → soft timeout → 良性到边把 _edgeUp 锁住（真 server
+      // cassette 无素材 → \f 探针回同一画面 → 到边把 _edgeUp 锁住（真 server
       // 会有回应，不会锁）。清掉旗标模拟 evict 清边的情境，让 demand 重试。
       await page.evaluate(() => {
         window.__app.listSession._edgeUp = false;

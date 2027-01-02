@@ -187,7 +187,7 @@ jobs:
         env:
           E2E_SERVER: bundle
           E2E_VIDEO: "off"
-          PWTEST_SHARD_WEIGHTS: "226:207:295:165"
+          PWTEST_SHARD_WEIGHTS: "234:222:267:181"
         run: |
           yarn install --immutable
           yarn test:e2e:offline --shard=${{ matrix.shard }}/4
@@ -254,7 +254,7 @@ jobs:
         # 不吃 CPU），可以開得比 vCPU 多；broken／mixed 吃 CPU（2→8 workers 幾乎沒變快），
         # 一台 4 vCPU 就給 4。
         # shard／shards：哪一桶太慢就再拆片。slow 桶以前要兩片；拿掉一條 90 秒、原封不動重跑的測試之後，
-        # 一片的測試本體約 145 秒（8、12、16 workers 都一樣）。每桶的 shard 必須 1..shards 一個不漏，
+        # 一片的測試本體約 95 秒（2027-01 拿掉重複等圖之後；之前約 140 秒）。每桶的 shard 必須 1..shards 一個不漏，
         # 漏一片＝那片的測試靜默不跑（守護 tests/unit/ci_playwright_container.test.js）。
         include:
           - bucket: offline-slow

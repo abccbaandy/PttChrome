@@ -21,10 +21,16 @@
 //     沒被釘高度 ⇒ 以「素材太短」假紅。
 // 現在每一步捲完都等 helpers/layout.js 的 waitPreviewsSettled（含 Node 端在途圖片
 // 請求），與圖回得多快無關。
+//
+// ---- 往下走那段不模擬慢圖 ----
+// 放大態往下走只是準備：每張圖都載過、走遠的卸載並釘高度，每步都等終局 ⇒ 圖快圖慢最後的狀態相同。
+// 整趟都慢的話光等圖就要 50 秒（offline-slow 最後一個跑完的就是它）⇒ 準備時用 'cache'，點縮小之前才換回
+// 這一桶的情境（同 inline_preview_mount_collapse），要驗的「縮小 → 往上捲」照樣是慢圖。
 const { test, expect } = require('@playwright/test');
 const ptt = require('../helpers/ptt');
 const { loadCassette, bootOffline, replayCassette } = require('../helpers/replay');
 const { waitPreviewsSettled } = require('../helpers/layout');
+const { pageImageProfile, setPageImageProfile } = require('../helpers/offline_images');
 
 // 需要「放大後夠長，捲下去足以把上方佔位盒推出 6000px 卸載邊界」的素材。
 // 短文（test-xmen 之類）整篇都在視野內、從不卸載 ⇒ 佔位盒永不釘高度 ⇒ 測試恆綠、
@@ -102,6 +108,8 @@ const probeView = (page) =>
 test('放大→捲遠→縮小→捲回：佔位盒不得留下放大態的高度', async ({ page }) => {
   test.setTimeout(300000);
   await bootOffline(page, ptt);
+  const profile = pageImageProfile(page);
+  setPageImageProfile(page, 'cache');
   await ptt.applyPrefs(page, {
     enableEasyReading: true,
     enablePicPreview: true,
@@ -170,6 +178,14 @@ test('放大→捲遠→縮小→捲回：佔位盒不得留下放大態的高�
     }
     return out;
   });
+
+  // 準備結束：換回這一桶的圖片情境。記憶體快取要關，否則準備時載過的圖一幀內就回來，慢圖等於沒發生。
+  if (profile !== 'cache') {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+    setPageImageProfile(page, profile);
+  }
 
   // 3. 點縮小（點當下看得到的任一張圖）
   const shrank = await page.evaluate((sel) => {

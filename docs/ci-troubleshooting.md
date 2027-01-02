@@ -102,6 +102,9 @@
   **再慢時的判準**：最慢的 e2e job 測試本體 > ~3 分就加片；加到單片本體 < ~1.5 分就不划算
   （固定成本過半）。2026-11-07：4 片時單片 315–370s（本體 265–320s，超過 3 分）、比 android（348s）還慢、是關鍵路徑 ⇒ 加到 5 片。
   2026-12-29：不錄影＋一條 90 秒的測試降到 28 秒 ⇒ 改回 4 片，本體估約 130s；slow 桶兩片併成一片（本體約 145s）。
+  2027-01-02：slow 桶本體 140→約 95s。量每條的等待才看出大宗是**假的線路狀況**：同一張慢圖重建一次就再等 5.2 秒、列表預讀到素材盡頭時
+  stub 不回 `\f` 而等滿 4 秒（每條進列表的測試都付）。兩件都改在 helper，見 `docs/offline-replay-testing.md`「圖片載入情境」「踩坑」。
+  量法：在 `waitPreviewsSettled`／`fulfillImageRequest`／`bootOffline` 印「離開站多少 ms」，找整數倍的固定秒數。
   **不錄影、紅了再補錄**（`E2E_VIDEO=off`，只在 test.yml）：`retain-on-failure` 是每條都錄、綠了才丟。同一台機器有錄、沒錄輪流各跑兩次：
   offline 第 1 片 137→100s（EPYC 7763）、93→77s（Xeon 6975P-C），mixed 桶 115→107s，每次結果差 2 秒以內。紅的那幾條由「Record failed tests again」
   帶錄影與 trace 補跑，放在 artifact 的 `rerun-with-video/`；補跑沒紅＝偶發，看 `first-run/` 第一次的截圖，或等每天照樣錄影的 Flaky Hunt。
