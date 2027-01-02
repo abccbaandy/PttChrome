@@ -28,6 +28,7 @@ import {
   disconnectedHint
 } from './serialized_op_gate';
 import { acquireWire, releaseWire } from './wire_lease';
+import { screenBehindKeys } from './typed_ahead';
 import { KEY_ABORT } from './screen_dismiss';
 export { PROMPT_PENDING_HINT, promptPendingNow };
 
@@ -191,6 +192,8 @@ export function shouldInterceptSearchKey(opts) {
 export function tryOpenSearchModal(core, key, e) {
   const kind = searchKindOfKey(key);
   if (!kind || !core || typeof core.openSearchModal !== 'function') return false;
+  // 畫面還停在上一個鍵之前（打字太快）：這個鍵多半是提問的內容。
+  if (screenBehindKeys(core)) return false;
   if (
     !shouldInterceptSearchKey({
       key: key,

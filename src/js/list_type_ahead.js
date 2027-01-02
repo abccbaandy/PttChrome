@@ -27,6 +27,11 @@ export class TypeAhead {
     this._bytes = null; // null ＝現在不收
   }
 
+  // 正在收（第一個鍵還沒上線）。
+  get collecting() {
+    return this._bytes !== null;
+  }
+
   open() {
     this._bytes = '';
   }
