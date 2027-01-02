@@ -493,6 +493,11 @@ export class ModernCommentThread {
   // 收成一個），而且下一列要剛好縮到內容欄才接；文章結尾、下一則、縮排對不上的內文都接不上。
   follow(text) {
     if (!this.userid) return null;
+    // 前面一大段空白，長得像「對齊顯示」的續行。
+    if (text.trim() === LIVE_BANNER_TEXT) {
+      this.end();
+      return null;
+    }
     if (BLANK_ROW_RE.test(text) && !this.blankPending && this._indentsWithBlanks()) {
       this.blankPending = true;
       return { pending: true };
@@ -516,6 +521,9 @@ export class ModernCommentThread {
 export function isBlockedCommenter(userid, blacklist) {
   return !!(blacklist && blacklist.has(userid));
 }
+
+// 官方實況的橫幅列（live_mode.js；mbbsd/livepost.c 的 LIVE_BANNER_TEXT）。
+export const LIVE_BANNER_TEXT = '實 況 開 始';
 
 export function parseComment(text) {
   if (!text) return null;
@@ -682,6 +690,7 @@ function annotateModernComment(text, ctx) {
     thread.hidden = hidden;
     thread.filtered = filtered;
   }
+  if (ctx.floorCounter && h.seq != null) ctx.floorCounter.serverNumbered = true;
   // 留言開頭的 >>12：那一樓已經載入而且看得到才記（先查再登記自己）。反向讀取的 tail 沒有 floors（上面還有哪幾樓
   // 不知道）⇒ 不給連結，接合完整篇重算時補上。
   const floors = thread && thread.floors;
@@ -1421,6 +1430,9 @@ export class FloorCounter {
     this.shu = 0;
     this.arrow = 0;
     this.metaSeen = false;
+    // 這篇的留言 PTT 自己有編樓號（annotateModernComment 設）。實況裡併進上一樓的、太長的留言是用舊格式送來的
+    //（mbbsd/post.c#CommentAddRecord）⇒ 自己數的一定不對，不編。
+    this.serverNumbered = false;
   }
 
   // Called (via annotateComment) for every article row that is NOT a comment.
@@ -1434,11 +1446,15 @@ export class FloorCounter {
       this.shu = 0;
       this.arrow = 0;
     }
-    if (meta) this.metaSeen = true;
+    if (meta) {
+      this.metaSeen = true;
+      this.serverNumbered = false; // 上面那些是內文裡貼的
+    }
     return meta;
   }
 
   next(type) {
+    if (this.serverNumbered) return undefined;
     this.seq++;
     let sub;
     if (type === '推') sub = ++this.push;

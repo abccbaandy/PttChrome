@@ -466,15 +466,18 @@ describe("upstream pttbbs 產的實況模式（490ceaf：只認 q 離開）", ()
       expect(m.liveFrom).toBe(banner);
       let live = on.rowTexts.slice(m.liveFrom, m.liveTo);
       let received = 0;
+      let prev = onScreen;
       for (const name of ["live-1", "live-2"]) {
         const s = at(fx, name);
         const st = parseLiveStatusRow(s.rowTexts[s.facts.rows - 1]);
         const d = mergeLiveWindow({
           liveTexts: live,
+          prevTexts: prev,
           screenTexts: s.rowTexts.slice(0, -1),
           receivedDelta: st.received - received,
         });
         received = st.received;
+        prev = s.rowTexts.slice(0, -1);
         expect(d.action).toBe("append");
         live = live.concat(s.rowTexts.slice(d.from, d.to));
       }

@@ -11,6 +11,7 @@ import essenceFx from "./fixtures/ptt_src_screens/essence.json";
 import classListFx from "./fixtures/ptt_src_screens/class_list.json";
 import mailFx from "./fixtures/ptt_src_screens/mail_list.json";
 import listFx from "./fixtures/ptt_src_screens/article_list.json";
+import liveFx from "./fixtures/ptt_src_screens/live_long.json";
 import helpFx from "./fixtures/ptt_src_screens/article_help.json";
 import promptFx from "./fixtures/ptt_src_screens/search_prompts.json";
 
@@ -62,6 +63,8 @@ test.each([
   ["分類看板", classListFx, "group"],
   ["信件列表", mailFx, "mail"],
   ["精華區", essenceFx, "menu"],
+  // 不送的話狀態列不見，而且新留言全部停住（live_mode.liveNudgeKey）。
+  ["文章的官方實況", liveFx, "live-2"],
 ])("%s：送完新大小接著請 PTT 重畫；大小沒變就不送", (_, fx, name) => {
   const { app, sent } = appAt(fx, name);
   app.setTermSize(80, 46);

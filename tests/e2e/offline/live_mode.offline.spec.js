@@ -326,3 +326,47 @@ test('Live 文小幫手：面板開著時，文章裡按 End ＝開始實況（�
   expect(await sent(page)).toEqual(['\r', PAGE_DOWN, PAGE_DOWN, 'v']);
   await expect.poll(() => page.evaluate(() => window.__app.view.isLiveReading())).toBe(true);
 });
+
+// 手機轉向、改視窗高度。PTT 收到新大小只照抄舊畫面，live_run 要再跑一圈（我們送的 F12）才把狀態列畫在新的最後一列；
+// 變高時舊的狀態列留在中間，下一則留言才蓋掉它（測試站實測）。修前：長頁拆掉，之後的新留言再也接不上。
+test('官方實況：看到一半改視窗高度，長頁還在、之後的新留言照樣接上', async ({ page }) => {
+  const { frame, cassette } = setup('live_long_read', 'ptt_src_screens', { pages: 2 });
+  await bootScenario(page, ptt, cassette, { prefs: { enableEasyReading: true } });
+  await ptt.sendKey(page, 'Enter');
+  await waitFed(page, 4);
+  await waitScreenSettled(page, { 23: '100%' });
+  await page.keyboard.press('v');
+  await waitFed(page, 5);
+  await waitScreenSettled(page, { 23: '實況中' });
+  // 第 24 則起橫幅已經捲走。
+  for (let n = 1; n <= 26; ++n) {
+    await feedRaw(page, frame(`live-${n}`));
+    if (n % 8 === 0) await waitScreenSettled(page, { 23: `[+${n}]` });
+  }
+  await waitScreenSettled(page, { 23: '[+26]' });
+  await expect.poll(async () => countComment(await domTexts(page), 26)).toBe(1);
+  const before = await domTexts(page);
+
+  // 這一列在畫面上的原始位元組。
+  const raw = await page.evaluate(() =>
+    window.__app.buf.lines.slice(0, 24).map((row) => row.map((c) => c.ch || '').join(''))
+  );
+  const at = (row, bytes) => `\x1b[${row + 1};1H${bytes}`;
+  const replies = (await sent(page)).length;
+  await page.evaluate(() => window.__app.setTermSize(80, 40));
+  await expect.poll(async () => (await sent(page)).slice(replies).join('')).toContain('\x1b[24~');
+  await expect.poll(() => page.evaluate(() => !window.__app.buf.timerUpdate)).toBe(true);
+  await feedRaw(page, '\x1b[H\x1b[2J' + raw.map((t, r) => at(r, t)).join(''));
+  await feedRaw(page, at(39, raw[23]) + '\x1b[40;80H');
+  await waitScreenSettled(page, { 39: '[+26]' });
+  await expect.poll(() => page.evaluate(() => window.__app.view.isLiveReading())).toBe(true);
+  expect(await domTexts(page)).toEqual(before);
+
+  const next = raw[22].replace('live comment 26', 'live comment 27');
+  await feedRaw(page, at(23, next) + at(39, raw[23].replace('[+26]', '[+27]')) + '\x1b[40;80H');
+  await waitScreenSettled(page, { 39: '[+27]' });
+  await expect.poll(async () => countComment(await domTexts(page), 27)).toBe(1);
+  const after = await domTexts(page);
+  for (const n of [1, 13, 26]) expect(countComment(after, n)).toBe(1);
+  await expect.poll(() => atBottom(page)).toBe(true);
+});

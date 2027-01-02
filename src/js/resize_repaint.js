@@ -4,10 +4,13 @@
 // 回到迴圈開頭，才發現列數變了、整頁照新大小重畫（psb_sync_cache 比對 cached_rows）。使用者看到的是：變高時按鍵列停在
 // 畫面中間、下面全空；變矮時按鍵列不見。最後一列認不出來 ⇒ pageState 變 0，列表好讀、手機卡片掉回原生畫面。
 //
-// 送的是 F12（KEY_ABSORB）：指令表沒有綁它，只讓迴圈再跑一次。只給認得出來的列表與選單；說明選單沒綁的鍵一律離開、
+// 官方實況（文章裡按 v）也一樣：不送的話狀態列不見，而且新留言全部停住（live_mode.liveNudgeKey）。
+//
+// 送的是 F12（KEY_ABSORB）：指令表沒有綁它，只讓迴圈再跑一次。只給認得出來的列表、選單與實況；說明選單沒綁的鍵一律離開、
 // 提問會被它回答掉、水球會被它關掉 ⇒ 都不送，等使用者自己按下一個鍵。文章由 EasyReading.planTermResize 處理。
 
 import { footerCaption, isCommentListScreen, isEditorFooter } from './screen_captions';
+import { liveNudgeKey } from './live_mode';
 import { promptPendingNow, serializedOpHint } from './serialized_op_gate';
 import { isFooterWaterball, KEY_ABSORB } from './waterball_row';
 
@@ -17,6 +20,7 @@ function onKnownList(buf) {
   return (
     footerCaption(last) != null ||
     isCommentListScreen(buf.getRowText(1, 0, buf.cols), last) ||
+    liveNudgeKey(last) !== '' ||
     buf.isMenuScreen() ||
     buf.isMailListScreen() ||
     buf.isEssenceListScreen()

@@ -156,7 +156,7 @@ describe('annotateComment：新格式', () => {
     expect(annotateComment('│內容', ctx)).toBeNull();
   });
 
-  test('新舊並存：舊格式照編樓層、新格式不吃樓層，夾在中間的舊推文結束新格式那一則', () => {
+  test('新舊並存：新留言之前的舊格式照編樓層，之後的不編（樓號由 PTT 編，自己數的會跟它打架）；夾在中間的舊推文結束新格式那一則', () => {
     const ctx = ctxOf();
     const meta = '※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 1.2.3.4';
     const rows = [meta, LEGACY, H2_IP, '│藏起來', LEGACY, '│這列不是任何一則的內容'];
@@ -164,7 +164,7 @@ describe('annotateComment：新格式', () => {
     expect(anns[1].floor).toMatchObject({ seq: 1 });
     expect(anns[2]).toMatchObject({ modern: true, hidden: true });
     expect(anns[3]).toMatchObject({ hidden: true });
-    expect(anns[4].floor).toMatchObject({ seq: 2 });
+    expect(anns[4]).toMatchObject({ type: '推', floor: undefined });
     expect(anns[5]).toBeNull();
   });
 });
