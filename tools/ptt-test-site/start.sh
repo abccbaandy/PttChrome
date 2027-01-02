@@ -81,6 +81,7 @@ run bin/ptt_test_seed user e2eforced "$PTT_TEST_PASS" "要重設"
 run bin/ptt_test_seed user e2enew "$PTT_TEST_PASS" "新來的"
 run bin/ptt_test_seed user e2ebanned "$PTT_TEST_PASS" "停權中"
 run bin/ptt_test_seed board Rated "測試" "開放評分的看板"
+run bin/ptt_test_seed board Gem "測試" "精華區"
 {
   printf '作者: e2ebob (鮑伯) 看板: Rated\n標題: [測試] 評分\n時間: %s\n\nrated body\n\n' "$(LC_ALL=C date '+%a %b %e %T %Y')"
   printf -- '--\n※ 發信站: 批踢踢實業坊(ptt.cc), 來自: 127.0.0.1\n'
