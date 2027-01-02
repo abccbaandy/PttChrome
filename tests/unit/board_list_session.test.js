@@ -1944,13 +1944,13 @@ describe("精華區的目錄（variant essence）", () => {
     ...Array.from({ length: 20 }, (_, i) => (i < count ? essRow(startNum + i, name + (startNum + i) + "篇", startNum + i === cur) : "")),
     foot,
   ];
-  const seed = (termBuf, rows) => {
+  const seed = (termBuf, rows, first = 1) => {
     termBuf.brdListLines = [];
     termBuf.brdListLineNums = [];
     rows.slice(3, 23).forEach((t, i) => {
       if (!t) return;
       termBuf.brdListLines.push(rowChars(t));
-      termBuf.brdListLineNums.push(i + 1);
+      termBuf.brdListLineNums.push(first + i);
     });
   };
   const enter = (o) => {
@@ -1987,6 +1987,98 @@ describe("精華區的目錄（variant essence）", () => {
     expect(s._classifyKey(keyEvent("ArrowDown")).class).toBe("nav");
     for (const k of ["Enter", "ArrowRight", "r"]) expect(s._classifyKey(keyEvent(k)).class).toBe("open");
     for (const k of ["q", "ArrowLeft"]) expect(s._classifyKey(keyEvent(k)).class).toBe("leave");
+  });
+
+  // gem.c#isvisible_man：看不到的項目按 Enter，PTT 一個 byte 都不回 ⇒ 以前凍住兩三秒再切原生。
+  const lockedScreen = (lock, over) => essScreen(over).map((t) => t.replace(/^(.)( +4)\./, "$1$2" + lock));
+  const openFourth = (lock) => {
+    const h = makeSession();
+    h.termBuf.feed(lockedScreen(lock, { cur: 4 }), { curY: 6 });
+    seed(h.termBuf, lockedScreen(lock, { cur: 4 }));
+    h.enqueued.length = 0;
+    h.s.onKeyDown(keyEvent("Enter"));
+    return { ...h, cmd: h.enqueued.find((c) => c.kind === BRD_CMD_PREFIX + "open-board") };
+  };
+  const facts = (h, rows, curY) => {
+    Object.assign(h.termBuf, { _rowTexts: rows, cur_y: curY, cur_x: 0 });
+    return h.s._collectFacts(null);
+  };
+
+  test("板主限定的項目（X）⇒ 不送鍵，說一聲", () => {
+    const h = openFourth("X");
+    expect(h.cmd).toBe(undefined);
+    expect(h.s.state).toBe("active");
+    expect(h.hints).toEqual(["這一項只有板主能看"]);
+  });
+
+  test("隱藏的項目（)）⇒ 照送（板友看得到），附整頁重畫；還停在原處 ⇒ 說一聲、留在平滑捲動", () => {
+    const h = openFourth(")");
+    expect(h.cmd.keys).toBe("\r");
+    expect(h.cmd.fullRepaint).toBe(true);
+    expect(h.cmd.expect(null, facts(h, lockedScreen(")", { cur: 4 }), 6))).toBe(true);
+    h.cmd.onDone();
+    expect(h.s.state).toBe("active");
+    expect(h.termBuf.listRenderMode).toBe("buffer");
+    expect(h.s._selectedNum).toBe(4);
+    expect(h.hints).toEqual(["這一項沒有開放閱讀"]);
+  });
+
+  test("隱藏的項目打得開 ⇒ 文章照常交出畫面、目錄照常重建；一般項目不附整頁重畫", () => {
+    const art = openFourth(")");
+    art.cmd.expect(null, { ctx: "other" });
+    art.cmd.onDone();
+    expect(art.s.state).toBe("suspended");
+    const dir = openFourth(")");
+    dir.cmd.expect(null, facts(dir, essScreen({ name: "別層", count: 5 }), 3));
+    dir.cmd.onDone();
+    expect(dir.s.state).toBe("idle");
+    expect(openFourth(".").cmd.fullRepaint).toBe(false);
+  });
+
+  // 測試站實測：130 項的目錄按 End，只畫最後 10 項、下半截空白，要再按一個鍵才補。
+  const tail = essScreen({ startNum: 121, count: 10, cur: 130 });
+  const pressEnd = () => {
+    const h = enter();
+    h.s._fillPages = 3; // 進來時的背景填充已經用完額度
+    h.s.onKeyDown(keyEvent("End"));
+    const end = h.enqueued.find((c) => c.kind === BRD_CMD_PREFIX + "jump-end");
+    expect(end.expect(null, facts(h, tail, 12))).toBe(true);
+    seed(h.termBuf, tail, 121); // 跟前面接不起來 ⇒ 只留落點那一段
+    return { ...h, end };
+  };
+  const fetchUp = (h) => h.enqueued.filter((c) => c.kind === BRD_CMD_PREFIX + "fetch-up").map((c) => c.keys);
+
+  test("End 落在不滿一頁的最後一段 ⇒ 往上補，不等使用者再按鍵", () => {
+    const h = pressEnd();
+    h.enqueued.length = 0;
+    h.end.onDone();
+    h.termBuf.feed(tail, { curY: 12 });
+    expect(fetchUp(h)).toEqual(["120\r"]);
+  });
+
+  test("緩衝滿一個畫面、額度用完 ⇒ 讀完退回不多抓", () => {
+    const h = enter();
+    h.s._fillPages = 3;
+    h.s.state = "suspended";
+    h.enqueued.length = 0;
+    h.termBuf.feed(essScreen(), { curY: 3 });
+    expect(h.s.state).toBe("active");
+    expect(h.enqueued).toEqual([]);
+  });
+
+  test("End 完馬上開最後一項，讀完退回 ⇒ 一樣往上補", () => {
+    const h = pressEnd();
+    h.s.onKeyDown(keyEvent("Enter")); // 等落地再開
+    h.enqueued.length = 0;
+    h.end.onDone();
+    h.termBuf.feed(tail, { curY: 12 });
+    expect(h.s.state).toBe("opening");
+    expect(fetchUp(h)).toEqual([]);
+    h.s._fillPages = 3;
+    h.s.state = "suspended";
+    h.termBuf.feed(tail, { curY: 12 });
+    expect(h.s.state).toBe("active");
+    expect(fetchUp(h)).toEqual(["120\r"]);
   });
 
   test("沒有已讀、最愛的右鍵項（那是看板才有的）", () => {
