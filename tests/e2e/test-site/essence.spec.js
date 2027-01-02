@@ -51,6 +51,8 @@ test('精華區走一遍', async ({ page }) => {
   page.on('websocket', (ws) => ws.on('framesent', (f) => (sent += Buffer.from(f.payload).toString('latin1'))));
   seed();
   await autoLoginBoot(page);
+  page.setDefaultTimeout(8000);
+  await page.evaluate(() => { const v = window.__app.view, f = v.flashListHint; window.__h = []; v.flashListHint = function (m, ...a) { window.__h.push(m); return f.call(this, m, ...a); }; });
   const quiet = async (ms = 500) => { // 畫面與佇列連續 ms 沒動
     const t0 = Date.now(); let last = '', since = Date.now();
     while (Date.now() - t0 < 9000) { const s = await state(page); const k = JSON.stringify([s.st, s.mode, s.sel, s.srv, s.nums.length, s.sh, s.rows, s.idle, s.seen]); if (k !== last) { last = k; since = Date.now(); } else if (Date.now() - since >= ms && s.idle) break; await new Promise((r) => setTimeout(r, 40)); }
@@ -60,7 +62,9 @@ test('精華區走一遍', async ({ page }) => {
   const step = async (name, fn, { full = false, pic = false, ms } = {}) => {
     sent = ''; const t = Date.now();
     try { await fn(); } catch (e) { console.log(`STEP ${name} THREW ${String(e.message).slice(0, 400)}`); }
+    const hs = await page.evaluate(() => window.__h.splice(0)); if (hs.length) console.log('     HINTS ' + JSON.stringify(hs));
     const done = Date.now() - t; const took = await quiet(ms); const s = await state(page);
+    const hs2 = await page.evaluate(() => window.__h.splice(0)); if (hs2.length) console.log('     HINTS2 ' + JSON.stringify(hs2));
     console.log(`STEP ${++n} ${name} act=${done} took=${took} sent=${JSON.stringify(sent)}\n     ${brief(s)}`);
     if (s.view) { const bad = s.dom.filter((l) => { const m = /(\d+)[.X)]\S?\s+\S\s*(\S+)-(\d+)/.exec(l); return m && m[1] !== m[3]; }); if (bad.length) console.log('     MISMATCH ' + bad.slice(0, 3).join(' | ')); const names = new Set(s.dom.map((l) => (/\d+[.X)]\S?\s+\S\s*(\w+)-\d+/.exec(l) || [])[1]).filter(Boolean)); if (names.size > 1) console.log('     MIXED ' + [...names]); }
     if (full) console.log('     PTT\n' + s.rows.filter(Boolean).map((l) => '     |' + l).join('\n') + '\n     OURS\n' + s.main.filter((l) => l.trim()).map((l) => '     :' + l).join('\n'));
@@ -84,32 +88,11 @@ test('精華區走一遍', async ({ page }) => {
     await gotoBoard(page, 'Gem');
     await step('board', async () => {}, { full: true, pic: true });
     await step('z', key('z'), { full: true, pic: true });
-    await sweep('wheel-down', 240); await sweep('wheel-up', -240);
-    for (const k of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'PageDown', 'PageDown', 'PageDown', 'PageUp', 'End', 'Home', 'ArrowUp', 'End', 'ArrowDown', 'PageUp', 'Home']) await step(k, key(k), { pic: k === 'End' });
-    await step('jump30', jump(30), { pic: true }); await step('jump999', jump(999)); await step('jump2', jump(2));
-    await step('enter-many', key('Enter'), { full: true, pic: true });
-    await sweep('many-down', 300); await step('many-Home', key('Home')); await step('many-End', key('End')); await sweep('many-up', -300);
-    await step('many-jump100', jump(100)); await step('many-PgUp', key('PageUp')); await step('many-left', key('ArrowLeft'), { full: true });
-    for (const [d, nm] of [[3, 'twenty'], [4, 'one'], [5, 'empty']]) { await step('goto ' + nm, jump(d)); await step('enter ' + nm, key('Enter'), { full: true, pic: true }); if (d === 3) { await sweep('twenty-down', 200, 20); await step('twenty End', key('End')); await step('twenty Home', key('Home')); } await step('left ' + nm, key('ArrowLeft')); }
-    await step('goto mine', jump(6)); await step('enter mine', key('Enter'), { full: true, pic: true }); await step('mine down', key('ArrowDown')); await step('mine pgdn', key('PageDown')); await step('mine left', key('ArrowLeft'));
-    // 沒有接管：連按進空的、滑鼠點
-    await step('click twenty', async () => { const r = page.locator('#mainContainer .listBodyView [data-type="bbsline"]', { hasText: 'twenty' }).first(); const b = await r.boundingBox(); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); }, { ms: 900 });
-    await step('left', key('ArrowLeft'));
-    // 讀文章
-    await step('jump8', jump(8)); await step('open 8', key('Enter'), { full: true, pic: true, ms: 1200 }); await step('End in article', key('End')); await step('back 8', key('ArrowLeft'), { full: true, pic: true });
-    await sweep('wheel-down2', 240, 8); await step('jump25', jump(25)); await step('open 25', key('Enter'), { ms: 900 }); await step('f next', key('f'), { full: true, ms: 1200 }); await step('back after f', key('ArrowLeft'), { ms: 900 });
-    await step('if still reading, left', async () => { if ((await state(page)).ps === 3) await sendKey(page, 'ArrowLeft'); });
     // 隱藏項目
     await step('jump9', jump(9), { full: true }); await step('open hidden 9', key('Enter'), { ms: 3500, full: true, pic: true }); await step('jump10', jump(10)); await step('open bm 10', key('Enter'), { ms: 3500, pic: true });
     await step('dir in hidden done', key('ArrowDown'));
     // 沒接管的鍵
-    for (const k of ['b', 'e', 'l', 'v', 'V']) await step('key ' + k, key(k), { ms: 900 });
-    await step('key t', key('t'), { ms: 900, full: true, pic: true }); await step('space', key('Space'), { ms: 900, full: true });
-    await step('down native', key('ArrowDown')); await step('enter with tag', key('ArrowUp')); await step('key t again', key('ArrowUp')); await step('t off', key('t'), { ms: 900, full: true });
-    await step('recover space', async () => { const s = await state(page); if (/按任意鍵|請按/.test(s.rows[s.rows.length - 1])) await sendKey(page, 'Space'); }, { ms: 900 });
-    await step('/', key('/'), { full: true, pic: true }); await step('type', async () => { await page.keyboard.type('top-33'); await page.keyboard.press('Enter'); }, { full: true, ms: 900 });
-    await step('?', key('?'), { full: true }); await step('type2', async () => { await page.keyboard.press('Enter'); }, { ms: 900 });
-    await step('h', key('h'), { full: true, ms: 900 }); await step('h q', key('q'), { ms: 900, full: true }); await step('h again left?', async () => { const s = await state(page); if (!/精華列表/.test(s.rows[s.rows.length - 1])) await sendKey(page, 'ArrowLeft'); }, { ms: 900 });
+    await step('h', key('h'), { full: true, ms: 900 }); await step('h esc', key('Escape'), { ms: 900, full: true }); await step('h again left?', async () => { const s = await state(page); if (!/精華列表/.test(s.rows[s.rows.length - 1])) await sendKey(page, 'ArrowLeft'); }, { ms: 900 });
     await step('i', key('i'), { full: true, ms: 1200 }); await step('i left', key('ArrowLeft'), { ms: 900 });
     await step('ctrl-y', key('Control+y'), { full: true, ms: 900 }); await step('sp', key('Space'), { ms: 900 });
     await step('z2', key('z'), { full: true }); await step('z 2.55', async () => { await page.keyboard.type('2.55'); await page.keyboard.press('Enter'); }, { full: true, ms: 1200 }); await step('z left', key('ArrowLeft'), { ms: 900 }); await step('z left2', async () => { if ((await state(page)).ps === 3 || !/many/.test((await state(page)).rows.join())) await sendKey(page, 'ArrowLeft'); }, { ms: 900, full: true });
