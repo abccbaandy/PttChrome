@@ -9,10 +9,14 @@
 ## 規則
 
 - **一個 byte 都不送**：只看收到的資料，所以不在安全模式名單內。點鈴鐺、點清單都不是點終端機（mousedown preventDefault 不搶 `#t` 焦點；`App._onUploadLayer` 認 `#messageInbox`）。
-- **認不出 ⇒ 不收**：格式同 `string_util.parseWaterball`（`WATERBALL_SCAN_RE`／`BROADCAST_SCAN_RE`，依據 mbbsd/kaede.c#outmsg 與 doupdate 的廣播列），畫面照原生顯示，收件匣只是多留一份。
-- **每包都解析**：`App.onData` 每個 chunk 都餵 `noteData`；失焦通知（`enableNotifications`）那條照舊只在 `!appFocused` 時跑，兩者互不影響。
+- **認不出 ⇒ 不收**：格式見 `string_util.js`（`WATERBALL_SCAN_RE`／`BROADCAST_SCAN_RE`，依據 mbbsd/kaede.c#outmsg 與 doupdate 的廣播列），畫面照原生顯示，收件匣只是多留一份。
+- **每包都解析**：`App.onData` 每個 chunk 都餵 `noteData`。失焦通知與 App 的系統通知用同一份（`App.notifyMessages`）；收件匣的開關關掉照樣通知。收件匣故障停用時通知一起停。
+- **也讀畫面上那一列**（`_noteRow`）：同一個人連丟、上一則還在底列時，pfterm 只送有變的格子（`doupdate`；「wb1」→「wb2」只送「2」，而且長得像廣播），位元組裡沒有完整的一則 ⇒ 讀底列的格子（`waterball_row.readFooterWaterball`）。
+  - 什麼時候讀：響鈴（`chat.c` 的 `outmsg` → `bell()`，先畫完才響；`TermBuf.onBell`）與畫面停下。同一包擠了好幾則也每則都讀到。
+  - 一列可能分幾包到 ⇒ 游標停在內文後面才算畫完（`outmsg` 最後游標就在那裡），沒畫完不收。
+  - 跟上一則同人同字不再收（還在底列的那一則）；同一包裡位元組也掃到的用 `mergeRowMessages` 併成一則。底列是水球時，從第 2 欄以後開始的「廣播」是有變的那幾格，丟掉。
 - **跨包接續**：WebSocket 會在任意位元組切塊。最後一則之後若有開頭標記（`ESC[1;33;46m`／`ESC[1;37;46m`／`ESC[24;`）但還沒有 `ESC[m` 收尾，就把 raw 從標記起留到下一包（最多 `CARRY_LIMIT`）。標記只用 ASCII 的 ESC 序列：b2u 不會吃掉或生出 ESC，raw 與轉碼後的字串裡找到的是同一個標記；★ 在 Big5 線路上是兩個 byte，不能當標記。
-- **重畫去重**：^L 會把還在畫面上的水球列再送一次 ⇒ 跟最後一則同類、同人、同字且在 `REPAINT_WINDOW_MS` 內就不收。代價是十分鐘內有人連丟兩次一模一樣的字只留一則。防閒置自己送的 ^L（`server_wake.js`）重畫的那一則不受十分鐘限制，也不再跳通知（`waterball_row.isOwnRedraw`）。
+- **重畫去重**：^L 會把還在畫面上的水球列再送一次 ⇒ 跟最後一則同類、同人、同字且在 `REPAINT_WINDOW_MS` 內就不收。代價是十分鐘內有人連丟兩次一模一樣的字只留一則（第二次 PTT 只響鈴、畫面一格都沒變，跟按錯鍵的響鈴分不出來）。防閒置自己送的 ^L（`server_wake.js`）重畫的那一則不受十分鐘限制，也不再跳通知（`waterball_row.isOwnRedraw`）。
 - **跟著連線走**：只放記憶體，`App.onClose` 清空（含沒收尾的半則）；不寫 localStorage、不上雲。最多 `INBOX_LIMIT` 則。pref 中途關掉 ⇒ 已收的當下一起收掉（`App.onPrefChange`；別的分頁改的則等下一包資料）。
 - **位置**：桌機 fixed 右上角，文章工具側欄展開時讓到它左邊（不蓋住收合鈕）；手機由 `MobileAppBar` 以 `inline` 渲染，浮動版不畫。z-index 160：低於 Mantine overlay（200）。
 
@@ -45,4 +49,4 @@
 
 ## 測試
 
-unit：`waterball_reply.test.js`（兩種模式的畫面認法、換人、還沒回應不多送、認不出等待／逾時、換滿收手）、`message_inbox.test.js`（解析、跨包、去重、上限、斷線清空、pref、新信提示的認法與由無變有）、`message_inbox_undo.test.js`（清空的復原、逾時、期間新收到的、斷線、關設定）、`message_inbox_ui.test.jsx`（照 state 畫、復原小卡、不搶焦點、點外面收起、桌機／手機只畫一個、讓開側欄、新信那則的寫法）。回覆畫面的認法另由 upstream 原始碼產的畫面守（`ptt_src_screens.test.js` 的 `waterball_default`／`waterball_ofo`，見 `docs/ptt-src-screens.md`）。offline e2e：`message_inbox.offline.spec.js`（真 onData → 鈴鐺、真滑鼠點開不送鍵、點終端機收起、斷線清空、清空後復原、pref 關；回較早寄件人時模擬一對一模式的回覆畫面，只送兩下 ^R 就停手）、`mobile_bottom_overlay.offline.spec.js`（手機上兩張復原卡不互相蓋住、不壓到推文列）。
+unit：`waterball_reply.test.js`（兩種模式的畫面認法、換人、還沒回應不多送、認不出等待／逾時、換滿收手）、`message_inbox_row.test.js`（連丟只送有變的格子、切包、擠在一包、重畫、通知）、`message_inbox.test.js`（解析、跨包、去重、上限、斷線清空、pref、新信提示的認法與由無變有）、`message_inbox_undo.test.js`（清空的復原、逾時、期間新收到的、斷線、關設定）、`message_inbox_ui.test.jsx`（照 state 畫、復原小卡、不搶焦點、點外面收起、桌機／手機只畫一個、讓開側欄、新信那則的寫法）。回覆畫面的認法另由 upstream 原始碼產的畫面守（`ptt_src_screens.test.js` 的 `waterball_default`／`waterball_ofo`，見 `docs/ptt-src-screens.md`）。offline e2e：`message_inbox.offline.spec.js`（真 onData → 鈴鐺、真滑鼠點開不送鍵、點終端機收起、斷線清空、清空後復原、pref 關；回較早寄件人時模擬一對一模式的回覆畫面，只送兩下 ^R 就停手）、`mobile_bottom_overlay.offline.spec.js`（手機上兩張復原卡不互相蓋住、不壓到推文列）。

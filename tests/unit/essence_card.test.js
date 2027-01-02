@@ -168,6 +168,11 @@ describe("畫面指紋", () => {
       board: "Gossip",
       title: "[板規] 本板板規與公告",
     });
+    // 有新信時 PTT 把中間那段換掉
+    expect(essenceCrumb("【精華文章】         你有新信件              看板《Gossip》")).toEqual({
+      board: "Gossip",
+      title: "",
+    });
   });
 });
 

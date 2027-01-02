@@ -14,6 +14,7 @@
 // 三件（標題列、欄位標題列、底列 caption）任一失配 ⇒ 整個畫面照舊格線（認不出 ⇒ 原生）；
 // 單列認不出（parseEssenceRow 回 null）⇒ 該列照舊畫格線。
 import { rowHasTitle, ARCHIVE_LIST } from './screen_titles';
+import { NEW_MAIL_MARK } from './mobile_app_bar';
 
 export const ESSENCE_HEADER_RE = /編\s*號\s+標\s*題\s+編\s*選\s+日\s*期/;
 // 欄位標題列最多出現在第幾列（新版第 2 列，舊版第 1 列）。
@@ -97,6 +98,7 @@ export function isEssenceListRows(rowTexts, footerOk) {
 
 // 標題列 → 卡片頂端那一列的「Gossip 精華區 › mtitle」：{ board, title }。
 // board 取右邊《》，title 是中間那段（目前這一層的名稱）；跟板名一樣（最上層）就不重複。
+// 有新信時 PTT 把中間換成「你有新信件」（menu.c#redraw_title）：那不是這一層的名稱，不寫。
 export function essenceCrumb(row0Text) {
   const t = typeof row0Text === 'string' ? row0Text : '';
   const bm = /《([^》]+)》\s*$/.exec(t.replace(/\s+$/, '')) || /《([^》]+)》/.exec(t);
@@ -104,5 +106,5 @@ export function essenceCrumb(row0Text) {
   let mid = t.replace(/^\s*【[^】]*】/, '');
   if (bm) mid = mid.slice(0, mid.lastIndexOf('《'));
   mid = mid.replace(/看板\s*$/, '').trim();
-  return { board: board, title: mid && mid !== board ? mid : '' };
+  return { board: board, title: mid && mid !== board && mid !== NEW_MAIL_MARK ? mid : '' };
 }

@@ -490,6 +490,8 @@ TermBuf.prototype = {
         // 只出聲，不做視覺提示：畫面通知在這裡分不出「哪件事在叫」，反而會誤導。
         // ringBell 自己吃掉所有錯誤並節流，這條熱路徑上不需要任何守門。
         ringBell();
+        // 水球收件匣：PTT 畫完水球才響鈴 ⇒ 這一刻底列是完整的一則（自己吃掉所有錯誤）。
+        if (this.onBell) this.onBell();
         continue;
       case '\b':
         this.back();
