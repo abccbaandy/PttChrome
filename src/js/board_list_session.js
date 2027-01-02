@@ -522,6 +522,7 @@ BoardListSession.prototype = {
       case 'resume-in-place':
         this._resumeInPlace(facts);
         // 進板時被 flush 掉的背景填充要接回去（緩衝可能還沒填到 _fillTarget）。
+        this._allowShortFill();
         return this._maybeFill();
       case 'cleanup':
         return this._cleanup();
@@ -1383,6 +1384,12 @@ BoardListSession.prototype = {
     this._fillPages = 0;
   },
 
+  // 緩衝連一個畫面都不滿（End 換成最後一段，而最後一頁常常不滿）⇒ 補頁額度重新算：進來時就用完的話，
+  // 下半截會空到使用者按下一個鍵。只在換段、退板回來這兩個時機做，滿的時候不多抓。
+  _allowShortFill: function() {
+    if (this._sequenceLength() < this._bodyRows()) this._fillPages = 0;
+  },
+
   // 背景填充：先往下、下面到邊了再往上。一次一條命令，由 onDone 串起來，絕不平行。
   //
   // **兩個方向都要**（2026-09-03 實測）：`choose_board` 的 `num` 是 static
@@ -2003,6 +2010,7 @@ BoardListSession.prototype = {
         self._setLoading(false); // 這筆交易自己點亮的膠囊，自己負責關掉
         self._serverNum = landed;
         self._edgeDown = true;
+        self._allowShortFill();
         const len = self._sequenceLength();
         if (!len) return;
         self._setCursorPos(len - 1);

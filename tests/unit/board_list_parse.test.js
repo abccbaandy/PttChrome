@@ -21,6 +21,7 @@ import {
   parseBoardListName,
   classifyEssenceListScreen,
   listRowIdentity,
+  essenceRowLock,
 } from "../../src/js/board_list_parse";
 import { ESSENCE_ROWS, ESSENCE_ROWS_GEM, ESSENCE_ROWS_OLD } from "./fixtures/essence_rows";
 
@@ -430,6 +431,12 @@ describe("精華區的目錄（含文摘）", () => {
   test("游標停在空列、輸入欄裡 ⇒ 認得但先不接管", () => {
     expect(classifyEssenceListScreen(facts(ESSENCE_ROWS_GEM, { curY: 9 })).engageable).toBe(false);
     expect(classifyEssenceListScreen(facts(ESSENCE_ROWS_GEM, { curY: 22, curX: 12 })).engageable).toBe(false);
+  });
+
+  test("限制閱讀的項目看編號後綴：X 板主限定、) 隱藏", () => {
+    const row = (mark) => `>    12${mark}  ◇ [X) 標題] 第 3) 篇   judy         [09/27/26] `;
+    expect(["X", ")", ".", ".c", ")c"].map((m) => essenceRowLock(row(m)))).toEqual(["X", ")", "", "", ")"]);
+    expect(essenceRowLock("")).toBe("");
   });
 
   test("同一份清單的判準：只比編號後面的中英數字", () => {
