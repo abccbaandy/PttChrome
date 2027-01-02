@@ -6,9 +6,11 @@
 // - 只放記憶體、跟著連線走：斷線清空（App.onClose），不寫 localStorage、不上雲。
 // - 使用者按「清空」後 10 秒內可以復原（clearByUser／undoClear；小卡在 components/InboxClearUndo）。
 //   斷線、關設定、故障停用走 clear()：不留，已經出現的小卡一起收。
-// - 解析：string_util.parseWaterball 的同一組格式（wmsg.c 的水球列、doupdate 的廣播列），
+// - 解析：string_util 的 WATERBALL_SCAN_RE／BROADCAST_SCAN_RE（wmsg.c 的水球列、doupdate 的廣播列），
 //   但收件匣**每個 chunk 都解析**（失焦通知那條只在 !appFocused 時跑）。WebSocket 會在
 //   任意位元組切塊 ⇒ 一則水球可能跨兩包：沒收尾的開頭留到下一包再接（carry）。
+// - 讀畫面上那一列：同一個人連丟、上一則還在底列時，PTT 只重畫有變的格子（「wb1」→「wb2」只送
+//   「2」），位元組裡沒有完整的一則 ⇒ 響鈴（PTT 畫完才響）與畫面停下時讀底列的格子（_noteRow）。
 // - 重畫去重：^L 重繪會把還在畫面上的水球列再送一次 ⇒ 跟最後一則一模一樣（同人同字）
 //   且在 REPAINT_WINDOW_MS 內就當成重畫。防閒置自己送的 ^L（server_wake.js）不受時間窗限制。
 // - 新信提示：標題列中段的「你有新信件」由無變有時收一則（noteScreen，見 newMailOnScreen）。
@@ -19,7 +21,7 @@ import { NEW_MAIL_MARK } from './mobile_app_bar';
 import { i18n } from './i18n';
 import { startWaterballReply } from './waterball_reply';
 import { PAGE_STATE } from './screen_model';
-import { isOwnRedraw } from './waterball_row';
+import { isFooterWaterball, isOwnRedraw, readFooterWaterball } from './waterball_row';
 import { UNDO_MS } from './blacklist_undo';
 
 export const MESSAGE_INBOX_ID = 'messageInbox';
@@ -43,7 +45,8 @@ function lastStart(text, from) {
 }
 
 // 掃一段資料（格子編碼，App.onData 收到的原樣）。`carry` 是上一包沒收尾的開頭。
-// 回傳 { messages: [{ kind: 'waterball'|'broadcast', from, text }], carry }。
+// 回傳 { messages: [{ kind: 'waterball'|'broadcast', from, text, col }], carry }；col 只有廣播有，
+// 是從第幾欄畫起（> 1 可能只是水球那一列有變的幾格）。
 export function scanMessages(carry, data) {
   const raw = (carry || '') + (data || '');
   const text = b2u(raw);
@@ -56,11 +59,12 @@ export function scanMessages(carry, data) {
   let end = 0;
   while ((m = re.exec(text))) {
     if (m[1] != null) found.push({ index: m.index, kind: 'waterball', from: m[1], text: m[2] });
-    else found.push({ index: m.index, kind: 'broadcast', from: '', text: m[3] });
+    else found.push({ index: m.index, kind: 'broadcast', from: '', text: m[3], col: parseInt(text.slice(m.index + BROADCAST_START.length), 10) });
     end = m.index + m[0].length;
   }
   found.sort((a, b) => a.index - b.index);
-  const messages = found.map((f) => ({ kind: f.kind, from: f.from, text: f.text.trim() }))
+  const messages = found
+    .map(({ index: _index, ...f }) => ({ ...f, text: f.text.trim() }))
     .filter((f) => f.text);
   // 最後一則之後有開頭、但還沒收尾（沒有 ESC[m）⇒ 留給下一包。開頭標記是 ASCII，
   // b2u 不會吃掉或生出 ESC ⇒ 「最後一個標記」在 raw 與 text 是同一個。
@@ -82,6 +86,25 @@ export function isRepaint(last, msg, now) {
     last.text === msg.text &&
     now - last.at < REPAINT_WINDOW_MS
   );
+}
+
+// 同一包裡從畫面讀到的（fromRow）與從位元組掃到的（scanned）併成一份，照收到的順序、同一則只留一次。
+export function mergeRowMessages(fromRow, scanned) {
+  const out = [];
+  let next = 0;
+  for (const msg of scanned) {
+    const at = msg.kind === 'waterball' ? fromRow.findIndex((r, i) => i >= next && sameBall(r, msg)) : -1;
+    if (at < 0) out.push(msg);
+    else {
+      out.push(...fromRow.slice(next, at + 1));
+      next = at + 1;
+    }
+  }
+  return out.concat(fromRow.slice(next));
+}
+
+function sameBall(a, b) {
+  return !!a && !!b && a.from === b.from && a.text === b.text;
 }
 
 // 復原「清空」：清掉的（held）接在之後才收到的（fresh）後面，兩份都是新的在前。
@@ -128,6 +151,8 @@ export function MessageInbox(core, opts) {
   this._carry = '';
   this._seq = 0;
   this._mail = false;
+  this._rowMessages = []; // 這一包裡從底列讀到、還沒收的
+  this._lastBall = null; // 最後一則水球：同一列還在底列就不再讀一次
   // cleared：小卡上的「已清空幾則」，0＝沒有東西可復原（內容在 _held，不進 state）。
   this._held = [];
   this._clearTimer = null;
@@ -138,6 +163,8 @@ export function MessageInbox(core, opts) {
   // buf.reportListenerError 算在同一條監聽者上）出錯 ⇒ 清空收件匣（鈴鐺消失）、取消進行中的回覆，
   // 這次連線不再收；回覆入口也擋。水球照舊由 PTT 原生畫面顯示。新連線 enableAllListeners 恢復。
   this._onSettle = function() {
+    self._noteRow();
+    self._flushRow();
     self.noteScreen(buf.getRowText(0), buf.pageState);
   };
   if (buf && buf.addEventListener) {
@@ -145,6 +172,15 @@ export function MessageInbox(core, opts) {
       feature: 'enableMessageInbox',
       disable: () => self._shutdown()
     });
+    // parser 餵資料的途中響鈴：只記下來，餵完的 noteData 一起收。
+    buf.onBell = function() {
+      if (self._disabled()) return;
+      try {
+        self._noteRow();
+      } catch (err) {
+        buf.reportListenerError('bell', self._onSettle, err);
+      }
+    };
   }
 }
 
@@ -181,7 +217,23 @@ MessageInbox.prototype = {
     if (this._cancelReply) this._cancelReply();
     this._carry = '';
     this._mail = false;
+    this._rowMessages = [];
+    this._lastBall = null;
     this.clear();
+  },
+
+  // 底列畫完的那一則水球跟上一則不一樣 ⇒ 記下來。
+  _noteRow: function() {
+    const ball = readFooterWaterball(this._core.buf);
+    if (!ball || sameBall(ball, this._lastBall)) return;
+    this._lastBall = ball;
+    this._rowMessages.push({ kind: 'waterball', from: ball.from, text: ball.text });
+  },
+
+  _flushRow: function() {
+    const found = this._rowMessages;
+    this._rowMessages = [];
+    return this._receive(found);
   },
 
   // App.onData：每個 chunk 都進來。回傳這包新收進的訊息（給測試／呼叫端看）。
@@ -199,22 +251,30 @@ MessageInbox.prototype = {
   },
 
   _noteData: function(data) {
-    if (!enabled()) {
-      // 使用中途關掉：已收的一起收掉（鈴鐺跟著消失）。
-      this._carry = '';
-      this.clear();
-      return [];
-    }
+    // 使用中途關掉：已收的一起收掉（鈴鐺跟著消失）。通知照樣要解析。
+    if (!enabled()) this.clear();
     const r = scanMessages(this._carry, data);
     this._carry = r.carry;
-    if (!r.messages.length) return [];
+    const fromRow = this._rowMessages;
+    this._rowMessages = [];
+    const footer = fromRow.length > 0 || isFooterWaterball(this._core && this._core.buf);
+    const messages = mergeRowMessages(fromRow, r.messages.filter((m) => !(footer && m.col > 1)));
+    for (const msg of messages) if (msg.kind === 'waterball') this._lastBall = msg;
+    return this._receive(messages);
+  },
+
+  // 新讀到的幾則：交給通知（App.notifyMessages），再收進清單。回傳新收進清單的。
+  _receive: function(messages) {
+    const fresh = messages.filter((m) => !(m.kind === 'waterball' && isOwnRedraw(this._core, m.from, m.text)));
+    if (!fresh.length) return [];
+    if (this._core && this._core.notifyMessages) this._core.notifyMessages(fresh);
+    if (!enabled()) return [];
     const now = this._now();
     let items = this._state.items;
     const added = [];
-    for (const msg of r.messages) {
+    for (const msg of fresh) {
       // 跟同類最新一則比（中間夾一則廣播不影響水球的重畫判定，反之亦然）。
       if (isRepaint(items.find((i) => i.kind === msg.kind), msg, now)) continue;
-      if (msg.kind === 'waterball' && isOwnRedraw(this._core, msg.from, msg.text)) continue;
       const item = { id: ++this._seq, kind: msg.kind, from: msg.from, text: msg.text, at: now };
       items = [item].concat(items).slice(0, INBOX_LIMIT);
       added.push(item);

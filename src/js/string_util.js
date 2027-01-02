@@ -487,20 +487,6 @@ export const WATERBALL_SCAN_RE =
 export const BROADCAST_SCAN_RE =
   /\x1b\[24;\d{2}H\x1b\[1;37;45m([^\x1b]+)(?:\x1b\[24;18H)?\x1b\[m/;
 
-export function parseWaterball(str) {
-  var result = WATERBALL_SCAN_RE.exec(str);
-  if (result && result.length == 3) {
-    return { userId: result[1], message: result[2] };
-  } else {
-    result = BROADCAST_SCAN_RE.exec(str);
-    if (result && result.length == 2) {
-      return { message: result[1] };
-    }
-  }
-
-  return null;
-};
-
 // 一字雙色（複製時 term_buf.getText 寫成「後半的色差＋`;50m`」緊貼在字前面，本專案自有慣例）
 // → PTT 的 SGR 66。輸入是貼上漏斗的輸出：ESC 已換成 Ctrl-U（編輯器的「插入 ESC」）。
 //   `^U[<後半>;50m<字>` ⇒ `^U[66;<後半>m<字>`

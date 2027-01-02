@@ -7,7 +7,7 @@
 import mainCss from "../../src/css/main.css?raw";
 import { hangIndentOf, HANG_MAX_CELLS } from "../../src/js/hang_indent";
 import { mountScreen, unmountAll } from "./helpers/mount_screen";
-import { row, seg, link, SCENARIOS } from "./helpers/screen_fixtures";
+import { row, seg, link, color, SCENARIOS } from "./helpers/screen_fixtures";
 import { annotationsKey, sameKey } from "../../src/js/screen_annotate_cache";
 
 let style;
@@ -48,10 +48,12 @@ const LINES = [
   row(seg("      " + NAMES)),
   row(seg("　　" + NAMES)),
   row(seg(NAMES)),
+  row(seg((" ".repeat(35) + "實 況 開 始").padEnd(76), color(11, 1))),
 ];
 const INDENTED = 5;
 const FULLWIDTH = 6;
 const PLAIN = 7;
+const LIVE = 8;
 
 function mount(hangIndent, reflow = true) {
   const m = mountScreen({
@@ -121,6 +123,20 @@ describe("換行版面的真樣式", () => {
     const { starts } = lineStarts(node);
     expect(starts.length).toBeGreaterThan(1);
     for (const s of starts) expect(s).toBeLessThan(1);
+  });
+
+  test("官方實況的橫幅：一行、置中、字都看得到；桌機不加", () => {
+    const m = mount(true);
+    const node = rowNode(m, LIVE);
+    const { starts, firstText } = lineStarts(node);
+    expect(starts).toHaveLength(1);
+    const box = node.getBoundingClientRect();
+    expect(firstText).toBeGreaterThan(40);
+    expect(firstText).toBeLessThan(box.width / 2);
+    expect(node.scrollWidth).toBeLessThanOrEqual(Math.ceil(box.width));
+    expect(node.classList.contains("b1")).toBe(true);
+    unmountAll();
+    expect(rowNode(mount(true, false), LIVE).classList.contains("liveBanner")).toBe(false);
   });
 
   test("文字一個字都不變（複製不變）", () => {

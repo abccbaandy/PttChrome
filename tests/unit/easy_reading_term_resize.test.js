@@ -110,6 +110,30 @@ describe.each([
   });
 });
 
+// 短文進官方實況後轉向：畫面頂端就是「作者／標題」、狀態列還沒重畫，看起來跟「文章的狀態列不見了」一樣。
+// 修前送 `:1`（live_run 不理）、累積頁清空 ⇒ 停在原生小字，轉回來也回不去。
+test.each([
+  ["狀態列還沒重畫（好讀接著實況）", (h) => (h.view.isLiveReading = () => true)],
+  ["狀態列已經回來", (h) => (h.buf.isLiveScreenNow = () => true)],
+])("官方實況中改大小（%s）：不送鍵、長頁留著", (_n, live) => {
+  const h = setup({
+    total: 12,
+    rows: 40,
+    lineText: (n) => ({ 1: " 作者  a (甲)", 2: " 標題  [測試]" })[n] || `line ${n}`,
+  });
+  h.open();
+  finish(h);
+  live(h);
+  const page = h.buf.pageLines;
+  const sent = h.sent.length;
+  h.er.noteTermResize();
+  h.buf.rows = 24;
+  h.buf.lines = h.buf.lines.slice(0, 24);
+  h.er._onScreenSettled();
+  expect(h.sent.slice(sent)).toEqual([]);
+  expect(h.buf.pageLines).toBe(page);
+});
+
 test("holdTermResize：還在讀就先等，讀完、離開、鏡像原生都不等", () => {
   const h = setup({ total: 300, rows: 40 });
   h.open();

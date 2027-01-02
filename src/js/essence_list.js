@@ -14,6 +14,7 @@
 // 三件（標題列、欄位標題列、底列 caption）任一失配 ⇒ 整個畫面照舊格線（認不出 ⇒ 原生）；
 // 單列認不出（parseEssenceRow 回 null）⇒ 該列照舊畫格線。
 import { rowHasTitle, ARCHIVE_LIST } from './screen_titles';
+import { NEW_MAIL_MARK } from './mobile_app_bar';
 
 export const ESSENCE_HEADER_RE = /編\s*號\s+標\s*題\s+編\s*選\s+日\s*期/;
 // 欄位標題列最多出現在第幾列（新版第 2 列，舊版第 1 列）。
@@ -25,7 +26,9 @@ const OLD_CAPTION_RE = /^\s*【\s*(功\s*能\s*鍵|板\s*主)\s*】/;
 // 有標記項目（複製佇列非空）時的 caption：新版「標記項目」，舊版「【已標記(複製) N 項】」。
 const MARKED_CAPTION_RE = /^\s*(?:標記項目\s|【已標記\(複製\)\s*\d+\s*項】)/;
 
-const ROW_RE = /^([>●])?\s*(\d+)([.X)])(c?)\s+(\S.*?)\s+(\S+)\s+\[(\d{2}\/\d{2}\/\d{2})\]\s*$/;
+const ROW_RE = /^([>●])?\s*(\d+)([.X)])(c?)\s+(\S.*?)(\s+)(\S+)(\s+)\[(\d{2}\/\d{2}\/\d{2})\]\s*$/;
+// 編選者欄固定這麼寬（announce_coldefs；帳號最長 12 個字）。標題剛好把自己那欄填滿時跟編選者之間沒有空白。
+const EDITOR_COLS = 13;
 // ◎（複製來的，announce.c#a_pasteitem 的 copyowner 分支）可能是目錄也可能是文章 ⇒ 'other'（中性圖示）。
 const KIND_OF = { '◆': 'dir', '◇': 'file', '◎': 'other' };
 
@@ -36,6 +39,12 @@ export function parseEssenceRow(text) {
   const m = ROW_RE.exec(text);
   if (!m) return null;
   let title = m[5];
+  let editor = m[7];
+  const glued = m[7].length + m[8].length - EDITOR_COLS;
+  if (glued > 0 && glued < m[7].length && !/^[\x21-\x7e]{1,12}$/.test(m[7])) {
+    title += m[6] + editor.slice(0, glued);
+    editor = editor.slice(glued);
+  }
   let kind = 'other';
   const head = title.charAt(0);
   if (KIND_OF[head]) {
@@ -47,8 +56,8 @@ export function parseEssenceRow(text) {
     num: Number(m[2]),
     kind: kind,
     title: title,
-    editor: m[6],
-    date: m[7],
+    editor: editor,
+    date: m[9],
     cursor: !!m[1],
     hidden: m[3] === ')',
     bmOnly: m[3] === 'X',
@@ -97,12 +106,14 @@ export function isEssenceListRows(rowTexts, footerOk) {
 
 // 標題列 → 卡片頂端那一列的「Gossip 精華區 › mtitle」：{ board, title }。
 // board 取右邊《》，title 是中間那段（目前這一層的名稱）；跟板名一樣（最上層）就不重複。
+// 有新信時 PTT 把中間換成「你有新信件」（menu.c#redraw_title）：那不是這一層的名稱，不寫。
+// 子目錄的名稱帶著列表上的「◆ 」前綴 ⇒ 拿掉（卡片也不寫）。
 export function essenceCrumb(row0Text) {
   const t = typeof row0Text === 'string' ? row0Text : '';
   const bm = /《([^》]+)》\s*$/.exec(t.replace(/\s+$/, '')) || /《([^》]+)》/.exec(t);
   const board = bm ? bm[1].trim() : '';
   let mid = t.replace(/^\s*【[^】]*】/, '');
   if (bm) mid = mid.slice(0, mid.lastIndexOf('《'));
-  mid = mid.replace(/看板\s*$/, '').trim();
-  return { board: board, title: mid && mid !== board ? mid : '' };
+  mid = mid.replace(/看板\s*$/, '').trim().replace(/^[◆◇◎]\s*/, '');
+  return { board: board, title: mid && mid !== board && mid !== NEW_MAIL_MARK ? mid : '' };
 }

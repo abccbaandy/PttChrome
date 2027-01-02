@@ -10,6 +10,7 @@ import { rowHasTitle, rowHasAnyTitle, BOARD_LIST, CLASS_LIST, ARCHIVE_LIST, HELP
 import { MENU_BANNER_LAST_ROW, parseMenuItemRow } from './menu_items';
 import { CLASS_ROOT_FIRST_ROW } from './class_root';
 import { PAGE_STATE } from './screen_model';
+import { b2u } from './string_util';
 
 // F12。還在等 ⇒ 被吃掉；沒在等 ⇒ 沒有作用：vtkbd.c 把它解成單一的 KEY_F12，各 vkey hook 都不攔，
 // 列表／選單的指令表（psb.c#cmd_dispatch_layers、menu.c#menu_on_key）沒有綁它，也不響鈴、不重畫。
@@ -21,20 +22,36 @@ const KEY_HOME = '\x1b[1~';
 // 自己的小天使回話是 1;37;46）。要素：★、寄件人那段的底色、內文那段的底色與前導空白、後面全空。
 // 系統廣播（ipc.c 的 outmsg）不是這個格式，也不等鍵。
 export function isWaterballRow(buf, row) {
+  return !!readWaterballRow(buf, row);
+}
+
+// 同上，是的話回 { from, text, end }（end＝水球後面第一欄）。直接讀格子的位元組：資料剛寫進來、
+// 還沒 notify 時 isLeadByte 還沒算好，getRowText 轉不出中文。
+function readWaterballRow(buf, row) {
   const line = buf && buf.lines && buf.lines[row];
-  if (!line || !line[0]) return false;
+  if (!line || !line[0]) return null;
   const cols = buf.cols;
   const head = line[0];
-  if (!(head.bright && (head.fg === 3 || head.fg === 7) && head.getBg() === 6)) return false;
-  if (buf.getRowText(row, 0, 2) !== '★') return false;
+  if (!(head.bright && (head.fg === 3 || head.fg === 7) && head.getBg() === 6)) return null;
+  const read = (a, b) => b2u(line.slice(a, b).map((c) => c.ch).join(''));
+  if (read(0, 2) !== '★') return null;
   let x = 2;
   while (x < cols && line[x].getBg() === 6 && line[x].fg === head.fg) ++x;
-  if (x === 2 || x >= cols || line[x].ch !== ' ') return false;
+  if (x === 2 || x >= cols || line[x].ch !== ' ') return null;
   const text = x;
   while (x < cols && line[x].getBg() === 5 && line[x].fg === 7) ++x;
-  if (x - text < 3) return false;
-  for (; x < cols; ++x) if (line[x].ch !== ' ' || line[x].getBg() !== 0) return false;
-  return true;
+  if (x - text < 3) return null;
+  const end = x;
+  for (; x < cols; ++x) if (line[x].ch !== ' ' || line[x].getBg() !== 0) return null;
+  return { from: read(2, text), text: read(text, end).trim(), end };
+}
+
+// 底列那一則已經畫完的水球，{ from, text }；沒有回 null。PTT 一列可能分幾包到，畫完的記號是游標
+// 停在內文後面（outmsg 之後 pfterm 最後把游標放到那裡）。
+export function readFooterWaterball(buf) {
+  const ball = buf ? readWaterballRow(buf, buf.rows - 1) : null;
+  if (!ball || buf.cur_y !== buf.rows - 1 || buf.cur_x !== Math.min(ball.end, buf.cols - 1)) return null;
+  return { from: ball.from, text: ball.text };
 }
 
 export function isFooterWaterball(buf) {

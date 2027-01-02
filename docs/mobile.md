@@ -628,7 +628,7 @@ offline e2e `mobile_select_text.offline.spec.js`（長按以真右鍵代替，�
   `_sendRowEnter`（↑／↓ 到那一列＋⏎），跟主功能表、信件卡片同一條。
 - 判定（依 `mbbsd/announce.c`，新版 `announce_renderer`／`announce_coldefs`／`announce_caption`，舊版
   `a_showmenu`，檔頭）三件都要：row 0 col 0 的【精華文章】、第 1～2 列的「編號 標題 編選 日期」欄位標題列
-  （新版在第 2 列、舊版在第 1 列，字距不同只認字序）、底列 caption（新版「精華列表／精華管理」、舊版
+  （新版在第 2 列、舊版在第 1 列，字距不同只認字序；標題剛好填滿自己那欄時跟編選者之間沒有空白，照編選者欄 13 格切開）、底列 caption（新版「精華列表／精華管理」、舊版
   「【功能鍵】／【板  主】」）。**複製佇列中（標記項目／【已標記(複製) N 項】）不接**：c 標記要看得到。
   **PTT 在問東西（`isPromptPending`）時不接**：搜尋／跳號的 getdata 開在舊畫面上、底列 caption 可能還在，
   收成卡片會把輸入欄當空白列收掉（P87 #440 同一類）。

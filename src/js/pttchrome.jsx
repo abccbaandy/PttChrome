@@ -110,7 +110,7 @@ import { closeFeatures, createFeatures, HOME_FEATURES, READING_FEATURES, PERIPHE
 import { inputModeFor, isListCardTarget, isTouchCardMultiTap, touchTapClearsSelection, menuCardTargetRow, isMobileEnv, keyboardInset, overlayKeyboardInset, listRowSpan, listViewportGeometry, mobileTermGeometry, mobileRowsHeight, mobileChromeInsets, normalizeMobileFontPx, MOBILE_ROW_FONT_PX } from './mobile_layout';
 import { essenceCursorRowOk } from './essence_list';
 import { classRootCursorRowOk, parseClassRootRow } from './class_root';
-import { isOwnRedraw, needsCursorSync, noteOwnRedraw, rowEnterKeys } from './waterball_row';
+import { needsCursorSync, noteOwnRedraw, rowEnterKeys } from './waterball_row';
 import { KEY_REDRAW, wakeKey } from './server_wake';
 import { syncCursorThenEnter } from './row_enter_sync';
 import { readMenuBannerExpanded, writeMenuBannerExpanded } from './menu_banner';
@@ -120,7 +120,7 @@ import { BUSY_IDLE, BUSY_SHOW_DELAY_MS, BUSY_TIMEOUT_MS, busyNext, isBusyShown }
 import { i18n } from './i18n';
 import { setListenerErrorPolicy, runIsolated, reportIsolatedError } from './event';
 import { installPageErrorLog } from './page_error_log';
-import { unescapeStr, b2u, parseWaterball, normalizeCopyText } from './string_util';
+import { unescapeStr, normalizeCopyText } from './string_util';
 import { defaultSite, proxySiteFromPrefs, setTimer } from './util';
 import { isAndroidApp, androidImeInset, onAndroidIme, quitAndroidApp, androidCanSetProtocol, androidSetProtocol, watchAndroidMeteredNetwork, onAndroidNetworkChange } from './android_bridge';
 import { setAutoLoadImages, setNetworkMetered, setTapToLoadEnabled } from './image_load_gate';
@@ -783,23 +783,19 @@ App.prototype.onData = function(data) {
   // 新連線清過畫面沒有（自動登入不看上一條連線的殘影）。
   this.autoLogin?.noteData(data);
   this.parser.feed(data);
-  // 收件匣每包都解析（跨包接續在模組裡）；下面的失焦通知照舊只在失焦時跑。
+  // 收件匣每包都解析（跨包接續在模組裡），新的水球與廣播再交給下面的 notifyMessages。
   this.messageInbox.noteData(data);
+};
 
-  // APK：WebView 切到背景不一定有 blur ⇒ 每則都交給原生，前景與否由原生判斷
-  // （android_bridge.js 'notify'）。
-  if ((!this.appFocused || isAndroidApp()) && this.view.enableNotifications) {
-    // parse received data for waterball
-    var wb = parseWaterball(b2u(data));
-    if (wb && !isOwnRedraw(this, wb.userId, wb.message)) {
-      if ('userId' in wb) {
-        this.waterball.userId = wb.userId;
-      }
-      if ('message' in wb) {
-        this.waterball.message = wb.message;
-      }
-      this.view.showWaterballNotification();
-    }
+// 收件匣讀到的新訊息（message_inbox.js，跟收件匣同一份資料）⇒ 失焦時跳通知。
+// APK：WebView 切到背景不一定有 blur ⇒ 每則都交給原生，前景與否由原生判斷
+// （android_bridge.js 'notify'）。
+App.prototype.notifyMessages = function(messages) {
+  if ((this.appFocused && !isAndroidApp()) || !this.view.enableNotifications) return;
+  for (const msg of messages) {
+    if (msg.kind === 'waterball') this.waterball.userId = msg.from;
+    this.waterball.message = msg.text;
+    this.view.showWaterballNotification();
   }
 };
 
@@ -2142,6 +2138,12 @@ App.prototype._listScrollTop = function() {
 // 「現在可不可以送」的守門（純函式 navKeyAllowed，與 history 那條共用）。
 App.prototype.sendNavKeyAsUser = function(keyName) {
   if (!navKeyAllowed(this)) return false;
+  // 水球訊息視窗、聊天室：← 只在輸入欄裡移游標 ⇒ 返回手勢按了沒反應、出不去。離開是 ^C
+  // （chat.c#chat_ui_vgetcb_peek；聊天室會先問一次）。
+  if (keyName === 'ArrowLeft' && this.buf.isChatWindowNow && this.buf.isChatWindowNow()) {
+    this.view.sendKeyAsUser('c', { ctrlKey: true });
+    return true;
+  }
   this.view.sendKeyAsUser(keyName);
   return true;
 };
@@ -2833,9 +2835,8 @@ App.prototype.onPrefChange = function(name, value) {
       this.view.redraw(true);
       break;
     case 'blacklist':
-      this.view.blacklist = parseBlacklist(value);
       this.debugRecorder?.log('list.filter', filterSummary(this.view));
-      this.view.redraw(true);
+      this.view.setBlacklist(parseBlacklist(value));
       this.listHidden?.refresh();
       break;
     case 'titleBlacklist':

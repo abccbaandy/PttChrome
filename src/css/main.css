@@ -261,6 +261,11 @@ a:link,a:visited,a:active,a:hover {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* 官方實況的橫幅（整列紅底、字在正中間）：兩側的空白收掉、置中，不折成兩行。底色由列自己的 .b1 補滿。 */
+.main.mobileReflow #mainContainer span[type="bbsrow"].liveBanner {
+  white-space: nowrap;
+  text-align: center;
+}
 /* 折行時保留縮排（P86，js/hang_indent.js）：行首空白有幾格就把續行推開幾格，第一行用
    負的 text-indent 拉回 0（行首空白自己佔住那段）。半形空白＝1ch、全形空白（U+3000，
    color_segment.isCjkWide 當一般字排，CJK 字型裡寬＝1em）＝1em。寬度上限由 JS 擋（HANG_MAX_CELLS）；不用 % 夾：padding 的 % 對容器、text-indent

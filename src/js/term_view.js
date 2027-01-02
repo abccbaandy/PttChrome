@@ -1443,6 +1443,16 @@ TermView.prototype = {
     return true;
   },
 
+  // 黑名單變了：上面的推文會整則消失（或回來）⇒ 重畫後讓視窗頂端那一列留在原位，不然正在看的地方被推走。
+  setBlacklist: function(set) {
+    var reading = this.useEasyReadingMode && this.buf.pageState === PAGE_STATE.READING;
+    var top = reading ? this._topRowNode() : null;
+    var anchor = top ? this._filterAnchor(Number(top.el.getAttribute('srow'))) : null;
+    this.blacklist = set;
+    this.redraw(true);
+    this._restoreFilterAnchor(anchor);
+  },
+
   clearCommentFilter: function() {
     if (!this._commentFilter) return;
     var top = this._topRowNode();

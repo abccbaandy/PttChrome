@@ -104,6 +104,7 @@ import {
 } from "./quote_fold";
 import { buildJustSentEdit } from "./just_sent_edit";
 import { applyHangIndent, hangIndentOf } from "../js/hang_indent";
+import { isLiveBannerRow } from "../js/live_mode";
 import { applyArticleLineClasses } from "../js/line_spacing";
 import { imageSizeMode, stepImageZoom } from "../js/image_zoom";
 import { setFullResWanted } from "../js/image_fit";
@@ -1613,8 +1614,11 @@ export class ScreenController {
       applyHangIndent(built.node, hangIndentOf(rowToText(lines[row])));
     // 手機好讀文章內文行距（js/line_spacing.js）：只看該列自己分類（一般／空白／ANSI 圖），
     // 行距由 CSS 依 pref 的 body class 加 ⇒ 不進 annotationsKey，切開關不必重畫。
-    if (enhance && enhance.commentCards && !(ann && ann.hidden))
+    if (enhance && enhance.commentCards && !(ann && ann.hidden)) {
       applyArticleLineClasses(built.node, lines[row]);
+      if (isLiveBannerRow(rowToText(lines[row])))
+        built.node.classList.add("liveBanner", "b1");
+    }
     for (let i = 0; i < built.slots.length; ++i) slots.push(built.slots[i]);
     return built.node;
   }

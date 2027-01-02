@@ -112,6 +112,22 @@
   background: #2a2a32;
 }
 
+/* 手機：手指點得到（44px）。上下用負的 margin 收回來，清單不會變鬆。 */
+.messageInboxInline .inboxBell {
+  width: 44px;
+  height: 44px;
+}
+.messageInboxInline .inboxBadge {
+  top: 0;
+  right: 0;
+}
+.messageInboxInline .inboxAction {
+  min-width: 56px;
+  min-height: 44px;
+  margin-block: -6px;
+  font-size: 14px;
+}
+
 .inboxList {
   margin: 0;
   padding: 0;

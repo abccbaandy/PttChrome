@@ -119,6 +119,17 @@ describe("parseEssenceRow", () => {
     expect(parseEssenceRow("     7.  沒有前綴的標題      sysop        [01/02/26]")).toMatchObject({ kind: "other", title: "沒有前綴的標題" });
   });
 
+  test("標題剛好填滿、跟編選者黏在一起：標題不會斷成兩半，編選者照舊", () => {
+    expect(parseEssenceRow(">     4.  ◇ 精華第 4 篇，標題寫長一點看看會不會折成兩行SYSOP        [01/02/27]")).toMatchObject({
+      title: "精華第 4 篇，標題寫長一點看看會不會折成兩行",
+      editor: "SYSOP",
+    });
+    expect(parseEssenceRow("      4.  ◇ 沒有空白也一樣abcdefghijkl [01/02/27]")).toMatchObject({
+      title: "沒有空白也一樣",
+      editor: "abcdefghijkl",
+    });
+  });
+
   test.each([
     ["空白列", " ".repeat(80)],
     ["欄位標題列", ESSENCE_ROWS[2]],
@@ -167,6 +178,12 @@ describe("畫面指紋", () => {
     expect(essenceCrumb("【精華文章】   [板規] 本板板規與公告   看板《Gossip》")).toEqual({
       board: "Gossip",
       title: "[板規] 本板板規與公告",
+    });
+    expect(essenceCrumb("【精華文章】       ◆ 板規與公告          看板《Gossip》").title).toBe("板規與公告");
+    // 有新信時 PTT 把中間那段換掉
+    expect(essenceCrumb("【精華文章】         你有新信件              看板《Gossip》")).toEqual({
+      board: "Gossip",
+      title: "",
     });
   });
 });

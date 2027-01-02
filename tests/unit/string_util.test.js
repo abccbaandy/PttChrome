@@ -22,7 +22,8 @@ import {
   parsePagerFooterContext,
   parseListRow,
   parseStatusUserid,
-  parseWaterball,
+  WATERBALL_SCAN_RE,
+  BROADCAST_SCAN_RE,
   isDBCSLead,
   unescapeStr,
   b2u,
@@ -727,7 +728,7 @@ describe("parseListRow（新版狀態列，menu.c#show_status）", () => {
 });
 
 // ---------------------------------------------------------------------------
-// parseWaterball — 水球/廣播（pttchrome.jsx 直接吃 b2u(原始 WS bytes)，不是
+// 水球/廣播（message_inbox.js 直接吃 b2u(原始 WS bytes)，不是
 // 渲染後的畫面，所以比對的是 server wire 上的真實 byte 序列）
 //
 // 官方 mbbsd/mbbsd.c#show_call_in → mbbsd/kaede.c#outmsg：
@@ -740,7 +741,14 @@ describe("parseListRow（新版狀態列，menu.c#show_status）", () => {
 // FTCONF_WORKAROUND_BOLD 補印 37）。兩種都要能解。
 // 尾端的 ESC "[K"（清到行尾）只有新訊息比上一則短時才會送 ⇒ 不可強制要求。
 // ---------------------------------------------------------------------------
-describe("parseWaterball（show_call_in / outmsg）", () => {
+function parseWaterball(str) {
+  const ball = WATERBALL_SCAN_RE.exec(str);
+  if (ball) return { userId: ball[1], message: ball[2] };
+  const cast = BROADCAST_SCAN_RE.exec(str);
+  return cast && { message: cast[1] };
+}
+
+describe("水球與廣播的位元組格式（show_call_in / outmsg）", () => {
   test("官方字面序列（ANSI_COLOR(37;45)、無尾隨 [K）", () => {
     const wire = "\x1b[1;33;46m★someuser\x1b[37;45m 你好嗎 \x1b[m";
     expect(parseWaterball(wire)).toEqual({

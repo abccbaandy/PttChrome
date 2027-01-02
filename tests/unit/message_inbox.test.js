@@ -1,6 +1,6 @@
 // @unit-env browser
 // 水球收件匣（src/js/message_inbox.js）：每包都解析、跨包接續、重畫去重、斷線清空、
-// pref 關掉就不收。格式同 string_util.parseWaterball（mbbsd/kaede.c#outmsg 的水球列、
+// pref 關掉就不收。格式同 string_util.WATERBALL_SCAN_RE（mbbsd/kaede.c#outmsg 的水球列、
 // doupdate 的廣播列），這裡鎖的是「收件匣怎麼收」。
 import {
   scanMessages,
@@ -50,7 +50,7 @@ describe("scanMessages", () => {
   test("廣播／系統訊息", () => {
     const r = scanMessages("", broadcast("系統將於十分鐘後維護"));
     expect(r.messages).toEqual([
-      { kind: "broadcast", from: "", text: "系統將於十分鐘後維護" }
+      { kind: "broadcast", from: "", text: "系統將於十分鐘後維護", col: 1 }
     ]);
   });
 
