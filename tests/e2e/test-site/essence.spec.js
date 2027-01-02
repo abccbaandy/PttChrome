@@ -88,29 +88,9 @@ test('精華區走一遍', async ({ page }) => {
     await gotoBoard(page, 'Gem');
     await step('board', async () => {}, { full: true, pic: true });
     await step('z', key('z'), { full: true, pic: true });
-    // 很快
-    await step('home', key('Home')); await step('jump2b', jump(2)); await step('enter many', key('Enter'));
-    await step('fast pgdn x8 enter', async () => { for (let i = 0; i < 8; i++) await page.keyboard.press('PageDown'); const want = page.evaluate(() => window.__app.boardListSession._selectedNum); await page.keyboard.press('Enter'); console.log('     want many-' + (await want)); }, { full: true, ms: 1500 }); await step('back', key('ArrowLeft'), { ms: 900 });
-    await step('fast End Enter', async () => { await page.keyboard.press('End'); await page.keyboard.press('Enter'); }, { ms: 1500, full: true }); await step('back', key('ArrowLeft'), { ms: 900 });
-    await step('fast Home Enter', async () => { await page.keyboard.press('Home'); await page.keyboard.press('Enter'); }, { ms: 1500, full: true }); await step('back', key('ArrowLeft'), { ms: 900 });
-    await step('wheel then enter', async () => { const box = await page.locator('#mainContainer .listBodyView').boundingBox(); await page.mouse.move(box.x + 300, box.y + 200); for (let i = 0; i < 6; i++) await page.mouse.wheel(0, 500); await page.keyboard.press('PageDown'); const want = page.evaluate(() => window.__app.boardListSession._selectedNum); await page.keyboard.press('Enter'); console.log('     want many-' + (await want)); }, { ms: 1500, full: true }); await step('back', key('ArrowLeft'), { ms: 900 });
-    await step('enter-left-enter-left', async () => { for (const k of ['Enter', 'ArrowLeft', 'Enter', 'ArrowLeft']) { await page.keyboard.press(k); await new Promise((r) => setTimeout(r, 250)); } }, { ms: 1500, full: true });
-    await step('to top', async () => { for (let i = 0; i < 3; i++) { const s = await state(page); if (/《Gem》/.test(s.rows[0]) && /top-1 /.test(s.rows.join('\n'))) break; if (!/many/.test(s.rows.join())) break; await sendKey(page, 'ArrowLeft'); await new Promise((r) => setTimeout(r, 900)); } }, { full: true });
-    // 退到列表，進文摘
-    await step('leave z', key('ArrowLeft'), { full: true, pic: true, ms: 900 });
-    await step('article list ok', key('ArrowUp'));
-    await step('Tab', key('Tab'), { full: true, pic: true, ms: 900 }); await sweep('digest-down', 240); await step('digest jump 21', jump(21)); await step('digest open', key('Enter'), { full: true, ms: 1200 }); await step('digest back', key('ArrowLeft'), { ms: 900, full: true }); await step('digest leave', key('ArrowLeft'), { full: true, ms: 900, pic: true });
-    await step('open article in list', key('Enter'), { ms: 1200 }); await step('back to list', key('ArrowLeft'), { ms: 900 });
-    await step('z again', key('z'), { ms: 900 }); await step('digest via End', async () => { await pressAndSettle(page, 'End'); }); await step('enter digest', key('Enter'), { ms: 900, full: true }); await step('left', key('ArrowLeft'), { ms: 900 }); await step('left', key('ArrowLeft'), { ms: 900, full: true });
-    // 手機
-    await page.setViewportSize({ width: 412, height: 839 }); await applyPrefs(page, { mobileLayout: 'on' }); await new Promise((r) => setTimeout(r, 1500));
-    await step('m list', async () => {}, { full: true, pic: true }); await step('m z', key('z'), { ms: 900, full: true, pic: true });
-    const tap = (txt) => async () => { await page.locator('#mainContainer .essenceCard', { hasText: txt }).first().click(); };
-    const cards = async () => console.log('     CARDS ' + JSON.stringify(await page.locator('#mainContainer .essenceCard').allInnerTexts()).slice(0, 900) + ' CRUMB ' + JSON.stringify(await page.locator('#mainContainer .essenceCrumb').allInnerTexts()));
-    await cards(); await step('m tap many', tap('many'), { ms: 900, pic: true }); await cards(); await step('m tap many-3', tap('many-3'), { ms: 1200, full: true, pic: true }); await step('m back', key('ArrowLeft'), { ms: 900 }); await cards(); await step('m pgdn', key('PageDown'), { ms: 900, pic: true }); await cards(); await step('m left', key('ArrowLeft'), { ms: 900 }); await cards();
-    await step('m tap one', tap('one'), { ms: 900 }); await cards(); await step('m left', key('ArrowLeft'), { ms: 900 }); await step('m tap empty', tap('empty'), { ms: 900, pic: true, full: true }); await step('m left', key('ArrowLeft'), { ms: 900 });
-    await step('m hidden', tap('top-9'), { ms: 900, pic: true }); await step('m left', key('ArrowLeft'), { ms: 900, full: true, pic: true });
-    // 手機 → 桌機之間切換
-    await step('m z2', key('z'), { ms: 900 }); await step('to desktop in essence', async () => { await applyPrefs(page, { mobileLayout: 'off' }); await page.setViewportSize({ width: 1280, height: 720 }); }, { ms: 1500, pic: true, full: true }); await step('d End', key('End'), { ms: 900 }); await step('to mobile in essence', async () => { await page.setViewportSize({ width: 412, height: 839 }); await applyPrefs(page, { mobileLayout: 'on' }); }, { ms: 1500, pic: true, full: true });
+    await step('jump2', jump(2)); await step('enter', key('Enter')); await step('End alone', key('End'), { pic: true, ms: 1500 }); await step('up', key('ArrowUp'), { ms: 900 }); await step('left', key('ArrowLeft'));
+    await step('enter', key('Enter')); await step('End Enter', async () => { await page.keyboard.press('End'); await page.keyboard.press('Enter'); }, { ms: 1500 }); await step('back', key('ArrowLeft'), { pic: true, ms: 1500, full: true }); await step('up', key('ArrowUp'), { ms: 900, pic: true }); await step('pgup', key('PageUp'), { ms: 900, pic: true }); await step('left', key('ArrowLeft'));
+    await step('enter', key('Enter')); await step('End', key('End')); await step('Enter', key('Enter')); await step('back', key('ArrowLeft'), { pic: true, ms: 1500 }); await step('left', key('ArrowLeft'));
+    await step('enter', key('Enter')); await step('pgdn x20', async () => { for (let i = 0; i < 20; i++) { await page.keyboard.press('PageDown'); await new Promise((r) => setTimeout(r, 30)); } }, { ms: 900 }); await step('left', key('ArrowLeft'));
   } finally { console.log('LOGS ' + logs.slice(-60).join('\n')); }
 });
