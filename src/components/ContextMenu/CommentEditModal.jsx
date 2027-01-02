@@ -15,7 +15,8 @@ import MobileSheet from "../MobileSheet";
 
 // 修改、刪除自己的留言（docs/comment-edit.md）。state 由 CommentEditSession 推上來：
 //   opening 讀原文｜editing 使用者在改｜confirm 刪除前問一次｜sending／closing 送出與退回文章｜error 沒改成，字留在框裡給複製
-const fill = (id, map) => i18n(id).replace(/#(\w+)#/g, (all, k) => map[k] ?? all);
+const fill = (id, map) =>
+  i18n(id).replace(/#(\w+)#/g, (all, k) => map[k] ?? all);
 
 export const CommentEditModal = ({
   state,
@@ -46,7 +47,8 @@ export const CommentEditModal = ({
   const canSend = editing && !parsed.empty && !tooLong;
   const deleting = !!state && !!state.deleting;
   const asking = deleting && (phase === "confirm" || busy);
-  const rest = failed && !deleting ? state.text || "" : "";
+  // 斷線時 state.text 還是原文，使用者打的只在這裡 ⇒ 給他的是框裡的字。沒讀到原文就失敗的沒有字可給。
+  const rest = failed && !deleting && state.text ? value || state.text : "";
 
   const submit = (event) => {
     event.preventDefault();
@@ -167,9 +169,13 @@ export const CommentEditModal = ({
     </form>
   );
   const title = state
-    ? fill((deleting ? "commentDelete" : "commentEdit") + (failed ? "_titleError" : "_title"), {
-        n: state.floor,
-      })
+    ? fill(
+        (deleting ? "commentDelete" : "commentEdit") +
+          (failed ? "_titleError" : "_title"),
+        {
+          n: state.floor,
+        },
+      )
     : "";
   // 改到一半誤觸外面不可以關掉；送出途中關不掉（onCancel 自己會擋）。
   const shell = {

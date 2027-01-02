@@ -55,6 +55,19 @@ describe("修改留言的輸入框", () => {
     fireEvent.click(screen.getByTestId("commentDeleteYes"));
     expect(m.onDelete).toHaveBeenCalledTimes(1);
   });
+  it("改到一半斷線：留著的是使用者打的字，不是原文", () => {
+    const m = mount({ ...base, phase: "editing", text: "原文" });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "打了很久的字" } });
+    m.show({ ...base, phase: "error", text: "原文", message: "連線已中斷" });
+    expect(screen.getByRole("textbox").value).toBe("打了很久的字");
+    fireEvent.click(screen.getByRole("button", { name: i18n("commentEdit_copy") }));
+    expect(m.onCopy).toHaveBeenCalledWith("打了很久的字");
+    // 下一次還沒讀到原文就失敗：不可以拿上一則的字出來。
+    m.show(null);
+    m.show({ ...base, phase: "opening" });
+    m.show({ ...base, phase: "error", message: "找不到" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
   it("沒改成：原因照顯示，字可以複製", () => {
     const m = mount({ ...base, phase: "error", text: "我的字", message: "抱歉, 禁止留言", fromPtt: true });
     expect(screen.getByTestId("commentEditError").textContent).toBe("抱歉, 禁止留言");
